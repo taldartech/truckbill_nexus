@@ -11,7 +11,6 @@ use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Cache;
-use ZipArchive;
 
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
