@@ -68,6 +68,23 @@
             "npm run types:check",
             "@test"
         ],
+        "ci:preflight": [
+            "Composer\\Config::disableProcessTimeout",
+            "@lint:check",
+            "@types:check",
+            "@php artisan wayfinder:generate --with-form --no-interaction",
+            "npm run check",
+            "npm run types:check",
+            "npm run build",
+            "@test:preflight"
+        ],
+        "test:preflight": [
+            "Composer\\Config::disableProcessTimeout",
+            "@test:certification-focused",
+            "@php artisan test --compact tests/Feature/Accounting/TallyExportStructureTest.php",
+            "@php artisan test --compact tests/Feature/OwnFleet/TripExpenseBusinessDateTimezoneTest.php",
+            "@php artisan test --compact tests/LegacyParity/OwnFleet/LegacyOwnFleetTripsAndDieselParityTest.php --filter='expense date bounds|diesel variance'"
+        ],
         "types:check": [
             "phpstan analyse"
         ],
