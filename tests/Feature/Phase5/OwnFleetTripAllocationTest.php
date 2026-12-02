@@ -30,7 +30,7 @@ test('one pickup can split across multiple drops', function () {
     $pickup = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '100.000',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
         'goods_description' => 'Coils',
     ]);
     $dropA = $movements->addDrop($trip, $ctx['member'], [
@@ -68,12 +68,12 @@ test('multiple pickups can allocate into one drop', function () {
     $pickupA = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '30',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $pickupB = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
         'weight' => '20',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
@@ -108,7 +108,7 @@ test('over-allocation and zero allocation are rejected while partial remains all
     $pickup = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '50',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
@@ -153,7 +153,7 @@ test('completion reconciliation requires full allocation and positive total frei
     $pickup = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '10',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,

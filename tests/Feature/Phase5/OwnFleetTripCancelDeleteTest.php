@@ -66,7 +66,7 @@ test('pending trip soft delete keeps expenses while excluding from active lists'
     ]);
     app(TripExpenseService::class)->add($trip, $ctx['member'], [
         'expense_category_id' => $category->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '250',
     ]);
 

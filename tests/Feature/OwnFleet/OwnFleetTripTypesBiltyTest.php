@@ -114,7 +114,7 @@ test('one way ownfleet bilty creates and edits trip atomically without posting f
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'trip_type' => 'one_way',
@@ -168,7 +168,7 @@ test('one way ownfleet bilty creates and edits trip atomically without posting f
         'use_substitute_driver' => '1',
         'substitute_driver_party_id' => $ctx['substituteDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'trip_type' => 'one_way',
@@ -262,7 +262,7 @@ test('round trip ownfleet validates closed sequential legs, supports empty and l
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'route_legs' => [
             [
@@ -309,7 +309,7 @@ test('round trip ownfleet validates closed sequential legs, supports empty and l
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'route_legs' => [
             [
@@ -382,7 +382,7 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
             'pickup_code' => 'P001',
             'station_id' => $ctx['fromStation']->id,
             'weight' => '5000.000',
-            'pickup_date' => now()->toDateString(),
+            'pickup_date' => tripCompanyToday($ctx),
         ]],
         'multi_point_drops' => [[
             'drop_code' => 'D001',
@@ -413,7 +413,7 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
             'pickup_code' => 'P001',
             'station_id' => $ctx['fromStation']->id,
             'weight' => '5000.000',
-            'pickup_date' => now()->toDateString(),
+            'pickup_date' => tripCompanyToday($ctx),
         ]],
         'multi_point_drops' => [[
             'drop_code' => 'D001',
@@ -443,7 +443,7 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'lr_number' => 'MP-TEST-01',
         'trip_type' => 'multi_point',
         'multi_point_mode' => 'builder',
@@ -452,14 +452,14 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
                 'pickup_code' => 'P001',
                 'station_id' => $ctx['fromStation']->id,
                 'weight' => '5000.000',
-                'pickup_date' => now()->toDateString(),
+                'pickup_date' => tripCompanyToday($ctx),
                 'goods_description' => 'Coils A',
             ],
             [
                 'pickup_code' => 'P002',
                 'station_id' => $mid->id,
                 'weight' => '3000.000',
-                'pickup_date' => now()->toDateString(),
+                'pickup_date' => tripCompanyToday($ctx),
                 'goods_description' => 'Drums B',
             ],
         ],
@@ -534,7 +534,7 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'multi_point',
         'multi_point_mode' => 'builder',
         'multi_point_pickups' => [
@@ -542,13 +542,13 @@ test('multi-point supports 1-to-N, N-to-1, N-to-N, enforces weight balance, and 
                 'pickup_code' => 'P001',
                 'station_id' => $ctx['fromStation']->id,
                 'weight' => '5000.000',
-                'pickup_date' => now()->toDateString(),
+                'pickup_date' => tripCompanyToday($ctx),
             ],
             [
                 'pickup_code' => 'P002',
                 'station_id' => $mid->id,
                 'weight' => '3000.000',
-                'pickup_date' => now()->toDateString(),
+                'pickup_date' => tripCompanyToday($ctx),
             ],
         ],
         'multi_point_drops' => [[
@@ -595,14 +595,14 @@ test('trip type switching clears incompatible route structures and structural lo
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'multi_point',
         'multi_point_mode' => 'builder',
         'multi_point_pickups' => [[
             'pickup_code' => 'P001',
             'station_id' => $ctx['fromStation']->id,
             'weight' => '4000.000',
-            'pickup_date' => now()->toDateString(),
+            'pickup_date' => tripCompanyToday($ctx),
         ]],
         'multi_point_drops' => [
             [
@@ -640,7 +640,7 @@ test('trip type switching clears incompatible route structures and structural lo
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'trip_type' => 'one_way',
@@ -677,7 +677,7 @@ test('trip type switching clears incompatible route structures and structural lo
     ]);
     app(TripExpenseService::class)->add($trip, $ctx['member'], [
         'expense_category_id' => $toll->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '650',
     ]);
 
@@ -687,7 +687,7 @@ test('trip type switching clears incompatible route structures and structural lo
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'route_legs' => [
             [
@@ -717,7 +717,7 @@ test('active vehicle trip overlap is rejected atomically and no-freight users ne
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'diesel_budget' => '7500.00',
         'planned_driver_advance' => '2000.00',
@@ -747,7 +747,7 @@ test('active vehicle trip overlap is rejected atomically and no-freight users ne
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'trip_type' => 'one_way',
@@ -877,7 +877,7 @@ function roundTripCustomerPayload(
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $outwardCustomer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'additional_charges' => [['description' => 'Loading', 'amount' => '500']],
         'route_legs' => [
@@ -1144,7 +1144,7 @@ test('each customer invoices only its own delivered round trip leg bilty from th
         return $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
             'billing_customer_party_id' => $customer->id,
             'lorry_receipt_ids' => [$receipt->id],
-            'invoice_date' => now()->toDateString(),
+            'invoice_date' => tripCompanyToday($ctx),
             'due_date' => null,
             'invoice_number' => $suggested,
             'suggested_invoice_number' => $suggested,
@@ -1179,7 +1179,7 @@ test('one way with intermediate stops keeps a single bilty and open route', func
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $customer->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'one_way',
         'expected_end_at' => now()->addDays(2)->toDateString(),
         'route_legs' => [
@@ -1247,7 +1247,7 @@ test('round trip with three loaded segments creates three sibling bilties and pe
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'billing_customer_party_id' => $outward->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'trip_type' => 'round_trip',
         'expected_end_at' => now()->addDay()->toDateString(),
         'additional_charges' => [['description' => 'Loading', 'amount' => '250']],

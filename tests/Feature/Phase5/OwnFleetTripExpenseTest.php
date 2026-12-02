@@ -45,7 +45,7 @@ test('diesel amount is litres times rate and profit excludes gst using lr freigh
     $expenses = app(TripExpenseService::class);
     $diesel = $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuel->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '40',
         'diesel_rate_per_litre' => '95.5',
@@ -53,7 +53,7 @@ test('diesel amount is litres times rate and profit excludes gst using lr freigh
     ]);
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $toll->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '500',
     ]);
 

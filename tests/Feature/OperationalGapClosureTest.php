@@ -172,7 +172,7 @@ test('complete broker journey handles negative freight adjustments, vouchers, de
     $shortage = app(BrokerAdjustmentService::class)->createShortage($hire, $ctx['member'], [
         'quantity' => '2',
         'rate' => '250.00',
-        'occurred_at' => now()->toDateString(),
+        'occurred_at' => tripCompanyToday($ctx),
         'reason' => 'Shortage 2 bags',
     ]);
     expect((float) $shortage->amount)->toBe(500.0)
@@ -183,7 +183,7 @@ test('complete broker journey handles negative freight adjustments, vouchers, de
         'amount' => '3000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::Cash->value,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => tripCompanyToday($ctx),
     ]);
     app(TransporterVoucherService::class)->transitionStatus($voucher, $ctx['member'], VoucherStatus::Paid, [
         'bank_cash_account_id' => $cashAccount->id,
@@ -195,13 +195,13 @@ test('complete broker journey handles negative freight adjustments, vouchers, de
     $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr->id],
         'billing_customer_party_id' => $lr->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     $payment = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     expect((string) $payment->amount_received)->toBe((string) $invoice->invoice_total)
@@ -282,7 +282,7 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
     // Auto-create Trip via OwnFleet Bilty orchestrator
     $orch = app(OwnFleetBiltyTripOrchestrator::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'workflow_context' => LrWorkflowContext::OwnFleet->value,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'consignor_party_id' => $customer->id,
@@ -315,7 +315,7 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         'consignor_party_id' => $customer->id,
         'goods_description' => 'Steel Coils',
         'weight' => '8000',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
@@ -333,7 +333,7 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
     /** @var TripExpense $dieselExp */
     $dieselExp = app(TripExpenseService::class)->add($trip->fresh(), $ctx['member'], [
         'expense_category_id' => $dieselCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '100',
         'diesel_rate_per_litre' => '95.00',
@@ -349,7 +349,7 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         'amount' => '9500.00',
         'payment_mode' => 'bank',
         'bank_cash_account_id' => $bankAcc->id,
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     expect($dieselExp->fresh()->settled_at)->not->toBeNull();
@@ -372,14 +372,14 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         'amount' => '5000.00',
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cashAcc->id,
-        'entry_date' => now()->toDateString(),
+        'entry_date' => tripCompanyToday($ctx),
     ]);
     $driverLedger->record($ctx['company'], $ctx['branch'], $ctx['member'], [
         'driver_party_id' => $ctx['primaryDriver']->id,
         'trip_id' => $trip->id,
         'entry_type' => 'settlement',
         'amount' => '3000.00',
-        'entry_date' => now()->toDateString(),
+        'entry_date' => tripCompanyToday($ctx),
     ]);
     $driverLedger->record($ctx['company'], $ctx['branch'], $ctx['member'], [
         'driver_party_id' => $ctx['primaryDriver']->id,
@@ -388,7 +388,7 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         'amount' => '1000.00',
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cashAcc->id,
-        'entry_date' => now()->toDateString(),
+        'entry_date' => tripCompanyToday($ctx),
     ]);
 
     $driverSummary = $driverLedger->summaryForBranch($ctx['company'], $ctx['branch'], $ctx['member']);
@@ -405,14 +405,14 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         $ctx['member'],
         $lr->id,
         [
-            'invoice_date' => now()->toDateString(),
+            'invoice_date' => tripCompanyToday($ctx),
         ],
     );
 
     app(TripInvoicePaymentService::class)->record($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode_id' => $cashMode->id,
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     expect((string) $invoice->fresh()->balance_due)->toBe('0.00');
@@ -595,7 +595,7 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
     $partloadInvoices = app(PartloadInvoiceService::class);
     $pInvoice = $partloadInvoices->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$toPayLr->id, $tbbLr->id],
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     expect(fn () => $partloadInvoices->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -606,7 +606,7 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
         'amount_received' => $pInvoice->invoice_total,
         'payment_mode' => 'bank',
         'bank_cash_account_id' => $bankAcc->id,
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     expect($pInvoice->fresh()->payment_status)->toBe('paid')

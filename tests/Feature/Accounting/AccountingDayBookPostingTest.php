@@ -31,6 +31,7 @@ use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
+require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -90,12 +91,12 @@ test('operational source events post balanced vouchers that the day book lists w
     $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr->id],
         'billing_customer_party_id' => $lr->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
     $receipt = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     $cashAccount = BankCashAccount::query()->create([
@@ -109,7 +110,7 @@ test('operational source events post balanced vouchers that the day book lists w
         'amount' => '1000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::Cash->value,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => tripCompanyToday($ctx),
     ]);
     $transporterVoucher = app(TransporterVoucherService::class)->transitionStatus(
         $transporterVoucher,
@@ -128,7 +129,7 @@ test('operational source events post balanced vouchers that the day book lists w
     ]);
     $expense = app(TripExpenseService::class)->add(tripCreatePendingTrip($ctx), $ctx['member'], [
         'expense_category_id' => $toll->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '500',
     ]);
 
@@ -162,7 +163,7 @@ test('operational source events post balanced vouchers that the day book lists w
     }
 
     $branchVoucherIds = collect($posted)->pluck('id')->sort()->values()->all();
-    $today = now()->toDateString();
+    $today = tripCompanyToday($ctx);
 
     expect(dayBookVoucherIds($ctx))->toBe($branchVoucherIds)
         ->and(dayBookVoucherIds($ctx))->not->toContain($otherBranchVoucher->id)

@@ -45,7 +45,7 @@ test('pickup can be removed with cascading allocations while pending', function 
     $pickup = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '10.000',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
@@ -71,7 +71,7 @@ test('http destroy pickup removes row', function () {
     $pickup = app(TripMovementService::class)->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '5.000',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
 
     $this->flushSession();

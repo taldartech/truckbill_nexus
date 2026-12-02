@@ -48,6 +48,7 @@ use Illuminate\Support\Facades\Cache;
 
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
 require_once __DIR__.'/../../Support/PartloadHelpers.php';
+require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 
 beforeEach(function (): void {
     TenantContextHolder::clear();
@@ -104,13 +105,13 @@ test('STAGE7-ACCT-001 planning budgets never post as GL expenses and actual OwnF
         actor: $ctx['member'],
         payload: [
             'workflow_context' => LrWorkflowContext::OwnFleet->value,
-            'lr_date' => now()->toDateString(),
+            'lr_date' => tripCompanyToday($ctx),
             'vehicle_id' => $ctx['vehicle']->id,
             'driver_party_id' => $ctx['primaryDriver']->id,
             'from_station_id' => $ctx['fromStation']->id,
             'to_station_id' => $ctx['toStation']->id,
             'billing_customer_party_id' => $customer->id,
-            'start_at' => now()->toDateString(),
+            'start_at' => tripCompanyToday($ctx),
             'planned_starting_odometer' => '10000',
             'expected_distance' => '450',
             'planned_diesel_liters' => '65',
@@ -146,7 +147,7 @@ test('STAGE7-ACCT-001 planning budgets never post as GL expenses and actual OwnF
 
     app(TripExpenseService::class)->add($trip, $ctx['member'], [
         'expense_category_id' => $dieselCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '3200.00',
         'payment_mode_id' => $cashMode->id,
     ]);
@@ -157,7 +158,7 @@ test('STAGE7-ACCT-001 planning budgets never post as GL expenses and actual OwnF
     $pickup = $movements->addPickup($trip->fresh(), $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '12000',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip->fresh(), $ctx['member'], [
         'station_id' => $ctx['toStation']->id,
@@ -182,13 +183,13 @@ test('STAGE7-ACCT-001 planning budgets never post as GL expenses and actual OwnF
         $ctx['member'],
         $lr->id,
         [
-            'invoice_date' => now()->toDateString(),
+            'invoice_date' => tripCompanyToday($ctx),
         ],
     );
     app(TripInvoicePaymentService::class)->record($inv, $ctx['member'], [
         'amount_received' => (string) $inv->invoice_total,
         'payment_mode_id' => $cashMode->id,
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     $recon = app(AccountingReconciliationService::class)->reconcile($ctx['company']);
@@ -217,7 +218,7 @@ test('STAGE7-ACCT-002 active pending voucher reduces operational hire balance wh
         'payment_type' => VoucherPaymentType::Partial->value,
         'payment_mode' => VoucherPaymentMode::Bank->value,
         'bank_cash_account_id' => $bank->id,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => tripCompanyToday($ctx),
     ]);
 
     expect((string) $hire->fresh()->outstanding_amount)->toBe('6500.00')
@@ -261,7 +262,7 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
     $paid = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
 
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'challan_date' => now()->toDateString(),
+        'challan_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
@@ -276,7 +277,7 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $paid->id,
         'partload_inward_line_id' => $inward->lines()->firstOrFail()->id,
-        'dr_date' => now()->toDateString(),
+        'dr_date' => tripCompanyToday($ctx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
         'freight' => 1500,
@@ -287,7 +288,7 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
         'lorry_receipt_ids' => [$tbb->id],
         'partload_delivery_receipt_ids' => [$dr->id],
         'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     expect(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(0)
@@ -313,7 +314,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
         'amount' => '2000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::Cash->value,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => tripCompanyToday($ctx),
     ]);
     $advVoucher = app(TransporterVoucherService::class)->transitionStatus($advVoucher, $brokerCtx['member'], VoucherStatus::InProgress);
     app(TransporterVoucherService::class)->transitionStatus(
@@ -345,13 +346,13 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
     app(BrokerAdjustmentService::class)->createDetention($hire->fresh(), $brokerCtx['member'], [
         'amount' => '350.00',
         'reason' => 'Loading detention',
-        'occurred_at' => now()->toDateString(),
+        'occurred_at' => tripCompanyToday($ctx),
     ]);
     app(BrokerAdjustmentService::class)->createShortage($hire->fresh(), $brokerCtx['member'], [
         'quantity' => 1,
         'rate' => '150.00',
         'reason' => 'Minor shortage',
-        'occurred_at' => now()->toDateString(),
+        'occurred_at' => tripCompanyToday($ctx),
     ]);
 
     $brokerRecon = app(AccountingReconciliationService::class)->reconcile($brokerCtx['company']);
@@ -367,7 +368,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
 
     $toPay = partloadCreateBilty($partloadCtx, PartloadFreightPaymentTerm::ToPay);
     $challan = app(PartloadChallanService::class)->create($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
-        'challan_date' => now()->toDateString(),
+        'challan_date' => tripCompanyToday($ctx),
         'from_station_id' => $partloadCtx['fromStation']->id,
         'to_station_id' => $partloadCtx['toStation']->id,
         'vehicle_id' => $partloadCtx['vehicle']->id,
@@ -382,7 +383,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
     app(PartloadDeliveryReceiptService::class)->create($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
         'lorry_receipt_id' => $toPay->id,
         'partload_inward_line_id' => $inward->lines()->firstOrFail()->id,
-        'dr_date' => now()->toDateString(),
+        'dr_date' => tripCompanyToday($ctx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $partloadCtx['customer']->id,
         'freight' => 1800,

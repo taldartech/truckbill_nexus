@@ -77,7 +77,7 @@ test('own fleet trip profit follows agreed freight minus recorded diesel and tol
     ]);
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuel->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '10',
         'diesel_rate_per_litre' => '100',
@@ -92,7 +92,7 @@ test('own fleet trip profit follows agreed freight minus recorded diesel and tol
     ]);
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $toll->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '200',
     ]);
 

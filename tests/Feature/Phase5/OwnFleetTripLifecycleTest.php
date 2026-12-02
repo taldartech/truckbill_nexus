@@ -31,7 +31,7 @@ function tripFullyAllocate(array $ctx, $trip): void
     $pickup = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '100',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $drop = $movements->addDrop($trip, $ctx['member'], [
         'station_id' => $ctx['toStation']->id,

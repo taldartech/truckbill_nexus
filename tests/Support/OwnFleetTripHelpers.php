@@ -391,6 +391,13 @@ if (! function_exists('tripCompanyToday')) {
     }
 }
 
+if (! function_exists('tripExpenseDate')) {
+    function tripExpenseDate(array $ctx): string
+    {
+        return tripCompanyToday($ctx);
+    }
+}
+
 if (! function_exists('tripCreateOwnFleetLr')) {
     function tripCreateOwnFleetLr(array $ctx, ?string $lrDate = null): LorryReceipt
     {
