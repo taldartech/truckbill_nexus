@@ -85,6 +85,61 @@ final class TripExpenseService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function update(Trip $trip, User $actor, TripExpense $expense, array $payload): TripExpense
+    {
+        $this->assertCanEdit($trip, $actor);
+
+        if ($expense->trip_id !== $trip->id || $expense->company_id !== $trip->company_id) {
+            throw new TripDomainException('Expense does not belong to this Trip.');
+        }
+
+        $company = Company::query()->findOrFail($trip->company_id);
+        $branch = Branch::query()->findOrFail($trip->branch_id);
+        $normalized = $this->normalizePayload($company, $branch, $payload);
+
+        return $this->auditedTransaction->run(function () use ($trip, $actor, $company, $branch, $expense, $normalized): TripExpense {
+            return $this->withTenant($company, $branch, function () use ($trip, $actor, $company, $expense, $normalized): TripExpense {
+                $locked = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+                $this->assertTripAllowsExpenses($locked);
+
+                $row = TripExpense::query()->whereKey($expense->id)->whereNull('deleted_at')->lockForUpdate()->first();
+                if ($row === null) {
+                    throw new TripDomainException('Expense not found.');
+                }
+
+                if ($row->settled_at !== null) {
+                    throw new TripDomainException('Settled vendor expenses cannot be edited.');
+                }
+
+                $this->assertExpenseDateInTripWindow($locked, $company, $normalized['expense_date']);
+                $this->assertDieselOdometerInTripRange($locked, $normalized);
+
+                $before = $row->toArray();
+                $this->accounting->postTripExpenseDeleted($row, $actor);
+
+                $row->forceFill($normalized)->save();
+
+                $fresh = $row->fresh(['trip', 'category', 'paymentMode']) ?? $row;
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    TripExpense::class,
+                    $fresh->id,
+                    remark: 'Update trip expense',
+                    before: $before,
+                    after: $fresh->toArray(),
+                );
+
+                $this->accounting->postTripExpense($fresh, $actor);
+
+                return $fresh;
+            });
+        });
+    }
+
     public function softDelete(Trip $trip, User $actor, TripExpense $expense): void
     {
         $this->assertCanEdit($trip, $actor);

@@ -233,6 +233,51 @@ class TripController extends Controller
         ));
     }
 
+    public function printDriverSettlement(Request $request, Trip $trip, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::TRIP_VIEW);
+
+        try {
+            $trip = $this->trips->findForBranch($company, $branch, $trip->id);
+        } catch (TripDomainException $e) {
+            abort(404, $e->getMessage());
+        }
+
+        $trip->load([
+            'expenses.category',
+            'expenses.paymentMode',
+            'expenses.vendor',
+            'routeLegs.fromStation',
+            'routeLegs.toStation',
+            'lorryReceipt.fromStation',
+            'lorryReceipt.toStation',
+            'lorryReceipt.billingCustomer',
+            'vehicle',
+            'driver',
+            'primaryDriver',
+            'substituteDriver',
+        ]);
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $props = $this->tripExpenseWorkspaceProps($actor, $company, $branch, $trip, $maySeeFreight);
+        $props['urls']['expenses'] = route('branch.trips.expenses', [$trip], absolute: false);
+
+        return Inertia::render('branch/trips/driver-settlement-print', array_merge(
+            $props,
+            [
+                'company' => [
+                    'name' => $company->name,
+                    'branch_name' => $branch->name,
+                    'gstin' => $company->gstin,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
+                ],
+            ],
+        ));
+    }
+
     public function cancel(Request $request, Trip $trip, Company $company, Branch $branch): RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
@@ -314,6 +359,50 @@ class TripController extends Controller
         return redirect()
             ->route('branch.trips.expenses', [$trip])
             ->with('success', 'Expense saved.');
+    }
+
+    public function updateExpense(
+        Request $request,
+        Trip $trip,
+        TripExpense $expense,
+        Company $company,
+        Branch $branch,
+    ): RedirectResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::TRIP_EDIT);
+        $this->assertTrip($trip, $company, $branch);
+
+        $validated = $request->validate([
+            'expense_category_id' => ['required', 'uuid'],
+            'expense_date' => ['required', 'date'],
+            'amount' => ['nullable', 'numeric', 'gt:0'],
+            'payment_mode_id' => ['nullable', 'uuid'],
+            'paid_from_bank_cash_account_id' => ['nullable', 'uuid'],
+            'vendor_party_id' => ['nullable', 'uuid'],
+            'is_credit_payable' => ['sometimes', 'boolean'],
+            'remarks' => ['nullable', 'string', 'max:2000'],
+            'is_diesel' => ['sometimes', 'boolean'],
+            'diesel_litres' => ['nullable', 'numeric', 'gt:0'],
+            'diesel_rate_per_litre' => ['nullable', 'numeric', 'gt:0'],
+            'diesel_odometer' => ['nullable', 'numeric', 'min:0'],
+            'planned_diesel_quantity' => ['nullable', 'numeric', 'min:0'],
+            'planned_diesel_rate' => ['nullable', 'numeric', 'min:0'],
+            'planned_efficiency' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        try {
+            $this->expenses->update($trip, $actor, $expense, $validated);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (TripAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (TripDomainException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('branch.trips.expenses', [$trip])
+            ->with('success', 'Expense updated.');
     }
 
     public function destroyExpense(
@@ -830,6 +919,8 @@ class TripController extends Controller
         return array_values($trip->expenses->map(fn (TripExpense $expense): array => [
             'id' => $expense->id,
             'expense_date' => $expense->expense_date->format('d-m-Y'),
+            'expense_date_iso' => $expense->expense_date->toDateString(),
+            'expense_category_id' => $expense->expense_category_id,
             'category_name' => $expense->category?->name,
             'amount' => $this->freightPresentation->presentAmount($expense->amount, $maySeeFreight),
             'is_diesel' => (bool) $expense->is_diesel,
@@ -840,6 +931,8 @@ class TripController extends Controller
             'planned_diesel_rate' => $this->freightPresentation->presentAmount($expense->planned_diesel_rate, $maySeeFreight),
             'planned_diesel_amount' => $this->freightPresentation->presentAmount($expense->planned_diesel_amount, $maySeeFreight),
             'remarks' => $expense->remarks,
+            'payment_mode_id' => $expense->payment_mode_id,
+            'paid_from_bank_cash_account_id' => $expense->paid_from_bank_cash_account_id,
             'payment_mode' => $expense->paymentMode?->name,
             'vendor_party_id' => $expense->vendor_party_id,
             'vendor_name' => $expense->vendor?->name,
@@ -1128,8 +1221,10 @@ class TripController extends Controller
                     ? route('branch.trip-invoices.show', [$activeInvoice], absolute: false)
                     : null,
                 'add_expense' => route('branch.trips.expenses.store', [$trip], absolute: false),
+                'update_expense' => route('branch.trips.expenses.update', [$trip, 'EXPENSE_ID'], absolute: false),
                 'remove_expense' => route('branch.trips.expenses.destroy', [$trip, 'EXPENSE_ID'], absolute: false),
                 'driver_advance_store' => route('branch.driver-advances.store', absolute: false),
+                'driver_settlement_print' => route('branch.trips.driver-settlement.print', [$trip], absolute: false),
                 'vendor_payment_store' => route('branch.vendor-payments.store', absolute: false),
                 'expense_categories_store' => route('branch.expense-categories.store', absolute: false),
                 'bank_cash_store' => route('branch.bank-cash.store', absolute: false),

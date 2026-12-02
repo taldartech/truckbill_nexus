@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowRightLeft,
     CheckCircle2,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ComponentType } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     QuickCreateBankCashSheet,
     type QuickCreatedBankCashAccount,
@@ -58,6 +59,8 @@ import { cn } from '@/lib/utils';
 type ExpenseRow = {
     id: string;
     expense_date: string | null;
+    expense_date_iso?: string | null;
+    expense_category_id?: string | null;
     category_name: string | null;
     amount: string;
     is_diesel: boolean;
@@ -68,6 +71,8 @@ type ExpenseRow = {
     planned_diesel_rate?: string | null;
     planned_diesel_amount?: string | null;
     remarks: string | null;
+    payment_mode_id?: string | null;
+    paid_from_bank_cash_account_id?: string | null;
     payment_mode?: string | null;
     vendor_party_id?: string | null;
     vendor_name?: string | null;
@@ -245,8 +250,10 @@ type Props = {
         invoice_create?: string | null;
         invoice_show?: string | null;
         add_expense: string;
+        update_expense?: string;
         remove_expense: string;
         driver_advance_store?: string;
+        driver_settlement_print?: string;
         vendor_payment_store?: string;
         expense_categories_store?: string;
         bank_cash_store?: string;
@@ -390,6 +397,73 @@ export default function TripExpensesWorkspace({
     const [expenseToRemove, setExpenseToRemove] = useState<ExpenseRow | null>(
         null,
     );
+    const [expenseToEdit, setExpenseToEdit] = useState<ExpenseRow | null>(null);
+    const [editExpenseState, setEditExpenseState] = useState<{
+        expense_category_id: string;
+        expense_date: string;
+        amount: string;
+        diesel_litres: string;
+        diesel_rate_per_litre: string;
+        diesel_odometer: string;
+        payment_mode_id: string;
+        paid_from_bank_cash_account_id: string;
+        vendor_party_id: string;
+        is_credit_payable: boolean;
+        remarks: string;
+    } | null>(null);
+    const [editSaving, setEditSaving] = useState(false);
+    const [editError, setEditError] = useState<string | null>(null);
+
+    const openEditExpense = (expense: ExpenseRow) => {
+        setExpenseToEdit(expense);
+        setEditError(null);
+        setEditExpenseState({
+            expense_category_id: expense.expense_category_id ?? '',
+            expense_date: expense.expense_date_iso ?? '',
+            amount: expense.amount ?? '',
+            diesel_litres: expense.diesel_litres ?? '',
+            diesel_rate_per_litre: expense.diesel_rate_per_litre ?? '',
+            diesel_odometer: expense.diesel_odometer ?? '',
+            payment_mode_id: expense.payment_mode_id ?? '',
+            paid_from_bank_cash_account_id:
+                expense.paid_from_bank_cash_account_id ?? '',
+            vendor_party_id: expense.vendor_party_id ?? '',
+            is_credit_payable: Boolean(expense.is_credit_payable),
+            remarks: expense.remarks ?? '',
+        });
+    };
+
+    const submitEditExpense = () => {
+        if (!expenseToEdit || !editExpenseState || !urls.update_expense) {
+            return;
+        }
+        setEditSaving(true);
+        setEditError(null);
+        router.patch(
+            urls.update_expense.replace('EXPENSE_ID', expenseToEdit.id),
+            {
+                ...editExpenseState,
+                is_diesel: expenseToEdit.is_diesel,
+                payment_mode_id: editExpenseState.payment_mode_id || null,
+                paid_from_bank_cash_account_id:
+                    editExpenseState.paid_from_bank_cash_account_id || null,
+                vendor_party_id: editExpenseState.vendor_party_id || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setExpenseToEdit(null);
+                    setEditExpenseState(null);
+                },
+                onError: (errs: Record<string, string>) => {
+                    setEditError(
+                        Object.values(errs)[0] ?? 'Unable to update expense.',
+                    );
+                },
+                onFinish: () => setEditSaving(false),
+            },
+        );
+    };
     const [driverEntryForm, setDriverEntryForm] =
         useState<HTMLFormElement | null>(null);
     const [vendorPaymentForm, setVendorPaymentForm] =
@@ -1550,18 +1624,35 @@ export default function TripExpensesWorkspace({
                                             </td>
                                             {mutable ? (
                                                 <td className="text-right">
-                                                    <Button
-                                                        type="button"
-                                                        variant="destructive"
-                                                        size="sm"
-                                                        onClick={() =>
-                                                            setExpenseToRemove(
-                                                                expense,
-                                                            )
-                                                        }
-                                                    >
-                                                        Remove
-                                                    </Button>
+                                                    <div className="inline-flex items-center gap-1.5">
+                                                        {!expense.settled_at &&
+                                                        urls.update_expense ? (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() =>
+                                                                    openEditExpense(
+                                                                        expense,
+                                                                    )
+                                                                }
+                                                            >
+                                                                Edit
+                                                            </Button>
+                                                        ) : null}
+                                                        <Button
+                                                            type="button"
+                                                            variant="destructive"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                setExpenseToRemove(
+                                                                    expense,
+                                                                )
+                                                            }
+                                                        >
+                                                            Remove
+                                                        </Button>
+                                                    </div>
                                                 </td>
                                             ) : null}
                                         </tr>
@@ -1712,6 +1803,15 @@ export default function TripExpensesWorkspace({
                                         </p>
                                     </div>
                                 </div>
+                                {urls.driver_settlement_print ? (
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link
+                                            href={urls.driver_settlement_print}
+                                        >
+                                            Print Settlement
+                                        </Link>
+                                    </Button>
+                                ) : null}
                             </div>
                             <div className="lrf-section__body space-y-3">
                                 {trip.driver_trip_balance ? (
@@ -2168,6 +2268,191 @@ export default function TripExpensesWorkspace({
                     canViewFreight={permissions.can_view_freight}
                     onClose={() => setExpenseToRemove(null)}
                 />
+            ) : null}
+
+            {expenseToEdit && editExpenseState ? (
+                <ConfirmationDialog
+                    open={true}
+                    tone="payment"
+                    onOpenChange={(open: boolean) => {
+                        if (!open && !editSaving) {
+                            setExpenseToEdit(null);
+                        }
+                    }}
+                    title={`Edit ${expenseToEdit.category_name ?? 'Trip'} Expense`}
+                    description="Update expense details. Accounting entries will be adjusted automatically."
+                    confirmLabel="Save Changes"
+                    processing={editSaving}
+                    onConfirm={submitEditExpense}
+                >
+                    <div className="grid gap-3 text-sm sm:grid-cols-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="edit_expense_category_id">
+                                Category
+                            </Label>
+                            <select
+                                id="edit_expense_category_id"
+                                value={editExpenseState.expense_category_id}
+                                onChange={(e) =>
+                                    setEditExpenseState((s) =>
+                                        s
+                                            ? {
+                                                  ...s,
+                                                  expense_category_id:
+                                                      e.target.value,
+                                              }
+                                            : s,
+                                    )
+                                }
+                                className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                            >
+                                {expenseCategories.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="edit_expense_date">Date</Label>
+                            <input
+                                id="edit_expense_date"
+                                type="date"
+                                value={editExpenseState.expense_date}
+                                onChange={(e) =>
+                                    setEditExpenseState((s) =>
+                                        s
+                                            ? {
+                                                  ...s,
+                                                  expense_date: e.target.value,
+                                              }
+                                            : s,
+                                    )
+                                }
+                                className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                            />
+                        </div>
+                        {expenseToEdit.is_diesel ? (
+                            <>
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_diesel_litres">
+                                        Fuel quantity (L)
+                                    </Label>
+                                    <input
+                                        id="edit_diesel_litres"
+                                        type="number"
+                                        step="0.001"
+                                        value={editExpenseState.diesel_litres}
+                                        onChange={(e) =>
+                                            setEditExpenseState((s) =>
+                                                s
+                                                    ? {
+                                                          ...s,
+                                                          diesel_litres:
+                                                              e.target.value,
+                                                      }
+                                                    : s,
+                                            )
+                                        }
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_diesel_rate">
+                                        Rate / litre
+                                    </Label>
+                                    <input
+                                        id="edit_diesel_rate"
+                                        type="number"
+                                        step="0.01"
+                                        value={
+                                            editExpenseState.diesel_rate_per_litre
+                                        }
+                                        onChange={(e) =>
+                                            setEditExpenseState((s) =>
+                                                s
+                                                    ? {
+                                                          ...s,
+                                                          diesel_rate_per_litre:
+                                                              e.target.value,
+                                                      }
+                                                    : s,
+                                            )
+                                        }
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit_diesel_odometer">
+                                        Odometer (KM)
+                                    </Label>
+                                    <input
+                                        id="edit_diesel_odometer"
+                                        type="number"
+                                        step="0.1"
+                                        value={editExpenseState.diesel_odometer}
+                                        onChange={(e) =>
+                                            setEditExpenseState((s) =>
+                                                s
+                                                    ? {
+                                                          ...s,
+                                                          diesel_odometer:
+                                                              e.target.value,
+                                                      }
+                                                    : s,
+                                            )
+                                        }
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    />
+                                </div>
+                            </>
+                        ) : (
+                            <div className="space-y-1">
+                                <Label htmlFor="edit_expense_amount">
+                                    Amount
+                                </Label>
+                                <input
+                                    id="edit_expense_amount"
+                                    type="number"
+                                    step="0.01"
+                                    value={editExpenseState.amount}
+                                    onChange={(e) =>
+                                        setEditExpenseState((s) =>
+                                            s
+                                                ? {
+                                                      ...s,
+                                                      amount: e.target.value,
+                                                  }
+                                                : s,
+                                        )
+                                    }
+                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                />
+                            </div>
+                        )}
+                        <div className="space-y-1 sm:col-span-2">
+                            <Label htmlFor="edit_expense_remarks">Remarks</Label>
+                            <input
+                                id="edit_expense_remarks"
+                                type="text"
+                                value={editExpenseState.remarks}
+                                onChange={(e) =>
+                                    setEditExpenseState((s) =>
+                                        s
+                                            ? { ...s, remarks: e.target.value }
+                                            : s,
+                                    )
+                                }
+                                className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                            />
+                        </div>
+                        {editError ? (
+                            <p className="text-xs font-medium text-red-600 sm:col-span-2">
+                                {editError}
+                            </p>
+                        ) : null}
+                    </div>
+                </ConfirmationDialog>
             ) : null}
 
             {driverEntryForm ? (
