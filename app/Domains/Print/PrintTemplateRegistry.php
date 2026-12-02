@@ -36,10 +36,6 @@ final class PrintTemplateRegistry
 
         $documents = [];
         foreach ($configured as $type => $row) {
-            if (! is_array($row)) {
-                continue;
-            }
-
             $documents[] = [
                 'type' => (string) $type,
                 'label' => (string) ($row['label'] ?? $type),

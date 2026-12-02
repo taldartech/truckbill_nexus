@@ -54,7 +54,7 @@ final class TallyReconciliationExportPresenter
     }
 
     /**
-     * @param  list<TallyExportBatch>  $batches
+     * @param  array<int, TallyExportBatch>|list<TallyExportBatch>  $batches
      * @return array<string, array{fingerprint: string, exported: bool, imported: bool}>
      */
     public static function historyIndex(array $batches): array
@@ -63,14 +63,22 @@ final class TallyReconciliationExportPresenter
 
         foreach ($batches as $batch) {
             foreach ($batch->voucher_identities as $identity) {
-                if (! is_array($identity) || ! isset($identity['id'])) {
+                if (! is_array($identity)) {
                     continue;
                 }
 
-                $index[(string) $identity['id']] = [
-                    'fingerprint' => (string) ($identity['fingerprint'] ?? ''),
+                $id = $identity['id'] ?? null;
+                if (! is_string($id) || $id === '') {
+                    continue;
+                }
+
+                $fingerprint = $identity['fingerprint'] ?? '';
+                $importedAt = $identity['imported_at'] ?? null;
+
+                $index[$id] = [
+                    'fingerprint' => is_string($fingerprint) ? $fingerprint : '',
                     'exported' => true,
-                    'imported' => isset($identity['imported_at']) && $identity['imported_at'] !== null,
+                    'imported' => is_string($importedAt) ? $importedAt !== '' : $importedAt !== null,
                 ];
             }
         }

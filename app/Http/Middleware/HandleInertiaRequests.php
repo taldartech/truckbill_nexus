@@ -187,7 +187,16 @@ class HandleInertiaRequests extends Middleware
      *     unread_count: int,
      *     index_url: string,
      *     mark_all_read_url: string,
-     *     recent: list<array<string, mixed>>
+     *     recent: array<int, array{
+     *         id: string,
+     *         category: string,
+     *         title: string,
+     *         body: string,
+     *         read_at: string|null,
+     *         created_at: string|null,
+     *         source_url: string|null,
+     *         mark_read_url: string
+     *     }>
      * }
      */
     private function notificationShare(User $user): array

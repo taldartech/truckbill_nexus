@@ -62,6 +62,7 @@ final class TallyLedgerExportPresenter
             }
 
             $party = $ledger->party;
+            $bankAccount = $ledger->bankCashAccount;
             $maintainBillWise = $party !== null ? 'Yes' : 'No';
 
             $rows[] = [
@@ -73,19 +74,19 @@ final class TallyLedgerExportPresenter
                 $openingAmount > 0 ? $openingDrCr : '',
                 $maintainBillWise,
                 '',
-                $party?->name ?? $ledger->name,
-                $party?->address ?? '',
-                $party?->state ?? '',
+                $party !== null ? $party->name : $ledger->name,
+                $party !== null ? $party->address : '',
+                $party !== null ? $party->state : '',
                 'India',
                 '',
-                $party?->pan ?? '',
-                $party?->is_gst_applicable ? 'Regular' : '',
-                $party?->gstin ?? '',
-                $party?->contact_number ?? '',
+                $party !== null ? $party->pan : '',
+                $party !== null && $party->is_gst_applicable ? 'Regular' : '',
+                $party !== null ? $party->gstin : '',
+                $party !== null ? $party->contact_number : '',
                 '',
                 '',
-                $ledger->bankCashAccount?->ifsc ?? '',
-                $ledger->bankCashAccount?->bank_name ?? '',
+                $bankAccount !== null ? $bankAccount->ifsc : '',
+                $bankAccount !== null ? $bankAccount->bank_name : '',
             ];
         }
 

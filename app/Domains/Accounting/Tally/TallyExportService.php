@@ -132,8 +132,8 @@ final class TallyExportService
         foreach ($vouchers as $voucher) {
             $type = $voucher->voucher_type->value;
             $voucherCounts[$type] = ($voucherCounts[$type] ?? 0) + 1;
-            $totalDebit = bcadd($totalDebit, (string) $voucher->total_debit, 2);
-            $totalCredit = bcadd($totalCredit, (string) $voucher->total_credit, 2);
+            $totalDebit = bcadd($totalDebit, $voucher->total_debit, 2);
+            $totalCredit = bcadd($totalCredit, $voucher->total_credit, 2);
         }
 
         [$previouslyExported, $newCount, $modifiedCount] = $this->classifyVouchers($vouchers, $history);
@@ -166,6 +166,7 @@ final class TallyExportService
 
     /**
      * @param  array<string, mixed>  $input
+     * @return array{binary: string, filename: string, mime: string, batch: TallyExportBatch|null}
      */
     public function generateDownload(
         Company $company,
@@ -220,6 +221,7 @@ final class TallyExportService
     }
 
     /**
+     * @param  list<AccountingVoucherType>|null  $types
      * @return array{binary: string, filename: string, mime: string, batch: TallyExportBatch|null}
      */
     private function generateSingleTarget(
@@ -354,10 +356,10 @@ final class TallyExportService
 
             foreach ($registerMap as $filename => $registerTypes) {
                 if ($types !== null && $types !== []) {
-                    $registerTypes = array_values(array_filter(
+                    $registerTypes = array_filter(
                         $registerTypes,
                         static fn (AccountingVoucherType $type): bool => in_array($type, $types, true),
-                    ));
+                    );
                     if ($registerTypes === []) {
                         continue;
                     }
@@ -386,7 +388,7 @@ final class TallyExportService
         }
 
         $history = TallyReconciliationExportPresenter::historyIndex(
-            TallyExportBatch::query()->where('company_id', $company->id)->orderByDesc('created_at')->limit(50)->get()->all(),
+            TallyExportBatch::query()->where('company_id', $company->id)->orderByDesc('created_at')->limit(50)->get()->values()->all(),
         );
         $reconciliation = $this->reconciliation->build($allVouchers->unique('id')->values(), $history);
         $zip->addFromString('12_Export_Reconciliation.xlsx', $reconciliation['binary']);
@@ -452,6 +454,7 @@ final class TallyExportService
 
     /**
      * @param  Collection<int, AccountingVoucher>  $vouchers
+     * @param  array<string, mixed>  $configuration
      */
     private function recordBatch(
         Company $company,
@@ -640,7 +643,7 @@ final class TallyExportService
     private function exportHistoryIndex(Company $company): array
     {
         return TallyReconciliationExportPresenter::historyIndex(
-            TallyExportBatch::query()->where('company_id', $company->id)->orderByDesc('created_at')->get()->all(),
+            TallyExportBatch::query()->where('company_id', $company->id)->orderByDesc('created_at')->get()->values()->all(),
         );
     }
 

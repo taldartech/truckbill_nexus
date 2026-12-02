@@ -60,7 +60,7 @@ final class TallyVoucherExportPresenter
     public function buildFromCollection(Collection $vouchers, ?CompanyTallyExportSetting $settings): array
     {
         foreach ($vouchers as $voucher) {
-            if (bccomp((string) $voucher->total_debit, (string) $voucher->total_credit, 2) !== 0) {
+            if (bccomp($voucher->total_debit, $voucher->total_credit, 2) !== 0) {
                 throw ValidationException::withMessages([
                     'export' => "Voucher {$voucher->voucher_number} is not balanced and cannot be exported to Tally.",
                 ]);

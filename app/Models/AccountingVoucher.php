@@ -16,8 +16,8 @@ use Illuminate\Support\Str;
  * @property AccountingVoucherStatus $status
  * @property Carbon $voucher_date
  * @property Carbon|null $challan_tender_date
- * @property string $total_debit
- * @property string $total_credit
+ * @property numeric-string $total_debit
+ * @property numeric-string $total_credit
  */
 class AccountingVoucher extends Model
 {

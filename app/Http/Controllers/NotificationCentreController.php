@@ -87,7 +87,19 @@ final class NotificationCentreController extends Controller
     }
 
     /**
-     * @return array{unread_count: int, recent: list<array<string, mixed>>}
+     * @return array{
+     *     unread_count: int,
+     *     recent: array<int, array{
+     *         id: string,
+     *         category: string,
+     *         title: string,
+     *         body: string,
+     *         read_at: string|null,
+     *         created_at: string|null,
+     *         route_name: string|null,
+     *         route_params: array<string, mixed>|null
+     *     }>
+     * }
      */
     public function feed(Request $request): array
     {

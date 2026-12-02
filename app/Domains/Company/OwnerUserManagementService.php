@@ -162,7 +162,7 @@ final class OwnerUserManagementService
                 'id' => $entry->id,
                 'action' => $entry->action,
                 'remark' => $entry->remark,
-                'created_at' => $entry->created_at?->toIso8601String(),
+                'created_at' => $entry->created_at->toIso8601String(),
                 'actor_id' => $entry->actor_id,
             ])->values()->all();
 

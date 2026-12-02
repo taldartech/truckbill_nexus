@@ -66,7 +66,6 @@ trait BuildsAccountingReportExportUrls
     }
 
     /**
-     * @param  array<string, scalar|null>  $filters
      * @return array{excel?: string|null, pdf?: string|null, tally?: string|null}
      */
     protected function accountingMasterExportUrls(string $tallyTarget): array

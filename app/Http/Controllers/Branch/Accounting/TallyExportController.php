@@ -18,6 +18,7 @@ use App\Models\Company;
 use App\Models\TallyExportBatch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -51,11 +52,12 @@ class TallyExportController extends Controller
                 'from_date' => $batch->from_date?->toDateString(),
                 'to_date' => $batch->to_date?->toDateString(),
                 'export_mode' => $batch->export_mode,
-                'voucher_count' => is_array($batch->voucher_identities) ? count($batch->voucher_identities) : 0,
+                'voucher_count' => count($batch->voucher_identities),
                 'exported_at' => $batch->created_at?->toIso8601String(),
                 'import_confirmed_at' => $batch->import_confirmed_at?->toIso8601String(),
                 'download_url' => route('branch.accounting.tally.batches.download', $batch, absolute: false),
             ])
+            ->values()
             ->all();
 
         return Inertia::render('accounting/tally-export/index', [
@@ -147,8 +149,8 @@ class TallyExportController extends Controller
             abort(404);
         }
 
-        $tallyExportBatch->import_confirmed_at = now();
-        $tallyExportBatch->import_confirmed_by_user_id = $actor->id;
+        $tallyExportBatch->import_confirmed_at = Carbon::now();
+        $tallyExportBatch->import_confirmed_by_user_id = (int) $actor->id;
         $identities = $tallyExportBatch->voucher_identities;
         foreach ($identities as $index => $identity) {
             if (is_array($identity)) {

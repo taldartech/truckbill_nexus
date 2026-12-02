@@ -10,11 +10,14 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
+ * @property Carbon|null $from_date
+ * @property Carbon|null $to_date
  * @property array<string, int> $master_counts
  * @property array<string, int> $voucher_counts
- * @property list<array{id: string, fingerprint: string, voucher_number: string, imported_at: string|null}> $voucher_identities
+ * @property array<int, mixed> $voucher_identities
  * @property array<string, mixed> $configuration
  * @property Carbon|null $import_confirmed_at
+ * @property int|null $import_confirmed_by_user_id
  */
 class TallyExportBatch extends Model
 {

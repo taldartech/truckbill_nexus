@@ -16,6 +16,7 @@ final class OfficeOpenXmlSpreadsheetWriter
     private array $sheets = [];
 
     /**
+     * @param  list<string>  $headers
      * @param  list<list<string|float|int|null>>  $rows
      */
     public function addSheet(string $name, array $headers, array $rows): void
