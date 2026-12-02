@@ -98,7 +98,7 @@ test('[LEG-OWN-00455..00462, 00589] TripExpenseService calculates diesel varianc
     // Over-planned diesel: planned 100L @ 95.00, actual 120L @ 95.00, distance 480 km.
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuelCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '120.000',
         'diesel_rate_per_litre' => '95.0000',
@@ -110,7 +110,7 @@ test('[LEG-OWN-00455..00462, 00589] TripExpenseService calculates diesel varianc
     $p = $movements->addPickup($trip, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '100',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $d = $movements->addDrop($trip, $ctx['member'], ['station_id' => $ctx['toStation']->id]);
     $movements->upsertAllocation($trip, $ctx['member'], [
@@ -145,7 +145,7 @@ test('[LEG-OWN-00455..00462, 00589] TripExpenseService calculates diesel varianc
     ]);
     $expenses->add($trip2, $trip2Ctx['member'], [
         'expense_category_id' => $fuelCat2->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($trip2Ctx),
         'is_diesel' => true,
         'diesel_litres' => '50.000',
         'diesel_rate_per_litre' => '90.0000',
@@ -172,12 +172,12 @@ test('[LEG-OWN-01005..01013] TripMovementService supports multi-pickup, multi-dr
     $p1 = $movements->addPickup($dispatched, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '100',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $p2 = $movements->addPickup($dispatched, $ctx['member'], [
         'station_id' => $ctx['fromStation']->id,
         'weight' => '50',
-        'pickup_date' => now()->toDateString(),
+        'pickup_date' => tripCompanyToday($ctx),
     ]);
     $d1 = $movements->addDrop($dispatched, $ctx['member'], ['station_id' => $midStation->id]);
     $d2 = $movements->addDrop($dispatched, $ctx['member'], ['station_id' => $ctx['toStation']->id]);
@@ -258,7 +258,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     // Diesel validation rules reject missing/zero litres or negative rate/odometer.
     expect(fn () => $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuelCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '0',
         'diesel_rate_per_litre' => '95',
@@ -267,7 +267,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
 
     $dieselExp = $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuelCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '25.000',
         'diesel_rate_per_litre' => '96.0000',
@@ -276,7 +276,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     ]);
     $otherExp = $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $otherCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => false,
         'amount' => '750.00',
         'remarks' => 'Gate labour',
@@ -291,7 +291,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     // Viewer cannot add expenses, dispatch, or cancel/delete trips.
     expect(fn () => $expenses->add($trip, $ctx['viewer'], [
         'expense_category_id' => $otherCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '100',
     ]))->toThrow(TripAuthorizationException::class);
     expect(fn () => $trips->softDelete($trip, $ctx['viewer']))
@@ -305,7 +305,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     // Diesel odometer must stay within dispatched/completed trip meter range when starting/ending odometer exist.
     expect(fn () => $expenses->add($completed, $ctx['member'], [
         'expense_category_id' => $fuelCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '10.000',
         'diesel_rate_per_litre' => '95.0000',
@@ -314,7 +314,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
 
     expect(fn () => $expenses->add($completed, $ctx['member'], [
         'expense_category_id' => $fuelCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => true,
         'diesel_litres' => '10.000',
         'diesel_rate_per_litre' => '95.0000',
@@ -323,7 +323,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
 
     $postCompleteExp = $expenses->add($completed, $ctx['member'], [
         'expense_category_id' => $otherCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '300.00',
         'remarks' => 'Unloading tip',
     ]);
@@ -400,7 +400,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
         'number_mode' => 'auto',
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'billing_customer_party_id' => $billingCustomerOp->id,
@@ -427,7 +427,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     ownFleetTripHttpAs($operator, $ctx);
     $this->post(route('branch.trips.expenses.store', [$opTrip]), [
         'expense_category_id' => $otherCat->id,
-        'expense_date' => now()->toDateString(),
+        'expense_date' => tripCompanyToday($ctx),
         'amount' => '225.00',
         'remarks' => 'Operator toll',
     ])->assertRedirect();
@@ -454,7 +454,7 @@ test('[LEG-OWN-00499..00504, 00542, 00554..00555, 00563, 00565..00567, 00569, 00
     $trips->softDelete($trip4, $ctx['member']);
     expect(Trip::query()->whereKey($trip4->id)->whereNull('deleted_at')->exists())->toBeFalse();
     expect(fn () => $trips->dispatch($trip4, $ctx['member'], ['starting_odometer' => '100']))->toThrow(ModelNotFoundException::class);
-    expect(fn () => $expenses->add($trip4, $ctx['member'], ['expense_category_id' => $otherCat->id, 'expense_date' => now()->toDateString(), 'amount' => '100']))->toThrow(ModelNotFoundException::class);
+    expect(fn () => $expenses->add($trip4, $ctx['member'], ['expense_category_id' => $otherCat->id, 'expense_date' => tripCompanyToday($ctx), 'amount' => '100']))->toThrow(ModelNotFoundException::class);
 });
 
 test('[LEG-OWN-00746..00751] OwnFleet Bilty print renders with/without freight based on role, includes party details and company signature when present', function () {
@@ -484,7 +484,7 @@ test('[LEG-OWN-00746..00751] OwnFleet Bilty print renders with/without freight b
         'workflow_context' => LrWorkflowContext::OwnFleet->value,
         'vehicle_id' => $ctx['vehicle']->id,
         'number_mode' => 'auto',
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'billing_customer_party_id' => $customer->id,
@@ -551,7 +551,7 @@ test('[LEG-OWN-00557, 00564, 00573..00576] trip expense date bounds and trip sea
         'is_active' => true,
     ]);
 
-    $lr1 = tripCreateOwnFleetLr($ctx);
+    $lr1 = tripCreateOwnFleetLr($ctx, '2026-06-10');
     $trip1 = $trips->createFromLorryReceipt($lr1, $ctx['member'], [
         'vehicle_id' => $ctx['vehicle']->id,
         'use_substitute_driver' => true,
@@ -611,7 +611,7 @@ test('[LEG-OWN-00557, 00564, 00573..00576] trip expense date bounds and trip sea
         ->and($inWindowExpense->expense_date->toDateString())->toBe('2026-06-15');
 
     // Second open-ended active trip (started 2026-06-14, no arrival yet).
-    $lr2 = tripCreateOwnFleetLr($ctx);
+    $lr2 = tripCreateOwnFleetLr($ctx, '2026-06-14');
     $openTrip = $trips->createFromLorryReceipt($lr2, $ctx['member'], [
         'vehicle_id' => $ctx['vehicle']->id,
     ]);

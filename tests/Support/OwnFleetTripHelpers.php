@@ -377,8 +377,22 @@ if (! function_exists('tripActivate')) {
     }
 }
 
+if (! function_exists('tripCompanyTimezone')) {
+    function tripCompanyTimezone(Company $company): string
+    {
+        return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';
+    }
+}
+
+if (! function_exists('tripCompanyToday')) {
+    function tripCompanyToday(array $ctx): string
+    {
+        return now(tripCompanyTimezone($ctx['company']))->toDateString();
+    }
+}
+
 if (! function_exists('tripCreateOwnFleetLr')) {
-    function tripCreateOwnFleetLr(array $ctx): LorryReceipt
+    function tripCreateOwnFleetLr(array $ctx, ?string $lrDate = null): LorryReceipt
     {
         $customer = $ctx['billingCustomer'] ?? tripCreateBillingCustomer($ctx);
 
@@ -386,7 +400,7 @@ if (! function_exists('tripCreateOwnFleetLr')) {
             'workflow_context' => LrWorkflowContext::OwnFleet->value,
             'vehicle_id' => $ctx['vehicle']->id,
             'number_mode' => 'auto',
-            'lr_date' => now()->toDateString(),
+            'lr_date' => $lrDate ?? tripCompanyToday($ctx),
             'from_station_id' => $ctx['fromStation']->id,
             'to_station_id' => $ctx['toStation']->id,
             'billing_customer_party_id' => $customer->id,
@@ -483,7 +497,7 @@ if (! function_exists('tripFullyAllocateForInvoice')) {
         $pickup = $movements->addPickup($trip, $ctx['member'], [
             'station_id' => $ctx['fromStation']->id,
             'weight' => '100',
-            'pickup_date' => now()->toDateString(),
+            'pickup_date' => tripCompanyToday($ctx),
         ]);
         $drop = $movements->addDrop($trip, $ctx['member'], [
             'station_id' => $ctx['toStation']->id,

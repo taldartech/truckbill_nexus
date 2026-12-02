@@ -507,7 +507,7 @@ final class TripService
         $timezone = $this->companyTimezone($company);
         $departure = filled($payload['departure_at'] ?? null)
             ? $this->parseCompanyLocalDateTime((string) $payload['departure_at'], $timezone)
-            : CarbonImmutable::now('UTC');
+            : CarbonImmutable::now($timezone)->utc();
 
         return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $starting, $departure): Trip {
             return $this->withTenant($company, $branch, function () use ($trip, $starting, $departure): Trip {

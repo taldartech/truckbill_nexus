@@ -499,25 +499,53 @@ final class TripExpenseService
 
     private function assertExpenseDateInTripWindow(Trip $trip, Company $company, string $expenseDate): void
     {
-        $timezone = $company->timezone ?: 'Asia/Kolkata';
+        $timezone = $this->companyTimezone($company);
+        $trip->loadMissing('lorryReceipt');
+
+        $startDate = $this->tripExpenseStartBusinessDate($trip, $timezone);
+        if ($startDate !== null && $expenseDate < $startDate) {
+            throw ValidationException::withMessages([
+                'expense_date' => "Expense date cannot be earlier than Trip departure date ({$startDate}).",
+            ]);
+        }
+
+        $endDate = $this->tripExpenseEndBusinessDate($trip, $timezone);
+        if ($endDate !== null && $expenseDate > $endDate) {
+            throw ValidationException::withMessages([
+                'expense_date' => "Expense date cannot be later than Trip arrival date ({$endDate}).",
+            ]);
+        }
+    }
+
+    private function companyTimezone(Company $company): string
+    {
+        return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';
+    }
+
+    private function tripExpenseStartBusinessDate(Trip $trip, string $timezone): ?string
+    {
+        if ($trip->lorryReceipt?->lr_date !== null) {
+            return $trip->lorryReceipt->lr_date->toDateString();
+        }
 
         if ($trip->departure_at !== null) {
-            $startDate = CarbonImmutable::instance($trip->departure_at)->timezone($timezone)->toDateString();
-            if ($expenseDate < $startDate) {
-                throw ValidationException::withMessages([
-                    'expense_date' => "Expense date cannot be earlier than Trip departure date ({$startDate}).",
-                ]);
-            }
+            return CarbonImmutable::instance($trip->departure_at)->timezone($timezone)->toDateString();
         }
 
-        if ($trip->actual_arrival_at !== null) {
-            $endDate = CarbonImmutable::instance($trip->actual_arrival_at)->timezone($timezone)->toDateString();
-            if ($expenseDate > $endDate) {
-                throw ValidationException::withMessages([
-                    'expense_date' => "Expense date cannot be later than Trip arrival date ({$endDate}).",
-                ]);
-            }
+        if ($trip->start_at !== null) {
+            return CarbonImmutable::instance($trip->start_at)->timezone($timezone)->toDateString();
         }
+
+        return null;
+    }
+
+    private function tripExpenseEndBusinessDate(Trip $trip, string $timezone): ?string
+    {
+        if ($trip->actual_arrival_at === null) {
+            return null;
+        }
+
+        return CarbonImmutable::instance($trip->actual_arrival_at)->timezone($timezone)->toDateString();
     }
 
     /**
