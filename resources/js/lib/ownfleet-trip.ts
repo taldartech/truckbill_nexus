@@ -774,6 +774,9 @@ export function summarizeRoundTripLegs(
         }
 
         loadedCount += 1;
+        if (!leg.goods_type_id || leg.goods_type_id.trim() === '') {
+            validationIssues.push(`Leg ${index + 1}: select a Goods Type.`);
+        }
         const actual = parseNumeric(leg.actual_weight) ?? 0;
         const charged = parseNumeric(leg.charged_weight) ?? 0;
         const units = parseNumeric(leg.package_count) ?? 0;

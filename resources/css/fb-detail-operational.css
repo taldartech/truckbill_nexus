@@ -611,15 +611,15 @@
     }
 
     .fb-detail-page .card-header.fb-detail-card-header {
-        flex-wrap: nowrap !important;
+        flex-wrap: wrap !important;
         align-items: center !important;
-        justify-content: flex-start !important;
+        justify-content: space-between !important;
     }
 
     .fb-detail-actions {
         width: auto !important;
-        margin-left: 0.35rem !important;
-        justify-content: flex-start;
+        margin-left: auto !important;
+        justify-content: flex-end;
         flex-shrink: 0;
     }
 

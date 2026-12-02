@@ -486,7 +486,6 @@ export function OwnFleetStep1MetricsBar({
                                                 LEGACY_PLANNING_LIMITS.maxMileage,
                                                 2,
                                             ),
-                                        planned_diesel_manually_set: false,
                                     })
                                 }
                                 className={cn(

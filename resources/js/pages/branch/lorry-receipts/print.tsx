@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import type { PrintTemplateProps } from '@/lib/print-template';
@@ -135,6 +136,16 @@ export default function LorryReceiptPrint({
     urls,
     printTemplate,
 }: Props) {
+    const [showFreight, setShowFreight] = useState<boolean>(() => {
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('with_freight')) {
+                return params.get('with_freight') === '1';
+            }
+        }
+        return lorryReceipt.workflow_context !== 'own_fleet';
+    });
+
     const activeCopies: PrintCopy[] =
         copies && copies.length > 0
             ? copies
@@ -164,13 +175,43 @@ export default function LorryReceiptPrint({
                 printTemplate={printTemplate}
                 className="mx-auto max-w-4xl space-y-8 p-6 print:p-0"
             >
-                <div className="flex items-center justify-between gap-3 print:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
                     <Button asChild variant="secondary">
                         <Link href={urls.show}>Back</Link>
                     </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        Print
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <div
+                            className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+                            role="group"
+                            aria-label="Freight display on bilty"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setShowFreight(false)}
+                                className={`rounded px-2.5 py-1 font-medium transition ${
+                                    !showFreight
+                                        ? 'bg-background text-foreground shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                Without freight
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowFreight(true)}
+                                className={`rounded px-2.5 py-1 font-medium transition ${
+                                    showFreight
+                                        ? 'bg-background text-foreground shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                With freight
+                            </button>
+                        </div>
+                        <Button type="button" onClick={() => window.print()}>
+                            Print
+                        </Button>
+                    </div>
                 </div>
 
                 {activeCopies.map((copy, copyIndex) => (
@@ -312,7 +353,7 @@ export default function LorryReceiptPrint({
                                         <th className="py-2 font-medium">
                                             Weight
                                         </th>
-                                        {copy.show_amount ? (
+                                        {copy.show_amount && showFreight ? (
                                             <th className="py-2 font-medium">
                                                 Freight
                                             </th>
@@ -343,7 +384,7 @@ export default function LorryReceiptPrint({
                                                     row.charged_weight,
                                                 )}
                                             </td>
-                                            {copy.show_amount ? (
+                                            {copy.show_amount && showFreight ? (
                                                 <td className="py-2">
                                                     {formatAmount(
                                                         row.freight_amount,
@@ -359,7 +400,13 @@ export default function LorryReceiptPrint({
                         {printedRouteLegs.length > 0 ? (
                             <section>
                                 <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-                                    Round Trip Route Legs
+                                    {lorryReceipt.trip_planning?.trip_type ===
+                                    'round_trip'
+                                        ? 'Round Trip Route Legs'
+                                        : lorryReceipt.trip_planning
+                                                ?.trip_type === 'multi_point'
+                                          ? 'Multi-Point Route Legs'
+                                          : 'Route Legs'}
                                 </h2>
                                 <table className="w-full text-left text-sm">
                                     <thead>
@@ -376,7 +423,7 @@ export default function LorryReceiptPrint({
                                             <th className="py-1.5 font-medium">
                                                 Weight
                                             </th>
-                                            {copy.show_amount ? (
+                                            {copy.show_amount && showFreight ? (
                                                 <th className="py-1.5 font-medium">
                                                     Freight
                                                 </th>
@@ -415,7 +462,7 @@ export default function LorryReceiptPrint({
                                                         ? '0.000 MT'
                                                         : `${formatKgAsMt(leg.actual_weight)} / ${formatKgAsMt(leg.charged_weight)}`}
                                                 </td>
-                                                {copy.show_amount ? (
+                                                {copy.show_amount && showFreight ? (
                                                     <td className="py-1.5">
                                                         {formatAmount(
                                                             leg.freight_amount,
@@ -448,7 +495,7 @@ export default function LorryReceiptPrint({
                             </section>
                         ) : null}
 
-                        {copy.show_amount ? (
+                        {copy.show_amount && showFreight ? (
                             <section className="grid gap-2 border-t border-border pt-4 text-sm md:grid-cols-4">
                                 <p>
                                     Freight total:{' '}

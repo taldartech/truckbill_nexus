@@ -2004,6 +2004,15 @@ export default function LrForm({
                         return;
                     }
                     if (!leg.is_empty_leg) {
+                        if (
+                            !leg.goods_type_id ||
+                            leg.goods_type_id.trim() === ''
+                        ) {
+                            setTripValidationError(
+                                `Stop ${idx + 1}: select a Goods Type.`,
+                            );
+                            return;
+                        }
                         const wt = parseNumeric(leg.actual_weight) ?? 0;
                         const rateVal = parseNumeric(leg.freight_rate) ?? 0;
                         if (wt <= 0) {

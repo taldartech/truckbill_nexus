@@ -333,21 +333,24 @@
     border-color: #d8e9df !important;
 }
 
-.trip-performance-card__header {
+.trip-performance-card__header,
+.ownfleet-legacy-root .trip-performance-card__header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
     border-bottom: 1px solid #d8e9df;
-    background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 60%, #f8fafc 100%);
+    color: #0f172a !important;
+    background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 60%, #f8fafc 100%) !important;
 }
 
-.trip-performance-card__title {
+.trip-performance-card__title,
+.ownfleet-legacy-root .trip-performance-card__title {
     margin: 0;
     font-size: 0.9rem;
     font-weight: 800;
-    color: #0f172a;
+    color: #0f172a !important;
 }
 
 .trip-performance-card__body {
