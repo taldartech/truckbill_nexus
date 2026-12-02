@@ -396,6 +396,107 @@ class BrokerInvoiceController extends Controller
         return redirect()->route('branch.broker.invoices.show', [$brokerInvoice]);
     }
 
+    public function reversePayment(
+        Request $request,
+        BrokerInvoice $brokerInvoice,
+        BrokerInvoicePayment $payment,
+        Company $company,
+        Branch $branch,
+    ): RedirectResponse|JsonResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_CREATE);
+
+        if ($payment->broker_invoice_id !== $brokerInvoice->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'reversal_remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $this->invoices->reversePayment($brokerInvoice, $payment, $actor, $validated['reversal_remark']);
+        } catch (BrokerAuthorizationException|ValidationException $e) {
+            throw $e;
+        } catch (BrokerConflictException|BrokerDomainException $e) {
+            throw ValidationException::withMessages(['reversal_remark' => $e->getMessage()]);
+        }
+
+        return redirect()->route('branch.broker.invoices.show', [$brokerInvoice]);
+    }
+
+    public function printPaymentReceipt(
+        Request $request,
+        BrokerInvoice $brokerInvoice,
+        BrokerInvoicePayment $payment,
+        Company $company,
+        Branch $branch,
+    ): Response {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_PRINT);
+
+        if ($payment->broker_invoice_id !== $brokerInvoice->id) {
+            abort(404);
+        }
+
+        $brokerInvoice->load(['billingCustomer', 'lines.lorryReceipt']);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+
+        $isOwnFleet = $brokerInvoice->lines->contains(
+            fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
+        );
+
+        return Inertia::render(
+            'broker/invoices/payment-receipt-print',
+            [
+                'invoice' => [
+                    'id' => $brokerInvoice->id,
+                    'invoice_number' => $brokerInvoice->invoice_number,
+                    'invoice_date' => $brokerInvoice->invoice_date?->format('d-m-Y'),
+                    'billing_customer_name' => $brokerInvoice->billingCustomer?->name,
+                    'invoice_total' => $this->freightPresentation->presentAmount($brokerInvoice->invoice_total, $maySeeFreight),
+                    'balance_due' => $this->freightPresentation->presentAmount($brokerInvoice->balance_due, $maySeeFreight),
+                    'payment_status' => $brokerInvoice->payment_status->value,
+                    'source_label' => $isOwnFleet ? 'Own Fleet' : 'Broker',
+                ],
+                'payment' => [
+                    'id' => $payment->id,
+                    'receipt_number' => $payment->receipt_number,
+                    'payment_date' => $payment->payment_date?->format('d-m-Y'),
+                    'payment_mode' => $payment->payment_mode ?? '—',
+                    'amount_received' => $this->freightPresentation->presentAmount($payment->amount_received, $maySeeFreight),
+                    'tds_amount' => $this->freightPresentation->presentAmount($payment->tds_amount, $maySeeFreight),
+                    'deduction_amount' => $this->freightPresentation->presentAmount($payment->deduction_amount, $maySeeFreight),
+                    'deduction_reason' => $payment->deduction_reason,
+                    'settled_amount' => $this->freightPresentation->presentAmount(
+                        bcadd(
+                            number_format((float) $payment->amount_received, 2, '.', ''),
+                            bcadd(number_format((float) $payment->tds_amount, 2, '.', ''), number_format((float) $payment->deduction_amount, 2, '.', ''), 2),
+                            2,
+                        ),
+                        $maySeeFreight,
+                    ),
+                    'reference_number' => $payment->reference_number,
+                    'remark' => $payment->remark,
+                ],
+                'company' => [
+                    'name' => $company->name,
+                    'gstin' => $company->gstin,
+                    'branch_name' => $branch->name,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
+                ],
+                'urls' => [
+                    'invoice' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
+                    'payments' => route('branch.payments.index', absolute: false),
+                ],
+            ],
+        );
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -457,6 +558,7 @@ class BrokerInvoiceController extends Controller
             'supply_type' => data_get($invoice->gst_rate_snapshot, 'supply_type'),
             'tax_liability' => data_get($invoice->gst_rate_snapshot, 'tax_liability'),
             'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
+            'tds_basis_freight' => $this->freightPresentation->presentAmount($invoice->tds_basis_freight ?? $invoice->taxable_total, $maySeeFreight),
             'amount_received' => $this->freightPresentation->presentAmount($invoice->amount_received, $maySeeFreight),
             'customer_tds_amount' => $this->freightPresentation->presentAmount($invoice->customer_tds_amount, $maySeeFreight),
             'deduction_total' => $this->freightPresentation->presentAmount($deductionTotal, $maySeeFreight),
@@ -485,6 +587,8 @@ class BrokerInvoiceController extends Controller
                 'deduction_reason' => $payment->deduction_reason,
                 'reference_number' => $payment->reference_number,
                 'remark' => $payment->remark,
+                'print_url' => route('branch.broker.invoices.payments.print', [$invoice->id, $payment->id], absolute: false),
+                'reverse_url' => route('branch.broker.invoices.payments.reverse', [$invoice->id, $payment->id], absolute: false),
             ])->values()->all(),
         ];
     }
@@ -514,6 +618,9 @@ class BrokerInvoiceController extends Controller
             'can_cancel' => $unpaidActive
                 && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CANCEL, $company, $branch),
             'can_record_payment' => $invoice !== null
+                && $invoice->status !== BrokerInvoiceStatus::Cancelled
+                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
+            'can_reverse_payment' => $invoice !== null
                 && $invoice->status !== BrokerInvoiceStatus::Cancelled
                 && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
             'can_print' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_PRINT, $company, $branch),

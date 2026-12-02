@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { Eye } from 'lucide-react';
+import { Eye, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -23,6 +23,7 @@ type PaymentRow = {
     settlement_amount: string;
     payment_mode: string | null;
     invoice_show_url: string | null;
+    receipt_print_url?: string | null;
 };
 
 type Props = {
@@ -119,15 +120,25 @@ export default function PaymentsIndex({ payments }: Props) {
                     emptyTitle="No payments recorded"
                     emptyDescription="Record a payment from a customer invoice."
                     actions={(row) => (
-                        <AppIconAction
-                            icon={Eye}
-                            label="View invoice"
-                            href={
-                                row.invoice_show_url ??
-                                `/trip-invoices/${row.invoice_id}`
-                            }
-                            variant="info"
-                        />
+                        <div className="flex items-center gap-1">
+                            <AppIconAction
+                                icon={Eye}
+                                label="View invoice"
+                                href={
+                                    row.invoice_show_url ??
+                                    `/trip-invoices/${row.invoice_id}`
+                                }
+                                variant="info"
+                            />
+                            {row.receipt_print_url ? (
+                                <AppIconAction
+                                    icon={Printer}
+                                    label="Print receipt"
+                                    href={row.receipt_print_url}
+                                    variant="outline"
+                                />
+                            ) : null}
+                        </div>
                     )}
                 />
             </PageShell>

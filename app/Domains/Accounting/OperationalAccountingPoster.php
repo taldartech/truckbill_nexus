@@ -171,6 +171,23 @@ final class OperationalAccountingPoster
         $this->postBrokerInvoiceIssued($invoice, $actor, allowBypass: $hadPosted);
     }
 
+    public function reverseBrokerInvoicePayment(
+        BrokerInvoicePayment $payment,
+        User $actor,
+        string $remark,
+    ): void {
+        $company = Company::query()->findOrFail($payment->company_id);
+
+        $this->reverseBySource(
+            $company,
+            BrokerInvoicePayment::class,
+            $payment->id,
+            'invoice_payment',
+            $actor,
+            'Reverse customer payment '.$payment->receipt_number.': '.$remark,
+        );
+    }
+
     public function postBrokerInvoicePayment(
         BrokerInvoicePayment $payment,
         BrokerInvoice $invoice,

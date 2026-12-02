@@ -448,7 +448,7 @@ class TripInvoiceController extends Controller
                 ->get()
                 ->map(fn (TripInvoicePayment $payment): array => [
                     'id' => 'trip:'.$payment->id,
-                    'payment_date' => $payment->payment_date->format('d-m-Y'),
+                    'payment_date' => $payment->payment_date->toDateString(),
                     'invoice_number' => $payment->invoice?->invoice_number,
                     'invoice_id' => $payment->trip_invoice_id,
                     'source' => 'own_fleet',
@@ -468,29 +468,41 @@ class TripInvoiceController extends Controller
         if ($canBrokerPayments) {
             $brokerRows = BrokerInvoicePayment::query()
                 ->where('company_id', $company->id)
-                ->whereHas('brokerInvoice', fn ($q) => $q->where('branch_id', $branch->id))
-                ->with(['brokerInvoice'])
+                ->whereNull('deleted_at')
+                ->whereHas('brokerInvoice', fn ($q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
+                ->with(['brokerInvoice.lines.lorryReceipt:id,workflow_context'])
                 ->orderByDesc('payment_date')
                 ->limit(200)
                 ->get()
-                ->map(fn (BrokerInvoicePayment $payment): array => [
-                    'id' => 'broker:'.$payment->id,
-                    'payment_date' => $payment->payment_date?->format('d-m-Y'),
-                    'invoice_number' => $payment->brokerInvoice?->invoice_number,
-                    'invoice_id' => $payment->broker_invoice_id,
-                    'source' => 'broker',
-                    'source_label' => 'Broker',
-                    'amount_received' => $this->freightPresentation->presentAmount($payment->amount_received, $maySeeFreight),
-                    'tds_amount' => $this->freightPresentation->presentAmount($payment->tds_amount, $maySeeFreight),
-                    'settlement_amount' => $this->freightPresentation->presentAmount(
-                        (string) ((float) $payment->amount_received - (float) $payment->tds_amount - (float) $payment->deduction_amount),
-                        $maySeeFreight,
-                    ),
-                    'payment_mode' => $payment->payment_mode,
-                    'invoice_show_url' => $payment->brokerInvoice
-                        ? route('branch.broker.invoices.show', [$payment->brokerInvoice], absolute: false)
-                        : null,
-                ]);
+                ->map(function (BrokerInvoicePayment $payment) use ($maySeeFreight): array {
+                    $isOwnFleet = $payment->brokerInvoice?->lines->contains(
+                        fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
+                    ) ?? false;
+                    $settled = bcadd(
+                        number_format((float) $payment->amount_received, 2, '.', ''),
+                        bcadd(number_format((float) $payment->tds_amount, 2, '.', ''), number_format((float) $payment->deduction_amount, 2, '.', ''), 2),
+                        2,
+                    );
+
+                    return [
+                        'id' => 'broker:'.$payment->id,
+                        'payment_date' => $payment->payment_date?->toDateString(),
+                        'invoice_number' => $payment->brokerInvoice?->invoice_number,
+                        'invoice_id' => $payment->broker_invoice_id,
+                        'source' => $isOwnFleet ? 'own_fleet' : 'broker',
+                        'source_label' => $isOwnFleet ? 'Own Fleet' : 'Broker',
+                        'amount_received' => $this->freightPresentation->presentAmount($payment->amount_received, $maySeeFreight),
+                        'tds_amount' => $this->freightPresentation->presentAmount($payment->tds_amount, $maySeeFreight),
+                        'settlement_amount' => $this->freightPresentation->presentAmount($settled, $maySeeFreight),
+                        'payment_mode' => $payment->payment_mode,
+                        'invoice_show_url' => $payment->brokerInvoice
+                            ? route('branch.broker.invoices.show', [$payment->brokerInvoice], absolute: false)
+                            : null,
+                        'receipt_print_url' => $payment->brokerInvoice
+                            ? route('branch.broker.invoices.payments.print', [$payment->broker_invoice_id, $payment->id], absolute: false)
+                            : null,
+                    ];
+                });
 
             $rows = $rows->merge($brokerRows);
         }
@@ -506,7 +518,7 @@ class TripInvoiceController extends Controller
                 ->get()
                 ->map(fn (PartloadInvoicePayment $payment): array => [
                     'id' => 'partload:'.$payment->id,
-                    'payment_date' => $payment->payment_date->format('d-m-Y'),
+                    'payment_date' => $payment->payment_date->toDateString(),
                     'invoice_number' => $payment->invoice?->invoice_number,
                     'invoice_id' => $payment->partload_invoice_id,
                     'source' => 'partload',

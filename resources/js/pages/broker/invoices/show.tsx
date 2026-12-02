@@ -1,5 +1,5 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, FileText, ReceiptText } from 'lucide-react';
+import { ArrowLeft, FileText, Printer, ReceiptText, RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
@@ -58,6 +58,7 @@ type Props = {
         supply_type?: string | null;
         tax_liability?: string | null;
         invoice_total: string | null;
+        tds_basis_freight?: string | null;
         amount_received: string | null;
         customer_tds_amount: string | null;
         deduction_total?: string | null;
@@ -85,6 +86,8 @@ type Props = {
             deduction_reason?: string | null;
             reference_number: string | null;
             remark: string | null;
+            print_url?: string;
+            reverse_url?: string;
         }>;
     };
     permissions: {
@@ -92,6 +95,7 @@ type Props = {
         can_delete?: boolean;
         can_cancel: boolean;
         can_record_payment: boolean;
+        can_reverse_payment?: boolean;
         can_print?: boolean;
         can_view_freight: boolean;
     };
@@ -671,6 +675,74 @@ function PaymentsPanel({
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
     const [submitting, setSubmitting] = useState(false);
     const [receipt, setReceipt] = useState<ReceiptReview | null>(null);
+    const [reverseTarget, setReverseTarget] = useState<
+        Props['invoice']['payments'][number] | null
+    >(null);
+    const [reversalRemark, setReversalRemark] = useState('');
+    const [reversing, setReversing] = useState(false);
+    const [reversalError, setReversalError] = useState<string | null>(null);
+
+    const todayIso = new Date().toLocaleDateString('en-CA');
+    const tdsBasis = Number(invoice.tds_basis_freight ?? invoice.taxable_total ?? 0);
+    const remainingBalance = Number(invoice.balance_due ?? 0);
+
+    const applyTdsPercent = (percent: number) => {
+        const tdsInput = document.getElementById('tds_amount') as HTMLInputElement | null;
+        const amtInput = document.getElementById('amount_received') as HTMLInputElement | null;
+        const dedInput = document.getElementById('deduction_amount') as HTMLInputElement | null;
+        if (!tdsInput) {
+            return;
+        }
+        const computedTds = Math.round(tdsBasis * (percent / 100) * 100) / 100;
+        tdsInput.value = computedTds.toFixed(2);
+        if (amtInput) {
+            const ded = Number(dedInput?.value || 0);
+            const net = Math.max(0, Math.round((remainingBalance - computedTds - ded) * 100) / 100);
+            amtInput.value = net.toFixed(2);
+        }
+    };
+
+    const fillNetAmount = () => {
+        const tdsInput = document.getElementById('tds_amount') as HTMLInputElement | null;
+        const dedInput = document.getElementById('deduction_amount') as HTMLInputElement | null;
+        const amtInput = document.getElementById('amount_received') as HTMLInputElement | null;
+        if (!amtInput) {
+            return;
+        }
+        const tds = Number(tdsInput?.value || 0);
+        const ded = Number(dedInput?.value || 0);
+        const net = Math.max(0, Math.round((remainingBalance - tds - ded) * 100) / 100);
+        amtInput.value = net.toFixed(2);
+    };
+
+    const submitReversal = () => {
+        if (!reverseTarget?.reverse_url) {
+            return;
+        }
+        if (reversalRemark.trim() === '') {
+            setReversalError('Reversal reason is required.');
+            return;
+        }
+        setReversing(true);
+        setReversalError(null);
+        router.post(
+            reverseTarget.reverse_url,
+            { reversal_remark: reversalRemark.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setReverseTarget(null);
+                    setReversalRemark('');
+                },
+                onError: (errs) => {
+                    setReversalError(
+                        errs.reversal_remark ?? 'Unable to reverse payment.',
+                    );
+                },
+                onFinish: () => setReversing(false),
+            },
+        );
+    };
 
     const openConfirmation = (form: HTMLFormElement) => {
         const data = new FormData(form);
@@ -709,13 +781,14 @@ function PaymentsPanel({
                             <th className="px-3 py-2">TDS</th>
                             <th className="px-3 py-2">Deduction</th>
                             <th className="px-3 py-2">Reference</th>
+                            <th className="px-3 py-2 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {invoice.payments.length === 0 ? (
                             <tr>
                                 <td
-                                    colSpan={7}
+                                    colSpan={8}
                                     className="px-3 py-6 text-center text-muted-foreground"
                                 >
                                     No payments recorded.
@@ -753,6 +826,41 @@ function PaymentsPanel({
                                     <td className="px-3 py-2">
                                         {p.reference_number ?? '—'}
                                     </td>
+                                    <td className="px-3 py-2 text-right">
+                                        <div className="inline-flex items-center gap-1">
+                                            {p.print_url ? (
+                                                <Button
+                                                    asChild
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs"
+                                                >
+                                                    <Link href={p.print_url}>
+                                                        <Printer className="mr-1 size-3.5" />
+                                                        Receipt
+                                                    </Link>
+                                                </Button>
+                                            ) : null}
+                                            {permissions.can_reverse_payment &&
+                                            !cancelled &&
+                                            p.reverse_url ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+                                                    onClick={() => {
+                                                        setReversalRemark('');
+                                                        setReversalError(null);
+                                                        setReverseTarget(p);
+                                                    }}
+                                                >
+                                                    <RotateCcw className="mr-1 size-3.5" />
+                                                    Reverse
+                                                </Button>
+                                            ) : null}
+                                        </div>
+                                    </td>
                                 </tr>
                             ))
                         )}
@@ -762,6 +870,7 @@ function PaymentsPanel({
 
             {permissions.can_record_payment && !cancelled && (
                 <Form
+                    key={invoice.balance_due ?? '0'}
                     id="broker-invoice-payment-form"
                     action={urls.payment}
                     method="post"
@@ -799,9 +908,18 @@ function PaymentsPanel({
                                 </span>
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="amount_received" required>
-                                    Amount received
-                                </Label>
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label htmlFor="amount_received" required>
+                                        Amount received
+                                    </Label>
+                                    <button
+                                        type="button"
+                                        onClick={fillNetAmount}
+                                        className="text-xs font-medium text-[#2D8CFF] hover:underline"
+                                    >
+                                        Fill Net
+                                    </button>
+                                </div>
                                 <input
                                     id="amount_received"
                                     name="amount_received"
@@ -816,7 +934,38 @@ function PaymentsPanel({
                                 <InputError message={errors.amount_received} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="tds_amount">Customer TDS</Label>
+                                <Label htmlFor="payment_date">
+                                    Payment date
+                                </Label>
+                                <input
+                                    id="payment_date"
+                                    name="payment_date"
+                                    type="date"
+                                    defaultValue={todayIso}
+                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                />
+                                <InputError message={errors.payment_date} />
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label htmlFor="tds_amount">Customer TDS</Label>
+                                    <div className="flex items-center gap-1.5 text-xs">
+                                        <button
+                                            type="button"
+                                            onClick={() => applyTdsPercent(1)}
+                                            className="rounded border border-border px-1.5 py-0.5 font-medium hover:bg-muted"
+                                        >
+                                            1%
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => applyTdsPercent(2)}
+                                            className="rounded border border-border px-1.5 py-0.5 font-medium hover:bg-muted"
+                                        >
+                                            2%
+                                        </button>
+                                    </div>
+                                </div>
                                 <input
                                     id="tds_amount"
                                     name="tds_amount"
@@ -969,6 +1118,57 @@ function PaymentsPanel({
                         testId="customer-receipt-summary"
                         items={receiptSummary(invoice.balance_due, receipt)}
                     />
+                </ConfirmationDialog>
+            ) : null}
+            {reverseTarget ? (
+                <ConfirmationDialog
+                    open={true}
+                    onOpenChange={(open) => {
+                        if (!open && !reversing) {
+                            setReverseTarget(null);
+                        }
+                    }}
+                    title={`Reverse Receipt #${reverseTarget.receipt_number ?? ''}`}
+                    description="Reversing this payment will restore the invoice balance and reverse the accounting receipt voucher."
+                    confirmLabel="Confirm Reversal"
+                    tone="cancel"
+                    processing={reversing}
+                    onConfirm={submitReversal}
+                >
+                    <div className="space-y-3 text-sm">
+                        <div className="rounded-md bg-muted/40 p-3">
+                            <p>
+                                Received:{' '}
+                                <strong>
+                                    {formatAmount(
+                                        reverseTarget.amount_received,
+                                    )}
+                                </strong>
+                            </p>
+                            <p>
+                                Customer TDS:{' '}
+                                <strong>
+                                    {formatAmount(reverseTarget.tds_amount)}
+                                </strong>
+                            </p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="reversal_remark" required>
+                                Reversal reason
+                            </Label>
+                            <input
+                                id="reversal_remark"
+                                type="text"
+                                value={reversalRemark}
+                                onChange={(e) =>
+                                    setReversalRemark(e.target.value)
+                                }
+                                placeholder="e.g. Cheque bounced / entered wrong account"
+                                className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                            />
+                            <InputError message={reversalError ?? undefined} />
+                        </div>
+                    </div>
                 </ConfirmationDialog>
             ) : null}
         </div>

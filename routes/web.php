@@ -496,6 +496,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/broker/invoices/{brokerInvoice}/print', [BrokerInvoiceController::class, 'print'])->name('branch.broker.invoices.print');
             Route::post('/broker/invoices/{brokerInvoice}/cancel', [BrokerInvoiceController::class, 'cancel'])->name('branch.broker.invoices.cancel');
             Route::post('/broker/invoices/{brokerInvoice}/payments', [BrokerInvoiceController::class, 'storePayment'])->name('branch.broker.invoices.payments.store');
+            Route::post('/broker/invoices/{brokerInvoice}/payments/{payment}/reverse', [BrokerInvoiceController::class, 'reversePayment'])->name('branch.broker.invoices.payments.reverse');
+            Route::get('/broker/invoices/{brokerInvoice}/payments/{payment}/print', [BrokerInvoiceController::class, 'printPaymentReceipt'])->name('branch.broker.invoices.payments.print');
         });
 
         Route::middleware('company.capability:broker.linked_bilties')->group(function () {
@@ -679,7 +681,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/trips/{trip}/allocations', [TripController::class, 'storeAllocation'])->name('branch.trips.allocations.store');
             Route::delete('/trips/{trip}/allocations/{allocation}', [TripController::class, 'destroyAllocation'])->name('branch.trips.allocations.destroy');
             Route::post('/trips/{trip}/expenses', [TripController::class, 'storeExpense'])->name('branch.trips.expenses.store');
+            Route::patch('/trips/{trip}/expenses/{expense}', [TripController::class, 'updateExpense'])->name('branch.trips.expenses.update');
             Route::delete('/trips/{trip}/expenses/{expense}', [TripController::class, 'destroyExpense'])->name('branch.trips.expenses.destroy');
+            Route::get('/trips/{trip}/driver-settlement/print', [TripController::class, 'printDriverSettlement'])->name('branch.trips.driver-settlement.print');
         });
 
         Route::middleware('company.capability:customer_invoices')->group(function () {

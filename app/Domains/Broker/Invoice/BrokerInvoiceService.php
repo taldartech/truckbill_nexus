@@ -992,6 +992,115 @@ final class BrokerInvoiceService
         });
     }
 
+    public function reversePayment(
+        BrokerInvoice $invoice,
+        BrokerInvoicePayment $payment,
+        User $actor,
+        string $reason,
+    ): BrokerInvoice {
+        $company = Company::query()->findOrFail($invoice->company_id);
+        $branch = Branch::query()->findOrFail($invoice->branch_id);
+        $this->assertCanCreate($actor, $company, $branch);
+        $this->assertBrokerEntitled($company);
+
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reversal_remark' => 'Reversal reason is required.']);
+        }
+
+        return $this->auditedTransaction->run(function () use ($invoice, $payment, $company, $actor, $reason): BrokerInvoice {
+            return $this->withTenant($company, Branch::query()->findOrFail($invoice->branch_id), function () use ($invoice, $payment, $actor, $reason): BrokerInvoice {
+                $locked = BrokerInvoice::query()
+                    ->whereKey($invoice->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($locked->status === BrokerInvoiceStatus::Cancelled) {
+                    throw new BrokerConflictException('Payments cannot be reversed on cancelled invoices.');
+                }
+
+                $lockedPayment = BrokerInvoicePayment::query()
+                    ->whereKey($payment->id)
+                    ->where('broker_invoice_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $before = $locked->toArray();
+                $paymentBefore = $lockedPayment->toArray();
+
+                $this->accounting->reverseBrokerInvoicePayment($lockedPayment, $actor, $reason);
+
+                $lockedPayment->forceFill([
+                    'remark' => trim(($lockedPayment->remark ? $lockedPayment->remark.' | ' : '').'Reversed: '.$reason),
+                ])->save();
+                $lockedPayment->delete();
+
+                $activePayments = BrokerInvoicePayment::query()
+                    ->where('broker_invoice_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->get();
+
+                $newReceived = '0.00';
+                $newTds = '0.00';
+                $newSettled = '0.00';
+                foreach ($activePayments as $row) {
+                    $rowReceived = $this->storedDecimal($row->amount_received);
+                    $rowTds = $this->storedDecimal($row->tds_amount);
+                    $rowDeduction = $this->storedDecimal($row->deduction_amount);
+                    $newReceived = bcadd($newReceived, $rowReceived, 2);
+                    $newTds = bcadd($newTds, $rowTds, 2);
+                    $newSettled = bcadd($newSettled, bcadd($rowReceived, bcadd($rowTds, $rowDeduction, 2), 2), 2);
+                }
+
+                $invoiceTotal = $this->storedDecimal($locked->invoice_total);
+                $newBalance = bcsub($invoiceTotal, $newSettled, 2);
+                if (bccomp($newBalance, '0', 2) === -1) {
+                    $newBalance = '0.00';
+                }
+
+                $paymentStatus = BrokerInvoicePaymentStatus::Partial;
+                $invoiceStatus = BrokerInvoiceStatus::Issued;
+                if (bccomp($newBalance, '0', 2) === 0 && bccomp($invoiceTotal, '0', 2) === 1) {
+                    $paymentStatus = BrokerInvoicePaymentStatus::Paid;
+                    $invoiceStatus = BrokerInvoiceStatus::Paid;
+                } elseif (bccomp($newSettled, '0', 2) === 0) {
+                    $paymentStatus = BrokerInvoicePaymentStatus::Unpaid;
+                }
+
+                $locked->forceFill([
+                    'amount_received' => $newReceived,
+                    'customer_tds_amount' => $newTds,
+                    'balance_due' => $newBalance,
+                    'payment_status' => $paymentStatus->value,
+                    'status' => $invoiceStatus,
+                    'charges_locked_at' => $activePayments->isEmpty() ? null : $locked->charges_locked_at,
+                ])->save();
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    BrokerInvoicePayment::class,
+                    $lockedPayment->id,
+                    remark: 'Reverse Broker customer invoice payment: '.$reason,
+                    before: $paymentBefore,
+                    after: null,
+                );
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    BrokerInvoice::class,
+                    $locked->id,
+                    remark: 'Recalculate invoice after payment reversal: '.$reason,
+                    before: $before,
+                    after: $locked->fresh(['payments'])?->toArray(),
+                );
+
+                return $locked->fresh(['payments']) ?? $locked;
+            });
+        });
+    }
+
     public function cancel(BrokerInvoice $invoice, User $actor, string $reason): BrokerInvoice
     {
         $company = Company::query()->findOrFail($invoice->company_id);
