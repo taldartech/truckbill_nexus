@@ -70,6 +70,7 @@
         ],
         "ci:preflight": [
             "Composer\\Config::disableProcessTimeout",
+            "@php -r '$port = getenv(\"NEXUS_TEST_DB_PORT\") ?: (getenv(\"CI\") ? \"\" : ((($sock = @fsockopen(\"127.0.0.1\", 5433, $e, $s, 0.2)) !== false) ? (fclose($sock) || true ? \"5433\" : \"5433\") : \"\")); if ($port !== \"\") { putenv(\"NEXUS_TEST_DB_PORT={$port}\"); $_SERVER[\"NEXUS_TEST_DB_PORT\"] = $port; }'",
             "@lint:check",
             "@types:check",
             "@php artisan wayfinder:generate --with-form --no-interaction",
@@ -80,9 +81,14 @@
         ],
         "test:preflight": [
             "Composer\\Config::disableProcessTimeout",
+            "@php -r '$port = getenv(\"NEXUS_TEST_DB_PORT\") ?: (getenv(\"CI\") ? \"\" : ((($sock = @fsockopen(\"127.0.0.1\", 5433, $e, $s, 0.2)) !== false) ? (fclose($sock) || true ? \"5433\" : \"5433\") : \"\")); if ($port !== \"\") { putenv(\"NEXUS_TEST_DB_PORT={$port}\"); $_SERVER[\"NEXUS_TEST_DB_PORT\"] = $port; }'",
+            "@test:fast",
             "@test:certification-focused",
             "@php artisan test --compact tests/Feature/Accounting/TallyExportStructureTest.php",
             "@php artisan test --compact tests/Feature/OwnFleet/TripExpenseBusinessDateTimezoneTest.php",
+            "@php artisan test --compact tests/Feature/Phase5/OwnFleetTripCancelDeleteTest.php",
+            "@php artisan test --compact tests/Feature/Phase5/OwnFleetTripExpenseTest.php",
+            "@php artisan test --compact tests/Feature/Financial/FinancialInvariantsTest.php --filter='own fleet'",
             "@php artisan test --compact tests/LegacyParity/OwnFleet/LegacyOwnFleetTripsAndDieselParityTest.php --filter='expense date bounds|diesel variance'"
         ],
         "types:check": [
@@ -102,7 +108,7 @@
         ],
         "test:certification-focused": [
             "Composer\\Config::disableProcessTimeout",
-            "@php artisan test --parallel --processes=8 --compact --testsuite=CertificationFocused"
+            "@php -r '$port = getenv(\"NEXUS_TEST_DB_PORT\") ?: (getenv(\"CI\") ? \"\" : ((($sock = @fsockopen(\"127.0.0.1\", 5433, $e, $s, 0.2)) !== false) ? (fclose($sock) || true ? \"5433\" : \"5433\") : \"\")); if ($port !== \"\") { putenv(\"NEXUS_TEST_DB_PORT={$port}\"); $_SERVER[\"NEXUS_TEST_DB_PORT\"] = $port; } passthru(\"php artisan test --parallel --processes=8 --compact --configuration=phpunit.certification-focused.xml\", $c); exit($c);'"
         ],
         "test:concurrency": [
             "Composer\\Config::disableProcessTimeout",
