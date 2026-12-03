@@ -15,7 +15,8 @@ use App\Models\PrintTemplateConfiguration;
 final class PrintTemplateResolver
 {
     public function __construct(
-        private readonly PrintTemplateRegistry $registry = new PrintTemplateRegistry,
+        private readonly PrintTemplateRegistry $registry,
+        private readonly PrintTemplateEntitlement $entitlement,
     ) {}
 
     /**
@@ -39,6 +40,10 @@ final class PrintTemplateResolver
         $fallbackKey = $systemDefaultKey ?? $document['default'];
 
         $templateKey = $this->resolveTemplateKey($company, $branch, $type, $fallbackKey);
+        if (! $this->entitlement->templateVisible($company, $type, $templateKey)) {
+            $templateKey = $this->firstEntitledTemplateKey($company, $document, $fallbackKey);
+        }
+
         $definition = $this->registry->templateDefinition($type, $templateKey)
             ?? $this->registry->templateDefinition($type, $document['default']);
 
@@ -122,5 +127,30 @@ final class PrintTemplateResolver
             ->exists();
 
         return $companyExists ? 'company_default' : 'system_default';
+    }
+
+    /**
+     * @param  array{
+     *     type: string,
+     *     label: string,
+     *     description: string,
+     *     default: string,
+     *     branch_overridable: bool,
+     *     templates: list<array{key: string, name: string, description: string, inertia_page: string, layout_variant: string|null, preview_tone: string}>
+     * }  $document
+     */
+    private function firstEntitledTemplateKey(Company $company, array $document, string $fallbackKey): string
+    {
+        if ($this->entitlement->templateVisible($company, $document['type'], $fallbackKey)) {
+            return $fallbackKey;
+        }
+
+        foreach ($document['templates'] as $template) {
+            if ($this->entitlement->templateVisible($company, $document['type'], $template['key'])) {
+                return $template['key'];
+            }
+        }
+
+        return $document['default'];
     }
 }

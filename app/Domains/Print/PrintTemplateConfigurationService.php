@@ -13,7 +13,8 @@ use InvalidArgumentException;
 final class PrintTemplateConfigurationService
 {
     public function __construct(
-        private readonly PrintTemplateRegistry $registry = new PrintTemplateRegistry,
+        private readonly PrintTemplateRegistry $registry,
+        private readonly PrintTemplateEntitlement $entitlement,
     ) {}
 
     public function save(
@@ -33,6 +34,10 @@ final class PrintTemplateConfigurationService
 
         if ($this->registry->templateDefinition($documentType, $templateKey) === null) {
             throw new InvalidArgumentException('Unknown template selection.');
+        }
+
+        if (! $this->entitlement->templateVisible($company, $documentType, $templateKey)) {
+            throw new InvalidArgumentException('This template is not available for the company subscription.');
         }
 
         return PrintTemplateConfiguration::query()->updateOrCreate(
@@ -68,10 +73,27 @@ final class PrintTemplateConfigurationService
      */
     public function presentCompanyConfiguration(Company $company, ?Branch $branch): array
     {
-        $resolver = new PrintTemplateResolver($this->registry);
+        $resolver = app(PrintTemplateResolver::class);
         $rows = [];
 
         foreach ($this->registry->documents() as $document) {
+            if (! $this->entitlement->documentVisible($company, $document['type'])) {
+                continue;
+            }
+
+            $templates = array_values(array_filter(
+                $document['templates'],
+                fn (array $template): bool => $this->entitlement->templateVisible(
+                    $company,
+                    $document['type'],
+                    $template['key'],
+                ),
+            ));
+
+            if ($templates === []) {
+                continue;
+            }
+
             $resolved = $resolver->resolve($company, $branch, $document['type']);
 
             $rows[] = [
@@ -79,7 +101,7 @@ final class PrintTemplateConfigurationService
                 'label' => $document['label'],
                 'description' => $document['description'],
                 'branch_overridable' => $document['branch_overridable'],
-                'templates' => $document['templates'],
+                'templates' => $templates,
                 'resolved' => $resolved,
             ];
         }

@@ -17,3 +17,13 @@
 | Payment receipt / driver settlement PDFs     | Partial        | Pending       | —               | No dedicated print endpoints yet                   |
 
 Resolution hierarchy: branch override → company default → system default (`PrintTemplateResolver`).
+
+## Subscription-aware owner configuration
+
+| Surface                       | Status                                                                |
+| ----------------------------- | --------------------------------------------------------------------- |
+| Document visibility by module | **Implemented** — `config/print_template_entitlements.php`            |
+| Template variant filtering    | **Implemented** — e.g. partload/legacy bilty variants                 |
+| Owner save guard              | **Implemented** — `PrintTemplateConfigurationService::save()`         |
+| Runtime resolution fallback   | **Implemented** — `PrintTemplateResolver` drops ineligible saved keys |
+| Regression                    | `tests/Feature/Print/PrintTemplateSubscriptionEntitlementTest.php`    |
