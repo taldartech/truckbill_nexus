@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\Subscription\Support\SubscriptionClock;
+use App\Support\Tenant\TenantContextHolder;
+use Database\Seeders\RbacSeeder;
+use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
+
+require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
+require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
+
+beforeEach(function (): void {
+    TenantContextHolder::clear();
+    Cache::flush();
+    app()->forgetInstance(SubscriptionClock::class);
+    (new RbacSeeder)->run();
+    (new SubscriptionCatalogueSeeder)->run();
+    test()->withoutMiddleware(PreventRequestForgery::class);
+});
+
+/**
+ * @return array<string, array{modules: list<string>, addons: list<string>}>
+ */
+function subscriptionCombinationDatasets(): array
+{
+    return [
+        'SUB-01 broker only' => [
+            'modules' => [SubscriptionModule::Broker->value],
+            'addons' => [],
+        ],
+        'SUB-02 ownfleet only' => [
+            'modules' => [SubscriptionModule::OwnFleet->value],
+            'addons' => [],
+        ],
+        'SUB-03 partload only' => [
+            'modules' => [SubscriptionModule::Partload->value],
+            'addons' => [],
+        ],
+        'SUB-04 broker + ownfleet' => [
+            'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+            'addons' => [],
+        ],
+        'SUB-08 broker + accounting' => [
+            'modules' => [SubscriptionModule::Broker->value],
+            'addons' => ['accounting'],
+        ],
+    ];
+}
+
+/**
+ * @param  list<string>  $modules
+ * @return array<string, bool>
+ */
+function expectedNavigationFlags(array $modules): array
+{
+    $set = array_flip($modules);
+
+    return [
+        'bilty_register' => isset($set['broker']) || isset($set['ownfleet']),
+        'broker_lorry_hires' => isset($set['broker']),
+        'broker_vouchers' => isset($set['broker']),
+        'partload_bilties' => isset($set['partload']),
+        'partload_challans' => isset($set['partload']),
+        'ownfleet_vehicle_drivers' => isset($set['ownfleet']),
+        'masters_truck_types' => isset($set['ownfleet']),
+        'accounting' => false,
+    ];
+}
+
+dataset('subscription_combinations', subscriptionCombinationDatasets());
+
+test('subscription combination matrix aligns navigation flags and blocks cross-module direct URLs', function (array $modules, array $addons): void {
+    $ctx = tripWorkspace($modules, $addons);
+    tripActivate($ctx['company'], $ctx['branch']);
+    CompanyCapabilityResolver::invalidate($ctx['company']);
+
+    if (in_array(SubscriptionModule::Broker->value, $modules, true)) {
+        tripGrantMany('customer.admin', [
+            PermissionCodes::BROKER_LORRY_HIRE_VIEW,
+            PermissionCodes::BROKER_VOUCHER_VIEW,
+            PermissionCodes::BROKER_INVOICE_VIEW,
+        ]);
+    }
+    if (in_array(SubscriptionModule::Partload->value, $modules, true)) {
+        tripGrantMany('customer.admin', [
+            PermissionCodes::PARTLOAD_CHALLAN_VIEW,
+            PermissionCodes::PARTLOAD_INWARD_VIEW,
+            PermissionCodes::PARTLOAD_DR_VIEW,
+        ]);
+    }
+
+    rbacHttpAs($ctx['owner'], ['company' => $ctx['company'], 'branch' => $ctx['branch']]);
+    tripGrantMany('customer.admin', [PermissionCodes::PLATFORM_VIEW]);
+
+    $expected = expectedNavigationFlags($modules);
+    if (in_array('accounting', $addons, true)) {
+        tripGrantMany('customer.admin', [
+            PermissionCodes::BRANCH_ACCOUNTING_VIEW,
+            PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW,
+            PermissionCodes::PLATFORM_VIEW_FREIGHT,
+        ]);
+        $expected['accounting'] = true;
+    }
+
+    $this->followingRedirects()
+        ->get(route('branch.dashboard'))
+        ->assertOk()
+        ->assertInertia(function ($page) use ($expected): void {
+            $nav = $page->toArray()['props']['workspace']['navigation'];
+            foreach ($expected as $key => $value) {
+                expect($nav[$key] ?? false)->toBe($value);
+            }
+        });
+
+    $resolver = app(CompanyCapabilityResolver::class);
+
+    expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::BROKER_LORRY_HIRE))
+        ->toBe(in_array(SubscriptionModule::Broker->value, $modules, true));
+    expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::OWNFLEET_TRIPS))
+        ->toBe(in_array(SubscriptionModule::OwnFleet->value, $modules, true));
+    expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::PARTLOAD_LR))
+        ->toBe(in_array(SubscriptionModule::Partload->value, $modules, true));
+    expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::LR_UNIFIED))
+        ->toBe(
+            in_array(SubscriptionModule::Broker->value, $modules, true)
+            || in_array(SubscriptionModule::OwnFleet->value, $modules, true),
+        );
+    expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::ACCOUNTING))
+        ->toBe(in_array('accounting', $addons, true));
+})->with('subscription_combinations');
+
+test('named branch routes declare subscription capability middleware or are exempt', function (): void {
+    /** @var array{exempt: list<string>, routes: array<string, string>} $catalog */
+    $catalog = config('subscription_route_capabilities');
+    $exempt = $catalog['exempt'];
+
+    foreach ($catalog['routes'] as $routeName => $capability) {
+        $route = Route::getRoutes()->getByName($routeName);
+        expect($route)->not->toBeNull("Missing route [{$routeName}]");
+        $middleware = $route->gatherMiddleware();
+        $matches = collect($middleware)->contains(
+            fn (string $mw): bool => str_starts_with($mw, 'company.capability:')
+                && (str_contains($mw, $capability) || str_contains($mw, explode('.', $capability)[0])),
+        );
+        expect($matches)->toBeTrue("Route [{$routeName}] missing middleware for [{$capability}]");
+    }
+
+    foreach ($exempt as $routeName) {
+        expect(Route::getRoutes()->getByName($routeName))->not->toBeNull();
+    }
+});

@@ -48,6 +48,12 @@
 
 Automated subscription combination companies and browser matrices are **Pending** in `PRODUCTION_READINESS_REGISTER.md`. This document tracks authoritative capability IDs; certification rows will reference Pest/Playwright evidence.
 
+## Named route catalog
+
+Authoritative sample map: `config/subscription_route_capabilities.php`  
+Regression tests: `tests/Feature/Subscription/SubscriptionCombinationMatrixTest.php`  
+Broader HTTP matrix: `tests/Feature/EntitlementAndDriverWorkflowTest.php`, `tests/Feature/Subscription/BrokerActivationAndEntitlementMatrixTest.php`
+
 ## Related code
 
 - `app/Domains/Subscription/Entitlement/CompanyCapabilities.php`
