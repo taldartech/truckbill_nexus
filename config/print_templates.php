@@ -67,7 +67,7 @@ return [
                     'name' => 'Partload bilty shell',
                     'description' => 'Partload module print wrapper around the unified LR layout.',
                     'inertia_page' => 'partload/bilties/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'sky',
                 ],
             ],
@@ -163,7 +163,7 @@ return [
                     'name' => 'Partload invoice',
                     'description' => 'Partload customer invoice layout.',
                     'inertia_page' => 'branch/partload/invoices/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'green',
                 ],
             ],
@@ -203,7 +203,7 @@ return [
                     'name' => 'Standard challan',
                     'description' => 'Default partload challan.',
                     'inertia_page' => 'partload/challans/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'rose',
                 ],
                 [
@@ -227,7 +227,7 @@ return [
                     'name' => 'Standard main challan',
                     'description' => 'Default main challan layout.',
                     'inertia_page' => 'partload/main-challans/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'fuchsia',
                 ],
                 [
@@ -251,7 +251,7 @@ return [
                     'name' => 'Standard delivery receipt',
                     'description' => 'Default delivery receipt layout.',
                     'inertia_page' => 'partload/delivery-receipts/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'cyan',
                 ],
                 [
@@ -347,7 +347,7 @@ return [
                     'name' => 'Grouped by destination',
                     'description' => 'Default loading report grouping.',
                     'inertia_page' => 'partload/loading-reports/print',
-                    'layout_variant' => null,
+                    'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'amber',
                 ],
                 [

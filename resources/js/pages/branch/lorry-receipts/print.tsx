@@ -1,8 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
-import type { PrintTemplateProps } from '@/lib/print-template';
+import {
+    isLegacyPartloadLayout,
+    type PrintTemplateProps,
+} from '@/lib/print-template';
 import {
     formatAmount,
     formatKgAsMt,
@@ -39,8 +43,10 @@ type LorryReceipt = {
     to_station_name: string | null;
     consignor_name: string | null;
     consignor_gstin?: string | null;
+    consignor_contact_number?: string | null;
     consignee_name: string | null;
     consignee_gstin?: string | null;
+    consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
     billing_customer_name?: string | null;
     vehicle_registration?: string | null;
@@ -502,6 +508,16 @@ export default function LorryReceiptPrint({
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
     const isLegacyModern = isLegacyModernA || isLegacyModernC;
+    const isLegacyPartload =
+        isLegacyPartloadLayout(printTemplate) &&
+        lorryReceipt.workflow_context === 'partload';
+
+    const copyPages: PrintCopy[][] = [];
+    if (isLegacyPartload) {
+        for (let index = 0; index < activeCopies.length; index += 2) {
+            copyPages.push(activeCopies.slice(index, index + 2));
+        }
+    }
 
     const renderLegacyCopy = (copy: PrintCopy, sheetClass: string) => (
         <article
@@ -527,9 +543,11 @@ export default function LorryReceiptPrint({
             <PrintDocumentShell
                 printTemplate={printTemplate}
                 className={
-                    isLegacyModern
-                        ? 'mx-auto max-w-4xl p-6 print:max-w-none print:p-0'
-                        : 'mx-auto max-w-4xl space-y-8 p-6 print:p-0'
+                    isLegacyPartload
+                        ? 'mx-auto max-w-5xl p-6 print:max-w-none print:p-0'
+                        : isLegacyModern
+                          ? 'mx-auto max-w-4xl p-6 print:max-w-none print:p-0'
+                          : 'mx-auto max-w-4xl space-y-8 p-6 print:p-0'
                 }
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -571,7 +589,28 @@ export default function LorryReceiptPrint({
                     </div>
                 </div>
 
-                {isLegacyModern ? (
+                {isLegacyPartload
+                    ? copyPages.map((pageCopies, pageIndex) => (
+                          <div
+                              key={`pl-page-${pageIndex}`}
+                              className="pl-bilty-page"
+                          >
+                              {pageCopies.map((copy) => (
+                                  <LegacyPartloadBiltyCopy
+                                      key={copy.key}
+                                      copy={copy}
+                                      company={company}
+                                      branch={branch}
+                                      lorryReceipt={lorryReceipt}
+                                      showFreight={showFreight}
+                                      gstSummary={gstSummary}
+                                  />
+                              ))}
+                          </div>
+                      ))
+                    : null}
+
+                {isLegacyModern && !isLegacyPartload ? (
                     isLegacyModernC ? (
                         <div className="lr-theme-c lr-bilty-page-pair">
                             {activeCopies.map((copy, copyIndex) => (
@@ -594,7 +633,7 @@ export default function LorryReceiptPrint({
                     )
                 ) : null}
 
-                {!isLegacyModern
+                {!isLegacyModern && !isLegacyPartload
                     ? activeCopies.map((copy, copyIndex) => (
                           <article
                               key={copy.key}

@@ -1,10 +1,17 @@
-import { Head, Link } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
+import { Head } from '@inertiajs/react';
+import {
+    PartloadLegacyCompanyHeader,
+    PartloadLegacyPrintShell,
+} from '@/components/partload/partload-legacy-print-chrome';
 import {
     formatAmount,
     formatKgAsMt,
     formatQuantity,
 } from '@/lib/display-format';
+import {
+    isLegacyPartloadLayout,
+    type PrintTemplateProps,
+} from '@/lib/print-template';
 
 type Props = {
     company: {
@@ -52,6 +59,7 @@ type Props = {
         }>;
     };
     urls: { show: string };
+    printTemplate?: PrintTemplateProps;
 };
 
 export default function PartloadChallanPrint({
@@ -59,98 +67,88 @@ export default function PartloadChallanPrint({
     branch,
     challan,
     urls,
+    printTemplate,
 }: Props) {
+    const legacy = isLegacyPartloadLayout(printTemplate);
+
     return (
         <>
             <Head title={`Print Challan ${challan.challan_number}`} />
-            <div className="mx-auto max-w-5xl space-y-6 p-6 print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary">
-                        <Link href={urls.show}>Back</Link>
-                    </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        Print
-                    </Button>
-                </div>
+            <PartloadLegacyPrintShell
+                printTemplate={printTemplate}
+                backHref={urls.show}
+                printLabel="Print Challan"
+            >
+                <PartloadLegacyCompanyHeader
+                    company={company}
+                    branch={branch}
+                    documentTitle="CHALLAN"
+                    subtitle={`Challan No. ${challan.challan_number}`}
+                />
 
-                <header className="flex items-start justify-between border-b border-border pb-4">
-                    <div className="flex items-start gap-3">
-                        {company.logo_url ? (
-                            <img
-                                src={company.logo_url}
-                                alt={`${company.name} logo`}
-                                className="max-h-14 max-w-24 object-contain"
-                            />
-                        ) : null}
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                {company.name} · {branch.name}
-                            </p>
-                            <h1 className="text-2xl font-semibold">
-                                PARTLOAD CHALLAN {challan.challan_number}
-                            </h1>
-                        </div>
-                    </div>
-                    <div className="text-right text-sm">
-                        <p>Date: {challan.challan_date}</p>
-                        <p>Status: {challan.status_label}</p>
-                    </div>
-                </header>
-
-                <section className="grid gap-2 text-sm md:grid-cols-4">
+                <div
+                    className={
+                        legacy
+                            ? 'pl-meta-grid pl-meta-grid--4'
+                            : 'grid gap-2 text-sm md:grid-cols-4'
+                    }
+                >
                     <p>
-                        <span className="text-muted-foreground">From:</span>{' '}
-                        {challan.from_station_name}
+                        <span className={legacy ? 'pl-lbl' : ''}>Date:</span>{' '}
+                        {challan.challan_date ?? '—'}
                     </p>
                     <p>
-                        <span className="text-muted-foreground">To:</span>{' '}
-                        {challan.to_station_name}
+                        <span className={legacy ? 'pl-lbl' : ''}>Status:</span>{' '}
+                        {challan.status_label}
                     </p>
                     <p>
-                        <span className="text-muted-foreground">Vehicle:</span>{' '}
-                        {challan.vehicle_registration}
+                        <span className={legacy ? 'pl-lbl' : ''}>From:</span>{' '}
+                        {challan.from_station_name ?? '—'}
                     </p>
                     <p>
-                        <span className="text-muted-foreground">Driver:</span>{' '}
+                        <span className={legacy ? 'pl-lbl' : ''}>To:</span>{' '}
+                        {challan.to_station_name ?? '—'}
+                    </p>
+                    <p>
+                        <span className={legacy ? 'pl-lbl' : ''}>Vehicle:</span>{' '}
+                        {challan.vehicle_registration ?? '—'}
+                    </p>
+                    <p>
+                        <span className={legacy ? 'pl-lbl' : ''}>Driver:</span>{' '}
                         {challan.driver_name ?? '—'}
                     </p>
-                </section>
+                </div>
 
-                <table className="w-full text-left text-sm">
+                <table
+                    className={
+                        legacy
+                            ? 'pl-print-table pl-print-table--compact'
+                            : 'w-full text-left text-sm'
+                    }
+                >
                     <thead>
-                        <tr className="border-b border-border">
-                            <th className="py-2 font-medium">Bilty No.</th>
-                            <th className="py-2 font-medium">Customer</th>
-                            <th className="py-2 font-medium">Station</th>
-                            <th className="py-2 font-medium">Pkgs</th>
-                            <th className="py-2 font-medium">Weight</th>
-                            <th className="py-2 font-medium">Term</th>
-                            <th className="py-2 font-medium">Freight</th>
+                        <tr>
+                            <th>Bilty No.</th>
+                            <th>Customer</th>
+                            <th>Station</th>
+                            <th>Pkgs</th>
+                            <th>Weight</th>
+                            <th>Term</th>
+                            <th>Freight</th>
                         </tr>
                     </thead>
                     <tbody>
                         {challan.lines.map((line) => (
-                            <tr
-                                key={line.id}
-                                className="border-b border-border/60"
-                            >
-                                <td className="py-2">{line.lr_number}</td>
-                                <td className="py-2">
-                                    {line.billing_customer_name ?? '—'}
-                                </td>
-                                <td className="py-2">
-                                    {line.to_station_name ?? '—'}
-                                </td>
-                                <td className="py-2">
+                            <tr key={line.id}>
+                                <td>{line.lr_number}</td>
+                                <td>{line.billing_customer_name ?? '—'}</td>
+                                <td>{line.to_station_name ?? '—'}</td>
+                                <td className="text-center">
                                     {formatQuantity(line.packages)}
                                 </td>
-                                <td className="py-2">
-                                    {formatKgAsMt(line.weight_kg)}
-                                </td>
-                                <td className="py-2">
-                                    {line.freight_payment_term}
-                                </td>
-                                <td className="py-2">
+                                <td>{formatKgAsMt(line.weight_kg)}</td>
+                                <td>{line.freight_payment_term ?? '—'}</td>
+                                <td className="text-right">
                                     {formatAmount(line.freight_amount)}
                                 </td>
                             </tr>
@@ -158,7 +156,13 @@ export default function PartloadChallanPrint({
                     </tbody>
                 </table>
 
-                <section className="grid gap-2 border-t border-border pt-4 text-sm md:grid-cols-4">
+                <div
+                    className={
+                        legacy
+                            ? 'pl-summary-lines'
+                            : 'grid gap-2 text-sm md:grid-cols-4'
+                    }
+                >
                     <p>Packages: {formatQuantity(challan.total_packages)}</p>
                     <p>Weight: {formatKgAsMt(challan.total_weight_kg)}</p>
                     <p>Paid Frt: {formatAmount(challan.paid_amount)}</p>
@@ -167,17 +171,44 @@ export default function PartloadChallanPrint({
                     <p>Labour: {formatAmount(challan.labour_charge)}</p>
                     <p>Kat: {formatAmount(challan.kat)}</p>
                     <p>Total Amount: {formatAmount(challan.total_amount)}</p>
-                </section>
+                </div>
 
-                <footer className="flex justify-between pt-8 text-xs">
-                    <p className="border-t border-border pt-1">
-                        Signature of Driver or Truck Owner
+                {challan.remark ? (
+                    <p className="mt-2 text-sm">
+                        <span className="pl-lbl">Remark:</span> {challan.remark}
                     </p>
-                    <p className="border-t border-border pt-1">
+                ) : null}
+
+                <footer
+                    className={
+                        legacy
+                            ? 'pl-signatures'
+                            : 'flex justify-between pt-8 text-xs'
+                    }
+                >
+                    <div>Signature of Driver or Truck Owner</div>
+                    <div>
                         Authorized Signatory ({company.name})
-                    </p>
+                        {legacy && company.signature_url ? (
+                            <img
+                                src={company.signature_url}
+                                alt="Authorized signature"
+                                style={{
+                                    display: 'block',
+                                    margin: '4px auto 0',
+                                    maxHeight: '40px',
+                                }}
+                            />
+                        ) : null}
+                    </div>
                 </footer>
-            </div>
+
+                {legacy ? (
+                    <p className="pl-copy-label pl-copy-label--badge mt-2">
+                        Office Copy
+                    </p>
+                ) : null}
+            </PartloadLegacyPrintShell>
         </>
     );
 }

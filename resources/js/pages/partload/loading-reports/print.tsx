@@ -1,6 +1,13 @@
-import { Head, Link } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
+import { Head } from '@inertiajs/react';
+import {
+    PartloadLegacyCompanyHeader,
+    PartloadLegacyPrintShell,
+} from '@/components/partload/partload-legacy-print-chrome';
 import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import {
+    isLegacyPartloadLayout,
+    type PrintTemplateProps,
+} from '@/lib/print-template';
 
 type ReportRow = {
     serial: number;
@@ -26,7 +33,11 @@ type Props = {
         mobile?: string | null;
         logo_url?: string | null;
     };
-    branch: { name: string };
+    branch: {
+        name: string;
+        address?: string | null;
+        contact_number?: string | null;
+    };
     printData: {
         from_station_name: string;
         to_station_name: string;
@@ -38,6 +49,7 @@ type Props = {
         grand_total: { nugs: number; weight: number };
     };
     urls: { create: string };
+    printTemplate?: PrintTemplateProps;
 };
 
 export default function PartloadLoadingReportPrint({
@@ -45,129 +57,95 @@ export default function PartloadLoadingReportPrint({
     branch,
     printData,
     urls,
+    printTemplate,
 }: Props) {
+    const legacy = isLegacyPartloadLayout(printTemplate);
+
     return (
         <>
             <Head title="Loading Report Print" />
-            <div className="mx-auto max-w-5xl space-y-6 p-6 print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary">
-                        <Link href={urls.create}>Back</Link>
-                    </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        Print
-                    </Button>
-                </div>
+            <PartloadLegacyPrintShell
+                printTemplate={printTemplate}
+                backHref={urls.create}
+                backLabel="Back"
+                printLabel="Print Loading Report"
+            >
+                <PartloadLegacyCompanyHeader
+                    company={company}
+                    branch={branch}
+                    documentTitle="LOADING REPORT"
+                />
 
-                <header className="flex items-start justify-between border-b border-border pb-4">
-                    <div className="flex items-start gap-3">
-                        {company.logo_url ? (
-                            <img
-                                src={company.logo_url}
-                                alt={`${company.name} logo`}
-                                className="max-h-14 max-w-24 object-contain"
-                            />
-                        ) : null}
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                {company.name} · {branch.name}
-                            </p>
-                            <h1 className="text-2xl font-semibold">
-                                LOADING REPORT
-                            </h1>
-                        </div>
-                    </div>
-                    <div className="text-right text-sm">
-                        <p>Date: {printData.date}</p>
-                        <p>Vehicle: {printData.vehicle_registration}</p>
-                        <p>Driver: {printData.driver_name}</p>
-                    </div>
-                </header>
-
-                <div className="grid gap-2 text-sm md:grid-cols-3">
-                    <p>
-                        <span className="text-muted-foreground">From:</span>{' '}
-                        {printData.from_station_name}
-                    </p>
-                    <p>
-                        <span className="text-muted-foreground">To:</span>{' '}
-                        {printData.to_station_name}
-                    </p>
+                <div
+                    className={
+                        legacy
+                            ? 'pl-meta-grid pl-meta-grid--4'
+                            : 'grid gap-2 text-sm md:grid-cols-3'
+                    }
+                >
+                    <p>Date: {printData.date}</p>
+                    <p>Vehicle: {printData.vehicle_registration}</p>
+                    <p>Driver: {printData.driver_name}</p>
+                    <p>From: {printData.from_station_name}</p>
+                    <p>To: {printData.to_station_name}</p>
                     {printData.remark ? (
-                        <p>
-                            <span className="text-muted-foreground">
-                                Remark:
-                            </span>{' '}
-                            {printData.remark}
-                        </p>
+                        <p>Remark: {printData.remark}</p>
                     ) : null}
                 </div>
 
-                {printData.groups.map((group) => (
-                    <section key={group.station_name} className="space-y-2">
-                        <h2 className="text-base font-semibold">
+                {printData.groups.map((group, groupIndex) => (
+                    <section
+                        key={group.station_name}
+                        className={
+                            groupIndex > 0 && legacy
+                                ? 'pl-print-page-break mt-4'
+                                : 'mt-4'
+                        }
+                    >
+                        <h2 className="pl-station-group-title">
                             Station: {group.station_name}
                         </h2>
-                        <table className="w-full text-left text-sm">
+                        <table
+                            className={
+                                legacy
+                                    ? 'pl-print-table pl-print-table--compact'
+                                    : 'w-full text-left text-sm'
+                            }
+                        >
                             <thead>
-                                <tr className="border-b border-border">
-                                    <th className="py-1.5 font-medium">#</th>
-                                    <th className="py-1.5 font-medium">
-                                        Bilty No.
-                                    </th>
-                                    <th className="py-1.5 font-medium">
-                                        Private Marka
-                                    </th>
-                                    <th className="py-1.5 font-medium">Nugs</th>
-                                    <th className="py-1.5 font-medium">
-                                        Goods
-                                    </th>
-                                    <th className="py-1.5 font-medium">
-                                        Consignee
-                                    </th>
-                                    <th className="py-1.5 font-medium">
-                                        Weight
-                                    </th>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Bilty No.</th>
+                                    <th>Private Marka</th>
+                                    <th>Nugs</th>
+                                    <th>Goods</th>
+                                    <th>Consignee</th>
+                                    <th>Weight</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {group.rows.map((row) => (
-                                    <tr
-                                        key={`${row.lr_number}-${row.serial}`}
-                                        className="border-b border-border/60"
-                                    >
-                                        <td className="py-1.5">{row.serial}</td>
-                                        <td className="py-1.5">
-                                            {row.lr_number}
-                                        </td>
-                                        <td className="py-1.5">
-                                            {row.private_marka || '—'}
-                                        </td>
-                                        <td className="py-1.5">
+                                    <tr key={`${row.lr_number}-${row.serial}`}>
+                                        <td>{row.serial}</td>
+                                        <td>{row.lr_number}</td>
+                                        <td>{row.private_marka || '—'}</td>
+                                        <td className="text-center">
                                             {formatQuantity(row.nugs)}
                                         </td>
-                                        <td className="py-1.5">
-                                            {row.goods_name}
-                                        </td>
-                                        <td className="py-1.5">
-                                            {row.consignee_name}
-                                        </td>
-                                        <td className="py-1.5">
-                                            {formatKgAsMt(row.weight)}
-                                        </td>
+                                        <td>{row.goods_name}</td>
+                                        <td>{row.consignee_name}</td>
+                                        <td>{formatKgAsMt(row.weight)}</td>
                                     </tr>
                                 ))}
                             </tbody>
                             <tfoot>
-                                <tr className="font-semibold">
-                                    <td colSpan={3} className="py-1.5">
-                                        Station Subtotal
-                                    </td>
-                                    <td className="py-1.5">
+                                <tr>
+                                    <td colSpan={3}>Station Subtotal</td>
+                                    <td className="text-center">
                                         {formatQuantity(group.subtotal.nugs)}
                                     </td>
                                     <td colSpan={2} />
-                                    <td className="py-1.5">
+                                    <td>
                                         {formatKgAsMt(group.subtotal.weight)}
                                     </td>
                                 </tr>
@@ -176,12 +154,12 @@ export default function PartloadLoadingReportPrint({
                     </section>
                 ))}
 
-                <footer className="border-t border-border pt-4 text-sm font-semibold">
+                <footer className="pl-summary-lines font-semibold">
                     Grand Total — Nugs:{' '}
                     {formatQuantity(printData.grand_total.nugs)} · Weight:{' '}
                     {formatKgAsMt(printData.grand_total.weight)}
                 </footer>
-            </div>
+            </PartloadLegacyPrintShell>
         </>
     );
 }

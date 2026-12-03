@@ -1,6 +1,13 @@
-import { Head, Link } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
+import { Head } from '@inertiajs/react';
+import {
+    PartloadLegacyCompanyHeader,
+    PartloadLegacyPrintShell,
+} from '@/components/partload/partload-legacy-print-chrome';
 import { formatAmount, formatQuantity } from '@/lib/display-format';
+import {
+    isLegacyPartloadLayout,
+    type PrintTemplateProps,
+} from '@/lib/print-template';
 
 type Props = {
     company: {
@@ -11,7 +18,11 @@ type Props = {
         logo_url?: string | null;
         signature_url?: string | null;
     };
-    branch: { name: string; address?: string | null };
+    branch: {
+        name: string;
+        address?: string | null;
+        contact_number?: string | null;
+    };
     deliveryReceipt: {
         dr_number: string;
         dr_date: string | null;
@@ -41,6 +52,7 @@ type Props = {
         } | null;
     };
     urls: { show: string };
+    printTemplate?: PrintTemplateProps;
 };
 
 export default function PartloadDeliveryReceiptPrint({
@@ -48,122 +60,142 @@ export default function PartloadDeliveryReceiptPrint({
     branch,
     deliveryReceipt,
     urls,
+    printTemplate,
 }: Props) {
+    const legacy = isLegacyPartloadLayout(printTemplate);
+    const ancillaryTotal =
+        Number(deliveryReceipt.stationery_charge) +
+        Number(deliveryReceipt.demurrage) +
+        Number(deliveryReceipt.cartage_charge) +
+        Number(deliveryReceipt.other_charge);
+
     return (
         <>
             <Head title={`Print DR ${deliveryReceipt.dr_number}`} />
-            <div className="mx-auto max-w-4xl space-y-6 p-6 print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary">
-                        <Link href={urls.show}>Back</Link>
-                    </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        Print
-                    </Button>
-                </div>
+            <PartloadLegacyPrintShell
+                printTemplate={printTemplate}
+                backHref={urls.show}
+                printLabel="Print Delivery Receipt"
+                className="mx-auto max-w-4xl space-y-4 p-6 print:max-w-none print:p-0"
+            >
+                <PartloadLegacyCompanyHeader
+                    company={company}
+                    branch={branch}
+                    documentTitle="DELIVERY RECEIPT"
+                    subtitle={`DR No. ${deliveryReceipt.dr_number}`}
+                />
 
-                <header className="flex items-start justify-between border-b border-border pb-4">
-                    <div className="flex items-start gap-3">
-                        {company.logo_url ? (
-                            <img
-                                src={company.logo_url}
-                                alt={`${company.name} logo`}
-                                className="max-h-14 max-w-24 object-contain"
-                            />
-                        ) : null}
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                {company.name} · {branch.name}
-                            </p>
-                            <h1 className="text-2xl font-semibold">
-                                DELIVERY RECEIPT {deliveryReceipt.dr_number}
-                            </h1>
-                        </div>
-                    </div>
-                    <div className="text-right text-sm">
-                        <p>Date: {deliveryReceipt.dr_date}</p>
-                        <p>Mode: {deliveryReceipt.payment_mode_label}</p>
-                    </div>
-                </header>
-
-                <section className="grid gap-2 text-sm md:grid-cols-2">
+                <div
+                    className={
+                        legacy
+                            ? 'pl-meta-grid pl-meta-grid--4'
+                            : 'grid gap-2 text-sm md:grid-cols-2'
+                    }
+                >
+                    <p>Date: {deliveryReceipt.dr_date ?? '—'}</p>
+                    <p>Mode: {deliveryReceipt.payment_mode_label}</p>
                     <p>Consignee: {deliveryReceipt.consignee_name ?? '—'}</p>
                     <p>Haste: {deliveryReceipt.haste ?? '—'}</p>
-                    {deliveryReceipt.lr ? (
-                        <>
-                            <p>Bilty No.: {deliveryReceipt.lr.lr_number}</p>
-                            <p>
-                                Route:{' '}
-                                {deliveryReceipt.lr.from_station_name ?? '—'} →{' '}
-                                {deliveryReceipt.lr.to_station_name ?? '—'}
-                            </p>
-                            <p>
-                                Goods: {deliveryReceipt.lr.goods_name ?? '—'} (
-                                {formatQuantity(
-                                    deliveryReceipt.lr.packages ?? 0,
-                                )}{' '}
-                                pkgs)
-                            </p>
-                        </>
+                    {deliveryReceipt.due_from_name ? (
+                        <p>Due From: {deliveryReceipt.due_from_name}</p>
                     ) : null}
-                </section>
+                </div>
 
-                <table className="w-full text-left text-sm">
+                {deliveryReceipt.lr ? (
+                    <table
+                        className={
+                            legacy
+                                ? 'pl-print-table'
+                                : 'w-full text-left text-sm'
+                        }
+                    >
+                        <tbody>
+                            <tr>
+                                <td className="pl-lbl">Bilty No.</td>
+                                <td>{deliveryReceipt.lr.lr_number}</td>
+                                <td className="pl-lbl">Route</td>
+                                <td>
+                                    {deliveryReceipt.lr.from_station_name ??
+                                        '—'}{' '}
+                                    →{' '}
+                                    {deliveryReceipt.lr.to_station_name ?? '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Consignor</td>
+                                <td>
+                                    {deliveryReceipt.lr.consignor_name ?? '—'}
+                                </td>
+                                <td className="pl-lbl">Goods</td>
+                                <td>
+                                    {deliveryReceipt.lr.goods_name ?? '—'} (
+                                    {formatQuantity(
+                                        deliveryReceipt.lr.packages ?? 0,
+                                    )}{' '}
+                                    pkgs)
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                ) : null}
+
+                <table
+                    className={
+                        legacy ? 'pl-print-table' : 'w-full text-left text-sm'
+                    }
+                >
                     <tbody>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">Freight</td>
-                            <td className="py-1.5 text-right">
+                        <tr>
+                            <td>Freight</td>
+                            <td className="text-right">
                                 {formatAmount(deliveryReceipt.freight)}
                             </td>
                         </tr>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">Handling</td>
-                            <td className="py-1.5 text-right">
+                        <tr>
+                            <td>Handling</td>
+                            <td className="text-right">
                                 {formatAmount(deliveryReceipt.handling_charge)}
                             </td>
                         </tr>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">Delivery</td>
-                            <td className="py-1.5 text-right">
+                        <tr>
+                            <td>Delivery</td>
+                            <td className="text-right">
                                 {formatAmount(deliveryReceipt.delivery_charge)}
                             </td>
                         </tr>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">
-                                Stationery / Demurrage / Cartage / Other
-                            </td>
-                            <td className="py-1.5 text-right">
-                                {formatAmount(
-                                    Number(deliveryReceipt.stationery_charge) +
-                                        Number(deliveryReceipt.demurrage) +
-                                        Number(deliveryReceipt.cartage_charge) +
-                                        Number(deliveryReceipt.other_charge),
-                                )}
+                        <tr>
+                            <td>Stationery / Demurrage / Cartage / Other</td>
+                            <td className="text-right">
+                                {formatAmount(ancillaryTotal)}
                             </td>
                         </tr>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">
-                                GST ({deliveryReceipt.gst_pay_by})
-                            </td>
-                            <td className="py-1.5 text-right">
+                        <tr>
+                            <td>GST ({deliveryReceipt.gst_pay_by})</td>
+                            <td className="text-right">
                                 {formatAmount(deliveryReceipt.gst_amount)}
                             </td>
                         </tr>
-                        <tr className="border-b border-border/60">
-                            <td className="py-1.5">Less</td>
-                            <td className="py-1.5 text-right">
+                        <tr>
+                            <td>Less</td>
+                            <td className="text-right">
                                 {formatAmount(deliveryReceipt.less_amount)}
                             </td>
                         </tr>
-                        <tr className="font-semibold">
-                            <td className="py-2">Final Amount</td>
-                            <td className="py-2 text-right">
+                        <tr>
+                            <td className="pl-lbl">Final Amount</td>
+                            <td className="pl-lbl text-right">
                                 {formatAmount(deliveryReceipt.final_amount)}
                             </td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+
+                {legacy ? (
+                    <p className="pl-copy-label pl-copy-label--badge">
+                        Office Copy
+                    </p>
+                ) : null}
+            </PartloadLegacyPrintShell>
         </>
     );
 }

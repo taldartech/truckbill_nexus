@@ -1,10 +1,17 @@
-import { Head, Link } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
+import { Head } from '@inertiajs/react';
+import {
+    PartloadLegacyCompanyHeader,
+    PartloadLegacyPrintShell,
+} from '@/components/partload/partload-legacy-print-chrome';
 import {
     formatAmount,
     formatKgAsMt,
     formatQuantity,
 } from '@/lib/display-format';
+import {
+    isLegacyPartloadLayout,
+    type PrintTemplateProps,
+} from '@/lib/print-template';
 
 type ChildLine = {
     id: string;
@@ -29,7 +36,11 @@ type Props = {
         logo_url?: string | null;
         signature_url?: string | null;
     };
-    branch: { name: string; address?: string | null };
+    branch: {
+        name: string;
+        address?: string | null;
+        contact_number?: string | null;
+    };
     mainChallan: {
         main_challan_number: string;
         main_challan_date: string | null;
@@ -57,6 +68,7 @@ type Props = {
         lines: ChildLine[];
     };
     urls: { show: string };
+    printTemplate?: PrintTemplateProps;
 };
 
 export default function PartloadMainChallanPrint({
@@ -64,72 +76,59 @@ export default function PartloadMainChallanPrint({
     branch,
     mainChallan,
     urls,
+    printTemplate,
 }: Props) {
+    const legacy = isLegacyPartloadLayout(printTemplate);
+
     return (
         <>
             <Head
                 title={`Print Main Challan ${mainChallan.main_challan_number}`}
             />
-            <div className="mx-auto max-w-5xl space-y-6 p-6 print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary">
-                        <Link href={urls.show}>Back</Link>
-                    </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        Print
-                    </Button>
+            <PartloadLegacyPrintShell
+                printTemplate={printTemplate}
+                backHref={urls.show}
+                printLabel="Print Main Challan"
+            >
+                <PartloadLegacyCompanyHeader
+                    company={company}
+                    branch={branch}
+                    documentTitle="MAIN CHALLAN"
+                    subtitle={`Main Challan No. ${mainChallan.main_challan_number}`}
+                />
+
+                <div
+                    className={
+                        legacy
+                            ? 'pl-meta-grid pl-meta-grid--4'
+                            : 'grid gap-2 text-sm md:grid-cols-4'
+                    }
+                >
+                    <p>Date: {mainChallan.main_challan_date ?? '—'}</p>
+                    <p>Status: {mainChallan.status_label}</p>
+                    <p>From: {mainChallan.from_station_name ?? '—'}</p>
+                    <p>To: {mainChallan.to_station_name ?? '—'}</p>
+                    <p>Vehicle: {mainChallan.vehicle_registration ?? '—'}</p>
+                    <p>Driver: {mainChallan.driver_name ?? '—'}</p>
                 </div>
 
-                <header className="flex items-start justify-between border-b border-border pb-4">
-                    <div className="flex items-start gap-3">
-                        {company.logo_url ? (
-                            <img
-                                src={company.logo_url}
-                                alt={`${company.name} logo`}
-                                className="max-h-14 max-w-24 object-contain"
-                            />
-                        ) : null}
-                        <div>
-                            <p className="text-sm text-muted-foreground">
-                                {company.name} · {branch.name}
-                            </p>
-                            <h1 className="text-2xl font-semibold">
-                                MAIN CHALLAN
-                            </h1>
-                            <p className="text-sm font-medium">
-                                Main Challan No:{' '}
-                                {mainChallan.main_challan_number}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="text-right text-sm">
-                        <p>Date: {mainChallan.main_challan_date}</p>
-                        <p>Status: {mainChallan.status_label}</p>
-                    </div>
-                </header>
-
-                <section className="grid gap-2 text-sm md:grid-cols-4">
-                    <p>From: {mainChallan.from_station_name}</p>
-                    <p>To: {mainChallan.to_station_name}</p>
-                    <p>Vehicle: {mainChallan.vehicle_registration}</p>
-                    <p>Driver: {mainChallan.driver_name ?? '—'}</p>
-                </section>
-
-                <table className="w-full text-left text-sm">
+                <table
+                    className={
+                        legacy
+                            ? 'pl-print-table pl-print-table--compact'
+                            : 'w-full text-left text-sm'
+                    }
+                >
                     <thead>
-                        <tr className="border-b border-border">
-                            <th className="py-2 font-medium">Challan No.</th>
-                            <th className="py-2 font-medium">To Station</th>
-                            <th className="py-2 font-medium">Paid Frt</th>
-                            <th className="py-2 font-medium">To Pay Frt</th>
-                            <th className="py-2 font-medium">Lab/Cro</th>
-                            <th className="py-2 font-medium">Kat/HD</th>
-                            <th className="py-2 font-medium">
-                                Balance Freight
-                            </th>
-                            <th className="py-2 font-medium">
-                                Total Booking Freight
-                            </th>
+                        <tr>
+                            <th>Challan No.</th>
+                            <th>To Station</th>
+                            <th>Paid Frt</th>
+                            <th>To Pay Frt</th>
+                            <th>Lab/Cro</th>
+                            <th>Kat/HD</th>
+                            <th>Balance Freight</th>
+                            <th>Total Booking Freight</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -145,32 +144,25 @@ export default function PartloadMainChallanPrint({
                                 Number(line.to_pay_amount);
 
                             return (
-                                <tr
-                                    key={line.id}
-                                    className="border-b border-border/60"
-                                >
-                                    <td className="py-2">
-                                        {line.challan_number}
-                                    </td>
-                                    <td className="py-2">
-                                        {line.to_station_name ?? '—'}
-                                    </td>
-                                    <td className="py-2">
+                                <tr key={line.id}>
+                                    <td>{line.challan_number}</td>
+                                    <td>{line.to_station_name ?? '—'}</td>
+                                    <td className="text-right">
                                         {formatAmount(line.paid_amount)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="text-right">
                                         {formatAmount(line.to_pay_amount)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="text-right">
                                         {formatAmount(labCro)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="text-right">
                                         {formatAmount(katHd)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="text-right">
                                         {formatAmount(line.to_pay_amount)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="text-right">
                                         {formatAmount(totalBooking)}
                                     </td>
                                 </tr>
@@ -179,7 +171,13 @@ export default function PartloadMainChallanPrint({
                     </tbody>
                 </table>
 
-                <section className="grid gap-2 border-t border-border pt-4 text-sm md:grid-cols-3">
+                <div
+                    className={
+                        legacy
+                            ? 'pl-summary-lines'
+                            : 'grid gap-2 text-sm md:grid-cols-3'
+                    }
+                >
                     <p>
                         Total Packages:{' '}
                         {formatQuantity(mainChallan.total_packages)}
@@ -200,23 +198,32 @@ export default function PartloadMainChallanPrint({
                         Total Amount: {formatAmount(mainChallan.total_amount)}
                     </p>
                     {mainChallan.to_account_party_name ? (
-                        <p className="md:col-span-3">
+                        <p>
                             To Account ({mainChallan.to_account_party_name}):{' '}
                             {formatAmount(mainChallan.net_settlement_amount)}{' '}
                             {mainChallan.dr_cr_label}
                         </p>
                     ) : null}
-                </section>
+                </div>
 
-                <footer className="flex justify-between pt-10 text-xs">
-                    <p className="border-t border-border pt-1">
-                        Signature of Driver or Truck Owner
+                {mainChallan.remark ? (
+                    <p className="mt-2 text-sm">
+                        <span className="pl-lbl">Remark:</span>{' '}
+                        {mainChallan.remark}
                     </p>
-                    <p className="border-t border-border pt-1">
-                        Authorized Signatory ({company.name})
-                    </p>
+                ) : null}
+
+                <footer
+                    className={
+                        legacy
+                            ? 'pl-signatures'
+                            : 'flex justify-between pt-10 text-xs'
+                    }
+                >
+                    <div>Signature of Driver or Truck Owner</div>
+                    <div>Authorized Signatory ({company.name})</div>
                 </footer>
-            </div>
+            </PartloadLegacyPrintShell>
         </>
     );
 }

@@ -18,6 +18,44 @@ export function printLayoutClass(
     return `print-layout-${variant}`;
 }
 
+export function isLegacyPartloadLayout(
+    printTemplate?: PrintTemplateProps | null,
+): boolean {
+    if (!printTemplate) {
+        return false;
+    }
+
+    if (printTemplate.layout_variant === 'legacy_partload') {
+        return true;
+    }
+
+    return (
+        printTemplate.layout_variant === null &&
+        printTemplate.template_key === 'partload'
+    );
+}
+
+export function withLegacyPartloadLayoutVariant(
+    printTemplate?: PrintTemplateProps,
+): PrintTemplateProps | undefined {
+    if (!printTemplate) {
+        return undefined;
+    }
+
+    if (printTemplate.layout_variant !== null) {
+        return printTemplate;
+    }
+
+    if (printTemplate.template_key !== 'partload') {
+        return printTemplate;
+    }
+
+    return {
+        ...printTemplate,
+        layout_variant: 'legacy_partload',
+    };
+}
+
 export function printLayoutDataAttributes(
     printTemplate?: PrintTemplateProps | null,
 ): Record<string, string> {

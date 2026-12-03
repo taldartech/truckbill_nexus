@@ -8,6 +8,7 @@
 @import './broker-freight-bookings.css';
 @import './broker-operational-print.css';
 @import './legacy-lr-print.css';
+@import './legacy-partload-print.css';
 @import './trip-detail-operational.css';
 @import './app-index-operational.css';
 

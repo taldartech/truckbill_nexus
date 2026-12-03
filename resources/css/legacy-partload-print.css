@@ -1,0 +1,393 @@
+/* Legacy Partload print layouts (bilty, challan, DR, invoice, loading report) */
+
+.print-layout-legacy_partload {
+    color: #000;
+    font-family: Arial, Helvetica, ui-sans-serif, system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.print-layout-legacy_partload .pl-outer-layout {
+    padding: 3px 4px;
+    border: 1px solid #000;
+    max-width: 820px;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+.print-layout-legacy_partload .pl-print-container {
+    width: 100%;
+    border: 1px solid #000;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    background: #fff;
+}
+
+.print-layout-legacy_partload .pl-print-toolbar {
+    margin-bottom: 12px;
+}
+
+.print-layout-legacy_partload .pl-print-header {
+    border-bottom: 2px solid #000;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+}
+
+.print-layout-legacy_partload .pl-print-header-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.print-layout-legacy_partload .pl-print-header-logo img {
+    max-height: 64px;
+    max-width: 72px;
+    display: block;
+    object-fit: contain;
+}
+
+.print-layout-legacy_partload .pl-print-header-company {
+    flex: 1 1 auto;
+    text-align: center;
+}
+
+.print-layout-legacy_partload .pl-company-name {
+    font-size: 19px;
+    font-weight: 700;
+    text-transform: uppercase;
+    line-height: 1.1;
+}
+
+.print-layout-legacy_partload .pl-company-meta {
+    font-size: 10px;
+    line-height: 1.35;
+    margin-top: 2px;
+}
+
+.print-layout-legacy_partload .pl-doc-title {
+    font-size: 15px;
+    font-weight: 700;
+    text-align: center;
+    margin-top: 6px;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.print-layout-legacy_partload .pl-doc-title--large {
+    font-size: 20px;
+    letter-spacing: 1px;
+}
+
+.print-layout-legacy_partload .pl-copy-label {
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+.print-layout-legacy_partload .pl-copy-label--badge {
+    display: inline-block;
+    border: 1px solid #000;
+    padding: 2px 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.print-layout-legacy_partload .pl-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.print-layout-legacy_partload .pl-print-table th,
+.print-layout-legacy_partload .pl-print-table td {
+    border: 1px solid #000;
+    padding: 4px 5px;
+    vertical-align: top;
+    word-wrap: break-word;
+}
+
+.print-layout-legacy_partload .pl-print-table thead th {
+    background: #e8e8e8;
+    font-weight: 700;
+    text-align: center;
+    font-size: 11px;
+}
+
+.print-layout-legacy_partload .pl-print-table--compact {
+    font-size: 10px;
+}
+
+.print-layout-legacy_partload .pl-print-table tfoot td {
+    font-weight: 700;
+}
+
+.print-layout-legacy_partload .pl-meta-grid {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 11px;
+}
+
+.print-layout-legacy_partload .pl-meta-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+    .print-layout-legacy_partload .pl-meta-grid--4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.print-layout-legacy_partload .pl-meta-box {
+    border: 1px solid #000;
+    padding: 5px 6px;
+}
+
+.print-layout-legacy_partload .pl-lbl {
+    font-weight: 700;
+}
+
+.print-layout-legacy_partload .pl-signatures {
+    margin-top: 24px;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 40px;
+    font-size: 10px;
+}
+
+.print-layout-legacy_partload .pl-signatures > div {
+    flex: 1;
+    text-align: center;
+    border-top: 1px solid #000;
+    padding-top: 5px;
+}
+
+.print-layout-legacy_partload .pl-summary-lines {
+    display: grid;
+    gap: 4px;
+    font-size: 11px;
+    border-top: 1px solid #000;
+    margin-top: 10px;
+    padding-top: 8px;
+}
+
+.print-layout-legacy_partload .pl-managed-by {
+    text-align: right;
+    font-size: 8px;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+/* Partload bilty sheet */
+.print-layout-legacy_partload .pl-bilty-page {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    page-break-after: always;
+}
+
+.print-layout-legacy_partload .pl-bilty-page:last-child {
+    page-break-after: auto;
+}
+
+.print-layout-legacy_partload .pl-bilty-copy {
+    height: calc(50vh - 6px);
+    min-height: 520px;
+    margin-bottom: 6px;
+}
+
+.print-layout-legacy_partload .pl-bilty-copy:last-child {
+    margin-bottom: 0;
+}
+
+.print-layout-legacy_partload .pl-bi-sheet {
+    width: 100%;
+    height: 100%;
+    border: 1.5px solid #000;
+    position: relative;
+    padding: 3px 4px;
+    overflow: hidden;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+}
+
+.print-layout-legacy_partload .pl-bi-fixed-top {
+    flex: 0 0 auto;
+}
+
+.print-layout-legacy_partload .pl-bi-body {
+    flex: 1 1 auto;
+    min-height: 90px;
+    display: flex;
+    flex-direction: column;
+}
+
+.print-layout-legacy_partload .pl-bi-fixed-bottom {
+    flex: 0 0 auto;
+}
+
+.print-layout-legacy_partload .pl-bi-header td {
+    border: none;
+    padding: 1px 2px;
+    vertical-align: top;
+}
+
+.print-layout-legacy_partload .pl-bi-logo {
+    width: 64px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.print-layout-legacy_partload .pl-bi-logo img {
+    max-height: 56px;
+    max-width: 60px;
+    display: block;
+    margin: 0 auto;
+}
+
+.print-layout-legacy_partload .pl-bi-doc-title {
+    font-size: 15px;
+    font-weight: 700;
+    text-align: right;
+    line-height: 1.2;
+}
+
+.print-layout-legacy_partload .pl-bi-payment-box {
+    display: inline-block;
+    border: 1.5px solid #000;
+    padding: 3px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    min-width: 120px;
+    margin-top: 2px;
+}
+
+.print-layout-legacy_partload .pl-bi-meta td {
+    font-size: 11px;
+    line-height: 1.4;
+    border: 1px solid #000;
+}
+
+.print-layout-legacy_partload .pl-bi-party-name {
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.print-layout-legacy_partload .pl-bi-grid-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 70px;
+    display: flex;
+    flex-direction: column;
+}
+
+.print-layout-legacy_partload .pl-bi-grid {
+    width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
+}
+
+.print-layout-legacy_partload .pl-bi-grid thead th {
+    font-size: 12px;
+    padding: 3px 4px;
+}
+
+.print-layout-legacy_partload .pl-bi-grid tbody td {
+    border-top: none;
+    font-size: 10px;
+    padding: 3px 4px;
+}
+
+.print-layout-legacy_partload .pl-bi-grid tfoot td {
+    font-weight: 700;
+    font-size: 13px;
+    padding: 3px 4px;
+}
+
+.print-layout-legacy_partload .pl-bi-stamp {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 13%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.print-layout-legacy_partload .pl-bi-stamp span {
+    transform: rotate(-90deg);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    opacity: 0.85;
+    border: 2px solid #000;
+    padding: 4px 10px;
+}
+
+.print-layout-legacy_partload .pl-bi-footer-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2px;
+}
+
+.print-layout-legacy_partload .pl-station-group-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin: 10px 0 4px;
+    text-transform: uppercase;
+}
+
+.print-layout-legacy_partload
+    article[data-copy-label]
+    .pl-copy-label--badge::before {
+    content: none;
+}
+
+@media print {
+    @page {
+        margin: 8mm 10mm;
+    }
+
+    .print-layout-legacy_partload {
+        padding: 0;
+    }
+
+    .print-layout-legacy_partload .pl-outer-layout,
+    .print-layout-legacy_partload .pl-print-container {
+        max-width: none;
+    }
+
+    .print-layout-legacy_partload .pl-bilty-page {
+        max-width: none;
+    }
+
+    .print-layout-legacy_partload .pl-bilty-copy {
+        height: calc(50vh - 3mm);
+        min-height: 0;
+        margin-bottom: 2mm;
+    }
+
+    .print-layout-legacy_partload .pl-bilty-page,
+    .print-layout-legacy_partload .pl-print-page-break {
+        break-after: page;
+    }
+
+    .print-layout-legacy_partload .pl-bilty-page:last-child,
+    .print-layout-legacy_partload .pl-print-page-break:last-child {
+        break-after: auto;
+    }
+
+    .print-layout-legacy_partload .pl-bi-sheet,
+    .print-layout-legacy_partload .pl-print-container {
+        break-inside: avoid;
+    }
+}
