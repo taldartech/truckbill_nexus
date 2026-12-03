@@ -16,11 +16,17 @@ type Props = {
     company: { id: string; name: string; status: string };
     ownerPanelScope: string;
     canManage: boolean;
-    catalogue: { id: string; code: string; name: string } | null;
+    catalogue: {
+        id: string;
+        code: string;
+        name: string;
+        effective_from?: string | null;
+    } | null;
     subscription: null | {
         id: string;
         status: string;
         tenure: string;
+        activated_at: string | null;
         common_renewal_date: string | null;
         list_annual_total: string;
         discounted_annual_total: string;
@@ -31,6 +37,12 @@ type Props = {
         }[];
         pricing_breakdown: Record<string, unknown> | null;
     };
+    available_modules: {
+        module: string;
+        name: string;
+        annual_price: string;
+        capacity_units: number | null;
+    }[];
     lifecycle: {
         status: string;
         company_admin_active: boolean;
@@ -43,12 +55,16 @@ type Props = {
         paid_through_date: string | null;
         grace_ends_on: string | null;
         cancellation_effective_on: string | null;
+        common_renewal_date: string | null;
+        remaining_period_days: number | null;
     };
     capacity: {
         included_branches: number;
         included_seats: number;
         purchased_branches: number;
         purchased_seats: number;
+        branch_limit: number;
+        seat_limit: number;
         used_branches: number;
         used_billable_seats: number;
         available_branch_slots: number;
@@ -59,6 +75,22 @@ type Props = {
         vehicle_capacity: number | null;
         utilized_vehicle_capacity: number;
     };
+    recent_payments: {
+        id: string;
+        purpose: string;
+        amount: string;
+        currency: string;
+        status: string;
+        paid_at: string | null;
+    }[];
+    recent_invoices: {
+        id: string;
+        invoice_number: string | null;
+        status: string;
+        amount: string;
+        currency: string;
+        invoice_date: string | null;
+    }[];
     storage: {
         allocated_bytes: number | null;
         used_bytes: number;
@@ -122,6 +154,7 @@ export default function SubscriptionOverview({
     ownerPanelScope: _ownerPanelScope,
     canManage,
     subscription,
+    available_modules,
     lifecycle,
     capacity,
     storage,
@@ -133,6 +166,8 @@ export default function SubscriptionOverview({
     payment_gate_note,
     links,
     catalogue,
+    recent_payments,
+    recent_invoices,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: { success?: string | null };
@@ -191,7 +226,9 @@ export default function SubscriptionOverview({
                             </Link>
                         </Button>
                         <Button asChild variant="outline" size="sm">
-                            <Link href="/management/companies">
+                            <Link
+                                href={`/management/companies/${company.id}/settings`}
+                            >
                                 View Company
                             </Link>
                         </Button>
@@ -294,6 +331,22 @@ export default function SubscriptionOverview({
                             </div>
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
+                                    Common renewal
+                                </dt>
+                                <dd>{lifecycle.common_renewal_date || '—'}</dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-muted-foreground">
+                                    Remaining period
+                                </dt>
+                                <dd>
+                                    {lifecycle.remaining_period_days == null
+                                        ? '—'
+                                        : `${lifecycle.remaining_period_days} day(s)`}
+                                </dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-muted-foreground">
                                     Trial ends
                                 </dt>
                                 <dd>{lifecycle.trial_ends_at || '—'}</dd>
@@ -312,6 +365,14 @@ export default function SubscriptionOverview({
                             </div>
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
+                                    Cancellation effective
+                                </dt>
+                                <dd>
+                                    {lifecycle.cancellation_effective_on || '—'}
+                                </dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-muted-foreground">
                                     Branch mutations
                                 </dt>
                                 <dd>
@@ -327,21 +388,26 @@ export default function SubscriptionOverview({
                         <dl className="mt-2 space-y-1.5 text-sm">
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
-                                    Branches (used / included + purchased)
+                                    Branches used / limit
                                 </dt>
                                 <dd>
                                     {capacity.used_branches} /{' '}
-                                    {capacity.included_branches}+
-                                    {capacity.purchased_branches}
+                                    {capacity.branch_limit} (incl{' '}
+                                    {capacity.included_branches}+purch{' '}
+                                    {capacity.purchased_branches};{' '}
+                                    {capacity.available_branch_slots} free)
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
-                                    Users (used / available)
+                                    Seats used / limit
                                 </dt>
                                 <dd>
                                     {capacity.used_billable_seats} /{' '}
-                                    {capacity.available_user_capacity} free
+                                    {capacity.seat_limit} (incl{' '}
+                                    {capacity.included_seats}+purch{' '}
+                                    {capacity.purchased_seats};{' '}
+                                    {capacity.available_seat_slots} free)
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-4">
@@ -485,11 +551,27 @@ export default function SubscriptionOverview({
                                 </div>
                                 <div className="flex justify-between gap-4">
                                     <dt className="text-muted-foreground">
+                                        Activated
+                                    </dt>
+                                    <dd>{subscription.activated_at || '—'}</dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-muted-foreground">
                                         Common renewal
                                     </dt>
                                     <dd>
                                         {subscription.common_renewal_date ||
                                             '—'}
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-muted-foreground">
+                                        Renewal reference
+                                    </dt>
+                                    <dd>
+                                        {formatAmount(
+                                            subscription.discounted_annual_total,
+                                        )}
                                     </dd>
                                 </div>
                                 <div className="flex justify-between gap-4">
@@ -605,6 +687,120 @@ export default function SubscriptionOverview({
                         ) : null}
                     </section>
                 ) : null}
+                <section className="space-y-2 rounded-xl border border-border bg-card p-3 shadow-xs">
+                    <h2 className="text-sm font-semibold">
+                        Available additional modules
+                    </h2>
+                    {available_modules.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            No additional catalogue modules available to add.
+                        </p>
+                    ) : (
+                        <ul className="grid gap-2 sm:grid-cols-2">
+                            {available_modules.map((module) => (
+                                <li
+                                    key={module.module}
+                                    className="flex justify-between gap-3 rounded-lg border border-border/70 p-3 text-sm"
+                                >
+                                    <span>
+                                        {module.name}{' '}
+                                        <span className="text-muted-foreground">
+                                            ({module.module})
+                                        </span>
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                        {formatAmount(module.annual_price)}
+                                        /yr
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {canManage ? (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={links.purchase}>
+                                Purchase additional module
+                            </Link>
+                        </Button>
+                    ) : null}
+                </section>
+                <section className="grid gap-3 rounded-xl border border-border bg-card p-3 shadow-xs lg:grid-cols-2">
+                    <div>
+                        <h2 className="text-sm font-semibold">
+                            Recent payments
+                        </h2>
+                        {recent_payments.length === 0 ? (
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                No verified payments yet.
+                            </p>
+                        ) : (
+                            <ul className="mt-2 space-y-2 text-sm">
+                                {recent_payments.map((payment) => (
+                                    <li
+                                        key={payment.id}
+                                        className="flex justify-between gap-3 border-b border-border/60 py-2"
+                                    >
+                                        <span>
+                                            {payment.purpose.replaceAll(
+                                                '_',
+                                                ' ',
+                                            )}
+                                        </span>
+                                        <span className="text-muted-foreground">
+                                            {formatAmount(payment.amount)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="mt-2"
+                        >
+                            <Link href={links.payments}>
+                                Full payment history
+                            </Link>
+                        </Button>
+                    </div>
+                    <div>
+                        <h2 className="text-sm font-semibold">
+                            Recent subscription invoices
+                        </h2>
+                        {recent_invoices.length === 0 ? (
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                No subscription invoices yet.
+                            </p>
+                        ) : (
+                            <ul className="mt-2 space-y-2 text-sm">
+                                {recent_invoices.map((invoice) => (
+                                    <li
+                                        key={invoice.id}
+                                        className="flex justify-between gap-3 border-b border-border/60 py-2"
+                                    >
+                                        <span>
+                                            {invoice.invoice_number ||
+                                                invoice.id.slice(0, 8)}{' '}
+                                            · {invoice.status}
+                                        </span>
+                                        <span className="text-muted-foreground">
+                                            {formatAmount(invoice.amount)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="mt-2"
+                        >
+                            <Link href={links.invoices}>All invoices</Link>
+                        </Button>
+                    </div>
+                </section>
                 <section className="space-y-3">
                     <h2 className="font-semibold">
                         Credit balances (non-cash)

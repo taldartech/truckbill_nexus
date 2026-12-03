@@ -33,7 +33,6 @@ use App\Models\SubscriptionCreditLedger;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
-use App\Support\Workspace\WorkspaceSession;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
@@ -219,17 +218,32 @@ class OwnerSubscriptionController extends Controller
             ->limit(20)
             ->get();
 
+        $recentPayments = PaymentIntent::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'paid')
+            ->orderByDesc('created_at')
+            ->limit(5)
+            ->get(['id', 'purpose', 'amount', 'currency', 'status', 'created_at']);
+
+        $recentInvoices = SubscriptionInvoice::query()
+            ->where('company_id', $company->id)
+            ->orderByDesc('created_at')
+            ->limit(5)
+            ->get(['id', 'invoice_number', 'status', 'amount', 'currency', 'invoice_date', 'created_at']);
+
         return Inertia::render('owner/subscription/overview', [
             'company' => $this->companyPayload($company),
             'ownerPanelScope' => $scope,
             'canManage' => $scope === CompanyAccessService::OWNER_PANEL_FULL,
             'catalogue' => $catalogue === null ? null : [
                 'id' => $catalogue->id,
+                'code' => $catalogue->code,
                 'name' => $catalogue->name,
                 'effective_from' => $catalogue->effective_from?->toDateString(),
             ],
             'subscription' => $activeOrDraft === null ? null : $this->subscriptionPayload($activeOrDraft),
             'subscriptions' => $subscriptions->map(fn (CompanySubscription $s): array => $this->subscriptionPayload($s))->values()->all(),
+            'available_modules' => $this->availableModulesPayload($catalogue, $active),
             'lifecycle' => [
                 'status' => $entitlement['status']->value,
                 'company_admin_active' => $entitlement['company_admin_active'],
@@ -243,11 +257,33 @@ class OwnerSubscriptionController extends Controller
                 'grace_ends_on' => $effective['grace_ends_on'] ?? null,
                 'cancellation_effective_on' => $effective['cancellation_effective_on'] ?? null,
                 'common_renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'remaining_period_days' => $this->remainingPeriodDays(
+                    $active?->common_renewal_date?->toDateString()
+                        ?? ($effective['paid_through_date'] ?? null)
+                        ?? ($effective['grace_ends_on'] ?? null)
+                        ?? ($effective['trial_ends_at'] ?? null),
+                ),
             ],
             'capacity' => array_merge($capacity, [
                 'vehicle_capacity' => $vehicleCapacity,
                 'utilized_vehicle_capacity' => $capacity['used_vehicles'],
             ]),
+            'recent_payments' => $recentPayments->map(fn (PaymentIntent $intent): array => [
+                'id' => $intent->id,
+                'purpose' => $intent->purpose,
+                'amount' => (string) $intent->amount,
+                'currency' => $intent->currency,
+                'status' => $intent->status,
+                'paid_at' => $intent->created_at?->toIso8601String(),
+            ])->values()->all(),
+            'recent_invoices' => $recentInvoices->map(fn (SubscriptionInvoice $invoice): array => [
+                'id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'status' => $invoice->status,
+                'amount' => (string) $invoice->amount,
+                'currency' => $invoice->currency,
+                'invoice_date' => $invoice->invoice_date?->toDateString(),
+            ])->values()->all(),
             'storage' => [
                 'allocated_bytes' => $allocationBytes > 0 ? $allocationBytes : null,
                 'used_bytes' => $storage['counted_bytes'],
@@ -365,8 +401,6 @@ class OwnerSubscriptionController extends Controller
                 ->withErrors(['checkout' => $e->getMessage()]);
         }
 
-        WorkspaceSession::ensureCompany($request, $company->id);
-
         return redirect()
             ->route('owner.companies.subscription.purchase', $company)
             ->with('success', 'Payment verified and subscription activated. Tax invoice is Pending Approval.');
@@ -400,8 +434,6 @@ class OwnerSubscriptionController extends Controller
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['checkout' => $e->getMessage()]);
         }
-
-        WorkspaceSession::ensureCompany($request, $company->id);
 
         return redirect()
             ->route('owner.companies.subscription.purchase', $company)
@@ -946,6 +978,7 @@ class OwnerSubscriptionController extends Controller
             'status' => $subscription->status,
             'catalogue_version_id' => $subscription->catalogue_version_id,
             'tenure' => $subscription->tenure,
+            'activated_at' => $subscription->activated_at?->toIso8601String(),
             'common_renewal_date' => $subscription->common_renewal_date?->toDateString(),
             'renewal_eligible' => (bool) $subscription->renewal_eligible,
             'core_module_count' => $subscription->core_module_count,
@@ -1082,6 +1115,55 @@ class OwnerSubscriptionController extends Controller
             ->sum();
 
         return $units > 0 ? $units : null;
+    }
+
+    /**
+     * @return list<array{module: string, name: string, annual_price: string, capacity_units: int|null}>
+     */
+    private function availableModulesPayload(?SubscriptionCatalogueVersion $catalogue, ?CompanySubscription $active): array
+    {
+        if ($catalogue === null) {
+            return [];
+        }
+
+        $subscribedModules = $active !== null && $active->relationLoaded('items')
+            ? $active->items
+                ->where('item_type', 'plan')
+                ->pluck('module')
+                ->filter()
+                ->map(fn (mixed $module): string => (string) $module)
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
+        return SubscriptionPlan::query()
+            ->where('catalogue_version_id', $catalogue->id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('module')
+            ->get()
+            ->filter(fn (SubscriptionPlan $plan): bool => ! in_array((string) $plan->module, $subscribedModules, true))
+            ->map(fn (SubscriptionPlan $plan): array => [
+                'module' => (string) $plan->module,
+                'name' => $plan->name,
+                'annual_price' => (string) $plan->annual_price,
+                'capacity_units' => $plan->capacity_units,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function remainingPeriodDays(?string $periodEnd): ?int
+    {
+        if ($periodEnd === null || $periodEnd === '') {
+            return null;
+        }
+
+        $end = CarbonImmutable::parse($periodEnd)->startOfDay();
+        $today = CarbonImmutable::now()->startOfDay();
+
+        return (int) $today->diffInDays($end, false);
     }
 
     private function creditUnitLabel(string $ledgerType): string
