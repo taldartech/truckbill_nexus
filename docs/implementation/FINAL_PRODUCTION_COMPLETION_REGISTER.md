@@ -6,31 +6,31 @@
 
 Statuses: `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — VERIFICATION PENDING` | `VERIFIED` | `EXTERNAL BLOCKER` | `PRODUCT OWNER DECISION REQUIRED`
 
-| ID      | Description                          | Status                             | Commit           | Evidence                       |
-| ------- | ------------------------------------ | ---------------------------------- | ---------------- | ------------------------------ |
-| FPC-A01 | Owner subscription overview fields   | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest overview completeness     |
-| FPC-A02 | Capacity branch/seat/vehicle/credits | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest                           |
-| FPC-A03 | Purchase / renewal / invoice actions | VERIFIED                           | prior            | Phase3 / Billing               |
-| FPC-A04 | Common renewal + prorate             | VERIFIED                           | prior            | Phase3                         |
-| FPC-A05 | Entitlement refresh without re-login | VERIFIED                           | prior            | PaymentEventProcessor          |
-| FPC-A06 | Owner session independence           | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest session null              |
-| FPC-A07 | Payment integrity                    | IMPLEMENTED — VERIFICATION PENDING | prior            | Live Razorpay EXTERNAL         |
-| FPC-A08 | Browser Owner subscription journey   | IN PROGRESS                        | —                | Playwright chromium install    |
-| FPC-B01 | Route capability catalog             | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`       | Pest                           |
-| FPC-B02 | SUB-01…SUB-15 HTTP                   | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`+prior | Pest HTTP + BrokerActivation   |
-| FPC-B03 | Role × subscription                  | IMPLEMENTED — VERIFICATION PENDING | prior            | BrokerActivation viewer        |
-| FPC-C01 | Classify Legacy blades               | VERIFIED                           | `63086564`       | 42 files / 15 distinct         |
-| FPC-D01 | Broker print parity                  | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | PDF evidence pending           |
-| FPC-E01 | OwnFleet settlement print            | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | PDF evidence pending           |
-| FPC-F01 | Partload print parity                | IMPLEMENTED — VERIFICATION PENDING | `70e8188f`       | PDF evidence pending           |
-| FPC-G01 | Template resolution                  | IMPLEMENTED — VERIFICATION PENDING | `af8d82c5`+      | Pest                           |
-| FPC-H01 | Production invoice presentation      | IMPLEMENTED — VERIFICATION PENDING | `99f4179a`       | Pest                           |
-| FPC-I01 | Security / financial corrections     | IN PROGRESS                        | —                | Focused financial suites       |
-| FPC-J01 | Browser operational journeys         | IN PROGRESS                        | —                | Chromium install / smoke       |
-| FPC-K01 | PDF / visual evidence                | IN PROGRESS                        | `63086564`       | evidence/print-parity scaffold |
-| FPC-L01 | Production deployment runbook        | VERIFIED                           | `e4bd0b8f`       | Doc                            |
-| FPC-M01 | Full ci:preflight exit 0             | IN PROGRESS                        | —                | Re-run after late commits      |
-| FPC-M02 | MySQL focused certification          | NOT STARTED                        | —                | Provision attempt pending      |
+| ID      | Description                          | Status                             | Commit           | Evidence                      |
+| ------- | ------------------------------------ | ---------------------------------- | ---------------- | ----------------------------- |
+| FPC-A01 | Owner subscription overview fields   | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest overview completeness    |
+| FPC-A02 | Capacity branch/seat/vehicle/credits | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest                          |
+| FPC-A03 | Purchase / renewal / invoice actions | VERIFIED                           | prior            | Phase3 / Billing              |
+| FPC-A04 | Common renewal + prorate             | VERIFIED                           | prior            | Phase3                        |
+| FPC-A05 | Entitlement refresh without re-login | VERIFIED                           | prior            | PaymentEventProcessor         |
+| FPC-A06 | Owner session independence           | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest session null             |
+| FPC-A07 | Payment integrity                    | IMPLEMENTED — VERIFICATION PENDING | prior            | Live Razorpay EXTERNAL        |
+| FPC-A08 | Browser Owner subscription journey   | IN PROGRESS                        | —                | Playwright chromium install   |
+| FPC-B01 | Route capability catalog             | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`       | Pest                          |
+| FPC-B02 | SUB-01…SUB-15 HTTP                   | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`+prior | Pest HTTP + BrokerActivation  |
+| FPC-B03 | Role × subscription                  | IMPLEMENTED — VERIFICATION PENDING | prior            | BrokerActivation viewer       |
+| FPC-C01 | Classify Legacy blades               | VERIFIED                           | `63086564`       | 42 files / 15 distinct        |
+| FPC-D01 | Broker print parity                  | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | PDF evidence pending          |
+| FPC-E01 | OwnFleet settlement print            | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | PDF evidence pending          |
+| FPC-F01 | Partload print parity                | IMPLEMENTED — VERIFICATION PENDING | `70e8188f`       | PDF evidence pending          |
+| FPC-G01 | Template resolution                  | IMPLEMENTED — VERIFICATION PENDING | `af8d82c5`+      | Pest                          |
+| FPC-H01 | Production invoice presentation      | IMPLEMENTED — VERIFICATION PENDING | `99f4179a`       | Pest                          |
+| FPC-I01 | Security / financial corrections     | IN PROGRESS                        | —                | Focused financial suites      |
+| FPC-J01 | Browser operational journeys         | IN PROGRESS                        | —                | Chromium install / smoke      |
+| FPC-K01 | PDF / visual evidence                | IN PROGRESS                        | `63086564`       | scaffold + Owner browser PNG  |
+| FPC-L01 | Production deployment runbook        | VERIFIED                           | `e4bd0b8f`       | Doc                           |
+| FPC-M01 | Full ci:preflight exit 0             | VERIFIED                           | `1ba271e8`       | Local exit 0                  |
+| FPC-M02 | MySQL focused certification          | EXTERNAL BLOCKER                   | —                | Access denied nexus_user@3307 |
 
 ## External blockers
 
@@ -40,10 +40,11 @@ Statuses: `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — VERIFICATION PENDING`
 | GST e-Invoice / IRN            | FPC-H01 statutory |
 | Remote GHA until PO push       | CI green claim    |
 | Legacy DejaVu vs browser fonts | Pixel PDF parity  |
+| MySQL `nexus_user` from host   | FPC-M02           |
 
 ## Print inventory
 
 - Inventoried Blade files: **42**
 - Distinct applicable formats: **15**
 - Code-implemented Legacy layouts: Modern A/C, Partload `legacy_partload` shell, Driver settlement shell
-- Browser/PDF verified formats: **0** (capture pending after Chromium install)
+- Browser/PDF verified formats: **0** print PDFs (Owner overview browser capture stored under `evidence/browser/`)
