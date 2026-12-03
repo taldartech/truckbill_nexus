@@ -1,0 +1,62 @@
+[
+  {
+    "id": "01-bilty-standard",
+    "ok": true
+  },
+  {
+    "id": "02-bilty-modern-a",
+    "ok": true
+  },
+  {
+    "id": "03-bilty-modern-c",
+    "ok": true
+  },
+  {
+    "id": "04-voucher",
+    "ok": true
+  },
+  {
+    "id": "05-lorry-hire-detailed",
+    "ok": true
+  },
+  {
+    "id": "06-invoice-standard",
+    "ok": true
+  },
+  {
+    "id": "07-invoice-modern",
+    "ok": true
+  },
+  {
+    "id": "08-invoice-compact",
+    "ok": true
+  },
+  {
+    "id": "09-memo",
+    "ok": true
+  },
+  {
+    "id": "10-partload-bilty",
+    "ok": true
+  },
+  {
+    "id": "11-partload-challan",
+    "ok": true
+  },
+  {
+    "id": "12-partload-main-challan",
+    "ok": true
+  },
+  {
+    "id": "13-partload-delivery-receipt",
+    "ok": true
+  },
+  {
+    "id": "14-partload-invoice",
+    "ok": true
+  },
+  {
+    "id": "15-partload-loading-report",
+    "ok": true
+  }
+]
