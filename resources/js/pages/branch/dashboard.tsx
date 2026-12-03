@@ -61,6 +61,7 @@ type BranchDashboardProps = {
     ownFleet?: OwnFleetOverview | null;
     broker?: BrokerOverview | null;
     siblingBranches: WorkspaceBranch[];
+    dashboardDescription?: string;
     links: {
         dashboard: string;
         settings: string;
@@ -76,6 +77,7 @@ export default function BranchDashboard({
     modules,
     ownFleet = null,
     broker = null,
+    dashboardDescription,
     links,
 }: BranchDashboardProps) {
     return (
@@ -83,7 +85,10 @@ export default function BranchDashboard({
             <Head title="Operations" />
             <PageShell
                 title="Dashboard"
-                description={`${branch.name} — OwnFleet and Broker operations in one workspace.`}
+                description={
+                    dashboardDescription ??
+                    `${branch.name} — subscribed operational modules in one workspace.`
+                }
                 actions={
                     <>
                         {links.create_bilty ? (

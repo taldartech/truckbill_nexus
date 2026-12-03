@@ -63,6 +63,7 @@ class BranchDashboardController extends Controller
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
 
         $modules = $this->moduleShortcuts($nav, $broker);
+        $description = $this->dashboardDescription($nav);
 
         return Inertia::render('branch/dashboard', [
             'company' => [
@@ -77,6 +78,7 @@ class BranchDashboardController extends Controller
             ],
             'isOwner' => $isOwner,
             'modules' => $modules,
+            'dashboardDescription' => $description,
             'ownFleet' => $ownFleet,
             'broker' => $broker,
             'siblingBranches' => $siblingBranches,
@@ -157,5 +159,32 @@ class BranchDashboardController extends Controller
         }
 
         return $modules;
+    }
+
+    /**
+     * @param  array<string, bool>  $nav
+     */
+    private function dashboardDescription(array $nav): string
+    {
+        $labels = [];
+
+        if ($nav['bilty_register'] || $nav['broker_lorry_hires']) {
+            $labels[] = 'FTL';
+        }
+        if ($nav['partload_bilties']) {
+            $labels[] = 'Partload';
+        }
+        if ($nav['accounting']) {
+            $labels[] = 'Accounting';
+        }
+
+        if ($labels === []) {
+            return 'Branch workspace — open a subscribed module from the sidebar.';
+        }
+
+        return sprintf(
+            '%s — metrics and shortcuts reflect your Company subscription.',
+            implode(' · ', $labels),
+        );
     }
 }
