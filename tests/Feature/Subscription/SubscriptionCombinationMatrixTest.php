@@ -48,8 +48,40 @@ function subscriptionCombinationDatasets(): array
             'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
             'addons' => [],
         ],
+        'SUB-05 broker + partload' => [
+            'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::Partload->value],
+            'addons' => [],
+        ],
+        'SUB-06 ownfleet + partload' => [
+            'modules' => [SubscriptionModule::OwnFleet->value, SubscriptionModule::Partload->value],
+            'addons' => [],
+        ],
+        'SUB-07 all operational modules' => [
+            'modules' => [
+                SubscriptionModule::Broker->value,
+                SubscriptionModule::OwnFleet->value,
+                SubscriptionModule::Partload->value,
+            ],
+            'addons' => [],
+        ],
         'SUB-08 broker + accounting' => [
             'modules' => [SubscriptionModule::Broker->value],
+            'addons' => ['accounting'],
+        ],
+        'SUB-09 ownfleet + accounting' => [
+            'modules' => [SubscriptionModule::OwnFleet->value],
+            'addons' => ['accounting'],
+        ],
+        'SUB-10 partload + accounting' => [
+            'modules' => [SubscriptionModule::Partload->value],
+            'addons' => ['accounting'],
+        ],
+        'SUB-11 all operational + accounting' => [
+            'modules' => [
+                SubscriptionModule::Broker->value,
+                SubscriptionModule::OwnFleet->value,
+                SubscriptionModule::Partload->value,
+            ],
             'addons' => ['accounting'],
         ],
     ];
@@ -63,8 +95,10 @@ function expectedNavigationFlags(array $modules): array
 {
     $set = array_flip($modules);
 
+    $hasFtl = isset($set['broker']) || isset($set['ownfleet']);
+
     return [
-        'bilty_register' => isset($set['broker']) || isset($set['ownfleet']),
+        'bilty_register' => $hasFtl,
         'broker_lorry_hires' => isset($set['broker']),
         'broker_vouchers' => isset($set['broker']),
         'partload_bilties' => isset($set['partload']),

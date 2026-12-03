@@ -7,35 +7,35 @@ Classification: **Implemented and Verified** | **Implemented but Unverified** | 
 
 ## Customer tax invoices (operational)
 
-| Requirement | Classification | Notes |
-|---|---|---|
+| Requirement                                         | Classification                 | Notes                                                                                    |
+| --------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | Remove blanket SAMPLE disclaimer on issued invoices | **Implemented but Unverified** | `CustomerTaxInvoicePresentation`; conditional banners; browser/PDF certification pending |
-| Draft / preview / cancelled markings | **Implemented and Verified** | Pest `CustomerTaxInvoicePresentationTest` |
-| Subscription tax invoice email | **Partially Implemented** | `[SAMPLE]` removed for approved+configured; statutory e-invoice **External Dependency** |
-| e-Invoice / IRN | **External Dependency** | Pending statutory integration PO |
+| Draft / preview / cancelled markings                | **Implemented and Verified**   | Pest `CustomerTaxInvoicePresentationTest`                                                |
+| Subscription tax invoice email                      | **Partially Implemented**      | `[SAMPLE]` removed for approved+configured; statutory e-invoice **External Dependency**  |
+| e-Invoice / IRN                                     | **External Dependency**        | Pending statutory integration PO                                                         |
 
 ## Subscription entitlements
 
-| Requirement | Classification | Notes |
-|---|---|---|
-| Central capability resolver | **Implemented and Verified** | Pre-existing `CompanyCapabilityResolver` |
-| Full route/screen matrix certification | **Partially Implemented** | `SubscriptionCombinationMatrixTest` (SUB-01–04, 08) + existing entitlement suites; browser matrix pending |
-| Dynamic sidebar | **Implemented but Unverified** | `WorkspaceNavigationService` — combination testing pending |
+| Requirement                            | Classification                 | Notes                                                                                                                            |
+| -------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Central capability resolver            | **Implemented and Verified**   | Pre-existing `CompanyCapabilityResolver`                                                                                         |
+| Full route/screen matrix certification | **Partially Implemented**      | `SubscriptionCombinationMatrixTest` (SUB-01–11) + `BrokerActivationAndEntitlementMatrixTest` (SUB-12–15); browser matrix pending |
+| Dynamic sidebar                        | **Implemented but Unverified** | `WorkspaceNavigationService` — combination testing pending                                                                       |
 
 ## Legacy print parity
 
-| Requirement | Classification | Notes |
-|---|---|---|
-| Legacy inventory (`_legacy_refs/`) | **Partially Implemented** | Paths verified; full template register **Missing** |
-| Exact broker/ownfleet/partload formats | **Missing** | Stages 6–7 not started in this commit batch |
-| `LEGACY_PRINT_FORMAT_PARITY_REGISTER.md` | **Missing** | |
+| Requirement                              | Classification            | Notes                                              |
+| ---------------------------------------- | ------------------------- | -------------------------------------------------- |
+| Legacy inventory (`_legacy_refs/`)       | **Partially Implemented** | Paths verified; full template register **Missing** |
+| Exact broker/ownfleet/partload formats   | **Missing**               | Stages 6–7 not started in this commit batch        |
+| `LEGACY_PRINT_FORMAT_PARITY_REGISTER.md` | **Missing**               |                                                    |
 
 ## Engineering / CI
 
-| Requirement | Classification | Notes |
-|---|---|---|
-| `composer ci:preflight` on final tree | **Pending** | Re-run after substantive commits |
-| MySQL legacy parity (local) | **External Dependency** | `nexus_user` access denied on test MySQL |
+| Requirement                           | Classification          | Notes                                    |
+| ------------------------------------- | ----------------------- | ---------------------------------------- |
+| `composer ci:preflight` on final tree | **Pending**             | Re-run after substantive commits         |
+| MySQL legacy parity (local)           | **External Dependency** | `nexus_user` access denied on test MySQL |
 
 ## Remaining genuine blockers (non-exhaustive)
 

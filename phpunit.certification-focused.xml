@@ -9,6 +9,8 @@
             <file>tests/Feature/CommunicationDispatchAndCreditTest.php</file>
             <file>tests/Feature/InAppNotificationCentreTest.php</file>
             <file>tests/Feature/OwnerPrintTemplateConfigurationTest.php</file>
+            <file>tests/Feature/Print/PrintTemplateSubscriptionEntitlementTest.php</file>
+            <file>tests/Feature/Subscription/SubscriptionCombinationMatrixTest.php</file>
             <file>tests/Feature/OwnerSessionlessUserManagementTest.php</file>
             <file>tests/Feature/CommunicationConsentEnforcementTest.php</file>
         </testsuite>
