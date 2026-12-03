@@ -164,6 +164,80 @@ async function selectOptionAt(
     await field.selectOption(value);
 }
 
+async function selectStationByIndex(
+    page: Page,
+    selector: string,
+    index: number,
+): Promise<void> {
+    const field = page.locator(selector);
+    await expect(field).toBeVisible({ timeout: 10_000 });
+    const option = field.locator('option[value]:not([value=""])').nth(index);
+    const value = await option.getAttribute('value');
+    if (!value) {
+        throw new Error(`Missing station option index ${index} on ${selector}`);
+    }
+    await field.selectOption(value);
+}
+
+/**
+ * Expand a round-trip stop accordion without toggling an already-open panel shut.
+ */
+async function ensureRoundTripStopExpanded(
+    page: Page,
+    stopIndex: number,
+): Promise<void> {
+    const goods = page.locator(`#leg_${stopIndex}_goods_type`);
+    if (await goods.isVisible().catch(() => false)) {
+        return;
+    }
+    const header = page
+        .locator('.trf-leg__summary')
+        .filter({ hasText: new RegExp(`^Stop ${stopIndex + 1}\\b`) })
+        .first();
+    await expect(header).toBeVisible({ timeout: 10_000 });
+    await header.click();
+    await expect(goods).toBeVisible({ timeout: 15_000 });
+}
+
+async function confirmSaveOwnFleetBilty(page: Page): Promise<void> {
+    const submit = page.getByTestId('ownfleet-confirm-submit');
+    if (
+        await submit
+            .waitFor({ state: 'visible', timeout: 3_000 })
+            .then(() => true)
+            .catch(() => false)
+    ) {
+        await submit.click();
+        return;
+    }
+    await confirmOwnFleetDialog(page, 'Yes, Save Bilty');
+}
+
+async function readOwnFleetLrFromShowPage(
+    page: Page,
+    goodsDescription: string,
+): Promise<OwnFleetLrContext> {
+    const lrPath = new URL(page.url()).pathname;
+    const heading = await page.getByRole('heading', { level: 1 }).innerText();
+    const lrMatch = heading.match(/^(?:LR|Bilty)\s+(.+)$/i);
+    const lrNumber = lrMatch?.[1]?.trim() ?? null;
+
+    return { goodsDescription, lrNumber, lrPath };
+}
+
+async function beginOwnFleetBiltyCreate(page: Page): Promise<void> {
+    await page.goto('/lorry-receipts');
+    await expect(
+        page.getByRole('heading', { name: 'Bilty Register' }),
+    ).toBeVisible();
+    await page.getByTestId('create-lr-direct').click();
+    await expect(page).toHaveURL(/\/lorry-receipts\/create/);
+    await expect(page.locator('#number_mode')).toHaveCount(0);
+    await selectFirstOwnVehicle(page);
+    await selectOptionAt(page, '#billing_customer_party_id', 0);
+    await page.locator('#lr_date').fill(todayIsoDate());
+}
+
 export type OwnFleetLrContext = {
     goodsDescription: string;
     lrNumber: string | null;
@@ -177,20 +251,10 @@ export async function createOwnFleetLrViaUi(
     page: Page,
     goodsDescription: string,
 ): Promise<OwnFleetLrContext> {
-    await page.goto('/lorry-receipts');
-    await expect(
-        page.getByRole('heading', { name: 'Bilty Register' }),
-    ).toBeVisible();
-    await page.getByTestId('create-lr-direct').click();
-    await expect(page).toHaveURL(/\/lorry-receipts\/create/);
-    await expect(page.locator('#number_mode')).toHaveCount(0);
-
-    await selectFirstOwnVehicle(page);
-    await selectOptionAt(page, '#billing_customer_party_id', 0);
-    await page.locator('#lr_date').fill(todayIsoDate());
+    await beginOwnFleetBiltyCreate(page);
     await expect(page.getByTestId('ownfleet-one-way-section')).toBeVisible();
-    await selectOptionAt(page, '#leg_0_from_station', 0);
-    await selectOptionAt(page, '#leg_0_to_station', 1);
+    await selectStationByIndex(page, '#leg_0_from_station', 0);
+    await selectStationByIndex(page, '#leg_0_to_station', 1);
 
     await selectOptionAt(
         page,
@@ -201,17 +265,153 @@ export async function createOwnFleetLrViaUi(
     await page.locator('#leg_0_rate').fill('15000');
 
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await confirmOwnFleetDialog(page, 'Yes, Save Bilty');
+    await confirmSaveOwnFleetBilty(page);
     await expect(page).toHaveURL(/\/lorry-receipts\/[0-9a-f-]+$/, {
         timeout: 30_000,
     });
 
-    const lrPath = new URL(page.url()).pathname;
-    const heading = await page.getByRole('heading', { level: 1 }).innerText();
-    const lrMatch = heading.match(/^(?:LR|Bilty)\s+(.+)$/i);
-    const lrNumber = lrMatch?.[1]?.trim() ?? null;
+    return readOwnFleetLrFromShowPage(page, goodsDescription);
+}
 
-    return { goodsDescription, lrNumber, lrPath };
+/**
+ * Round-trip OwnFleet bilty (unified architecture) — outward loaded leg + loaded return.
+ */
+export async function createOwnFleetRoundTripLrViaUi(
+    page: Page,
+    goodsDescription: string,
+): Promise<OwnFleetLrContext> {
+    await beginOwnFleetBiltyCreate(page);
+    await page.getByTestId('trip-type-round_trip').click();
+    const switchDialog = page.getByRole('heading', {
+        name: 'Switch Trip Type?',
+    });
+    if (
+        await switchDialog
+            .waitFor({ state: 'visible', timeout: 2_000 })
+            .then(() => true)
+            .catch(() => false)
+    ) {
+        await page
+            .getByRole('button', { name: 'Switch Trip Type', exact: true })
+            .click();
+    }
+
+    await expect(page.getByTestId('ownfleet-round-trip-section')).toBeVisible();
+
+    // Accordion headers are role=button divs labelled "Stop N". Switching to
+    // round-trip often expands the return stop — only click when collapsed.
+    await ensureRoundTripStopExpanded(page, 0);
+    await selectStationByIndex(page, '#leg_0_from_station', 0);
+    await selectStationByIndex(page, '#leg_0_to_station', 2);
+    await selectOptionAt(page, '#leg_0_goods_type', 0);
+    await page.locator('#leg_0_actual_weight').fill('4');
+    await page.locator('#leg_0_rate').fill('3000');
+    await page.locator('#leg_0_distance').fill('160');
+
+    await ensureRoundTripStopExpanded(page, 1);
+    await page.getByTestId('round-trip-leg-1-empty-toggle').uncheck();
+    await expect(page.locator('#leg_1_goods_type')).toBeVisible({
+        timeout: 15_000,
+    });
+    await selectOptionAt(page, '#leg_1_goods_type', 0);
+    await page.locator('#leg_1_actual_weight').fill('2.5');
+    await page.locator('#leg_1_rate').fill('2800');
+    await page.locator('#leg_1_distance').fill('160');
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await confirmSaveOwnFleetBilty(page);
+    await expect(page).toHaveURL(/\/lorry-receipts\/[0-9a-f-]+$/, {
+        timeout: 30_000,
+    });
+    await expect(page.getByText('Round Trip').first()).toBeVisible();
+
+    return readOwnFleetLrFromShowPage(page, goodsDescription);
+}
+
+/**
+ * Multi-point OwnFleet bilty — balanced single pickup/drop; lands on trip expenses.
+ */
+export async function createOwnFleetMultiPointLrViaUi(
+    page: Page,
+    goodsDescription: string,
+): Promise<OwnFleetLrContext & { expensesPath: string }> {
+    await beginOwnFleetBiltyCreate(page);
+    await page.getByTestId('trip-type-multi_point').click();
+    await expect(
+        page.getByTestId('ownfleet-multi-point-section'),
+    ).toBeVisible();
+
+    await selectStationByIndex(page, '#mp_pickup_0_station', 0);
+    await selectOptionAt(page, '#mp_pickup_0_goods', 0);
+    await page.locator('#mp_pickup_0_weight').fill('5');
+
+    await selectStationByIndex(page, '#mp_drop_0_station', 1);
+    await page.locator('#mp_alloc_0_0_actual_wt').fill('5');
+    await page.locator('#mp_alloc_0_0_rate').fill('2500');
+    await expect(page.getByTestId('mp-balance-bar')).toContainText(
+        'Remaining 0 ton',
+    );
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    const saveAndExpenses = page.getByRole('button', {
+        name: 'Save & Add Expenses',
+        exact: true,
+    });
+    await expect(saveAndExpenses).toBeVisible({ timeout: 10_000 });
+    await saveAndExpenses.click();
+    await expect(page).toHaveURL(/\/trips\/[0-9a-f-]+\/expenses$/, {
+        timeout: 30_000,
+    });
+    await expect(page.getByText('Multi-Point').first()).toBeVisible();
+
+    const expensesPath = new URL(page.url()).pathname;
+    const biltyLabel = page
+        .locator('main')
+        .getByText(/\bBilty\s+\d+/i)
+        .first();
+    let lrNumber: string | null = null;
+    if ((await biltyLabel.count()) > 0) {
+        const labelText = (await biltyLabel.textContent())?.trim() ?? '';
+        lrNumber = labelText.match(/\bBilty\s+(\d+)/i)?.[1] ?? null;
+    }
+    if (!lrNumber) {
+        const subBiltyLink = page
+            .locator('main a[href*="/lorry-receipts/"]')
+            .filter({ hasText: /\d/ })
+            .first();
+        await expect(subBiltyLink).toBeVisible({ timeout: 15_000 });
+        const biltyText = (await subBiltyLink.textContent())?.trim() ?? '';
+        lrNumber = biltyText.match(/\b(\d{1,6})\b/)?.[1] ?? null;
+    }
+
+    return {
+        goodsDescription,
+        lrNumber,
+        lrPath: expensesPath,
+        expensesPath,
+    };
+}
+
+/**
+ * Certification close-out: optional movement reconcile, diesel, dispatch and delivery.
+ */
+export async function completeOwnFleetTripCertification(
+    page: Page,
+    options: {
+        endingOdometer: string;
+        reconcile?: { freight: string; weight: string };
+        startingOdometer: string;
+    },
+): Promise<void> {
+    if (options.reconcile) {
+        await reconcileTripMovement(page, options.reconcile);
+    }
+    await addDieselExpense(page);
+    await dispatchAndCompleteTrip(
+        page,
+        options.startingOdometer,
+        options.endingOdometer,
+    );
 }
 
 export async function openLrCreateTrip(page: Page): Promise<void> {
@@ -448,36 +648,111 @@ export async function createTripInvoiceForLr(
 ): Promise<string> {
     await page.goto('/trip-invoices/create');
     await expect(
-        page.getByRole('heading', { name: 'Individual customer invoice' }),
-    ).toBeVisible();
-    const select = page.locator('select[name="lorry_receipt_id"]');
-    const needle = goodsDescription ?? lrNumber;
-    const option = select
-        .locator('option[value]:not([value=""])')
-        .filter({ hasText: needle })
-        .first();
-    const optionCount = await option.count();
-    if (optionCount === 0) {
-        const byLr = select
-            .locator('option[value]:not([value=""])')
+        page.getByRole('heading', {
+            name: /Individual customer invoice|Create Invoice/i,
+        }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Unified FTL invoice screen (customer-first) or legacy LR select.
+    const customerSelect = page.locator('#billing_customer_party_id');
+    if ((await customerSelect.count()) > 0) {
+        const customerOptions = customerSelect.locator(
+            'option[value]:not([value=""])',
+        );
+        const customerCount = await customerOptions.count();
+        let selectedRow = page
+            .locator('tr')
             .filter({ hasText: lrNumber })
             .first();
-        const lrId = await byLr.getAttribute('value');
-        if (!lrId) {
+        let found = false;
+
+        for (let i = 0; i < customerCount; i++) {
+            await selectOptionAt(page, '#billing_customer_party_id', i);
+            const byLr = page
+                .locator('tr, label')
+                .filter({ hasText: lrNumber })
+                .first();
+            const lrVisible = await byLr
+                .waitFor({ state: 'visible', timeout: 2_000 })
+                .then(() => true)
+                .catch(() => false);
+            if (lrVisible) {
+                selectedRow = byLr;
+                found = true;
+                break;
+            }
+            if (goodsDescription) {
+                const byGoods = page
+                    .locator('tr, label')
+                    .filter({ hasText: goodsDescription })
+                    .first();
+                const goodsVisible = await byGoods
+                    .waitFor({ state: 'visible', timeout: 1_500 })
+                    .then(() => true)
+                    .catch(() => false);
+                if (goodsVisible) {
+                    selectedRow = byGoods;
+                    found = true;
+                    break;
+                }
+            }
+        }
+
+        if (!found) {
             throw new Error(
-                `LR ${lrNumber} missing from invoice eligible list.`,
+                `LR ${lrNumber} missing from unified invoice eligible list.`,
             );
         }
-        await select.selectOption(lrId);
-    } else {
-        const lrId = await option.getAttribute('value');
-        if (!lrId) {
-            throw new Error(
-                `LR matching ${needle} missing from invoice eligible list.`,
+
+        const checkbox = selectedRow.locator('input[type="checkbox"]').first();
+        if ((await checkbox.count()) > 0) {
+            await checkbox.check();
+        } else {
+            await selectedRow.click();
+        }
+
+        const review = page.getByTestId('ftl-review-invoice');
+        if ((await review.count()) > 0) {
+            await expect(review).toBeEnabled({ timeout: 15_000 });
+            await review.click();
+            await page
+                .getByTestId('confirmation-dialog')
+                .getByRole('button', { name: /Confirm|Create Invoice/i })
+                .click();
+        } else {
+            await page
+                .getByRole('button', { name: /Review invoice|Create/i })
+                .click();
+            await confirmOwnFleetDialog(page, /Invoice|Confirm/i).catch(
+                async () => {
+                    await confirmFormDialog(page);
+                },
             );
         }
-        await select.selectOption(lrId);
+
+        await expect(page).toHaveURL(/\/(trip-)?invoices\/[0-9a-f-]+$/, {
+            timeout: 30_000,
+        });
+        const heading = page.getByRole('heading', { name: /Invoice/i }).first();
+        const title = (await heading.textContent()) ?? '';
+        const match = title.match(/Invoice\s+(\S+)/i);
+        return match?.[1] ?? title.trim();
     }
+
+    const select = page.locator('select[name="lorry_receipt_id"]');
+    await expect(select).toBeVisible({ timeout: 20_000 });
+    // Match LR number at the start of the option label ("50 — Customer…"),
+    // not substrings inside amounts like "12,500.00".
+    const lrPattern = new RegExp(`^${lrNumber}\\b`);
+    const byLr = select
+        .locator('option[value]:not([value=""])')
+        .filter({ hasText: lrPattern })
+        .first();
+    const lrId = await byLr.getAttribute('value');
+    if (!lrId) {
+        throw new Error(`LR ${lrNumber} missing from invoice eligible list.`);
+    }
+    await select.selectOption(lrId);
     await page.locator('input[name="invoice_date"]').fill(todayIsoDate());
     await page.getByRole('button', { name: /Review invoice/i }).click();
     const dialog = page.getByTestId('confirmation-dialog');
@@ -491,8 +766,10 @@ export async function createTripInvoiceForLr(
     await expect(page).toHaveURL(/\/trip-invoices\/[0-9a-f-]+$/, {
         timeout: 30_000,
     });
-    const title = await page.getByRole('heading', { level: 1 }).textContent();
-    return title?.replace(/^Invoice\s*/i, '').trim() ?? '';
+    const heading = page.getByRole('heading', { name: /Invoice/i }).first();
+    await expect(heading).toBeVisible({ timeout: 20_000 });
+    const title = (await heading.textContent()) ?? '';
+    return title.replace(/^Invoice\s*/i, '').trim();
 }
 
 async function openPaymentForm(page: Page): Promise<void> {
