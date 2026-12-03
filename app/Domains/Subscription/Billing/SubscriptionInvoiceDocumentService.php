@@ -296,11 +296,16 @@ HTML;
 
         try {
             $html = $this->renderHtml($invoice);
+            $presentation = $this->presentation($invoice);
+            $productionIssuance = (bool) ($presentation['is_approved'] ?? false)
+                && (bool) ($presentation['configured'] ?? false);
+
             Mail::to($owner->email)->send(new SubscriptionInvoiceMail(
                 companyName: $company->name,
                 invoiceNumber: (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
                 htmlBody: $html,
                 invoiceId: $invoice->id,
+                productionIssuance: $productionIssuance,
             ));
 
             return $this->invoices->recordEmailAttempt($invoice, true);

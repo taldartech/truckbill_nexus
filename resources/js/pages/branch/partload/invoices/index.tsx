@@ -28,12 +28,14 @@ type Props = {
         create: string;
         unified: string;
     };
+    sampleBanner?: string | null;
 };
 
 export default function PartloadInvoicesIndex({
     invoices,
     permissions,
     urls,
+    sampleBanner,
 }: Props) {
     return (
         <>
@@ -60,10 +62,11 @@ export default function PartloadInvoicesIndex({
                         </div>
                     }
                 >
-                    <p className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900">
-                        SAMPLE / NON-PRODUCTION — Not a legally operative tax
-                        invoice.
-                    </p>
+                    {sampleBanner ? (
+                        <p className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900">
+                            {sampleBanner}
+                        </p>
+                    ) : null}
                     <div className="overflow-x-auto">
                         <table className="app-index-table min-w-full">
                             <thead>

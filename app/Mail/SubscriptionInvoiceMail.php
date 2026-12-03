@@ -15,22 +15,28 @@ class SubscriptionInvoiceMail extends TransactionalMail
         public readonly string $invoiceNumber,
         public readonly string $htmlBody,
         public readonly ?string $invoiceId = null,
+        public readonly bool $productionIssuance = false,
     ) {}
 
     public function envelope(): Envelope
     {
+        $prefix = $this->productionIssuance ? '' : '[Pending Approval] ';
+
         return new Envelope(
-            subject: '[SAMPLE] TruckBill subscription invoice '.$this->invoiceNumber,
+            subject: $prefix.'TruckBill subscription invoice '.$this->invoiceNumber,
         );
     }
 
     public function content(): Content
     {
+        $preamble = $this->productionIssuance
+            ? '<p>Company: <strong>'.e($this->companyName).'</strong></p>'
+            : '<p>Company: <strong>'.e($this->companyName)
+                .'</strong></p><p>This email accompanies a <strong>pending or unapproved</strong> subscription invoice. '
+                .'It is not a legally operative tax invoice until approved and issued.</p>';
+
         return new Content(
-            htmlString: '<p>Company: <strong>'.e($this->companyName)
-                .'</strong></p><p>This is a <strong>sample / non-production</strong> subscription invoice email. '
-                .'It is not a legally operative tax invoice.</p>'
-                .'<hr>'.$this->htmlBody,
+            htmlString: $preamble.'<hr>'.$this->htmlBody,
         );
     }
 

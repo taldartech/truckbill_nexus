@@ -12,6 +12,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
@@ -40,6 +41,7 @@ class BrokerInvoiceController extends Controller
         private readonly PermissionAuthorizer $authorizer,
         private readonly BrokerInvoiceService $invoices,
         private readonly FreightAmountPresentation $freightPresentation,
+        private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -320,7 +322,13 @@ class BrokerInvoiceController extends Controller
                         ? route('branch.company.signature', absolute: false)
                         : null,
                 ],
-                'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+                'sampleBanner' => $this->taxInvoicePresentation->printBanner(
+                    $company,
+                    $branch,
+                    isPreview: false,
+                    documentStatus: $brokerInvoice->status->value,
+                    gstRateSnapshot: is_array($brokerInvoice->gst_rate_snapshot) ? $brokerInvoice->gst_rate_snapshot : null,
+                ),
             ],
         );
     }

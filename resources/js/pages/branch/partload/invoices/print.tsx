@@ -49,7 +49,7 @@ type Props = {
         show: string;
         index: string;
     };
-    sampleBanner: string;
+    sampleBanner?: string | null;
 };
 
 export default function PartloadInvoicePrint({
@@ -89,9 +89,11 @@ export default function PartloadInvoicePrint({
                 </div>
 
                 <div className="mx-auto max-w-4xl border border-slate-300 bg-white p-8 shadow-sm print:border-0 print:shadow-none">
-                    <div className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-xs font-medium text-amber-900">
-                        {sampleBanner}
-                    </div>
+                    {sampleBanner ? (
+                        <div className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-xs font-medium text-amber-900">
+                            {sampleBanner}
+                        </div>
+                    ) : null}
 
                     <div className="flex items-start justify-between border-b pb-4">
                         <div>

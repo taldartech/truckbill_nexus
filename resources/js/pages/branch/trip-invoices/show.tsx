@@ -59,7 +59,7 @@ type Props = {
         can_view_freight: boolean;
     };
     paymentModes: Array<{ id: string; name: string }>;
-    sampleBanner: string;
+    sampleBanner?: string | null;
 };
 
 function moneyLabel(
@@ -161,9 +161,11 @@ export default function TripInvoiceShow({
                     </>
                 }
             >
-                <p className="rounded-xl border border-[#FFC107]/40 bg-[#FFC107]/15 px-4 py-3 text-sm text-[#8a6a00]">
-                    {sampleBanner}
-                </p>
+                {sampleBanner ? (
+                    <p className="rounded-xl border border-[#FFC107]/40 bg-[#FFC107]/15 px-4 py-3 text-sm text-[#8a6a00]">
+                        {sampleBanner}
+                    </p>
+                ) : null}
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <MetricCard

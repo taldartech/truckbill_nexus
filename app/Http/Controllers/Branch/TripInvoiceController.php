@@ -16,6 +16,7 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
@@ -56,9 +57,31 @@ class TripInvoiceController extends Controller
         private readonly TripInvoicePaymentService $payments,
         private readonly FreightAmountPresentation $freightPresentation,
         private readonly FtlInvoicePresentation $ftlPresentation,
+        private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
         ?CompanyCapabilityResolver $capabilities = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
+    }
+
+    private function taxWorkspaceNotice(Company $company, Branch $branch): ?string
+    {
+        return $this->taxInvoicePresentation->workspaceNotice($company, $branch);
+    }
+
+    private function taxInvoiceScreenBanner(
+        Company $company,
+        Branch $branch,
+        TripInvoice $invoice,
+        bool $isPreview = false,
+    ): ?string {
+        return $this->taxInvoicePresentation->printBanner(
+            $company,
+            $branch,
+            $isPreview,
+            $invoice->status->value,
+            is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : null,
+            $invoice->workflow_state,
+        );
     }
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -99,7 +122,7 @@ class TripInvoiceController extends Controller
                 $this->invoicePermissions($actor, $company, $branch),
                 ['can_view_freight' => $maySeeFreight],
             ),
-            'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+            'sampleBanner' => $this->taxWorkspaceNotice($company, $branch),
         ]);
     }
 
@@ -152,7 +175,7 @@ class TripInvoiceController extends Controller
                 $this->invoicePermissions($actor, $company, $branch),
                 ['can_view_freight' => $maySeeFreight],
             ),
-            'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+            'sampleBanner' => $this->taxWorkspaceNotice($company, $branch),
         ]);
     }
 
@@ -251,7 +274,7 @@ class TripInvoiceController extends Controller
                 ['can_view_freight' => $maySeeFreight],
             ),
             'paymentModes' => PaymentMode::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
-            'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+            'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
         ]);
     }
 
@@ -282,7 +305,7 @@ class TripInvoiceController extends Controller
                         ? route('branch.company.signature', absolute: false)
                         : null,
                 ],
-                'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+                'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
             ],
         );
     }
@@ -331,7 +354,7 @@ class TripInvoiceController extends Controller
                 $this->invoicePermissions($actor, $company, $branch, $tripInvoice),
                 ['can_view_freight' => $maySeeFreight],
             ),
-            'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+            'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
         ]);
     }
 

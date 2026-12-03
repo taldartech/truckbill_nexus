@@ -29,7 +29,7 @@ type Props = {
     chargeTypeOptions: Array<{ value: string; label: string }>;
     chargesPreviewUrl: string;
     permissions: { can_edit_charges: boolean; can_view_freight: boolean };
-    sampleBanner: string;
+    sampleBanner?: string | null;
 };
 
 function chargeLabel(
@@ -137,9 +137,11 @@ export default function TripInvoiceEditCharges({
                 title={`Edit additional charges — ${invoice.invoice_number}`}
                 description="Adjust supplemental charge lines before settlement."
             >
-                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    {sampleBanner}
-                </p>
+                {sampleBanner ? (
+                    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        {sampleBanner}
+                    </p>
+                ) : null}
                 {!permissions.can_edit_charges ? (
                     <p className="text-sm text-muted-foreground">
                         Additional charges are locked or not editable.

@@ -42,7 +42,7 @@ type Props = {
         gstin: string | null;
         signature_url?: string | null;
     };
-    sampleBanner: string;
+    sampleBanner?: string | null;
 };
 
 export default function BrokerInvoicePrint({
@@ -54,9 +54,11 @@ export default function BrokerInvoicePrint({
         <>
             <Head title={`Print ${invoice.invoice_number}`} />
             <div className="mx-auto max-w-3xl space-y-4 p-8 text-sm text-black print:p-0">
-                <p className="border border-amber-600 bg-amber-50 px-3 py-2 font-medium">
-                    {sampleBanner}
-                </p>
+                {sampleBanner ? (
+                    <p className="border border-amber-600 bg-amber-50 px-3 py-2 font-medium">
+                        {sampleBanner}
+                    </p>
+                ) : null}
                 <header className="flex justify-between gap-4">
                     <div>
                         <h1 className="text-xl font-semibold">

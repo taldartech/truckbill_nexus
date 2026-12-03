@@ -62,6 +62,7 @@ type Props = {
         record_payment: string;
         cancel: string;
     };
+    sampleBanner?: string | null;
 };
 
 const PAYMENT_MODES = [
@@ -76,6 +77,7 @@ export default function PartloadInvoiceShow({
     bankCashAccounts,
     permissions,
     urls,
+    sampleBanner,
 }: Props) {
     const paymentForm = useForm({
         amount_received: '',
@@ -182,10 +184,11 @@ export default function PartloadInvoiceShow({
                         </div>
                     }
                 >
-                    <p className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900">
-                        SAMPLE / NON-PRODUCTION — Not a legally operative tax
-                        invoice.
-                    </p>
+                    {sampleBanner ? (
+                        <p className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900">
+                            {sampleBanner}
+                        </p>
+                    ) : null}
 
                     <div className="grid gap-4 p-4 md:grid-cols-4">
                         <div>

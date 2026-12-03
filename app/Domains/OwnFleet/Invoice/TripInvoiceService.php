@@ -28,6 +28,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\Branch;
 use App\Models\Company;
@@ -53,7 +54,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * OwnFleet customer invoices (Rules §10 — sample / non-production workflow).
+ * OwnFleet customer invoices (Rules §10 — unified customer invoice workflow).
  *
  * @phpstan-type TripInvoiceDraft array{
  *     customer: Party,
@@ -77,6 +78,7 @@ final class TripInvoiceService
         private readonly SubscriptionEntitlementGate $entitlementGate = new SubscriptionEntitlementGate,
         private readonly DocumentNumberAllocator $numbers = new DocumentNumberAllocator,
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
+        private readonly CustomerTaxInvoicePresentation $taxPresentation = new CustomerTaxInvoicePresentation,
         private readonly MasterDataVisibilityResolver $visibility = new MasterDataVisibilityResolver,
         private readonly TripInvoiceTdsResolver $tdsResolver = new TripInvoiceTdsResolver,
         private readonly FtlInvoiceChargeNormalizer $chargeNormalizer = new FtlInvoiceChargeNormalizer,
@@ -590,7 +592,7 @@ final class TripInvoiceService
                     'status' => TripInvoiceStatus::Pending,
                     'payment_status' => TripInvoicePaymentStatus::Pending,
                     'invoice_date' => $invoiceDate,
-                    'workflow_state' => 'pending_sample',
+                    'workflow_state' => $this->taxPresentation->initialWorkflowState($company, $branch),
                     'base_freight_total' => $baseFreight,
                     'additional_charges_total' => $additional,
                     'taxable_total' => $taxable,

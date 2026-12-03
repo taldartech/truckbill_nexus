@@ -10,6 +10,7 @@ use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
@@ -36,6 +37,7 @@ class PartloadInvoiceController extends Controller
         private readonly PermissionAuthorizer $authorizer,
         private readonly PartloadInvoiceService $invoices,
         private readonly FreightAmountPresentation $freightPresentation,
+        private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response
@@ -76,6 +78,7 @@ class PartloadInvoiceController extends Controller
                 'create' => route('branch.partload.invoices.create', absolute: false),
                 'unified' => route('branch.invoices.index', absolute: false),
             ],
+            'sampleBanner' => $this->taxInvoicePresentation->workspaceNotice($company, $branch),
         ]);
     }
 
@@ -241,6 +244,13 @@ class PartloadInvoiceController extends Controller
                 'record_payment' => route('branch.partload.invoices.payments.store', [$invoice], absolute: false),
                 'cancel' => route('branch.partload.invoices.cancel', [$invoice], absolute: false),
             ],
+            'sampleBanner' => $this->taxInvoicePresentation->printBanner(
+                $company,
+                $branch,
+                isPreview: false,
+                documentStatus: (string) $invoice->status,
+                gstRateSnapshot: is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : null,
+            ),
         ]);
     }
 
@@ -314,7 +324,13 @@ class PartloadInvoiceController extends Controller
                     'show' => route('branch.partload.invoices.show', [$invoice], absolute: false),
                     'index' => route('branch.partload.invoices.index', absolute: false),
                 ],
-                'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+                'sampleBanner' => $this->taxInvoicePresentation->printBanner(
+                    $company,
+                    $branch,
+                    isPreview: false,
+                    documentStatus: (string) $invoice->status,
+                    gstRateSnapshot: is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : null,
+                ),
             ],
             'partload',
         );

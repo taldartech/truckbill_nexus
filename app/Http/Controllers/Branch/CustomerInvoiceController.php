@@ -8,6 +8,7 @@ use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
@@ -28,6 +29,7 @@ class CustomerInvoiceController extends Controller
         private readonly UnifiedCustomerInvoiceReadFacade $invoices,
         private readonly FreightAmountPresentation $freightPresentation,
         private readonly FtlInvoiceAccess $ftlAccess,
+        private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response|JsonResponse
@@ -127,7 +129,7 @@ class CustomerInvoiceController extends Controller
                     : null,
                 'parties_options' => route('branch.parties.options', absolute: false),
             ],
-            'sampleBanner' => 'SAMPLE / NON-PRODUCTION — Not a legally operative tax invoice.',
+            'sampleBanner' => $this->taxInvoicePresentation->workspaceNotice($company, $branch),
         ]);
     }
 }

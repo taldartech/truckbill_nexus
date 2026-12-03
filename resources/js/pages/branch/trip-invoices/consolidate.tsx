@@ -30,7 +30,7 @@ type Props = {
     previewUrl: string;
     filters?: { billing_customer_party_id?: string | null };
     permissions?: { can_view_freight?: boolean };
-    sampleBanner: string;
+    sampleBanner?: string | null;
 };
 
 function todayIsoLocal(): string {
@@ -151,9 +151,11 @@ export default function TripInvoiceConsolidate({
         <>
             <Head title="Consolidated Invoice" />
             <PageShell width="form" title="Consolidated OwnFleet Invoice">
-                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    {sampleBanner}
-                </p>
+                {sampleBanner ? (
+                    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        {sampleBanner}
+                    </p>
+                ) : null}
                 <div className="flex w-full flex-col gap-4">
                     {errorMessages(errors).length > 0 && !confirmOpen ? (
                         <ul className="list-disc space-y-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
