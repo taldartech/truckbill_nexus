@@ -1,7 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
-import { formatAmount } from '@/lib/display-format';
+import { formatAmount, formatAmountInWords } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
 
 type Props = {
@@ -58,6 +58,8 @@ export default function DriverSettlementPrint({
     const balance = trip.driver_trip_balance;
     const entries = driverAdvances?.entries ?? [];
     const netSettlement = balance?.net_balance ?? null;
+    const isDetailed = printTemplate?.layout_variant === 'detailed';
+    const netWords = formatAmountInWords(netSettlement);
 
     return (
         <>
@@ -213,6 +215,22 @@ export default function DriverSettlementPrint({
                                         : '—'}
                                 </span>
                             </div>
+                            {netWords ? (
+                                <p className="mt-2 text-xs text-slate-700">
+                                    <strong>Net Settlement in Words:</strong>{' '}
+                                    {netWords}
+                                </p>
+                            ) : null}
+                            {isDetailed ? (
+                                <p
+                                    className="mt-1 text-xs font-medium text-indigo-800"
+                                    data-testid="driver-settlement-detailed-badge"
+                                >
+                                    Detailed Settlement Audit — Line-level
+                                    advances, expenses settled, cash recoveries
+                                    &amp; payment modes shown below.
+                                </p>
+                            ) : null}
                         </>
                     ) : null}
 

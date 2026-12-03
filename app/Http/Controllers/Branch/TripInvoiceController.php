@@ -28,6 +28,7 @@ use App\Models\PartloadInvoicePayment;
 use App\Models\PaymentMode;
 use App\Models\TripInvoice;
 use App\Models\TripInvoiceCharge;
+use App\Models\TripInvoiceLine;
 use App\Models\TripInvoicePayment;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
@@ -284,7 +285,20 @@ class TripInvoiceController extends Controller
         $this->assertTripInvoiceTenant($tripInvoice, $company, $branch);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::INVOICE_PRINT);
 
-        $tripInvoice->load(['lines.lorryReceipt', 'charges', 'billingCustomer', 'company']);
+        $tripInvoice->load([
+            'lines.lorryReceipt.consignor',
+            'lines.lorryReceipt.consignee',
+            'lines.lorryReceipt.fromStation',
+            'lines.lorryReceipt.toStation',
+            'lines.lorryReceipt.vehicle',
+            'lines.lorryReceipt.driver',
+            'lines.lorryReceipt.goodsRows.goodsType',
+            'lines.trip',
+            'charges',
+            'billingCustomer',
+            'company',
+            'branch',
+        ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
@@ -301,12 +315,107 @@ class TripInvoiceController extends Controller
                     'name' => $company->name,
                     // Prefer issued snapshot GSTIN so later Branch GST changes never rewrite prints.
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'city' => $company->city,
+                    'state' => $company->state,
+                    'pin' => $company->pin,
+                    'mobile' => $company->mobile,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
                     'signature_url' => $company->signature_file_id !== null
                         ? route('branch.company.signature', absolute: false)
                         : null,
                 ],
+                'branch' => [
+                    'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
+                ],
+                'urls' => [
+                    'show' => route('branch.trip-invoices.show', [$tripInvoice], absolute: false),
+                    'index' => route('branch.invoices.index', ['source' => 'own_fleet'], absolute: false),
+                ],
                 'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
             ],
+        );
+    }
+
+    public function printPaymentReceipt(
+        Request $request,
+        TripInvoice $tripInvoice,
+        TripInvoicePayment $payment,
+        Company $company,
+        Branch $branch,
+    ): Response {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertTripInvoiceTenant($tripInvoice, $company, $branch);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::INVOICE_PRINT);
+
+        if ($payment->trip_invoice_id !== $tripInvoice->id) {
+            abort(404);
+        }
+
+        $tripInvoice->load(['billingCustomer']);
+        $payment->load(['paymentMode']);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+
+        return $this->renderPrintPage(
+            'broker/invoices/payment-receipt-print',
+            $company,
+            $branch,
+            PrintDocumentType::PaymentReceipt,
+            [
+                'invoice' => [
+                    'id' => $tripInvoice->id,
+                    'invoice_number' => $tripInvoice->invoice_number,
+                    'invoice_date' => $tripInvoice->invoice_date->format('d-m-Y'),
+                    'billing_customer_name' => $tripInvoice->billingCustomer?->name,
+                    'invoice_total' => $this->freightPresentation->presentAmount($tripInvoice->invoice_total, $maySeeFreight),
+                    'balance_due' => $this->freightPresentation->presentAmount($tripInvoice->balance_due, $maySeeFreight),
+                    'payment_status' => $tripInvoice->payment_status->value,
+                    'source_label' => 'Own Fleet',
+                ],
+                'payment' => [
+                    'id' => $payment->id,
+                    'receipt_number' => 'OF-REC-'.strtoupper(substr($payment->id, 0, 8)),
+                    'payment_date' => $payment->payment_date->format('d-m-Y'),
+                    'payment_mode' => $payment->paymentMode->name ?? '—',
+                    'amount_received' => $this->freightPresentation->presentAmount($payment->amount_received, $maySeeFreight),
+                    'tds_amount' => $this->freightPresentation->presentAmount($payment->tds_amount, $maySeeFreight),
+                    'deduction_amount' => $this->freightPresentation->presentAmount(
+                        bcadd(
+                            number_format((float) $payment->shortage_damage, 2, '.', ''),
+                            number_format((float) $payment->discount, 2, '.', ''),
+                            2,
+                        ),
+                        $maySeeFreight,
+                    ),
+                    'deduction_reason' => $payment->discount_reason,
+                    'settled_amount' => $this->freightPresentation->presentAmount($payment->settlement_amount, $maySeeFreight),
+                    'reference_number' => $payment->reference,
+                    'remark' => null,
+                ],
+                'company' => [
+                    'name' => $company->name,
+                    'gstin' => $company->gstin,
+                    'registered_address' => $company->registered_address,
+                    'mobile' => $company->mobile,
+                    'branch_name' => $branch->name,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
+                ],
+                'urls' => [
+                    'invoice' => route('branch.trip-invoices.show', [$tripInvoice], absolute: false),
+                    'payments' => route('branch.payments.index', absolute: false),
+                ],
+            ],
+            preserveFallbackPage: true,
         );
     }
 
@@ -483,6 +592,9 @@ class TripInvoiceController extends Controller
                     'invoice_show_url' => $payment->invoice
                         ? route('branch.trip-invoices.show', [$payment->invoice], absolute: false)
                         : null,
+                    'receipt_print_url' => $payment->invoice
+                        ? route('branch.trip-invoices.payments.print', [$payment->trip_invoice_id, $payment->id], absolute: false)
+                        : null,
                 ]);
 
             $rows = $rows->merge($tripRows);
@@ -559,6 +671,9 @@ class TripInvoiceController extends Controller
                     'payment_mode' => $payment->payment_mode,
                     'invoice_show_url' => $payment->invoice
                         ? route('branch.partload.invoices.show', [$payment->invoice], absolute: false)
+                        : null,
+                    'receipt_print_url' => $payment->invoice
+                        ? route('branch.partload.invoices.payments.print', [$payment->partload_invoice_id, $payment->id], absolute: false)
                         : null,
                 ]);
 
@@ -639,6 +754,11 @@ class TripInvoiceController extends Controller
      */
     private function presentInvoiceDetail(TripInvoice $invoice, bool $maySeeFreight): array
     {
+        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
+        $cgstAmount = (string) ($snapshot['cgst_amount'] ?? '0.00');
+        $sgstAmount = (string) ($snapshot['sgst_amount'] ?? '0.00');
+        $igstAmount = (string) ($snapshot['igst_amount'] ?? '0.00');
+
         $payload = [
             'id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
@@ -654,11 +774,24 @@ class TripInvoiceController extends Controller
                 'name' => $invoice->billingCustomer->name,
                 'gstin' => $invoice->billingCustomer->gstin,
                 'pan' => $invoice->billingCustomer->pan,
+                'address' => $invoice->billingCustomer->address,
+                'city' => $invoice->billingCustomer->city,
+                'state' => $invoice->billingCustomer->state,
+                'contact_number' => $invoice->billingCustomer->contact_number,
             ] : null,
             'base_freight_total' => (string) $invoice->base_freight_total,
             'additional_charges_total' => (string) $invoice->additional_charges_total,
             'taxable_total' => (string) $invoice->taxable_total,
             'gst_amount' => (string) $invoice->gst_amount,
+            'cgst_amount' => $cgstAmount,
+            'sgst_amount' => $sgstAmount,
+            'igst_amount' => $igstAmount,
+            'cgst_rate' => $this->snapshotRate($snapshot, 'cgst_rate'),
+            'sgst_rate' => $this->snapshotRate($snapshot, 'sgst_rate'),
+            'igst_rate' => $this->snapshotRate($snapshot, 'igst_rate'),
+            'gst_rate_percent' => $this->snapshotRate($snapshot, 'rate_percent'),
+            'supply_type' => $snapshot['supply_type'] ?? null,
+            'tax_liability' => $snapshot['tax_liability'] ?? null,
             'invoice_total' => (string) $invoice->invoice_total,
             'amount_received_total' => (string) $invoice->amount_received_total,
             'tds_received_total' => (string) $invoice->tds_received_total,
@@ -668,11 +801,33 @@ class TripInvoiceController extends Controller
             'invoice_tds_rate_percent' => (string) $invoice->invoice_tds_rate_percent,
             'tds_basis_freight' => (string) $invoice->tds_basis_freight,
             'gst_rate_snapshot' => $invoice->gst_rate_snapshot,
-            'lines' => $invoice->lines->map(fn ($line) => [
-                'id' => $line->id,
-                'lr_number' => $line->lr_number,
-                'base_freight' => $this->freightPresentation->presentAmount($line->base_freight, $maySeeFreight),
-            ])->values()->all(),
+            'lines' => $invoice->lines->map(function (TripInvoiceLine $line) use ($maySeeFreight): array {
+                $lr = $line->lorryReceipt;
+                $firstGoods = $lr?->goodsRows->first();
+                $chargedKg = $lr !== null
+                    ? $lr->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0))
+                    : 0.0;
+
+                return [
+                    'id' => $line->id,
+                    'lr_number' => $line->lr_number,
+                    'lr_date' => $lr?->lr_date?->format('d-m-Y'),
+                    'consignor_name' => $lr?->consignor?->name,
+                    'consignee_name' => $lr?->consignee?->name,
+                    'from_station' => $lr !== null ? ($lr->fromStation->name ?? $lr->from_text) : null,
+                    'to_station' => $lr !== null ? ($lr->toStation->name ?? $lr->to_text) : null,
+                    'vehicle_registration' => $lr?->vehicle?->registration_number,
+                    'driver_name' => $lr?->driver?->name,
+                    'trip_type' => $line->trip?->trip_type,
+                    'pickup_date' => $line->trip?->departure_at?->format('d-m-Y'),
+                    'delivery_date' => $line->trip?->actual_arrival_at?->format('d-m-Y'),
+                    'goods_label' => filled($firstGoods?->goods_description)
+                        ? (string) $firstGoods->goods_description
+                        : $firstGoods?->goodsType?->name,
+                    'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
+                    'base_freight' => $this->freightPresentation->presentAmount($line->base_freight, $maySeeFreight),
+                ];
+            })->values()->all(),
             'charges' => $invoice->charges->map(fn (TripInvoiceCharge $charge) => [
                 'charge_type' => $charge->charge_type->value,
                 'description' => $charge->description,
@@ -689,6 +844,7 @@ class TripInvoiceController extends Controller
                 'settlement_amount' => $this->freightPresentation->presentAmount($payment->settlement_amount, $maySeeFreight),
                 'reference' => $payment->reference,
                 'payment_mode' => $payment->paymentMode?->name,
+                'print_url' => route('branch.trip-invoices.payments.print', [$invoice->id, $payment->id], absolute: false),
             ])->values()->all(),
         ];
 
@@ -697,6 +853,9 @@ class TripInvoiceController extends Controller
             'additional_charges_total',
             'taxable_total',
             'gst_amount',
+            'cgst_amount',
+            'sgst_amount',
+            'igst_amount',
             'invoice_total',
             'amount_received_total',
             'tds_received_total',

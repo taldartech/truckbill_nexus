@@ -9,11 +9,16 @@ use App\Domains\Communications\Contracts\CommunicationProviderResult;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Models\CommunicationDeliveryRequest;
 use Illuminate\Support\Facades\Mail;
 
 final class EmailCommunicationProvider implements CommunicationProvider
 {
+    public function __construct(
+        private readonly DocumentPrintAttachmentService $attachments = new DocumentPrintAttachmentService,
+    ) {}
+
     public function channel(): CommunicationChannel
     {
         return CommunicationChannel::Email;
@@ -34,13 +39,19 @@ final class EmailCommunicationProvider implements CommunicationProvider
 
         $subject = (string) ($payload['subject'] ?? 'TruckBill notification');
         $body = (string) ($payload['body'] ?? '');
+        $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
 
-        Mail::to($to)->send(new OperationalCommunicationMail($subject, $body));
+        Mail::to($to)->send(new OperationalCommunicationMail(
+            $subject,
+            $body,
+            attachmentFilename: $pdf['filename'] ?? null,
+            attachmentPdfBytes: $pdf['bytes'] ?? null,
+        ));
 
         return new CommunicationProviderResult(
             CommunicationDeliveryStatus::Sent,
             providerReference: 'mail:'.sha1($request->id.$to.$subject),
-            response: 'accepted',
+            response: $pdf !== null ? 'accepted|attachment:'.$pdf['filename'] : 'accepted',
         );
     }
 }

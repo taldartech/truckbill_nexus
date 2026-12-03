@@ -895,12 +895,32 @@ class LorryHireController extends Controller
         $this->assertLorryHire($lorryHire, $company, $branch);
 
         $hire = $this->lorryHires->findForBranch($company, $branch, $lorryHire->id);
+        $hire->loadMissing([
+            'vehicle',
+            'transporter',
+            'goodsLines.lrGoodsRow.goodsType',
+            'adjustments',
+            'lorryReceipt.consignor',
+            'lorryReceipt.consignee',
+            'lorryReceipt.billingCustomer',
+            'lorryReceipt.fromStation',
+            'lorryReceipt.toStation',
+            'lorryReceipt.goodsRows.goodsType',
+            'lorryReceipt.delivery',
+        ]);
         $lr = $hire->lorryReceipt;
         $delivery = $lr?->delivery;
 
         if ($delivery === null || $delivery->memo_number === null) {
             abort(404, 'Memo is not assigned for this Bilty.');
         }
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $summary = $this->calculations->summarize($hire);
+        $shortageTotal = number_format((float) $hire->adjustments->where('type', BrokerAdjustmentType::Shortage)->sum('amount'), 2, '.', '');
+        $damageTotal = number_format((float) $hire->adjustments->where('type', BrokerAdjustmentType::Damage)->sum('amount'), 2, '.', '');
+        $customerFreight = number_format((float) ($lr->freight_total ?? 0), 2, '.', '');
+        $netMemoTotal = number_format(max(0, (float) $customerFreight - (float) $shortageTotal - (float) $damageTotal), 2, '.', '');
 
         return $this->renderPrintPage(
             'broker/deliveries/memo-print',
@@ -911,23 +931,62 @@ class LorryHireController extends Controller
                 'company' => [
                     'name' => $company->name,
                     'gstin' => $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'city' => $company->city,
+                    'state' => $company->state,
+                    'pin' => $company->pin,
+                    'mobile' => $company->mobile,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
                 ],
                 'branch' => [
                     'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
                 ],
                 'memo' => [
                     'memo_number' => $delivery->memo_number,
                     'memo_date' => ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y'),
+                    'delivery_date' => $delivery->delivery_date?->format('d-m-Y'),
                     'pod_number' => $delivery->pod_number,
+                    'remarks' => $delivery->remarks,
                     'lr_number' => $lr->lr_number,
                     'lr_date' => $lr->lr_date?->format('d-m-Y'),
+                    'client_invoice_number' => $lr->client_invoice_number,
                     'customer_name' => $lr->billingCustomer?->name,
+                    'customer_address' => $lr->billingCustomer?->address,
+                    'customer_gstin' => $lr->billingCustomer?->gstin,
+                    'consignor_name' => $lr->consignor?->name,
+                    'consignee_name' => $lr->consignee?->name,
                     'vehicle_registration' => $hire->vehicle?->registration_number,
+                    'transporter_name' => $hire->transporter?->name,
                     'from_station' => $this->loadingStationLabel($lr),
                     'to_station' => $this->unloadingStationLabel($lr),
                     'hire_number' => $hire->hire_number,
+                    'gross_freight' => $this->freightPresentation->presentAmount($customerFreight, $maySeeFreight),
+                    'shortage_amount' => $this->freightPresentation->presentAmount($shortageTotal, $maySeeFreight),
+                    'damage_amount' => $this->freightPresentation->presentAmount($damageTotal, $maySeeFreight),
+                    'net_total' => $this->freightPresentation->presentAmount($netMemoTotal, $maySeeFreight),
+                    'hire_net_payable' => $this->freightPresentation->presentAmount($summary['net_payable'], $maySeeFreight),
+                    'goods_lines' => $lr->goodsRows->map(fn ($row): array => [
+                        'goods_label' => filled($row->goods_description) ? (string) $row->goods_description : ($row->goodsType->name ?? 'Goods'),
+                        'package_count' => $row->package_count,
+                        'actual_weight' => $row->actual_weight,
+                        'charged_weight' => $row->charged_weight,
+                        'freight_rate' => $this->freightPresentation->presentAmount($row->freight_rate, $maySeeFreight),
+                        'freight_amount' => $this->freightPresentation->presentAmount($row->freight_amount, $maySeeFreight),
+                    ])->values()->all(),
+                ],
+                'urls' => [
+                    'show' => route('branch.broker.lorry-hires.show', [$hire], absolute: false),
                 ],
             ],
+            preserveFallbackPage: true,
         );
     }
 
@@ -942,8 +1001,19 @@ class LorryHireController extends Controller
         $this->assertLorryHire($lorryHire, $company, $branch);
 
         $hire = $this->lorryHires->findForBranch($company, $branch, $lorryHire->id);
+        $hire->loadMissing([
+            'vehicle',
+            'transporter',
+            'lorryReceipt.driver',
+            'lorryReceipt.ewayBills',
+            'lorryReceipt.delivery',
+            'lorryReceipt.goodsRows.goodsType',
+            'vouchers.bankCashAccount',
+        ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $summary = $this->calculations->summarize($hire);
+        $lr = $hire->lorryReceipt;
+        $firstEwb = $lr?->ewayBills->first();
 
         return $this->renderPrintPage(
             'broker/lorry-hires/print',
@@ -954,12 +1024,41 @@ class LorryHireController extends Controller
                 'company' => [
                     'name' => $company->name,
                     'gstin' => $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'city' => $company->city,
+                    'state' => $company->state,
+                    'pin' => $company->pin,
+                    'mobile' => $company->mobile,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
                 ],
                 'branch' => [
                     'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
                 ],
-                'lorryHire' => $this->detailPayload($hire, $maySeeFreight, $summary),
-                'sampleBanner' => 'Operational good hire statement — not a tax voucher.',
+                'lorryHire' => array_merge($this->detailPayload($hire, $maySeeFreight, $summary), [
+                    'vehicle_type' => $hire->vehicle?->vehicle_type,
+                    'vehicle_model' => $hire->vehicle?->model,
+                    'driver_name' => $lr?->driver?->name,
+                    'driver_mobile' => $lr?->driver?->contact_number,
+                    'transporter_pan' => $hire->transporter?->pan,
+                    'eway_bill_number' => $firstEwb?->ewb_number,
+                    'eway_bill_valid_until' => $firstEwb?->valid_until?->format('d-m-Y'),
+                    'memo_number' => $lr?->delivery?->memo_number,
+                    'pod_number' => $lr?->delivery?->pod_number,
+                ]),
+                'urls' => [
+                    'show' => route('branch.broker.lorry-hires.show', [$hire], absolute: false),
+                ],
+                'sampleBanner' => $hire->status === LorryHireStatus::Cancelled
+                    ? 'Cancelled lorry hire — void for operational settlement.'
+                    : null,
             ],
         );
     }

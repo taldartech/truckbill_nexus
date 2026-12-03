@@ -47,6 +47,7 @@ type Props = {
             payment_mode: string;
             reference: string | null;
             remark: string | null;
+            print_url?: string | null;
         }>;
     };
     bankCashAccounts: Array<{ id: string; name: string; account_type: string }>;
@@ -290,12 +291,13 @@ export default function PartloadInvoiceShow({
                                         <th>Deduction</th>
                                         <th>Reference</th>
                                         <th>Remark</th>
+                                        <th className="text-right">Receipt</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {invoice.payments.length === 0 ? (
                                         <tr>
-                                            <td colSpan={7}>
+                                            <td colSpan={8}>
                                                 <p className="app-index-empty">
                                                     No customer receipts
                                                     recorded.
@@ -318,6 +320,25 @@ export default function PartloadInvoiceShow({
                                                 </td>
                                                 <td>{p.reference ?? '—'}</td>
                                                 <td>{p.remark ?? '—'}</td>
+                                                <td className="text-right">
+                                                    {p.print_url ? (
+                                                        <Button
+                                                            asChild
+                                                            variant="outline"
+                                                            size="sm"
+                                                        >
+                                                            <Link
+                                                                href={
+                                                                    p.print_url
+                                                                }
+                                                            >
+                                                                Print Receipt
+                                                            </Link>
+                                                        </Button>
+                                                    ) : (
+                                                        '—'
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))
                                     )}

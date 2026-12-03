@@ -8,6 +8,7 @@ use App\Domains\Communications\Contracts\CommunicationProvider;
 use App\Domains\Communications\Contracts\CommunicationProviderResult;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Models\CommunicationDeliveryRequest;
 use Illuminate\Support\Str;
 
@@ -16,6 +17,10 @@ use Illuminate\Support\Str;
  */
 final class SandboxWhatsAppCommunicationProvider implements CommunicationProvider
 {
+    public function __construct(
+        private readonly DocumentPrintAttachmentService $attachments = new DocumentPrintAttachmentService,
+    ) {}
+
     public function channel(): CommunicationChannel
     {
         return CommunicationChannel::WhatsApp;
@@ -26,7 +31,7 @@ final class SandboxWhatsAppCommunicationProvider implements CommunicationProvide
      */
     public function dispatch(CommunicationDeliveryRequest $request, array $payload): CommunicationProviderResult
     {
-        $phone = (string) ($payload['to_whatsapp'] ?? '');
+        $phone = (string) ($payload['to_whatsapp'] ?? $payload['to_mobile'] ?? '');
 
         if ($phone === '') {
             return new CommunicationProviderResult(
@@ -35,10 +40,12 @@ final class SandboxWhatsAppCommunicationProvider implements CommunicationProvide
             );
         }
 
+        $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
+
         return new CommunicationProviderResult(
             CommunicationDeliveryStatus::Accepted,
             providerReference: 'sandbox-wa:'.Str::uuid()->toString(),
-            response: 'template_accepted',
+            response: $pdf !== null ? 'template_accepted|attachment:'.$pdf['filename'] : 'template_accepted',
         );
     }
 }

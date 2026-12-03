@@ -1,9 +1,24 @@
 import { Head } from '@inertiajs/react';
-import { formatAmount } from '@/lib/display-format';
+import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintToolbar } from '@/components/print/print-toolbar';
+import { formatAmount, formatAmountInWords } from '@/lib/display-format';
+import type { PrintTemplateProps } from '@/lib/print-template';
 
 type Props = {
-    company: { name: string; gstin: string | null };
-    branch: { name: string };
+    company: {
+        name: string;
+        gstin: string | null;
+        pan?: string | null;
+        registered_address?: string | null;
+        mobile?: string | null;
+        logo_url?: string | null;
+        signature_url?: string | null;
+    };
+    branch: {
+        name: string;
+        address?: string | null;
+        contact_number?: string | null;
+    };
     voucher: {
         voucher_number: string;
         voucher_date: string | null;
@@ -16,100 +31,282 @@ type Props = {
         amount: string | null;
         payee_name: string | null;
         remark: string | null;
+        cash_reference?: string | null;
+        pump_reference?: string | null;
         bank_cash_account_name?: string | null;
         lorry_hire?: {
             hire_number: string | null;
             lr_number: string | null;
             vehicle_registration: string | null;
+            driver_name?: string | null;
+            route?: string | null;
+            memo_number?: string | null;
+            pod_number?: string | null;
+            freight_total?: string | null;
+            tds_amount?: string | null;
+            net_payable?: string | null;
+            remaining_payable?: string | null;
+            voucher_history?: Array<{
+                id: string;
+                voucher_number: string;
+                payment_type: string;
+                amount: string | null;
+                status: string;
+                is_current: boolean;
+            }>;
         } | null;
     };
-    sampleBanner: string;
+    urls?: { show?: string };
+    sampleBanner?: string | null;
+    printTemplate?: PrintTemplateProps | null;
 };
 
 export default function VoucherPaymentPrint({
     company,
     branch,
     voucher,
+    urls,
     sampleBanner,
+    printTemplate,
 }: Props) {
+    const withMemo = printTemplate?.layout_variant === 'memo';
+    const amountWords = formatAmountInWords(voucher.amount);
+
     return (
-        <>
+        <PrintDocumentShell printTemplate={printTemplate}>
             <Head title={`Print ${voucher.voucher_number}`} />
-            <div
-                className="broker-op-print"
-                data-testid="voucher-payment-print"
-            >
-                <p className="broker-op-print__banner">{sampleBanner}</p>
-                <header className="broker-op-print__header">
-                    <div>
-                        <h1 className="broker-op-print__title">
-                            {company.name}
-                        </h1>
-                        <p>Branch: {branch.name}</p>
-                        <p>GSTIN: {company.gstin ?? '—'}</p>
-                    </div>
-                    <div className="text-end">
-                        <p className="broker-op-print__title">
-                            Voucher {voucher.voucher_number}
+            <div className="min-h-screen bg-slate-100 py-4 print:bg-white print:py-0">
+                <PrintToolbar
+                    backHref={urls?.show}
+                    backLabel="Back to Voucher"
+                    printLabel="Print Voucher"
+                    templateName={printTemplate?.template_name}
+                />
+
+                <div
+                    className="broker-op-print bg-white shadow-sm print:shadow-none"
+                    data-testid="voucher-payment-print"
+                >
+                    {sampleBanner ? (
+                        <p className="broker-op-print__banner">
+                            {sampleBanner}
                         </p>
-                        <p>Date: {voucher.voucher_date ?? '—'}</p>
-                        <p>Status: {voucher.status_label ?? voucher.status}</p>
+                    ) : null}
+                    <header className="broker-op-print__header">
+                        <div className="flex items-start gap-2.5">
+                            {company.logo_url ? (
+                                <img
+                                    src={company.logo_url}
+                                    alt={`${company.name} logo`}
+                                    className="max-h-10 max-w-16 object-contain"
+                                />
+                            ) : null}
+                            <div>
+                                <h1 className="broker-op-print__title">
+                                    {company.name}
+                                </h1>
+                                <p>
+                                    Branch: {branch.name}
+                                    {company.mobile
+                                        ? ` · Mob: ${company.mobile}`
+                                        : ''}
+                                </p>
+                                <p>
+                                    GSTIN: {company.gstin ?? '—'}
+                                    {company.pan
+                                        ? ` · PAN: ${company.pan}`
+                                        : ''}
+                                </p>
+                                {company.registered_address ? (
+                                    <p className="text-[9px] text-slate-600">
+                                        {company.registered_address}
+                                    </p>
+                                ) : null}
+                            </div>
+                        </div>
+                        <div className="text-end">
+                            <p className="broker-op-print__title">
+                                PAYMENT VOUCHER {voucher.voucher_number}
+                            </p>
+                            <p>Date: {voucher.voucher_date ?? '—'}</p>
+                            <p>
+                                Status: {voucher.status_label ?? voucher.status}
+                            </p>
+                        </div>
+                    </header>
+
+                    <table>
+                        <tbody>
+                            <tr>
+                                <th>Lorry Hire / Challan</th>
+                                <td>
+                                    {voucher.lorry_hire?.hire_number ?? '—'}
+                                </td>
+                                <th>LR Number</th>
+                                <td>{voucher.lorry_hire?.lr_number ?? '—'}</td>
+                            </tr>
+                            <tr>
+                                <th>Payee / Transporter</th>
+                                <td>{voucher.payee_name ?? '—'}</td>
+                                <th>Truck / Driver</th>
+                                <td>
+                                    {voucher.lorry_hire?.vehicle_registration ??
+                                        '—'}
+                                    {voucher.lorry_hire?.driver_name
+                                        ? ` · ${voucher.lorry_hire.driver_name}`
+                                        : ''}
+                                </td>
+                            </tr>
+                            {voucher.lorry_hire?.route ? (
+                                <tr>
+                                    <th>Route</th>
+                                    <td colSpan={3}>
+                                        {voucher.lorry_hire.route}
+                                    </td>
+                                </tr>
+                            ) : null}
+                            <tr>
+                                <th>Payment Type</th>
+                                <td>
+                                    {voucher.payment_type_label ??
+                                        voucher.payment_type}
+                                </td>
+                                <th>Payment Mode</th>
+                                <td>
+                                    {voucher.payment_mode_label ??
+                                        voucher.payment_mode ??
+                                        '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Bank / Cash Account</th>
+                                <td>
+                                    {voucher.bank_cash_account_name ?? '—'}
+                                    {voucher.cash_reference
+                                        ? ` · Ref: ${voucher.cash_reference}`
+                                        : voucher.pump_reference
+                                          ? ` · Pump: ${voucher.pump_reference}`
+                                          : ''}
+                                </td>
+                                <th className="text-end">Amount Paid</th>
+                                <td className="text-end font-bold">
+                                    {formatAmount(voucher.amount)}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    {withMemo && voucher.lorry_hire ? (
+                        <div className="mb-2 border border-purple-400 bg-purple-50/40 p-2">
+                            <p className="mb-1 text-[10px] font-bold tracking-wide text-purple-900 uppercase">
+                                Linked Memo / POD & Hire Summary
+                            </p>
+                            <table className="mb-1">
+                                <tbody>
+                                    <tr>
+                                        <th>Memo Number</th>
+                                        <td>
+                                            {voucher.lorry_hire.memo_number ??
+                                                'Pending'}
+                                        </td>
+                                        <th>POD Number</th>
+                                        <td>
+                                            {voucher.lorry_hire.pod_number ??
+                                                'Pending'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Hire Freight / TDS</th>
+                                        <td>
+                                            {formatAmount(
+                                                voucher.lorry_hire
+                                                    .freight_total,
+                                            )}{' '}
+                                            / TDS{' '}
+                                            {formatAmount(
+                                                voucher.lorry_hire.tds_amount,
+                                            )}
+                                        </td>
+                                        <th>Remaining Balance</th>
+                                        <td className="font-bold">
+                                            {formatAmount(
+                                                voucher.lorry_hire
+                                                    .remaining_payable,
+                                            )}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            {voucher.lorry_hire.voucher_history &&
+                            voucher.lorry_hire.voucher_history.length > 0 ? (
+                                <table className="mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Voucher No.</th>
+                                            <th>Type</th>
+                                            <th>Status</th>
+                                            <th className="text-end">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {voucher.lorry_hire.voucher_history.map(
+                                            (row) => (
+                                                <tr key={row.id}>
+                                                    <td>
+                                                        {row.voucher_number}
+                                                        {row.is_current
+                                                            ? ' (Current)'
+                                                            : ''}
+                                                    </td>
+                                                    <td>{row.payment_type}</td>
+                                                    <td className="uppercase">
+                                                        {row.status}
+                                                    </td>
+                                                    <td className="text-end">
+                                                        {formatAmount(
+                                                            row.amount,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            ) : null}
+                        </div>
+                    ) : null}
+
+                    {amountWords ? (
+                        <p className="mb-1 text-[10px]">
+                            <strong>Amount in Words:</strong> {amountWords}
+                        </p>
+                    ) : null}
+
+                    {voucher.remark ? (
+                        <p className="mb-2">
+                            <strong>Remark:</strong> {voucher.remark}
+                        </p>
+                    ) : null}
+
+                    <div className="broker-op-print__signatures">
+                        <p>Receiver&apos;s Signature</p>
+                        <p>Prepared By</p>
+                        <div>
+                            {company.signature_url ? (
+                                <img
+                                    src={company.signature_url}
+                                    alt="Authorised Signatory"
+                                    className="mb-1 max-h-10 object-contain"
+                                />
+                            ) : null}
+                            <p>Authorised Signatory ({company.name})</p>
+                        </div>
                     </div>
-                </header>
-
-                <table>
-                    <tbody>
-                        <tr>
-                            <th>Good Hire</th>
-                            <td>{voucher.lorry_hire?.hire_number ?? '—'}</td>
-                            <th>LR No</th>
-                            <td>{voucher.lorry_hire?.lr_number ?? '—'}</td>
-                        </tr>
-                        <tr>
-                            <th>Payee</th>
-                            <td>{voucher.payee_name ?? '—'}</td>
-                            <th>Truck</th>
-                            <td>
-                                {voucher.lorry_hire?.vehicle_registration ??
-                                    '—'}
-                            </td>
-                        </tr>
-                        <tr>
-                            <th>Payment Type</th>
-                            <td>
-                                {voucher.payment_type_label ??
-                                    voucher.payment_type}
-                            </td>
-                            <th>Payment Mode</th>
-                            <td>
-                                {voucher.payment_mode_label ??
-                                    voucher.payment_mode ??
-                                    '—'}
-                            </td>
-                        </tr>
-                        <tr>
-                            <th>Bank / Cash</th>
-                            <td>{voucher.bank_cash_account_name ?? '—'}</td>
-                            <th className="text-end">Amount Paid</th>
-                            <td className="text-end">
-                                {formatAmount(voucher.amount)}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                {voucher.remark ? (
-                    <p>
-                        <strong>Remark:</strong> {voucher.remark}
+                    <p className="mt-2 text-right text-[8px] text-slate-500">
+                        Digitally Managed by TruckBill
                     </p>
-                ) : null}
-
-                <div className="broker-op-print__signatures">
-                    <p>Receiver</p>
-                    <p>Prepared By</p>
-                    <p>Authorised Signatory</p>
                 </div>
             </div>
-        </>
+        </PrintDocumentShell>
     );
 }

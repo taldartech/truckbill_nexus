@@ -89,6 +89,7 @@ trait ResolvesBranchPrintTemplate
         PrintDocumentType $documentType,
         array $props,
         ?string $systemDefaultKey = null,
+        bool $preserveFallbackPage = false,
     ): Response {
         $printTemplate = $this->resolvedPrintTemplateForRequest(
             request(),
@@ -97,7 +98,9 @@ trait ResolvesBranchPrintTemplate
             $documentType,
             $systemDefaultKey,
         );
-        $page = $printTemplate['inertia_page'] !== '' ? $printTemplate['inertia_page'] : $fallbackPage;
+        $page = $preserveFallbackPage
+            ? $fallbackPage
+            : ($printTemplate['inertia_page'] !== '' ? $printTemplate['inertia_page'] : $fallbackPage);
 
         return Inertia::render($page, [
             ...$props,

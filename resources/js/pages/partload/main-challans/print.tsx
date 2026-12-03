@@ -79,6 +79,7 @@ export default function PartloadMainChallanPrint({
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
+    const isManifest = printTemplate?.layout_variant === 'manifest';
 
     return (
         <>
@@ -89,17 +90,22 @@ export default function PartloadMainChallanPrint({
                 printTemplate={printTemplate}
                 backHref={urls.show}
                 printLabel="Print Main Challan"
+                className={isManifest ? 'mx-auto max-w-6xl' : undefined}
             >
                 <PartloadLegacyCompanyHeader
                     company={company}
                     branch={branch}
-                    documentTitle="MAIN CHALLAN"
+                    documentTitle={
+                        isManifest
+                            ? 'HUB MANIFEST — MAIN CHALLAN'
+                            : 'MAIN CHALLAN'
+                    }
                     subtitle={`Main Challan No. ${mainChallan.main_challan_number}`}
                 />
 
                 <div
                     className={
-                        legacy
+                        legacy || isManifest
                             ? 'pl-meta-grid pl-meta-grid--4'
                             : 'grid gap-2 text-sm md:grid-cols-4'
                     }
@@ -114,7 +120,7 @@ export default function PartloadMainChallanPrint({
 
                 <table
                     className={
-                        legacy
+                        legacy || isManifest
                             ? 'pl-print-table pl-print-table--compact'
                             : 'w-full text-left text-sm'
                     }
@@ -127,6 +133,7 @@ export default function PartloadMainChallanPrint({
                             <th>To Pay Frt</th>
                             <th>Lab/Cro</th>
                             <th>Kat/HD</th>
+                            {isManifest ? <th>Truck Freight</th> : null}
                             <th>Balance Freight</th>
                             <th>Total Booking Freight</th>
                         </tr>
@@ -159,6 +166,11 @@ export default function PartloadMainChallanPrint({
                                     <td className="text-right">
                                         {formatAmount(katHd)}
                                     </td>
+                                    {isManifest ? (
+                                        <td className="text-right">
+                                            {formatAmount(line.truck_freight)}
+                                        </td>
+                                    ) : null}
                                     <td className="text-right">
                                         {formatAmount(line.to_pay_amount)}
                                     </td>
@@ -173,7 +185,7 @@ export default function PartloadMainChallanPrint({
 
                 <div
                     className={
-                        legacy
+                        legacy || isManifest
                             ? 'pl-summary-lines'
                             : 'grid gap-2 text-sm md:grid-cols-3'
                     }
@@ -215,13 +227,26 @@ export default function PartloadMainChallanPrint({
 
                 <footer
                     className={
-                        legacy
+                        legacy || isManifest
                             ? 'pl-signatures'
                             : 'flex justify-between pt-10 text-xs'
                     }
                 >
                     <div>Signature of Driver or Truck Owner</div>
-                    <div>Authorized Signatory ({company.name})</div>
+                    <div>
+                        Authorized Signatory ({company.name})
+                        {(legacy || isManifest) && company.signature_url ? (
+                            <img
+                                src={company.signature_url}
+                                alt="Authorized signature"
+                                style={{
+                                    display: 'block',
+                                    margin: '4px auto 0',
+                                    maxHeight: '40px',
+                                }}
+                            />
+                        ) : null}
+                    </div>
                 </footer>
             </PartloadLegacyPrintShell>
         </>

@@ -1,6 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
-import { formatAmount } from '@/lib/display-format';
+import { Head } from '@inertiajs/react';
+import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintToolbar } from '@/components/print/print-toolbar';
+import { formatAmount, formatAmountInWords } from '@/lib/display-format';
+import type { PrintTemplateProps } from '@/lib/print-template';
 
 type Props = {
     invoice: {
@@ -29,13 +31,17 @@ type Props = {
     company: {
         name: string;
         gstin: string | null;
+        registered_address?: string | null;
+        mobile?: string | null;
         branch_name: string;
+        logo_url?: string | null;
         signature_url: string | null;
     };
     urls: {
         invoice: string;
         payments: string;
     };
+    printTemplate?: PrintTemplateProps | null;
 };
 
 export default function PaymentReceiptPrint({
@@ -43,41 +49,62 @@ export default function PaymentReceiptPrint({
     payment,
     company,
     urls,
+    printTemplate,
 }: Props) {
-    return (
-        <>
-            <Head title={`Payment Receipt ${payment.receipt_number}`} />
-            <div className="mx-auto max-w-2xl space-y-6 p-6 text-sm print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <div className="flex items-center gap-2">
-                        <Button asChild variant="secondary" size="sm">
-                            <Link href={urls.invoice}>Back to Invoice</Link>
-                        </Button>
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.payments}>Customer Receipts</Link>
-                        </Button>
-                    </div>
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => window.print()}
-                    >
-                        Print Receipt
-                    </Button>
-                </div>
+    const isCompact = printTemplate?.layout_variant === 'compact';
+    const words = formatAmountInWords(
+        payment.settled_amount ?? payment.amount_received,
+    );
 
-                <div className="rounded-xl border border-border bg-white p-6 shadow-xs print:border-0 print:shadow-none">
-                    <div className="flex items-start justify-between border-b border-border pb-4">
-                        <div>
-                            <h1 className="text-lg font-bold text-slate-900">
-                                {company.name}
-                            </h1>
-                            <p className="text-xs text-muted-foreground">
-                                {company.branch_name}
-                                {company.gstin
-                                    ? ` · GSTIN: ${company.gstin}`
-                                    : ''}
-                            </p>
+    return (
+        <PrintDocumentShell printTemplate={printTemplate}>
+            <Head title={`Payment Receipt ${payment.receipt_number}`} />
+            <div className="min-h-screen bg-slate-100 py-4 print:bg-white print:py-0">
+                <PrintToolbar
+                    backHref={urls.invoice}
+                    backLabel="Back to Invoice"
+                    secondaryHref={urls.payments}
+                    secondaryLabel="Customer Receipts"
+                    printLabel="Print Receipt"
+                    templateName={printTemplate?.template_name}
+                />
+
+                <div
+                    className={`mx-auto max-w-2xl rounded-xl border border-border bg-white shadow-xs print:rounded-none print:border-black print:shadow-none ${
+                        isCompact
+                            ? 'space-y-3 p-4 text-xs'
+                            : 'space-y-5 p-6 text-sm'
+                    }`}
+                    data-testid="payment-receipt-print"
+                >
+                    <div className="flex items-start justify-between border-b border-border pb-3">
+                        <div className="flex items-start gap-2.5">
+                            {company.logo_url ? (
+                                <img
+                                    src={company.logo_url}
+                                    alt={`${company.name} logo`}
+                                    className="max-h-11 max-w-16 object-contain"
+                                />
+                            ) : null}
+                            <div>
+                                <h1 className="text-lg font-bold text-slate-900">
+                                    {company.name}
+                                </h1>
+                                <p className="text-xs text-muted-foreground">
+                                    {company.branch_name}
+                                    {company.gstin
+                                        ? ` · GSTIN: ${company.gstin}`
+                                        : ''}
+                                    {company.mobile
+                                        ? ` · Mob: ${company.mobile}`
+                                        : ''}
+                                </p>
+                                {company.registered_address ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        {company.registered_address}
+                                    </p>
+                                ) : null}
+                            </div>
                         </div>
                         <div className="text-right">
                             <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -92,7 +119,7 @@ export default function PaymentReceiptPrint({
                         </div>
                     </div>
 
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 sm:grid-cols-2">
                         <div>
                             <p className="text-xs text-muted-foreground uppercase">
                                 Received From
@@ -115,7 +142,7 @@ export default function PaymentReceiptPrint({
                         </div>
                     </div>
 
-                    <div className="mt-5 overflow-hidden rounded-lg border border-border">
+                    <div className="overflow-hidden rounded-lg border border-border">
                         <table className="w-full text-left text-sm">
                             <thead className="bg-muted/40 text-xs text-muted-foreground uppercase">
                                 <tr>
@@ -128,7 +155,10 @@ export default function PaymentReceiptPrint({
                             <tbody>
                                 <tr className="border-t border-border">
                                     <td className="px-3 py-2">
-                                        Amount Received ({payment.payment_mode})
+                                        {payment.payment_mode &&
+                                        payment.payment_mode !== '—'
+                                            ? `Amount Received (${payment.payment_mode})`
+                                            : 'Amount Received'}
                                     </td>
                                     <td className="px-3 py-2 text-right font-medium tabular-nums">
                                         {formatAmount(payment.amount_received)}
@@ -165,7 +195,13 @@ export default function PaymentReceiptPrint({
                         </table>
                     </div>
 
-                    <div className="mt-4 grid gap-2 rounded-lg bg-muted/30 p-3 text-xs sm:grid-cols-3">
+                    {words ? (
+                        <p className="text-xs">
+                            <strong>Settled Amount in Words:</strong> {words}
+                        </p>
+                    ) : null}
+
+                    <div className="grid gap-2 rounded-lg bg-muted/30 p-3 text-xs sm:grid-cols-3">
                         <div>
                             <span className="text-muted-foreground">
                                 Invoice Total:
@@ -189,27 +225,32 @@ export default function PaymentReceiptPrint({
                     </div>
 
                     {payment.remark ? (
-                        <p className="mt-3 text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             Remark: {payment.remark}
                         </p>
                     ) : null}
 
-                    {company.signature_url ? (
-                        <div className="mt-6 flex justify-end">
-                            <div className="text-center">
+                    <div className="flex items-end justify-between pt-4 text-xs">
+                        <span className="text-slate-500">
+                            Digitally Managed by TruckBill
+                        </span>
+                        <div className="text-right">
+                            {company.signature_url ? (
                                 <img
                                     src={company.signature_url}
                                     alt="Authorized Signatory"
-                                    className="mx-auto h-12 object-contain"
+                                    className="mb-1 ml-auto h-11 object-contain"
                                 />
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                    Authorized Signatory
-                                </p>
-                            </div>
+                            ) : (
+                                <div className="h-8" />
+                            )}
+                            <p className="border-t border-slate-400 pt-1 font-medium">
+                                For {company.name} · Authorized Signatory
+                            </p>
                         </div>
-                    ) : null}
+                    </div>
                 </div>
             </div>
-        </>
+        </PrintDocumentShell>
     );
 }

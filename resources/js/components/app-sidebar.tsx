@@ -172,7 +172,7 @@ export function AppSidebar() {
             : null;
 
     return (
-        <Sidebar collapsible="icon" variant="inset">
+        <Sidebar collapsible="icon" variant="inset" className="print:hidden">
             <SidebarHeader className="border-b border-sidebar-border/80 bg-gradient-to-r from-[#2FB36F]/10 to-[#2D8CFF]/10">
                 <SidebarMenu>
                     <SidebarMenuItem>

@@ -345,8 +345,10 @@ class OwnerSubscriptionController extends Controller
     /**
      * Legacy / direct checkout route for a subscription contract (reuses single checkout pipeline).
      */
-    public function checkout(Request $request, CompanySubscription $subscription, Company $company): Response|RedirectResponse
+    public function checkout(Request $request): Response|RedirectResponse
     {
+        $company = $this->routeCompany($request);
+        $subscription = $this->routeSubscription($request);
         ['user' => $user, 'scope' => $scope] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanySubscription($company, $subscription);
 
@@ -440,8 +442,10 @@ class OwnerSubscriptionController extends Controller
             ->with('success', 'Payment verified and subscription activated. Tax invoice is Pending Approval.');
     }
 
-    public function verifyCheckout(Request $request, CompanySubscription $subscription, Company $company): RedirectResponse
+    public function verifyCheckout(Request $request): RedirectResponse
     {
+        $company = $this->routeCompany($request);
+        $subscription = $this->routeSubscription($request);
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanySubscription($company, $subscription);
 
@@ -470,8 +474,10 @@ class OwnerSubscriptionController extends Controller
             ->with('success', 'Payment verified. Subscription updated from server-side verification.');
     }
 
-    public function simulateCheckout(Request $request, CompanySubscription $subscription, Company $company): RedirectResponse
+    public function simulateCheckout(Request $request): RedirectResponse
     {
+        $company = $this->routeCompany($request);
+        $subscription = $this->routeSubscription($request);
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanySubscription($company, $subscription);
 
@@ -672,8 +678,10 @@ class OwnerSubscriptionController extends Controller
         ]);
     }
 
-    public function invoiceShow(Request $request, SubscriptionInvoice $invoice, Company $company): Response
+    public function invoiceShow(Request $request): Response
     {
+        $company = $this->routeCompany($request);
+        $invoice = $this->routeInvoice($request);
         ['scope' => $scope] = $this->authorizeOwnerPanel($request, $company, $this->access);
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
 
@@ -689,8 +697,10 @@ class OwnerSubscriptionController extends Controller
         ]);
     }
 
-    public function invoiceDownload(Request $request, SubscriptionInvoice $invoice, Company $company): HttpResponse
+    public function invoiceDownload(Request $request): HttpResponse
     {
+        $company = $this->routeCompany($request);
+        $invoice = $this->routeInvoice($request);
         $this->authorizeOwnerPanel($request, $company, $this->access);
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
 
@@ -704,8 +714,10 @@ class OwnerSubscriptionController extends Controller
         ]);
     }
 
-    public function invoiceEmail(Request $request, SubscriptionInvoice $invoice, Company $company): RedirectResponse
+    public function invoiceEmail(Request $request): RedirectResponse
     {
+        $company = $this->routeCompany($request);
+        $invoice = $this->routeInvoice($request);
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
 
@@ -1203,5 +1215,47 @@ class OwnerSubscriptionController extends Controller
                 : null,
             'renew' => route('owner.companies.subscription.renew', $company),
         ];
+    }
+
+    private function routeCompany(Request $request): Company
+    {
+        $company = $request->route('company');
+        if ($company instanceof Company) {
+            return $company;
+        }
+
+        if (is_string($company) && $company !== '') {
+            return Company::query()->whereKey($company)->firstOrFail();
+        }
+
+        abort(404);
+    }
+
+    private function routeSubscription(Request $request): CompanySubscription
+    {
+        $subscription = $request->route('subscription');
+        if ($subscription instanceof CompanySubscription) {
+            return $subscription;
+        }
+
+        if (is_string($subscription) && $subscription !== '') {
+            return CompanySubscription::query()->whereKey($subscription)->firstOrFail();
+        }
+
+        abort(404);
+    }
+
+    private function routeInvoice(Request $request): SubscriptionInvoice
+    {
+        $invoice = $request->route('invoice');
+        if ($invoice instanceof SubscriptionInvoice) {
+            return $invoice;
+        }
+
+        if (is_string($invoice) && $invoice !== '') {
+            return SubscriptionInvoice::query()->whereKey($invoice)->firstOrFail();
+        }
+
+        abort(404);
     }
 }

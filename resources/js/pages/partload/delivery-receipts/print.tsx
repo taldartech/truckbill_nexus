@@ -3,7 +3,11 @@ import {
     PartloadLegacyCompanyHeader,
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
-import { formatAmount, formatQuantity } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatAmountInWords,
+    formatQuantity,
+} from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -63,11 +67,13 @@ export default function PartloadDeliveryReceiptPrint({
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
+    const isSignatureLayout = printTemplate?.layout_variant === 'signature';
     const ancillaryTotal =
         Number(deliveryReceipt.stationery_charge) +
         Number(deliveryReceipt.demurrage) +
         Number(deliveryReceipt.cartage_charge) +
         Number(deliveryReceipt.other_charge);
+    const amountWords = formatAmountInWords(deliveryReceipt.final_amount);
 
     return (
         <>
@@ -87,7 +93,7 @@ export default function PartloadDeliveryReceiptPrint({
 
                 <div
                     className={
-                        legacy
+                        legacy || isSignatureLayout
                             ? 'pl-meta-grid pl-meta-grid--4'
                             : 'grid gap-2 text-sm md:grid-cols-2'
                     }
@@ -104,7 +110,7 @@ export default function PartloadDeliveryReceiptPrint({
                 {deliveryReceipt.lr ? (
                     <table
                         className={
-                            legacy
+                            legacy || isSignatureLayout
                                 ? 'pl-print-table'
                                 : 'w-full text-left text-sm'
                         }
@@ -141,7 +147,9 @@ export default function PartloadDeliveryReceiptPrint({
 
                 <table
                     className={
-                        legacy ? 'pl-print-table' : 'w-full text-left text-sm'
+                        legacy || isSignatureLayout
+                            ? 'pl-print-table'
+                            : 'w-full text-left text-sm'
                     }
                 >
                     <tbody>
@@ -189,6 +197,103 @@ export default function PartloadDeliveryReceiptPrint({
                         </tr>
                     </tbody>
                 </table>
+
+                {amountWords ? (
+                    <p className="text-xs font-medium">
+                        Amount in Words: {amountWords}
+                    </p>
+                ) : null}
+
+                {isSignatureLayout ? (
+                    <div
+                        className="mt-4 grid grid-cols-2 gap-6 rounded border-2 border-slate-700 p-4 text-xs"
+                        data-testid="dr-enlarged-signature"
+                    >
+                        <div className="min-h-24">
+                            <p className="font-bold uppercase">
+                                Consignee Delivery Acknowledgement &amp; Seal
+                            </p>
+                            <p className="mt-1 text-slate-600">
+                                Received packages in good condition against DR{' '}
+                                {deliveryReceipt.dr_number}.
+                            </p>
+                            <div className="mt-14 border-t border-slate-600 pt-1">
+                                Receiver&apos;s Signature, Name &amp; Stamp
+                            </div>
+                        </div>
+                        <div className="flex min-h-24 flex-col justify-between text-right">
+                            <p className="font-bold uppercase">
+                                Issuing Branch
+                            </p>
+                            <div>
+                                {company.signature_url ? (
+                                    <img
+                                        src={company.signature_url}
+                                        alt="Authorized Signatory"
+                                        className="mb-1 ml-auto h-10 object-contain"
+                                    />
+                                ) : null}
+                                <div className="border-t border-slate-600 pt-1">
+                                    For {company.name} ({branch.name})
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ) : null}
+
+                <div className="mt-6 border-t-2 border-dashed border-slate-500 pt-4">
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-bold tracking-widest uppercase">
+                            GATE PASS (GODOWN COPY)
+                        </span>
+                        <span className="text-xs font-semibold">
+                            DR No: {deliveryReceipt.dr_number} · Date:{' '}
+                            {deliveryReceipt.dr_date ?? '—'}
+                        </span>
+                    </div>
+                    <table
+                        className={
+                            legacy || isSignatureLayout
+                                ? 'pl-print-table pl-print-table--compact'
+                                : 'w-full border text-left text-xs'
+                        }
+                    >
+                        <tbody>
+                            <tr>
+                                <td className="pl-lbl">Bilty No.</td>
+                                <td>{deliveryReceipt.lr?.lr_number ?? '—'}</td>
+                                <td className="pl-lbl">Consignee</td>
+                                <td>
+                                    {deliveryReceipt.consignee_name ??
+                                        deliveryReceipt.lr?.consignee_name ??
+                                        '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Goods / Pkgs</td>
+                                <td>
+                                    {deliveryReceipt.lr?.goods_name ?? '—'} (
+                                    {formatQuantity(
+                                        deliveryReceipt.lr?.packages ?? 0,
+                                    )}{' '}
+                                    pkgs)
+                                </td>
+                                <td className="pl-lbl">Amount / Mode</td>
+                                <td>
+                                    {formatAmount(deliveryReceipt.final_amount)}{' '}
+                                    ({deliveryReceipt.payment_mode_label})
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div className="mt-4 flex items-end justify-between text-[11px]">
+                        <span>Prepared By: {branch.name}</span>
+                        <span>Godown Gate Keeper / Security</span>
+                        <span className="text-slate-500">
+                            Digitally Managed by TruckBill
+                        </span>
+                    </div>
+                </div>
 
                 {legacy ? (
                     <p className="pl-copy-label pl-copy-label--badge">

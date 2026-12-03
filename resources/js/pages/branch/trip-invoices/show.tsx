@@ -39,6 +39,7 @@ type Props = {
             amount: string;
         }>;
         payments: Array<{
+            id?: string;
             payment_date: string | null;
             amount_received: string;
             tds_amount: string;
@@ -48,6 +49,7 @@ type Props = {
             settlement_amount: string;
             reference?: string | null;
             payment_mode?: string | null;
+            print_url?: string | null;
         }>;
     };
     permissions: {
@@ -145,7 +147,7 @@ export default function TripInvoiceShow({
                         {permissions.can_print ? (
                             <AppIconAction
                                 icon={Printer}
-                                label="Print sample"
+                                label="Print invoice"
                                 href={`/trip-invoices/${invoice.id}/print`}
                                 variant="secondary"
                             />
@@ -356,12 +358,20 @@ export default function TripInvoiceShow({
                                                     ? ` · Discount ${moneyLabel(p.discount, mayViewFreight)}${p.discount_reason ? ` (${p.discount_reason})` : ''}`
                                                     : ''}
                                             </span>
-                                            <span className="font-medium">
+                                            <span className="flex items-center gap-2 font-medium">
                                                 Settlement{' '}
                                                 {moneyLabel(
                                                     p.settlement_amount,
                                                     mayViewFreight,
                                                 )}
+                                                {p.print_url ? (
+                                                    <AppIconAction
+                                                        icon={Printer}
+                                                        label="Print receipt"
+                                                        href={p.print_url}
+                                                        variant="outline"
+                                                    />
+                                                ) : null}
                                             </span>
                                         </li>
                                     ))}

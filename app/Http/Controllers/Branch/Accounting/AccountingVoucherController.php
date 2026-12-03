@@ -265,6 +265,23 @@ class AccountingVoucherController extends Controller
             && ($isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::BRANCH_ACCOUNTING_REVERSE, $company, $branch));
 
         return Inertia::render('accounting/vouchers/show', [
+            'company' => [
+                'name' => $company->name,
+                'gstin' => $company->gstin,
+                'registered_address' => $company->registered_address,
+                'mobile' => $company->mobile,
+                'logo_url' => $company->logo_file_id !== null
+                    ? route('branch.company.logo', absolute: false)
+                    : null,
+                'signature_url' => $company->signature_file_id !== null
+                    ? route('branch.company.signature', absolute: false)
+                    : null,
+            ],
+            'branch' => [
+                'name' => $branch->name,
+                'address' => $branch->address,
+                'contact_number' => $branch->contact_number,
+            ],
             'voucher' => [
                 'id' => $accountingVoucher->id,
                 'voucher_number' => $accountingVoucher->voucher_number,
@@ -307,7 +324,7 @@ class AccountingVoucherController extends Controller
                 'index' => route('branch.accounting.vouchers.index', absolute: false),
                 'reverse' => route('branch.accounting.vouchers.reverse', $accountingVoucher, absolute: false),
             ],
-            'printTemplate' => $this->resolvedPrintTemplate($company, $branch, PrintDocumentType::AccountingVoucher),
+            'printTemplate' => $this->resolvedPrintTemplateForRequest($request, $company, $branch, PrintDocumentType::AccountingVoucher),
         ]);
     }
 

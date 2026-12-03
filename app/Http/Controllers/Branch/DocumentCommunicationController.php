@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Branch;
 use App\Domains\Communications\CommunicationDispatchService;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
@@ -47,6 +48,23 @@ final class DocumentCommunicationController extends Controller
             'subject' => $validated['document_label'],
             'body' => $validated['message_preview'],
         ]);
+
+        $attachmentMeta = app(DocumentPrintAttachmentService::class)->resolveMetadata(
+            $company,
+            $branch,
+            $validated['subject_type'],
+            $validated['subject_id'],
+            $validated['document_label'],
+        );
+        if ($attachmentMeta !== null) {
+            $payload['attachment_branch_id'] = $attachmentMeta['branch_id'];
+            $payload['attachment_subject_type'] = $attachmentMeta['subject_type'];
+            $payload['attachment_subject_id'] = $attachmentMeta['subject_id'];
+            $payload['attachment_filename'] = $attachmentMeta['filename'];
+            $payload['attachment_template_key'] = $attachmentMeta['template_key'];
+            $payload['attachment_template_name'] = $attachmentMeta['template_name'];
+            $payload['attachment_resolution'] = $attachmentMeta['resolution'];
+        }
 
         $templateId = $validated['template_id'] ?? null;
         if (is_string($templateId)) {

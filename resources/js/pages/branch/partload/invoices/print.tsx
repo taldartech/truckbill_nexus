@@ -5,11 +5,22 @@ import {
     PartloadLegacyCompanyHeader,
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
-import { formatAmount } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatAmountInWords,
+    formatPercent,
+} from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
 } from '@/lib/print-template';
+
+type BankDetails = {
+    account_name: string | null;
+    bank_name: string | null;
+    account_number: string | null;
+    ifsc: string | null;
+};
 
 type Props = {
     invoice: {
@@ -20,8 +31,17 @@ type Props = {
         payment_status: string;
         billing_customer_name: string | null;
         billing_customer_gstin: string | null;
+        billing_customer_address?: string | null;
+        billing_customer_city?: string | null;
+        billing_customer_state?: string | null;
         taxable_total: string | null;
         gst_amount: string | null;
+        cgst_amount?: string | null;
+        sgst_amount?: string | null;
+        igst_amount?: string | null;
+        cgst_rate?: string | number | null;
+        sgst_rate?: string | number | null;
+        igst_rate?: string | number | null;
         invoice_total: string | null;
         amount_received: string | null;
         customer_tds_amount: string | null;
@@ -51,10 +71,14 @@ type Props = {
     company: {
         name: string;
         gstin: string | null;
+        pan?: string | null;
         signature_url: string | null;
         logo_url?: string | null;
         registered_address?: string | null;
+        city?: string | null;
+        state?: string | null;
         mobile?: string | null;
+        bank_details?: BankDetails | null;
     };
     branch?: {
         name: string;
@@ -69,6 +93,16 @@ type Props = {
     printTemplate?: PrintTemplateProps;
 };
 
+function hasPositive(val: string | null | undefined): boolean {
+    if (!val || val === '—') {
+        return false;
+    }
+
+    const n = Number(val);
+
+    return Number.isFinite(n) && n > 0;
+}
+
 export default function PartloadInvoicePrint({
     invoice,
     company,
@@ -78,13 +112,21 @@ export default function PartloadInvoicePrint({
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
-    const money = (value: string | null): string =>
-        value !== null ? formatAmount(value) : '—';
+    const money = (value: string | null | undefined): string =>
+        value !== null && value !== undefined ? formatAmount(value) : '—';
     const branchStub = branch ?? {
         name: company.name,
         address: company.registered_address,
         contact_number: company.mobile,
     };
+    const words = formatAmountInWords(invoice.invoice_total);
+    const customerAddr = [
+        invoice.billing_customer_address,
+        invoice.billing_customer_city,
+        invoice.billing_customer_state,
+    ]
+        .filter(Boolean)
+        .join(', ');
 
     const linesTable = (
         <table
@@ -149,20 +191,120 @@ export default function PartloadInvoicePrint({
 
     const totalsAndFooter = (
         <>
-            <div
-                className={
-                    legacy
-                        ? 'pl-summary-lines'
-                        : 'mt-5 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4'
-                }
-            >
-                <p>Taxable: {money(invoice.taxable_total)}</p>
-                <p>GST: {money(invoice.gst_amount)}</p>
-                <p>Invoice Total: {money(invoice.invoice_total)}</p>
-                <p>Balance Due: {money(invoice.balance_due)}</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 text-xs">
+                    {words ? (
+                        <p className="font-semibold text-slate-800">
+                            Amount in Words: {words}
+                        </p>
+                    ) : null}
+                    {company.bank_details ? (
+                        <p className="text-slate-700">
+                            <strong>Bank:</strong>{' '}
+                            {company.bank_details.bank_name ||
+                                company.bank_details.account_name}{' '}
+                            · A/C: {company.bank_details.account_number || '—'}{' '}
+                            · IFSC: {company.bank_details.ifsc || '—'}
+                        </p>
+                    ) : null}
+                    <div className="pt-1 text-[11px] text-slate-600">
+                        <p className="font-semibold text-slate-700">
+                            Terms &amp; Conditions:
+                        </p>
+                        <ol className="list-inside list-decimal space-y-0.5">
+                            <li>
+                                Goods carried at owner&apos;s risk unless
+                                insured; subject to{' '}
+                                {company.city || branchStub.name} jurisdiction.
+                            </li>
+                            <li>
+                                Payment due against presentation; discrepancies
+                                must be reported within 7 days.
+                            </li>
+                            <li>Services classified under SAC 996511 (GTA).</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <table
+                    className={
+                        legacy
+                            ? 'pl-print-table pl-print-table--compact'
+                            : 'w-full border-collapse border text-xs'
+                    }
+                >
+                    <tbody>
+                        <tr>
+                            <td className="px-2 py-1">Taxable Value</td>
+                            <td className="px-2 py-1 text-right">
+                                {money(invoice.taxable_total)}
+                            </td>
+                        </tr>
+                        {hasPositive(invoice.cgst_amount) ? (
+                            <tr>
+                                <td className="px-2 py-1">
+                                    CGST
+                                    {invoice.cgst_rate
+                                        ? ` (${formatPercent(invoice.cgst_rate)})`
+                                        : ''}
+                                </td>
+                                <td className="px-2 py-1 text-right">
+                                    {money(invoice.cgst_amount)}
+                                </td>
+                            </tr>
+                        ) : null}
+                        {hasPositive(invoice.sgst_amount) ? (
+                            <tr>
+                                <td className="px-2 py-1">
+                                    SGST
+                                    {invoice.sgst_rate
+                                        ? ` (${formatPercent(invoice.sgst_rate)})`
+                                        : ''}
+                                </td>
+                                <td className="px-2 py-1 text-right">
+                                    {money(invoice.sgst_amount)}
+                                </td>
+                            </tr>
+                        ) : null}
+                        {hasPositive(invoice.igst_amount) ? (
+                            <tr>
+                                <td className="px-2 py-1">
+                                    IGST
+                                    {invoice.igst_rate
+                                        ? ` (${formatPercent(invoice.igst_rate)})`
+                                        : ''}
+                                </td>
+                                <td className="px-2 py-1 text-right">
+                                    {money(invoice.igst_amount)}
+                                </td>
+                            </tr>
+                        ) : null}
+                        <tr>
+                            <td className="px-2 py-1">Total GST</td>
+                            <td className="px-2 py-1 text-right">
+                                {money(invoice.gst_amount)}
+                            </td>
+                        </tr>
+                        <tr className="bg-slate-100 font-bold">
+                            <td className="px-2 py-1.5">Grand Total</td>
+                            <td className="px-2 py-1.5 text-right">
+                                {money(invoice.invoice_total)}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td className="px-2 py-1">
+                                Received {money(invoice.amount_received)} · TDS{' '}
+                                {money(invoice.customer_tds_amount)}
+                            </td>
+                            <td className="px-2 py-1 text-right font-semibold">
+                                Balance Due: {money(invoice.balance_due)}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
 
-            <div className="mt-5 flex flex-col gap-4 text-xs sm:flex-row sm:items-end sm:justify-between">
+            <div className="mt-4 flex flex-col gap-4 text-xs sm:flex-row sm:items-end sm:justify-between">
                 <div className="text-slate-600">
                     {invoice.payments.length > 0 ? (
                         <>
@@ -188,18 +330,25 @@ export default function PartloadInvoicePrint({
                     )}
                 </div>
 
-                <div className="text-right">
-                    {company.signature_url ? (
-                        <img
-                            src={company.signature_url}
-                            alt="Authorised Signatory"
-                            className="mb-1 ml-auto h-12 object-contain"
-                        />
-                    ) : (
-                        <div className="h-10" />
-                    )}
-                    <div className="border-t border-slate-300 pt-1 font-semibold text-slate-700">
-                        For {company.name}
+                <div className="flex items-end gap-8">
+                    <div className="pt-8 text-center">
+                        <div className="border-t border-slate-400 px-3 pt-1 text-slate-700">
+                            Receiver&apos;s Signature &amp; Seal
+                        </div>
+                    </div>
+                    <div className="text-right">
+                        {company.signature_url ? (
+                            <img
+                                src={company.signature_url}
+                                alt="Authorised Signatory"
+                                className="mb-1 ml-auto h-12 object-contain"
+                            />
+                        ) : (
+                            <div className="h-10" />
+                        )}
+                        <div className="border-t border-slate-400 px-2 pt-1 font-semibold text-slate-700">
+                            For {company.name} · Auth. Signatory
+                        </div>
                     </div>
                 </div>
             </div>
@@ -277,6 +426,9 @@ export default function PartloadInvoicePrint({
                                 <p className="font-semibold">
                                     {invoice.billing_customer_name ?? '—'}
                                 </p>
+                                {customerAddr ? (
+                                    <p className="text-xs">{customerAddr}</p>
+                                ) : null}
                                 {invoice.billing_customer_gstin ? (
                                     <p>
                                         GSTIN: {invoice.billing_customer_gstin}
@@ -293,9 +445,14 @@ export default function PartloadInvoicePrint({
                         {linesTable}
                         {totalsAndFooter}
 
-                        <p className="pl-copy-label pl-copy-label--badge mt-3">
-                            Office Copy
-                        </p>
+                        <div className="mt-3 flex items-center justify-between">
+                            <span className="pl-copy-label pl-copy-label--badge">
+                                Office Copy
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                                Digitally Managed by TruckBill
+                            </span>
+                        </div>
                     </PartloadLegacyPrintShell>
                 </div>
             </>
@@ -329,6 +486,11 @@ export default function PartloadInvoicePrint({
                             <div className="font-semibold text-slate-900">
                                 {invoice.billing_customer_name ?? '—'}
                             </div>
+                            {customerAddr ? (
+                                <div className="text-xs text-slate-600">
+                                    {customerAddr}
+                                </div>
+                            ) : null}
                             {invoice.billing_customer_gstin ? (
                                 <div className="text-xs text-slate-600">
                                     GSTIN: {invoice.billing_customer_gstin}

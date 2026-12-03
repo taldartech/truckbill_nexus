@@ -460,6 +460,7 @@ class PartloadBiltyController extends Controller
                 ],
             ],
             'partload',
+            preserveFallbackPage: true,
         );
     }
 

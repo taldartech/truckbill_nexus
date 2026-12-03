@@ -88,3 +88,108 @@ export function formatQuantity(
 
     return n === null ? EMPTY : upToThreeDecimals.format(n);
 }
+
+const ONES = [
+    '',
+    'One',
+    'Two',
+    'Three',
+    'Four',
+    'Five',
+    'Six',
+    'Seven',
+    'Eight',
+    'Nine',
+    'Ten',
+    'Eleven',
+    'Twelve',
+    'Thirteen',
+    'Fourteen',
+    'Fifteen',
+    'Sixteen',
+    'Seventeen',
+    'Eighteen',
+    'Nineteen',
+];
+
+const TENS = [
+    '',
+    '',
+    'Twenty',
+    'Thirty',
+    'Forty',
+    'Fifty',
+    'Sixty',
+    'Seventy',
+    'Eighty',
+    'Ninety',
+];
+
+function twoDigitWords(num: number): string {
+    if (num < 20) {
+        return ONES[num] ?? '';
+    }
+
+    const ten = Math.floor(num / 10);
+    const one = num % 10;
+
+    return [TENS[ten], ONES[one]].filter(Boolean).join(' ');
+}
+
+function integerToIndianWords(num: number): string {
+    if (num === 0) {
+        return 'Zero';
+    }
+
+    const parts: string[] = [];
+    const crore = Math.floor(num / 10_000_000);
+    let rem = num % 10_000_000;
+
+    const lakh = Math.floor(rem / 100_000);
+    rem %= 100_000;
+
+    const thousand = Math.floor(rem / 1_000);
+    rem %= 1_000;
+
+    const hundred = Math.floor(rem / 100);
+    const lastTwo = rem % 100;
+
+    if (crore > 0) {
+        parts.push(`${integerToIndianWords(crore)} Crore`);
+    }
+    if (lakh > 0) {
+        parts.push(`${twoDigitWords(lakh)} Lakh`);
+    }
+    if (thousand > 0) {
+        parts.push(`${twoDigitWords(thousand)} Thousand`);
+    }
+    if (hundred > 0) {
+        parts.push(`${ONES[hundred]} Hundred`);
+    }
+    if (lastTwo > 0) {
+        parts.push(twoDigitWords(lastTwo));
+    }
+
+    return parts.join(' ').trim();
+}
+
+/** Formats an INR amount in Indian words (Rupees ... Paise ... Only), or null if masked/missing. */
+export function formatAmountInWords(
+    value: string | number | null | undefined,
+): string | null {
+    const n = parseNumeric(value);
+    if (n === null || n < 0) {
+        return null;
+    }
+
+    const rounded = Math.round(n * 100);
+    const rupees = Math.floor(rounded / 100);
+    const paise = rounded % 100;
+
+    const rupeeText = `Rupees ${integerToIndianWords(rupees)}`;
+    if (paise > 0) {
+        return `${rupeeText} and ${twoDigitWords(paise)} Paise Only`;
+    }
+
+    return `${rupeeText} Only`;
+}

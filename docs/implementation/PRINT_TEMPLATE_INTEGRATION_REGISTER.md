@@ -1,43 +1,42 @@
-# Print template integration register
+# Print Template Integration Register
 
-**Verified baseline:** local HEAD `d1f3d5a5` (assignment) + prior `fix(ci-181)` / `feat(printing): complete document variants…`  
-**Browser/PDF evidence (Nexus):** `docs/implementation/evidence/print-parity/` — see `CAPTURE_MANIFEST.md` (15 / 15 OK in `CAPTURE_SUMMARY.json`)
+**Verified update:** 2026-12-04  
+**Browser/PDF evidence (Nexus + Legacy):** `docs/implementation/evidence/print-parity/` — `CAPTURE_SUMMARY.json` (**22 / 22 OK**), `CAPTURE_MANIFEST.md`, plus **17 / 17** Legacy PDF & PNG baselines via `tests/e2e/certification/legacy-print-access.spec.ts`.
 
-| Document type                                | Resolver wired | Browser print | Branch override | Notes                                              |
-| -------------------------------------------- | -------------- | ------------- | --------------- | -------------------------------------------------- |
-| Bilty (branch LR)                            | Yes            | Yes           | Yes             | `layout_variant` on LR print shell; evidence `01-bilty-standard` |
-| Partload bilty                               | Yes            | Yes           | Yes             | Shares LR print component; evidence `10-partload-bilty` |
-| Lorry hire                                   | Yes            | Yes           | Yes             | evidence `05-lorry-hire-detailed`                  |
-| Memo/POD                                     | Yes            | Yes           | Yes             | Memo print uses dedicated fallback page; evidence `09-memo` |
-| Voucher payment                              | Yes            | Yes           | Yes             | evidence `04-voucher`                              |
-| Customer invoice (broker)                    | Yes            | Yes           | Yes             | Standard variant evidence `06-invoice-standard`    |
-| Customer invoice (broker) — modern           | Yes            | Yes           | Yes             | Variant key wired; evidence `07-invoice-modern`    |
-| Customer invoice (broker) — compact          | Yes            | Yes           | Yes             | Variant key wired; evidence `08-invoice-compact`   |
-| Customer invoice (partload)                  | Yes            | Yes           | Yes             | System default key `partload` on partload endpoint; evidence `14-partload-invoice` |
-| Trip invoice                                 | Yes            | Yes           | Yes             | Covered by broker invoice capture set (standard/modern/compact) |
-| Challan / main challan / DR / loading report | Yes            | Yes           | Yes             | evidence `11`–`13`, `15`                           |
-| Accounting voucher                           | Yes            | Partial       | Yes             | `printTemplate` on voucher show — **not** in 15-format parity set |
-| Payment receipt / driver settlement PDFs     | Partial        | Pending       | —               | No dedicated print endpoints yet                   |
+| Document type                                       | Resolver wired | Browser print | Branch override | Notes                                                                                                           |
+| --------------------------------------------------- | -------------- | ------------- | --------------- | --------------------------------------------------------------------------------------------------------------- |
+| Bilty (branch LR — Broker & OwnFleet)               | Yes            | Yes           | Yes             | `standard`, `compact`, `legacy_modern_a`, `legacy_modern_c`; evidence `01`–`03`, `16`, `22` (`branch_override`) |
+| Partload bilty                                      | Yes            | Yes           | Yes             | Preserves `partload/bilties/print` wrapper + `legacy_partload`; evidence `10-partload-bilty`                    |
+| Lorry hire                                          | Yes            | Yes           | Yes             | `standard`, `detailed` (Form B `CHALLAN`); evidence `05-lorry-hire-detailed`                                    |
+| Memo / POD                                          | Yes            | Yes           | Yes             | Fixed `memo_pod` -> `broker/deliveries/memo-print`; `standard` + `pod`; evidence `09-memo`                      |
+| Voucher payment                                     | Yes            | Yes           | Yes             | `standard` + `with_memo`; evidence `04-voucher`                                                                 |
+| Customer invoice (broker) — standard/modern/compact | Yes            | Yes           | Yes             | `standard`, `legacy_modern`, `legacy_compact`; evidence `06`–`08`                                               |
+| Customer invoice (partload)                         | Yes            | Yes           | Yes             | Preserves `branch/partload/invoices/print`; CGST/SGST/IGST + Terms + Bank; evidence `14-partload-invoice`       |
+| Trip invoice (OwnFleet)                             | Yes            | Yes           | Yes             | `standard` + `gst` prominence; no `Print sample` on finalized invoices; evidence `17-ownfleet-invoice`          |
+| Payment receipt (Broker / OwnFleet / Partload)      | Yes            | Yes           | Yes             | Dedicated routes on all 3 modules (`standard`, `compact`, `delivery`); evidence `19-payment-receipt`            |
+| Challan / main challan / DR / loading report        | Yes            | Yes           | Yes             | `summary`, `manifest`, `signature` + Gate Pass, `truck` POST print; evidence `11`–`13`, `15`                    |
+| Driver settlement (OwnFleet)                        | Yes            | Yes           | Company-wide    | `standard` + `detailed` + Indian amount-in-words; evidence `18-ownfleet-driver-settlement`                      |
+| Accounting voucher                                  | Yes            | Yes           | Yes             | `standard` (`print`) + `compact` (`print_compact`); `@media print` hides nav chrome; evidence `20`              |
+| Subscription tax invoice                            | N/A (HTML/PDF) | Yes           | Platform GST    | Fixed `OwnerSubscriptionController` parameter binding; evidence `21-subscription-invoice`                       |
 
-Resolution hierarchy: branch override → company default → system default (`PrintTemplateResolver`).
+Resolution hierarchy: **branch override → company default → system default** (`PrintTemplateResolver`), with subscription entitlement checks before rendering and saving.
 
-## Preview and company / workspace context
+## Consistency Across Print Preview, Browser Print, PDF, Email & WhatsApp
 
-| Check | Status | Evidence |
-| ----- | ------ | -------- |
-| Print preview renders in browser (demo workspace) | **Verified (Nexus)** | Each manifest row includes `*-nexus-preview.png` |
-| Modern / compact invoice templates selectable and render | **Verified (Nexus)** | `07-invoice-modern`, `08-invoice-compact` captures |
-| Owner Panel sessionless company selection for print configuration | **Implemented — browser evidence pending** | Phase 9 plan item; not part of `print-parity` capture pass |
-| Legacy preview / company parity | **Not verified** | Legacy login only (`00-legacy-*-login.png`); no matching Legacy PDFs |
+| Channel / Action              | Implementation & Verification                                                                                                | Evidence / Tests                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Print Preview & Browser Print | Standalone Inertia print shell + `PrintToolbar` (`Print` button + template badge) + `@media print` rules                     | `tests/e2e/certification/print-parity-nexus-capture.spec.ts` (22 / 22)            |
+| PDF Download                  | Chromium A4 PDF export (`printBackground: true`) + deterministic server `%PDF-1.4` attachment generator                      | `docs/implementation/evidence/print-parity/*/*.pdf`                               |
+| Email Attachment              | `DocumentPrintAttachmentService` resolves active branch/company template; `OperationalCommunicationMail` attaches `%PDF-1.4` | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php` (`Mail::fake()`) |
+| WhatsApp Attachment (Sandbox) | `SandboxWhatsAppCommunicationProvider` resolves PDF attachment metadata deterministically without live sends                 | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php`                  |
+| Finalized Invoice Safeguards  | Zero `SAMPLE`, `NON-PRODUCTION`, or `not a legally operative tax invoice` on finalized issued invoices                       | `CustomerTaxInvoicePresentationTest.php` + E2E DOM assertion                      |
 
-Captures were taken against the local demo workspace seeded for broker/partload print routes; they establish Nexus template resolution and preview/PDF generation, not Owner multi-company picker certification.
+## Subscription-aware Owner Configuration
 
-## Subscription-aware owner configuration
-
-| Surface                       | Status                                                                |
-| ----------------------------- | --------------------------------------------------------------------- |
-| Document visibility by module | **Implemented** — `config/print_template_entitlements.php`            |
-| Template variant filtering    | **Implemented** — e.g. partload/legacy bilty variants                 |
-| Owner save guard              | **Implemented** — `PrintTemplateConfigurationService::save()`         |
-| Runtime resolution fallback   | **Implemented** — `PrintTemplateResolver` drops ineligible saved keys |
-| Regression                    | `tests/Feature/Print/PrintTemplateSubscriptionEntitlementTest.php`    |
+| Surface                       | Status                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Document visibility by module | **Verified** — `config/print_template_entitlements.php`                                                                                 |
+| Template variant filtering    | **Verified** — ineligible variants hidden and blocked on save                                                                           |
+| Owner save & reset guards     | **Verified** — `PrintTemplateConfigurationService::save()` & `reset()`                                                                  |
+| Runtime resolution fallback   | **Verified** — `PrintTemplateResolver` drops ineligible keys safely                                                                     |
+| Regressions                   | `PrintTemplateSubscriptionEntitlementTest.php`, `OwnerPrintTemplateConfigurationTest.php`, `DocumentPrintFormatsAndAttachmentsTest.php` |

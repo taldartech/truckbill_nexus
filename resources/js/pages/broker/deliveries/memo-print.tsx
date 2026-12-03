@@ -1,79 +1,363 @@
 import { Head } from '@inertiajs/react';
+import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintToolbar } from '@/components/print/print-toolbar';
+import {
+    formatAmount,
+    formatAmountInWords,
+    formatKgAsMt,
+    formatQuantity,
+} from '@/lib/display-format';
+import type { PrintTemplateProps } from '@/lib/print-template';
 
 type Props = {
-    company: { name: string; gstin: string | null };
-    branch: { name: string };
+    company: {
+        name: string;
+        gstin: string | null;
+        pan?: string | null;
+        registered_address?: string | null;
+        city?: string | null;
+        state?: string | null;
+        pin?: string | null;
+        mobile?: string | null;
+        logo_url?: string | null;
+        signature_url?: string | null;
+    };
+    branch: {
+        name: string;
+        address?: string | null;
+        contact_number?: string | null;
+    };
     memo: {
         memo_number: string | null;
         memo_date: string | null;
+        delivery_date?: string | null;
         pod_number: string | null;
+        remarks?: string | null;
         lr_number: string | null;
         lr_date: string | null;
+        client_invoice_number?: string | null;
         customer_name: string | null;
+        customer_address?: string | null;
+        customer_gstin?: string | null;
+        consignor_name?: string | null;
+        consignee_name?: string | null;
         vehicle_registration: string | null;
+        transporter_name?: string | null;
         from_station: string | null;
         to_station: string | null;
         hire_number: string | null;
+        gross_freight?: string | null;
+        shortage_amount?: string | null;
+        damage_amount?: string | null;
+        net_total?: string | null;
+        goods_lines?: Array<{
+            goods_label: string;
+            package_count: string | number | null;
+            actual_weight: string | null;
+            charged_weight: string | null;
+            freight_rate: string | null;
+            freight_amount: string | null;
+        }>;
     };
+    urls?: { show?: string };
+    printTemplate?: PrintTemplateProps | null;
 };
 
-export default function BrokerMemoPrint({ company, branch, memo }: Props) {
+export default function BrokerMemoPrint({
+    company,
+    branch,
+    memo,
+    urls,
+    printTemplate,
+}: Props) {
+    const isPod = printTemplate?.layout_variant === 'pod';
+    const netWords = formatAmountInWords(memo.net_total);
+    const companyAddress = [
+        company.registered_address,
+        company.city,
+        company.state,
+        company.pin,
+    ]
+        .filter(Boolean)
+        .join(', ');
+
     return (
-        <>
+        <PrintDocumentShell printTemplate={printTemplate}>
             <Head title={`Memo ${memo.memo_number ?? ''}`} />
-            <div className="broker-op-print" data-testid="memo-print">
-                <header className="broker-op-print__header">
-                    <div>
-                        <h1 className="broker-op-print__title">
-                            {company.name}
-                        </h1>
-                        <p>Branch: {branch.name}</p>
-                        <p>GSTIN: {company.gstin ?? '—'}</p>
-                    </div>
-                    <div className="text-end">
-                        <p className="broker-op-print__title">
-                            Memo / POD {memo.memo_number ?? '—'}
+            <div className="min-h-screen bg-slate-100 py-4 print:bg-white print:py-0">
+                <PrintToolbar
+                    backHref={urls?.show}
+                    backLabel="Back to Lorry Hire"
+                    printLabel="Print Memo / POD"
+                    templateName={printTemplate?.template_name}
+                />
+
+                <div
+                    className="broker-op-print bg-white shadow-sm print:shadow-none"
+                    data-testid="memo-print"
+                >
+                    <header className="broker-op-print__header">
+                        <div className="flex items-start gap-2.5">
+                            {company.logo_url ? (
+                                <img
+                                    src={company.logo_url}
+                                    alt={`${company.name} logo`}
+                                    className="max-h-12 max-w-20 object-contain"
+                                />
+                            ) : null}
+                            <div>
+                                <h1 className="broker-op-print__title uppercase">
+                                    {company.name}
+                                </h1>
+                                {companyAddress ? (
+                                    <p className="text-[9.5px]">
+                                        {companyAddress}
+                                    </p>
+                                ) : null}
+                                <p>
+                                    Branch: {branch.name}
+                                    {company.mobile
+                                        ? ` · Phone: ${company.mobile}`
+                                        : ''}
+                                </p>
+                                <p>
+                                    GSTIN: {company.gstin ?? '—'}
+                                    {company.pan
+                                        ? ` · PAN: ${company.pan}`
+                                        : ''}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="text-end">
+                            <p className="broker-op-print__title">
+                                {isPod
+                                    ? 'PROOF OF DELIVERY & MEMO'
+                                    : 'MEMO COPY'}
+                            </p>
+                            <p className="font-bold">
+                                Memo No: {memo.memo_number ?? '—'}
+                            </p>
+                            <p>Date: {memo.memo_date ?? '—'}</p>
+                            {memo.pod_number ? (
+                                <p className="font-semibold">
+                                    POD No: {memo.pod_number}
+                                </p>
+                            ) : null}
+                        </div>
+                    </header>
+
+                    {isPod ? (
+                        <div className="mb-2 grid grid-cols-3 gap-2 border-2 border-cyan-700 bg-cyan-50/50 p-2 text-[10px]">
+                            <div>
+                                <span className="text-[8px] font-bold text-cyan-900 uppercase">
+                                    POD Reference
+                                </span>
+                                <p className="font-bold">
+                                    {memo.pod_number ?? 'Pending'}
+                                </p>
+                            </div>
+                            <div>
+                                <span className="text-[8px] font-bold text-cyan-900 uppercase">
+                                    Delivery Date
+                                </span>
+                                <p className="font-bold">
+                                    {memo.delivery_date ??
+                                        memo.memo_date ??
+                                        '—'}
+                                </p>
+                            </div>
+                            <div>
+                                <span className="text-[8px] font-bold text-cyan-900 uppercase">
+                                    Acknowledgement
+                                </span>
+                                <p>Delivered in good condition</p>
+                            </div>
+                        </div>
+                    ) : null}
+
+                    <table>
+                        <tbody>
+                            <tr>
+                                <th>Billing Party / Customer</th>
+                                <td colSpan={3}>
+                                    <strong>{memo.customer_name ?? '—'}</strong>
+                                    {memo.customer_address
+                                        ? ` · ${memo.customer_address}`
+                                        : ''}
+                                    {memo.customer_gstin
+                                        ? ` · GSTIN: ${memo.customer_gstin}`
+                                        : ''}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Consignor</th>
+                                <td>{memo.consignor_name ?? '—'}</td>
+                                <th>Consignee</th>
+                                <td>{memo.consignee_name ?? '—'}</td>
+                            </tr>
+                            <tr>
+                                <th>LR Number / Date</th>
+                                <td>
+                                    {memo.lr_number ?? '—'} (
+                                    {memo.lr_date ?? '—'})
+                                </td>
+                                <th>Lorry Hire / Truck</th>
+                                <td>
+                                    {memo.hire_number ?? '—'} ·{' '}
+                                    {memo.vehicle_registration ?? '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Route</th>
+                                <td>
+                                    {memo.from_station ?? '—'} →{' '}
+                                    {memo.to_station ?? '—'}
+                                </td>
+                                <th>Party Inv. / Transporter</th>
+                                <td>
+                                    {memo.client_invoice_number ?? '—'}
+                                    {memo.transporter_name
+                                        ? ` · ${memo.transporter_name}`
+                                        : ''}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Particulars / Goods</th>
+                                <th className="text-end">Pkgs</th>
+                                <th className="text-end">Actual Wt</th>
+                                <th className="text-end">Charged Wt</th>
+                                <th className="text-end">Rate</th>
+                                <th className="text-end">Freight (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(memo.goods_lines ?? []).length === 0 ? (
+                                <tr>
+                                    <td colSpan={6} className="text-center">
+                                        No goods lines linked.
+                                    </td>
+                                </tr>
+                            ) : (
+                                (memo.goods_lines ?? []).map((line, index) => (
+                                    <tr key={`${line.goods_label}-${index}`}>
+                                        <td>{line.goods_label}</td>
+                                        <td className="text-end">
+                                            {line.package_count !== null
+                                                ? formatQuantity(
+                                                      line.package_count,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                        <td className="text-end">
+                                            {line.actual_weight
+                                                ? formatKgAsMt(
+                                                      line.actual_weight,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                        <td className="text-end">
+                                            {line.charged_weight
+                                                ? formatKgAsMt(
+                                                      line.charged_weight,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                        <td className="text-end">
+                                            {line.freight_rate
+                                                ? formatAmount(
+                                                      line.freight_rate,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                        <td className="text-end">
+                                            {line.freight_amount
+                                                ? formatAmount(
+                                                      line.freight_amount,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+
+                    <table>
+                        <tbody>
+                            <tr>
+                                <th>Gross Freight</th>
+                                <td className="text-end">
+                                    {memo.gross_freight
+                                        ? formatAmount(memo.gross_freight)
+                                        : '—'}
+                                </td>
+                                <th>Shortage Deduction</th>
+                                <td className="text-end">
+                                    {memo.shortage_amount
+                                        ? formatAmount(memo.shortage_amount)
+                                        : '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Damage Deduction</th>
+                                <td className="text-end">
+                                    {memo.damage_amount
+                                        ? formatAmount(memo.damage_amount)
+                                        : '—'}
+                                </td>
+                                <th>Net Total</th>
+                                <td className="text-end font-bold">
+                                    {memo.net_total
+                                        ? formatAmount(memo.net_total)
+                                        : '—'}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    {netWords ? (
+                        <p className="mb-1 text-[10px]">
+                            <strong>Amount in Words:</strong> {netWords}
                         </p>
-                        <p>Date: {memo.memo_date ?? '—'}</p>
+                    ) : null}
+
+                    {memo.remarks ? (
+                        <p className="mb-1">
+                            <strong>Remarks:</strong> {memo.remarks}
+                        </p>
+                    ) : null}
+
+                    <p className="mb-2 border border-slate-300 bg-slate-50 p-1.5 text-[9px] text-slate-700">
+                        <strong>DECLARATION:</strong> We hereby declare that we
+                        have not availed credit on inputs, input services and
+                        capital goods under the provisions of Central Goods and
+                        Services Tax Act, 2017. Goods transported under GTA RCM.
+                    </p>
+
+                    <div className="broker-op-print__signatures">
+                        <p>Consignee Receiver&apos;s Signature &amp; Seal</p>
+                        <p>Driver / Transporter</p>
+                        <div>
+                            {company.signature_url ? (
+                                <img
+                                    src={company.signature_url}
+                                    alt="Authorised Signatory"
+                                    className="mb-1 max-h-10 object-contain"
+                                />
+                            ) : null}
+                            <p>For {company.name} · Authorised Signatory</p>
+                        </div>
                     </div>
-                </header>
-
-                <table>
-                    <tbody>
-                        <tr>
-                            <th>LR Number</th>
-                            <td>{memo.lr_number ?? '—'}</td>
-                            <th>GR Date</th>
-                            <td>{memo.lr_date ?? '—'}</td>
-                        </tr>
-                        <tr>
-                            <th>Customer</th>
-                            <td>{memo.customer_name ?? '—'}</td>
-                            <th>Good Hire</th>
-                            <td>{memo.hire_number ?? '—'}</td>
-                        </tr>
-                        <tr>
-                            <th>Truck</th>
-                            <td>{memo.vehicle_registration ?? '—'}</td>
-                            <th>POD Number</th>
-                            <td>{memo.pod_number ?? '—'}</td>
-                        </tr>
-                        <tr>
-                            <th>Route</th>
-                            <td colSpan={3}>
-                                {memo.from_station ?? '—'} →{' '}
-                                {memo.to_station ?? '—'}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div className="broker-op-print__signatures">
-                    <p>Consignee</p>
-                    <p>Driver / Transporter</p>
-                    <p>Authorised Signatory</p>
+                    <p className="mt-2 text-right text-[8px] text-slate-500">
+                        Digitally Managed by TruckBill
+                    </p>
                 </div>
             </div>
-        </>
+        </PrintDocumentShell>
     );
 }

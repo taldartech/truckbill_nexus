@@ -302,10 +302,17 @@ class BrokerInvoiceController extends Controller
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_PRINT);
 
-        $brokerInvoice->load(['lines.lorryReceipt', 'payments', 'billingCustomer']);
+        $brokerInvoice->load(['lines.lorryReceipt.vehicle', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.goodsRows', 'payments', 'billingCustomer']);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $snapshotGstin = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_gstin');
+        $company->loadMissing(['branches']);
+        $defaultBank = BankCashAccount::query()
+            ->where('company_id', $company->id)
+            ->where('account_kind', 'bank')
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first(['id', 'name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
 
         return $this->renderPrintPage(
             'broker/invoices/print',
@@ -318,9 +325,35 @@ class BrokerInvoiceController extends Controller
                     'name' => $company->name,
                     // Prefer issued snapshot GSTIN so later Branch GST changes never rewrite prints.
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'city' => $company->city,
+                    'state' => $company->state,
+                    'pin' => $company->pin,
+                    'mobile' => $company->mobile,
+                    'email' => $company->email,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
                     'signature_url' => $company->signature_file_id !== null
                         ? route('branch.company.signature', absolute: false)
                         : null,
+                    'bank_details' => $defaultBank !== null ? [
+                        'account_name' => $defaultBank->account_holder_name ?: $defaultBank->name,
+                        'bank_name' => $defaultBank->bank_name,
+                        'account_number' => $defaultBank->account_number,
+                        'ifsc' => $defaultBank->ifsc,
+                    ] : null,
+                ],
+                'branch' => [
+                    'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
+                    'gstin' => $branch->gstin,
+                ],
+                'urls' => [
+                    'show' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
+                    'index' => route('branch.invoices.index', ['source' => 'broker'], absolute: false),
                 ],
                 'sampleBanner' => $this->taxInvoicePresentation->printBanner(
                     $company,
@@ -456,8 +489,11 @@ class BrokerInvoiceController extends Controller
             fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
         );
 
-        return Inertia::render(
+        return $this->renderPrintPage(
             'broker/invoices/payment-receipt-print',
+            $company,
+            $branch,
+            PrintDocumentType::PaymentReceipt,
             [
                 'invoice' => [
                     'id' => $brokerInvoice->id,
@@ -492,7 +528,12 @@ class BrokerInvoiceController extends Controller
                 'company' => [
                     'name' => $company->name,
                     'gstin' => $company->gstin,
+                    'registered_address' => $company->registered_address,
+                    'mobile' => $company->mobile,
                     'branch_name' => $branch->name,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
                     'signature_url' => $company->signature_file_id !== null
                         ? route('branch.company.signature', absolute: false)
                         : null,
@@ -502,6 +543,7 @@ class BrokerInvoiceController extends Controller
                     'payments' => route('branch.payments.index', absolute: false),
                 ],
             ],
+            preserveFallbackPage: true,
         );
     }
 
@@ -555,6 +597,15 @@ class BrokerInvoiceController extends Controller
             'effective_due_date_iso' => $invoice->effectiveDueDate()?->toDateString(),
             'billing_customer_party_id' => $invoice->billing_customer_party_id,
             'billing_customer_name' => $invoice->billingCustomer?->name,
+            'billing_customer' => $invoice->billingCustomer ? [
+                'name' => $invoice->billingCustomer->name,
+                'gstin' => $invoice->billingCustomer->gstin,
+                'pan' => $invoice->billingCustomer->pan,
+                'address' => $invoice->billingCustomer->address,
+                'city' => $invoice->billingCustomer->city,
+                'state' => $invoice->billingCustomer->state,
+                'contact_number' => $invoice->billingCustomer->contact_number,
+            ] : null,
             'taxable_total' => $this->freightPresentation->presentAmount($invoice->taxable_total, $maySeeFreight),
             'gst_amount' => $this->freightPresentation->presentAmount($invoice->gst_amount, $maySeeFreight),
             'cgst_amount' => $this->freightPresentation->presentAmount($cgstAmount, $maySeeFreight),
@@ -573,17 +624,33 @@ class BrokerInvoiceController extends Controller
             'settled_total' => $this->freightPresentation->presentAmount($invoice->settledTotal(), $maySeeFreight),
             'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
             'cancellation_remark' => $invoice->cancellation_remark,
-            'lines' => $invoice->lines->map(fn ($line): array => [
-                'id' => $line->id,
-                'lorry_receipt_id' => $line->lorry_receipt_id,
-                'lr_number' => $line->lorryReceipt->lr_number ?? $line->description,
-                'memo_number' => $line->memo_number,
-                'pod_number' => $line->pod_number,
-                'freight_amount' => $this->freightPresentation->presentAmount($line->freight_amount, $maySeeFreight),
-                'charges_amount' => $this->freightPresentation->presentAmount($line->charges_amount, $maySeeFreight),
-                'shortage_damage_amount' => $this->freightPresentation->presentAmount($line->shortage_damage_amount, $maySeeFreight),
-                'line_total' => $this->freightPresentation->presentAmount($line->line_total, $maySeeFreight),
-            ])->values()->all(),
+            'lines' => $invoice->lines->map(function ($line) use ($maySeeFreight): array {
+                $lr = $line->lorryReceipt;
+                $firstGoods = $lr?->goodsRows->first();
+                $chargedKg = $lr?->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0));
+                $packagesTotal = $lr?->goodsRows->sum(fn ($row): int => (int) ($row->package_count ?? 0));
+
+                return [
+                    'id' => $line->id,
+                    'lorry_receipt_id' => $line->lorry_receipt_id,
+                    'lr_number' => $lr->lr_number ?? $line->description,
+                    'lr_date' => $lr?->lr_date?->format('d-m-Y'),
+                    'vehicle_registration' => $lr?->vehicle?->registration_number,
+                    'destination' => $lr?->toStation->name ?? $lr?->to_text,
+                    'client_invoice_number' => $lr?->client_invoice_number,
+                    'packages' => $packagesTotal > 0 ? $packagesTotal : null,
+                    'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
+                    'rate' => $firstGoods !== null
+                        ? $this->freightPresentation->presentAmount($firstGoods->freight_rate, $maySeeFreight)
+                        : null,
+                    'memo_number' => $line->memo_number,
+                    'pod_number' => $line->pod_number,
+                    'freight_amount' => $this->freightPresentation->presentAmount($line->freight_amount, $maySeeFreight),
+                    'charges_amount' => $this->freightPresentation->presentAmount($line->charges_amount, $maySeeFreight),
+                    'shortage_damage_amount' => $this->freightPresentation->presentAmount($line->shortage_damage_amount, $maySeeFreight),
+                    'line_total' => $this->freightPresentation->presentAmount($line->line_total, $maySeeFreight),
+                ];
+            })->values()->all(),
             'payments' => $invoice->payments->map(fn (BrokerInvoicePayment $payment): array => [
                 'id' => $payment->id,
                 'receipt_number' => $payment->receipt_number,

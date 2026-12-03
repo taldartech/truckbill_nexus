@@ -59,9 +59,12 @@ use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
+use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
+use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
@@ -91,6 +94,7 @@ use App\Models\State;
 use App\Models\Station;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPromoCode;
 use App\Models\TransporterVoucher;
@@ -266,6 +270,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
 
         $sa = $this->ensureSuperAdminUser('sa.demo.lifecycle@demo.test', 'Demo Lifecycle SA', $password);
         $this->ensureDemoPlatformBillingProfile($sa);
+        $this->ensureDemoSubscriptionInvoice($sa, $alpha['company']);
         $this->seedCrmFixtures($sa, $password);
 
         Auth::logout();
@@ -2026,6 +2031,83 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'is_active' => true,
                 'created_by_user_id' => $sa->id,
             ],
+        );
+    }
+
+    private function ensureDemoSubscriptionInvoice(User $sa, Company $company): void
+    {
+        $approvedExists = SubscriptionInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereIn('status', ['approved', 'issued'])
+            ->exists();
+        if ($approvedExists) {
+            return;
+        }
+
+        $profile = PlatformBillingProfile::currentActive();
+        if ($profile === null) {
+            return;
+        }
+
+        $billing = app(PlatformBillingProfileService::class);
+        $tax = $billing->computeTaxForCompany($company, '10000.00', $profile);
+        $grandTotal = $tax['grand_total'];
+
+        $subscription = CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->orderByDesc('created_at')
+            ->first();
+
+        $idempotencyKey = 'demo-sub-inv-v2-'.$company->id;
+        $intent = (new PaymentIntentService(new FakePaymentGateway))->create(
+            company: $company,
+            purpose: 'subscription_activation',
+            amount: $grandTotal,
+            idempotencyKey: $idempotencyKey,
+            subscription: $subscription,
+            meta: [
+                'quote' => [
+                    'subtotal_amount' => '10000.00',
+                    'discount_amount' => '0.00',
+                    'taxable_amount' => '10000.00',
+                    'gst' => $tax,
+                ],
+            ],
+        );
+        $intent->forceFill([
+            'status' => 'paid',
+            'verification_status' => 'verified',
+            'gateway_payment_id' => 'pay_demo_v2_'.$company->id,
+        ])->save();
+
+        $invoices = app(SubscriptionInvoiceService::class);
+        $pending = SubscriptionInvoice::query()->where('payment_intent_id', $intent->id)->first()
+            ?? $invoices->createPendingApprovalFromPayment($intent, [[
+                'description' => 'TruckBill Annual Subscription (Broker, OwnFleet, Partload & Accounting)',
+                'quantity' => 1,
+                'amount' => '10000.00',
+                'sac_code' => '998314',
+                'currency' => 'INR',
+            ]]);
+
+        if ($pending->isApprovedForCustomer()) {
+            return;
+        }
+
+        $istToday = CarbonImmutable::now('Asia/Kolkata')->toDateString();
+        $fy = $invoices->financialYear(CarbonImmutable::now('Asia/Kolkata'));
+        $number = sprintf('TB-DEMO/%s/0001', $fy);
+
+        if (SubscriptionInvoice::query()->where('approved_number', $number)->exists()) {
+            $number = sprintf('TB-DEMO/%s/%s', $fy, strtoupper(substr($company->id, 0, 4)));
+        }
+
+        $invoices->approveInvoice(
+            $sa,
+            $pending,
+            $profile->id,
+            $number,
+            $istToday,
         );
     }
 

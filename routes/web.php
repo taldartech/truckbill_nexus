@@ -586,6 +586,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/partload/invoices/{partloadInvoice}/print', [PartloadInvoiceController::class, 'print'])->name('branch.partload.invoices.print');
             Route::get('/partload/invoices/{partloadInvoice}', [PartloadInvoiceController::class, 'show'])->name('branch.partload.invoices.show');
             Route::post('/partload/invoices/{partloadInvoice}/payments', [PartloadInvoiceController::class, 'storePayment'])->name('branch.partload.invoices.payments.store');
+            Route::get('/partload/invoices/{partloadInvoice}/payments/{payment}/print', [PartloadInvoiceController::class, 'printPaymentReceipt'])->name('branch.partload.invoices.payments.print');
             Route::post('/partload/invoices/{partloadInvoice}/cancel', [PartloadInvoiceController::class, 'cancel'])->name('branch.partload.invoices.cancel');
         });
 
@@ -710,6 +711,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/trip-invoices/{tripInvoice}/cancel', [TripInvoiceController::class, 'cancel'])->name('branch.trip-invoices.cancel');
             Route::delete('/trip-invoices/{tripInvoice}', [TripInvoiceController::class, 'destroy'])->name('branch.trip-invoices.destroy');
             Route::post('/trip-invoices/{tripInvoice}/payments', [TripInvoiceController::class, 'storePayment'])->name('branch.trip-invoices.payments.store');
+            Route::get('/trip-invoices/{tripInvoice}/payments/{payment}/print', [TripInvoiceController::class, 'printPaymentReceipt'])->name('branch.trip-invoices.payments.print');
         });
 
         Route::middleware('company.capability:customer_payments')->group(function () {

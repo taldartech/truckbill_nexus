@@ -406,7 +406,25 @@ class TransporterVoucherController extends Controller
         $this->assertVoucher($voucher, $company, $branch);
 
         $voucher = $this->vouchers->findForBranch($company, $branch, $voucher->id);
+        $voucher->loadMissing([
+            'lorryHire.lorryReceipt.fromStation',
+            'lorryHire.lorryReceipt.toStation',
+            'lorryHire.lorryReceipt.driver',
+            'lorryHire.lorryReceipt.delivery',
+            'lorryHire.tdsSnapshot',
+            'lorryHire.vouchers',
+        ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $lr = $voucher->lorryHire?->lorryReceipt;
+        $detail = $this->detailPayload($voucher, $maySeeFreight);
+        if (is_array($detail['lorry_hire'] ?? null)) {
+            $detail['lorry_hire']['memo_number'] = $lr?->delivery?->memo_number;
+            $detail['lorry_hire']['pod_number'] = $lr?->delivery?->pod_number;
+            $detail['lorry_hire']['driver_name'] = $lr?->driver?->name;
+            $detail['lorry_hire']['route'] = $lr !== null
+                ? trim(($lr->fromStation->name ?? $lr->from_text ?? '').' -> '.($lr->toStation->name ?? $lr->to_text ?? ''), ' ->')
+                : null;
+        }
 
         return $this->renderPrintPage(
             'broker/vouchers/print',
@@ -417,12 +435,26 @@ class TransporterVoucherController extends Controller
                 'company' => [
                     'name' => $company->name,
                     'gstin' => $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'mobile' => $company->mobile,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
                 ],
                 'branch' => [
                     'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
                 ],
-                'voucher' => $this->detailPayload($voucher, $maySeeFreight),
-                'sampleBanner' => 'Voucher payment receipt — retain for transporter records.',
+                'voucher' => $detail,
+                'urls' => [
+                    'show' => route('branch.broker.vouchers.show', [$voucher], absolute: false),
+                ],
+                'sampleBanner' => null,
             ],
         );
     }

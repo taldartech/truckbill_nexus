@@ -65,7 +65,7 @@ export function AppTopbar({
 
     return (
         <header
-            className="flex min-h-12 shrink-0 items-center gap-2 border-b border-sidebar-border/60 bg-card/90 px-3 shadow-xs backdrop-blur transition-[width,height] ease-linear sm:gap-3 sm:px-4"
+            className="flex min-h-12 shrink-0 items-center gap-2 border-b border-sidebar-border/60 bg-card/90 px-3 shadow-xs backdrop-blur transition-[width,height] ease-linear sm:gap-3 sm:px-4 print:hidden"
             data-testid="app-topbar"
         >
             <div className="flex min-w-0 flex-1 items-center gap-2">

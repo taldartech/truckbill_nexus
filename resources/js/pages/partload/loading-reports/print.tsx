@@ -60,6 +60,10 @@ export default function PartloadLoadingReportPrint({
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
+    const isTruckMode = printTemplate?.layout_variant === 'truck';
+    const flatRows = printData.groups.flatMap((group) =>
+        group.rows.map((row) => ({ ...row, station_name: group.station_name })),
+    );
 
     return (
         <>
@@ -73,12 +77,16 @@ export default function PartloadLoadingReportPrint({
                 <PartloadLegacyCompanyHeader
                     company={company}
                     branch={branch}
-                    documentTitle="LOADING REPORT"
+                    documentTitle={
+                        isTruckMode
+                            ? 'TRUCK YARD LOADING REPORT'
+                            : 'LOADING REPORT'
+                    }
                 />
 
                 <div
                     className={
-                        legacy
+                        legacy || isTruckMode
                             ? 'pl-meta-grid pl-meta-grid--4'
                             : 'grid gap-2 text-sm md:grid-cols-3'
                     }
@@ -93,40 +101,37 @@ export default function PartloadLoadingReportPrint({
                     ) : null}
                 </div>
 
-                {printData.groups.map((group, groupIndex) => (
+                {isTruckMode ? (
                     <section
-                        key={group.station_name}
-                        className={
-                            groupIndex > 0 && legacy
-                                ? 'pl-print-page-break mt-4'
-                                : 'mt-4'
-                        }
+                        className="mt-4"
+                        data-testid="loading-report-truck-table"
                     >
                         <h2 className="pl-station-group-title">
-                            Station: {group.station_name}
+                            Truck Manifest: {printData.vehicle_registration} (
+                            {printData.from_station_name} →{' '}
+                            {printData.to_station_name})
                         </h2>
-                        <table
-                            className={
-                                legacy
-                                    ? 'pl-print-table pl-print-table--compact'
-                                    : 'w-full text-left text-sm'
-                            }
-                        >
+                        <table className="pl-print-table pl-print-table--compact">
                             <thead>
                                 <tr>
                                     <th>#</th>
+                                    <th>Station</th>
                                     <th>Bilty No.</th>
                                     <th>Private Marka</th>
                                     <th>Nugs</th>
                                     <th>Goods</th>
                                     <th>Consignee</th>
                                     <th>Weight</th>
+                                    <th>Loaded OK</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {group.rows.map((row) => (
-                                    <tr key={`${row.lr_number}-${row.serial}`}>
-                                        <td>{row.serial}</td>
+                                {flatRows.map((row, idx) => (
+                                    <tr
+                                        key={`${row.lr_number}-${row.serial}-${idx}`}
+                                    >
+                                        <td>{idx + 1}</td>
+                                        <td>{row.station_name}</td>
                                         <td>{row.lr_number}</td>
                                         <td>{row.private_marka || '—'}</td>
                                         <td className="text-center">
@@ -135,24 +140,80 @@ export default function PartloadLoadingReportPrint({
                                         <td>{row.goods_name}</td>
                                         <td>{row.consignee_name}</td>
                                         <td>{formatKgAsMt(row.weight)}</td>
+                                        <td className="text-center">[ ]</td>
                                     </tr>
                                 ))}
                             </tbody>
-                            <tfoot>
-                                <tr>
-                                    <td colSpan={3}>Station Subtotal</td>
-                                    <td className="text-center">
-                                        {formatQuantity(group.subtotal.nugs)}
-                                    </td>
-                                    <td colSpan={2} />
-                                    <td>
-                                        {formatKgAsMt(group.subtotal.weight)}
-                                    </td>
-                                </tr>
-                            </tfoot>
                         </table>
                     </section>
-                ))}
+                ) : (
+                    printData.groups.map((group, groupIndex) => (
+                        <section
+                            key={group.station_name}
+                            className={
+                                groupIndex > 0 && legacy
+                                    ? 'pl-print-page-break mt-4'
+                                    : 'mt-4'
+                            }
+                        >
+                            <h2 className="pl-station-group-title">
+                                Station: {group.station_name}
+                            </h2>
+                            <table
+                                className={
+                                    legacy
+                                        ? 'pl-print-table pl-print-table--compact'
+                                        : 'w-full text-left text-sm'
+                                }
+                            >
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Bilty No.</th>
+                                        <th>Private Marka</th>
+                                        <th>Nugs</th>
+                                        <th>Goods</th>
+                                        <th>Consignee</th>
+                                        <th>Weight</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {group.rows.map((row) => (
+                                        <tr
+                                            key={`${row.lr_number}-${row.serial}`}
+                                        >
+                                            <td>{row.serial}</td>
+                                            <td>{row.lr_number}</td>
+                                            <td>{row.private_marka || '—'}</td>
+                                            <td className="text-center">
+                                                {formatQuantity(row.nugs)}
+                                            </td>
+                                            <td>{row.goods_name}</td>
+                                            <td>{row.consignee_name}</td>
+                                            <td>{formatKgAsMt(row.weight)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colSpan={3}>Station Subtotal</td>
+                                        <td className="text-center">
+                                            {formatQuantity(
+                                                group.subtotal.nugs,
+                                            )}
+                                        </td>
+                                        <td colSpan={2} />
+                                        <td>
+                                            {formatKgAsMt(
+                                                group.subtotal.weight,
+                                            )}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </section>
+                    ))
+                )}
 
                 <footer className="pl-summary-lines font-semibold">
                     Grand Total — Nugs:{' '}

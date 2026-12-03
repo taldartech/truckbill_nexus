@@ -223,6 +223,7 @@ class PartloadInvoiceController extends Controller
                     'payment_mode' => $p->payment_mode,
                     'reference' => $p->reference,
                     'remark' => $p->remark,
+                    'print_url' => route('branch.partload.invoices.payments.print', [$invoice->id, $p->id], absolute: false),
                 ])->values()->all(),
             ],
             'bankCashAccounts' => $accounts,
@@ -270,6 +271,13 @@ class PartloadInvoiceController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $snapshotGstin = data_get($invoice->gst_rate_snapshot, 'supplier_gstin');
+        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
+        $defaultBank = BankCashAccount::query()
+            ->where('company_id', $company->id)
+            ->where('account_kind', 'bank')
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first(['id', 'name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
 
         return $this->renderPrintPage(
             'branch/partload/invoices/print',
@@ -285,8 +293,17 @@ class PartloadInvoiceController extends Controller
                     'payment_status' => $invoice->payment_status,
                     'billing_customer_name' => $invoice->billingCustomer?->name,
                     'billing_customer_gstin' => $invoice->billingCustomer?->gstin,
+                    'billing_customer_address' => $invoice->billingCustomer?->address,
+                    'billing_customer_city' => $invoice->billingCustomer?->city,
+                    'billing_customer_state' => $invoice->billingCustomer?->state,
                     'taxable_total' => $this->freightPresentation->presentAmount($invoice->taxable_total, $maySeeFreight),
                     'gst_amount' => $this->freightPresentation->presentAmount($invoice->gst_amount, $maySeeFreight),
+                    'cgst_amount' => $this->freightPresentation->presentAmount($snapshot['cgst_amount'] ?? '0.00', $maySeeFreight),
+                    'sgst_amount' => $this->freightPresentation->presentAmount($snapshot['sgst_amount'] ?? '0.00', $maySeeFreight),
+                    'igst_amount' => $this->freightPresentation->presentAmount($snapshot['igst_amount'] ?? '0.00', $maySeeFreight),
+                    'cgst_rate' => $snapshot['cgst_rate'] ?? null,
+                    'sgst_rate' => $snapshot['sgst_rate'] ?? null,
+                    'igst_rate' => $snapshot['igst_rate'] ?? null,
                     'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
                     'amount_received' => $this->freightPresentation->presentAmount($invoice->amount_received, $maySeeFreight),
                     'customer_tds_amount' => $this->freightPresentation->presentAmount($invoice->customer_tds_amount, $maySeeFreight),
@@ -316,9 +333,28 @@ class PartloadInvoiceController extends Controller
                 'company' => [
                     'name' => $company->name,
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
+                    'pan' => $company->pan,
+                    'registered_address' => $company->registered_address,
+                    'city' => $company->city,
+                    'state' => $company->state,
+                    'mobile' => $company->mobile,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
                     'signature_url' => $company->signature_file_id !== null
                         ? route('branch.company.signature', absolute: false)
                         : null,
+                    'bank_details' => $defaultBank !== null ? [
+                        'account_name' => $defaultBank->account_holder_name ?: $defaultBank->name,
+                        'bank_name' => $defaultBank->bank_name,
+                        'account_number' => $defaultBank->account_number,
+                        'ifsc' => $defaultBank->ifsc,
+                    ] : null,
+                ],
+                'branch' => [
+                    'name' => $branch->name,
+                    'address' => $branch->address,
+                    'contact_number' => $branch->contact_number,
                 ],
                 'urls' => [
                     'show' => route('branch.partload.invoices.show', [$invoice], absolute: false),
@@ -333,6 +369,89 @@ class PartloadInvoiceController extends Controller
                 ),
             ],
             'partload',
+            preserveFallbackPage: true,
+        );
+    }
+
+    public function printPaymentReceipt(
+        Request $request,
+        PartloadInvoice $partloadInvoice,
+        PartloadInvoicePayment $payment,
+        Company $company,
+        Branch $branch,
+    ): Response {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        if ((int) $actor->id !== (int) $company->owner_user_id
+            && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch)) {
+            abort(403, 'Not authorized to view Partload payment receipts.');
+        }
+
+        if ($partloadInvoice->company_id !== $company->id
+            || $partloadInvoice->branch_id !== $branch->id
+            || $payment->partload_invoice_id !== $partloadInvoice->id) {
+            abort(404);
+        }
+
+        $partloadInvoice->load(['billingCustomer']);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $settled = bcadd(
+            number_format((float) $payment->amount_received, 2, '.', ''),
+            bcadd(
+                number_format((float) $payment->tds_amount, 2, '.', ''),
+                number_format((float) $payment->deduction_amount, 2, '.', ''),
+                2,
+            ),
+            2,
+        );
+
+        return $this->renderPrintPage(
+            'broker/invoices/payment-receipt-print',
+            $company,
+            $branch,
+            PrintDocumentType::PaymentReceipt,
+            [
+                'invoice' => [
+                    'id' => $partloadInvoice->id,
+                    'invoice_number' => $partloadInvoice->invoice_number,
+                    'invoice_date' => $partloadInvoice->invoice_date->format('d-m-Y'),
+                    'billing_customer_name' => $partloadInvoice->billingCustomer?->name,
+                    'invoice_total' => $this->freightPresentation->presentAmount($partloadInvoice->invoice_total, $maySeeFreight),
+                    'balance_due' => $this->freightPresentation->presentAmount($partloadInvoice->balance_due, $maySeeFreight),
+                    'payment_status' => $partloadInvoice->payment_status,
+                    'source_label' => 'Partload',
+                ],
+                'payment' => [
+                    'id' => $payment->id,
+                    'receipt_number' => 'PL-REC-'.strtoupper(substr($payment->id, 0, 8)),
+                    'payment_date' => $payment->payment_date->format('d-m-Y'),
+                    'payment_mode' => strtoupper($payment->payment_mode),
+                    'amount_received' => $this->freightPresentation->presentAmount($payment->amount_received, $maySeeFreight),
+                    'tds_amount' => $this->freightPresentation->presentAmount($payment->tds_amount, $maySeeFreight),
+                    'deduction_amount' => $this->freightPresentation->presentAmount($payment->deduction_amount, $maySeeFreight),
+                    'deduction_reason' => null,
+                    'settled_amount' => $this->freightPresentation->presentAmount($settled, $maySeeFreight),
+                    'reference_number' => $payment->reference,
+                    'remark' => $payment->remark,
+                ],
+                'company' => [
+                    'name' => $company->name,
+                    'gstin' => $company->gstin,
+                    'registered_address' => $company->registered_address,
+                    'mobile' => $company->mobile,
+                    'branch_name' => $branch->name,
+                    'logo_url' => $company->logo_file_id !== null
+                        ? route('branch.company.logo', absolute: false)
+                        : null,
+                    'signature_url' => $company->signature_file_id !== null
+                        ? route('branch.company.signature', absolute: false)
+                        : null,
+                ],
+                'urls' => [
+                    'invoice' => route('branch.partload.invoices.show', [$partloadInvoice], absolute: false),
+                    'payments' => route('branch.payments.index', absolute: false),
+                ],
+            ],
+            preserveFallbackPage: true,
         );
     }
 

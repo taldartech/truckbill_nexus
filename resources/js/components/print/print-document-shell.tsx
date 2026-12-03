@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 type Props = {
     children: ReactNode;
-    printTemplate?: PrintTemplateProps;
+    printTemplate?: PrintTemplateProps | null;
     className?: string;
 };
 

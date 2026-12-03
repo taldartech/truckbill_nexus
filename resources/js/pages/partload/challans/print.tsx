@@ -70,6 +70,7 @@ export default function PartloadChallanPrint({
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
+    const isSummary = printTemplate?.layout_variant === 'summary';
 
     return (
         <>
@@ -82,46 +83,74 @@ export default function PartloadChallanPrint({
                 <PartloadLegacyCompanyHeader
                     company={company}
                     branch={branch}
-                    documentTitle="CHALLAN"
+                    documentTitle={
+                        isSummary ? 'CHALLAN GATE SUMMARY' : 'CHALLAN'
+                    }
                     subtitle={`Challan No. ${challan.challan_number}`}
                 />
 
+                {isSummary ? (
+                    <div
+                        className="mb-3 grid gap-2 rounded border-2 border-rose-700 bg-rose-50/40 p-2.5 text-xs md:grid-cols-4"
+                        data-testid="challan-gate-summary"
+                    >
+                        <p>
+                            <strong>Total Bilties:</strong>{' '}
+                            {challan.lines.length}
+                        </p>
+                        <p>
+                            <strong>Total Pkgs / Wt:</strong>{' '}
+                            {formatQuantity(challan.total_packages)} /{' '}
+                            {formatKgAsMt(challan.total_weight_kg)}
+                        </p>
+                        <p>
+                            <strong>Paid / To-Pay Frt:</strong>{' '}
+                            {formatAmount(challan.paid_amount)} /{' '}
+                            {formatAmount(challan.to_pay_amount)}
+                        </p>
+                        <p>
+                            <strong>Total Payable Amount:</strong>{' '}
+                            {formatAmount(challan.total_amount)}
+                        </p>
+                    </div>
+                ) : null}
+
                 <div
                     className={
-                        legacy
+                        legacy || isSummary
                             ? 'pl-meta-grid pl-meta-grid--4'
                             : 'grid gap-2 text-sm md:grid-cols-4'
                     }
                 >
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>Date:</span>{' '}
+                        <span className="pl-lbl">Date:</span>{' '}
                         {challan.challan_date ?? '—'}
                     </p>
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>Status:</span>{' '}
+                        <span className="pl-lbl">Status:</span>{' '}
                         {challan.status_label}
                     </p>
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>From:</span>{' '}
+                        <span className="pl-lbl">From:</span>{' '}
                         {challan.from_station_name ?? '—'}
                     </p>
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>To:</span>{' '}
+                        <span className="pl-lbl">To:</span>{' '}
                         {challan.to_station_name ?? '—'}
                     </p>
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>Vehicle:</span>{' '}
+                        <span className="pl-lbl">Vehicle:</span>{' '}
                         {challan.vehicle_registration ?? '—'}
                     </p>
                     <p>
-                        <span className={legacy ? 'pl-lbl' : ''}>Driver:</span>{' '}
+                        <span className="pl-lbl">Driver:</span>{' '}
                         {challan.driver_name ?? '—'}
                     </p>
                 </div>
 
                 <table
                     className={
-                        legacy
+                        legacy || isSummary
                             ? 'pl-print-table pl-print-table--compact'
                             : 'w-full text-left text-sm'
                     }
@@ -158,7 +187,7 @@ export default function PartloadChallanPrint({
 
                 <div
                     className={
-                        legacy
+                        legacy || isSummary
                             ? 'pl-summary-lines'
                             : 'grid gap-2 text-sm md:grid-cols-4'
                     }
@@ -181,7 +210,7 @@ export default function PartloadChallanPrint({
 
                 <footer
                     className={
-                        legacy
+                        legacy || isSummary
                             ? 'pl-signatures'
                             : 'flex justify-between pt-8 text-xs'
                     }
@@ -189,7 +218,7 @@ export default function PartloadChallanPrint({
                     <div>Signature of Driver or Truck Owner</div>
                     <div>
                         Authorized Signatory ({company.name})
-                        {legacy && company.signature_url ? (
+                        {(legacy || isSummary) && company.signature_url ? (
                             <img
                                 src={company.signature_url}
                                 alt="Authorized signature"
@@ -203,9 +232,9 @@ export default function PartloadChallanPrint({
                     </div>
                 </footer>
 
-                {legacy ? (
+                {legacy || isSummary ? (
                     <p className="pl-copy-label pl-copy-label--badge mt-2">
-                        Office Copy
+                        {isSummary ? 'Gate Pass Copy' : 'Office Copy'}
                     </p>
                 ) : null}
             </PartloadLegacyPrintShell>
