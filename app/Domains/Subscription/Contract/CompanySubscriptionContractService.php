@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Contract;
 
+use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Pricing\SubscriptionPricingCalculator;
@@ -34,6 +35,7 @@ final class CompanySubscriptionContractService
         private readonly SubscriptionPricingCalculator $pricing = new SubscriptionPricingCalculator,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
     ) {}
 
     /**
@@ -101,6 +103,15 @@ final class CompanySubscriptionContractService
 
                 if ($addons->count() !== count(array_unique($addonIds))) {
                     throw new SubscriptionDomainException('One or more add-ons are invalid for this catalogue.');
+                }
+
+                $moduleCodes = array_values($modules->map(static fn (mixed $m): string => (string) $m)->all());
+                $addonCodes = array_values($addons->pluck('code')->map(static fn (mixed $c): string => (string) $c)->all());
+                foreach ($addons as $addon) {
+                    $eligibility = $this->addonDependencies->resolveEligibility($addon, $moduleCodes, $addonCodes);
+                    if (! $eligibility['eligible']) {
+                        throw new SubscriptionDomainException((string) $eligibility['reason']);
+                    }
                 }
 
                 /** @var list<string> $corePrices */
@@ -280,6 +291,15 @@ final class CompanySubscriptionContractService
 
                 if ($addons->count() !== count(array_unique($addonIds))) {
                     throw new SubscriptionDomainException('One or more add-ons are invalid for this catalogue.');
+                }
+
+                $moduleCodes = array_values($modules->map(static fn (mixed $m): string => (string) $m)->all());
+                $addonCodes = array_values($addons->pluck('code')->map(static fn (mixed $c): string => (string) $c)->all());
+                foreach ($addons as $addon) {
+                    $eligibility = $this->addonDependencies->resolveEligibility($addon, $moduleCodes, $addonCodes);
+                    if (! $eligibility['eligible']) {
+                        throw new SubscriptionDomainException((string) $eligibility['reason']);
+                    }
                 }
 
                 $beforeSnapshot = $this->writeImmutableSnapshot($locked->load('items'), $actor, 'draft_before_update');

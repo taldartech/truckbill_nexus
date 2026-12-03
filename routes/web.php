@@ -1046,6 +1046,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.subscription-catalogue.plans.store');
     Route::put('/admin/subscription-catalogue/plans/{plan}', [SubscriptionCatalogueController::class, 'updatePlan'])
         ->name('admin.subscription-catalogue.plans.update');
+    Route::post('/admin/subscription-catalogue/addons', [SubscriptionCatalogueController::class, 'storeAddon'])
+        ->name('admin.subscription-catalogue.addons.store');
     Route::put('/admin/subscription-catalogue/addons/{addon}', [SubscriptionCatalogueController::class, 'updateAddon'])
         ->name('admin.subscription-catalogue.addons.update');
     Route::put('/admin/subscription-catalogue/gst', [SubscriptionCatalogueController::class, 'updateGst'])

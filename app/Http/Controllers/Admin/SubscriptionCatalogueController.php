@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
+use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -80,10 +81,21 @@ class SubscriptionCatalogueController extends Controller
             'addons' => $addons->map(fn (SubscriptionAddon $addon): array => [
                 'id' => $addon->id,
                 'code' => $addon->code,
+                'addon_type' => $addon->addon_type ?? 'feature',
+                'parent_mode' => $addon->parentMode(),
+                'required_parent_modules' => $addon->requiredModules(),
+                'required_parent_addon_codes' => $addon->requiredAddonCodes(),
+                'charge_type' => $addon->charge_type ?? 'recurring',
                 'name' => $addon->name,
+                'description' => $addon->description,
                 'annual_price' => (string) $addon->annual_price,
                 'unit_label' => $addon->unit_label,
                 'is_quantifiable' => (bool) $addon->is_quantifiable,
+                'min_quantity' => (int) ($addon->min_quantity ?? 1),
+                'max_quantity' => $addon->max_quantity !== null ? (int) $addon->max_quantity : null,
+                'quantity_increment' => (int) ($addon->quantity_increment ?? 1),
+                'available_on_new_purchase' => (bool) ($addon->available_on_new_purchase ?? true),
+                'available_on_renewal' => (bool) ($addon->available_on_renewal ?? true),
                 'credit_units_per_unit' => (int) $addon->credit_units_per_unit > 0 ? (int) $addon->credit_units_per_unit : null,
                 'storage_gb_per_unit' => (int) $addon->storage_bytes_per_unit > 0
                     ? intdiv((int) $addon->storage_bytes_per_unit, SubscriptionCatalogueAdminService::BYTES_PER_GB)
@@ -119,6 +131,7 @@ class SubscriptionCatalogueController extends Controller
             'links' => [
                 'calculator' => route('admin.subscription-calculator'),
                 'store_plan' => $canManage ? route('admin.subscription-catalogue.plans.store') : null,
+                'store_addon' => $canManage ? route('admin.subscription-catalogue.addons.store') : null,
                 'promo_codes' => $this->internalAuth->allowsAny($actor, SubscriptionPromoCodeController::VIEW_PERMISSIONS)
                     ? route('admin.subscription-promo-codes.index')
                     : null,
@@ -159,12 +172,61 @@ class SubscriptionCatalogueController extends Controller
         );
     }
 
+    public function storeAddon(Request $request): RedirectResponse
+    {
+        $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:64'],
+            'addon_type' => ['nullable', Rule::in(AddonDependencyResolver::ADDON_TYPES)],
+            'parent_mode' => ['nullable', Rule::in(AddonDependencyResolver::PARENT_MODES)],
+            'required_parent_modules' => ['nullable', 'array'],
+            'required_parent_modules.*' => ['string'],
+            'required_parent_addon_codes' => ['nullable', 'array'],
+            'required_parent_addon_codes.*' => ['string'],
+            'charge_type' => ['nullable', Rule::in(AddonDependencyResolver::CHARGE_TYPES)],
+            'unit_label' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'annual_price' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'is_quantifiable' => ['nullable', 'boolean'],
+            'min_quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'max_quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'quantity_increment' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'available_on_new_purchase' => ['nullable', 'boolean'],
+            'available_on_renewal' => ['nullable', 'boolean'],
+            'credit_units_per_unit' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'storage_gb_per_unit' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'is_active' => ['nullable', 'boolean'],
+            'remark' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        return $this->respond(
+            fn () => $this->catalogue->createAddon($validated, (string) ($validated['remark'] ?? '')),
+            'Add-on created and dependency rules verified.',
+        );
+    }
+
     public function updateAddon(Request $request, SubscriptionAddon $addon): RedirectResponse
     {
         $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'annual_price' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'addon_type' => ['nullable', Rule::in(AddonDependencyResolver::ADDON_TYPES)],
+            'parent_mode' => ['nullable', Rule::in(AddonDependencyResolver::PARENT_MODES)],
+            'required_parent_modules' => ['nullable', 'array'],
+            'required_parent_modules.*' => ['string'],
+            'required_parent_addon_codes' => ['nullable', 'array'],
+            'required_parent_addon_codes.*' => ['string'],
+            'charge_type' => ['nullable', Rule::in(AddonDependencyResolver::CHARGE_TYPES)],
+            'unit_label' => ['nullable', 'string', 'max:64'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_quantifiable' => ['nullable', 'boolean'],
+            'min_quantity' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'max_quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'quantity_increment' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'available_on_new_purchase' => ['nullable', 'boolean'],
+            'available_on_renewal' => ['nullable', 'boolean'],
             'credit_units_per_unit' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'storage_gb_per_unit' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'is_active' => ['required', 'boolean'],

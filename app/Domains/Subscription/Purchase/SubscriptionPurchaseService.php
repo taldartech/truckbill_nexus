@@ -5,6 +5,7 @@ namespace App\Domains\Subscription\Purchase;
 use App\Domains\Accounting\AccountingActivationLifecycleService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
+use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -45,6 +46,7 @@ final class SubscriptionPurchaseService
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly SubscriptionPromoCodeService $promoCodes = new SubscriptionPromoCodeService,
+        private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
     ) {}
 
     /**
@@ -583,6 +585,7 @@ final class SubscriptionPurchaseService
             prorateRenewal: null,
             alreadySubscribedAddonCodes: [],
             isRenewal: false,
+            context: 'initial',
         );
 
         foreach ($addonResult['line_items'] as $item) {
@@ -603,6 +606,9 @@ final class SubscriptionPurchaseService
         $lrCreditsPartload += $addonResult['lr_credits_partload'];
 
         $tax = $this->billingProfiles->computeTaxForCompany($company, $taxableAmount);
+        $ineligibleAddons = $addonResult['ineligible_addons'];
+        $payable = $ineligibleAddons === [];
+        $validationMessage = $ineligibleAddons[0]['reason'] ?? null;
 
         return $this->finalizeQuotePayload(
             company: $company,
@@ -643,8 +649,9 @@ final class SubscriptionPurchaseService
                 $lrCreditsBroker,
                 $lrCreditsPartload,
             ),
-            payable: true,
-            validationMessage: null,
+            payable: $payable,
+            validationMessage: $validationMessage,
+            ineligibleAddons: $ineligibleAddons,
         );
     }
 
@@ -757,6 +764,7 @@ final class SubscriptionPurchaseService
             prorateRenewal: $renewalDate,
             alreadySubscribedAddonCodes: array_keys($activeAddonCodes),
             isRenewal: false,
+            context: 'upgrade',
         );
 
         foreach ($addonResult['line_items'] as $item) {
@@ -785,7 +793,6 @@ final class SubscriptionPurchaseService
             }
         }
 
-        $hasChanges = $payablePlans->isNotEmpty() || $addonResult['payable_addons']->isNotEmpty();
         $tax = $this->billingProfiles->computeTaxForCompany($company, $taxableAmount);
 
         $activePlans = array_values(
@@ -809,6 +816,12 @@ final class SubscriptionPurchaseService
                     'quantity' => (int) ($i->quantity ?? 1),
                 ])->all()
         );
+
+        $ineligibleAddons = $addonResult['ineligible_addons'];
+        $hasChanges = $payablePlans->isNotEmpty() || $addonResult['payable_addons']->isNotEmpty();
+        $payable = $ineligibleAddons === [] && $hasChanges && DecimalMath::compare($tax['grand_total'], '0', 2) > 0;
+        $validationMessage = $ineligibleAddons[0]['reason']
+            ?? ($hasChanges ? null : 'Select a new module, add-on (e.g. Accounting), or additional capacity to upgrade.');
 
         return $this->finalizeQuotePayload(
             company: $company,
@@ -850,8 +863,9 @@ final class SubscriptionPurchaseService
                 $addonResult['lr_credits_partload'],
                 includeExistingCapacity: true,
             ),
-            payable: $hasChanges && DecimalMath::compare($tax['grand_total'], '0', 2) > 0,
-            validationMessage: $hasChanges ? null : 'Select a new module, add-on (e.g. Accounting), or additional capacity to upgrade.',
+            payable: $payable,
+            validationMessage: $validationMessage,
+            ineligibleAddons: $ineligibleAddons,
         );
     }
 
@@ -945,6 +959,7 @@ final class SubscriptionPurchaseService
             prorateRenewal: null,
             alreadySubscribedAddonCodes: [],
             isRenewal: true,
+            context: 'renewal',
         );
 
         foreach ($addonResult['line_items'] as $item) {
@@ -959,6 +974,7 @@ final class SubscriptionPurchaseService
         }
 
         $tax = $this->billingProfiles->computeTaxForCompany($company, $taxableAmount);
+        $ineligibleAddons = $addonResult['ineligible_addons'];
 
         return $this->finalizeQuotePayload(
             company: $company,
@@ -999,8 +1015,9 @@ final class SubscriptionPurchaseService
                 $addonResult['lr_credits_broker'],
                 $addonResult['lr_credits_partload'],
             ),
-            payable: true,
-            validationMessage: null,
+            payable: $ineligibleAddons === [],
+            validationMessage: $ineligibleAddons[0]['reason'] ?? null,
+            ineligibleAddons: $ineligibleAddons,
         );
     }
 
@@ -1019,7 +1036,8 @@ final class SubscriptionPurchaseService
      *     extra_seats: int,
      *     extra_storage_bytes: int,
      *     lr_credits_broker: int,
-     *     lr_credits_partload: int
+     *     lr_credits_partload: int,
+     *     ineligible_addons: list<array{id: string, code: string, name: string, reason: string}>
      * }
      */
     private function priceSelectedAddons(
@@ -1031,6 +1049,7 @@ final class SubscriptionPurchaseService
         ?CarbonImmutable $prorateRenewal,
         array $alreadySubscribedAddonCodes,
         bool $isRenewal,
+        string $context = 'purchase',
     ): array {
         $lineItems = [];
         $subtotal = '0.00';
@@ -1042,17 +1061,38 @@ final class SubscriptionPurchaseService
         $extraStorageBytes = 0;
         $lrCreditsBroker = 0;
         $lrCreditsPartload = 0;
+        $ineligibleAddons = [];
+
+        $effectiveAddonCodes = array_values(array_unique(array_merge(
+            $alreadySubscribedAddonCodes,
+            $addons->pluck('code')->map(static fn (mixed $c): string => (string) $c)->all(),
+        )));
 
         foreach ($addons as $addon) {
-            if ($addon->code === 'lr_credits_broker' && ! in_array('broker', $selectedModules, true)) {
-                continue;
-            }
-            if ($addon->code === 'lr_credits_partload' && ! in_array('partload', $selectedModules, true)) {
-                continue;
-            }
-
             if (! $addon->is_quantifiable && ! $isRenewal && in_array($addon->code, $alreadySubscribedAddonCodes, true)) {
                 continue; // Already subscribed non-quantifiable add-on — do not charge again!
+            }
+
+            $rawQty = $addon->is_quantifiable
+                ? (int) ($addonQuantities[$addon->id] ?? max(1, (int) ($addon->min_quantity ?? 1)))
+                : 1;
+
+            $eligibility = $this->addonDependencies->resolveEligibility(
+                addon: $addon,
+                moduleCodes: $selectedModules,
+                addonCodes: $effectiveAddonCodes,
+                context: $context,
+                quantity: $addon->is_quantifiable ? $rawQty : null,
+            );
+            if (! $eligibility['eligible']) {
+                $ineligibleAddons[] = [
+                    'id' => $addon->id,
+                    'code' => $addon->code,
+                    'name' => $addon->name,
+                    'reason' => (string) $eligibility['reason'],
+                ];
+
+                continue;
             }
 
             $annualPrice = (string) $addon->annual_price;
@@ -1060,17 +1100,15 @@ final class SubscriptionPurchaseService
                 throw new SubscriptionDomainException("Add-on \"{$addon->name}\" does not have a valid configured commercial price.");
             }
 
-            $qty = $addon->is_quantifiable
-                ? max(1, (int) ($addonQuantities[$addon->id] ?? 1))
-                : 1;
+            $qty = $addon->is_quantifiable ? max(1, $rawQty) : 1;
 
-            $isCreditPack = $addon->credit_units_per_unit > 0
-                && in_array($addon->code, ['lr_credits_broker', 'lr_credits_partload'], true);
+            $isCreditPack = $addon->charge_type === 'usage_pack'
+                || ($addon->credit_units_per_unit > 0 && in_array($addon->code, ['lr_credits_broker', 'lr_credits_partload'], true));
 
-            if ($isCreditPack) {
+            if ($isCreditPack || $addon->charge_type === 'one_time') {
                 $net = DecimalMath::mul($annualPrice, (string) $qty, 2);
                 $raw = $net;
-                $desc = $addon->name.' x '.$qty;
+                $desc = $addon->name.($qty > 1 ? ' x '.$qty : '');
             } elseif ($prorateActivation !== null && $prorateRenewal !== null) {
                 $totalAnnual = DecimalMath::mul($annualPrice, (string) $qty, 2);
                 $net = $this->pricing->prorateAnnual($totalAnnual, $prorateActivation, $prorateRenewal);
@@ -1127,6 +1165,7 @@ final class SubscriptionPurchaseService
             'extra_storage_bytes' => $extraStorageBytes,
             'lr_credits_broker' => $lrCreditsBroker,
             'lr_credits_partload' => $lrCreditsPartload,
+            'ineligible_addons' => $ineligibleAddons,
         ];
     }
 
@@ -1193,6 +1232,7 @@ final class SubscriptionPurchaseService
      * @param  array<string, mixed>  $discountDetails
      * @param  array<string, mixed>  $includedCapacity
      * @param  array<string, mixed>|null  $promoSummary
+     * @param  list<array{id: string, code: string, name: string, reason: string}>  $ineligibleAddons
      * @return array<string, mixed>
      */
     private function finalizeQuotePayload(
@@ -1218,12 +1258,14 @@ final class SubscriptionPurchaseService
         bool $payable,
         ?string $validationMessage,
         ?array $promoSummary = null,
+        array $ineligibleAddons = [],
     ): array {
         return [
             'mode' => $mode,
             'purchase_type' => $purchaseType,
             'payable' => $payable,
             'validation_message' => $validationMessage,
+            'ineligible_addons' => $ineligibleAddons,
             'currency' => 'INR',
             'tenure' => $tenure->value,
             'tenure_label' => $this->tenureLabel($tenure),

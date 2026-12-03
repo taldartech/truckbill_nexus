@@ -6,6 +6,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
+use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
@@ -244,6 +245,7 @@ class OwnerSubscriptionController extends Controller
             'subscription' => $activeOrDraft === null ? null : $this->subscriptionPayload($activeOrDraft),
             'subscriptions' => $subscriptions->map(fn (CompanySubscription $s): array => $this->subscriptionPayload($s))->values()->all(),
             'available_modules' => $this->availableModulesPayload($catalogue, $active),
+            'suspended_addons' => app(CoreModuleEntitlementResolver::class)->suspendedAddonDetails($company),
             'lifecycle' => [
                 'status' => $entitlement['status']->value,
                 'company_admin_active' => $entitlement['company_admin_active'],
@@ -880,10 +882,21 @@ class OwnerSubscriptionController extends Controller
             'addons' => $addons->map(fn (SubscriptionAddon $a): array => [
                 'id' => $a->id,
                 'code' => $a->code,
+                'addon_type' => $a->addon_type ?? 'feature',
+                'parent_mode' => $a->parentMode(),
+                'required_parent_modules' => $a->requiredModules(),
+                'required_parent_addon_codes' => $a->requiredAddonCodes(),
+                'charge_type' => $a->charge_type ?? 'recurring',
                 'name' => $a->name,
+                'description' => $a->description,
                 'annual_price' => (string) $a->annual_price,
                 'unit_label' => $a->unit_label,
                 'is_quantifiable' => (bool) $a->is_quantifiable,
+                'min_quantity' => (int) ($a->min_quantity ?? 1),
+                'max_quantity' => $a->max_quantity !== null ? (int) $a->max_quantity : null,
+                'quantity_increment' => (int) ($a->quantity_increment ?? 1),
+                'available_on_new_purchase' => (bool) ($a->available_on_new_purchase ?? true),
+                'available_on_renewal' => (bool) ($a->available_on_renewal ?? true),
                 'credit_units_per_unit' => $a->credit_units_per_unit,
                 'storage_bytes_per_unit' => $a->storage_bytes_per_unit,
                 'subscribed' => ! $a->is_quantifiable && in_array($a->code, $subscribedAddonCodes, true),

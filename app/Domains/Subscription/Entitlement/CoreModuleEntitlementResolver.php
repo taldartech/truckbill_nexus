@@ -3,13 +3,16 @@
 namespace App\Domains\Subscription\Entitlement;
 
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
+use App\Models\SubscriptionAddon;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * Resolves catalogue core-module and add-on entitlements from active/historical
@@ -25,12 +28,16 @@ final class CoreModuleEntitlementResolver
 
     private readonly SubscriptionClock $clock;
 
+    private readonly AddonDependencyResolver $addonDependencies;
+
     public function __construct(
         ?SubscriptionEntitlementGate $gate = null,
         ?SubscriptionClock $clock = null,
+        ?AddonDependencyResolver $addonDependencies = null,
     ) {
         $this->gate = $gate ?? app(SubscriptionEntitlementGate::class);
         $this->clock = $clock ?? app(SubscriptionClock::class);
+        $this->addonDependencies = $addonDependencies ?? new AddonDependencyResolver;
     }
 
     /**
@@ -95,7 +102,9 @@ final class CoreModuleEntitlementResolver
     }
 
     /**
-     * Active subscription add-on codes (e.g., accounting).
+     * Active subscription add-on codes (e.g., accounting) whose parent dependencies
+     * are currently active and entitled. Parent expiry suspends dependent add-ons
+     * from operational entitlements without deleting historical contract items.
      *
      * @return list<string>
      */
@@ -107,7 +116,19 @@ final class CoreModuleEntitlementResolver
         }
 
         if ($decision['status'] === SubscriptionLifecycleStatus::Active) {
-            return $this->addonCodesFromSubscription($company, ['active']);
+            $activeModuleCodes = array_map(
+                static fn (SubscriptionModule $m): string => $m->value,
+                $this->entitledModules($company),
+            );
+            $addons = $this->addonsFromSubscription($company, ['active']);
+            if ($addons->isEmpty()) {
+                return $this->addonCodesFromSubscription($company, ['active']);
+            }
+
+            $eligible = $this->addonDependencies->filterTransitivelyEligibleCodes($addons, $activeModuleCodes);
+            $rawCodes = $this->addonCodesFromSubscription($company, ['active']);
+
+            return array_values(array_intersect($rawCodes, $eligible));
         }
 
         if ($this->trialGrantsAllCoreModules($company, $decision)
@@ -116,6 +137,44 @@ final class CoreModuleEntitlementResolver
         }
 
         return [];
+    }
+
+    /**
+     * Add-ons present on an active subscription whose required parent module/add-on
+     * is currently inactive or missing.
+     *
+     * @return list<array{code: string, name: string, reason: ?string}>
+     */
+    public function suspendedAddonDetails(Company $company): array
+    {
+        $decision = $this->gate->evaluate($company);
+        if ($decision['status'] !== SubscriptionLifecycleStatus::Active) {
+            return [];
+        }
+
+        $activeModuleCodes = array_map(
+            static fn (SubscriptionModule $m): string => $m->value,
+            $this->entitledModules($company),
+        );
+        $activeCodes = $this->activeAddonCodes($company);
+        $addons = $this->addonsFromSubscription($company, ['active']);
+
+        $suspended = [];
+        foreach ($addons as $addon) {
+            if (in_array($addon->code, $activeCodes, true)) {
+                continue;
+            }
+            $result = $this->addonDependencies->resolveEligibility($addon, $activeModuleCodes, $activeCodes);
+            if (! $result['eligible']) {
+                $suspended[] = [
+                    'code' => $addon->code,
+                    'name' => $addon->name,
+                    'reason' => $result['reason'],
+                ];
+            }
+        }
+
+        return $suspended;
     }
 
     /**
@@ -218,6 +277,64 @@ final class CoreModuleEntitlementResolver
         }
 
         return $modules;
+    }
+
+    /**
+     * @param  list<string>  $statuses
+     * @return Collection<int, SubscriptionAddon>
+     */
+    private function addonsFromSubscription(
+        Company $company,
+        array $statuses,
+        bool $requireActivated = false,
+    ): Collection {
+        $today = $this->clock->now()->toDateString();
+
+        $subscriptions = CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->whereIn('status', $statuses)
+            ->when($requireActivated, fn ($q) => $q->whereNotNull('activated_at'))
+            ->when(
+                $statuses === ['active'] && ! $requireActivated,
+                fn ($q) => $q->where(fn ($sub) => $sub
+                    ->whereNull('paid_through_date')
+                    ->orWhereDate('paid_through_date', '>=', $today)),
+            )
+            ->whereNull('deleted_at')
+            ->with(['items.addon'])
+            ->orderByDesc('activated_at')
+            ->orderByDesc('created_at')
+            ->get();
+
+        if ($subscriptions->isEmpty()) {
+            return collect();
+        }
+
+        $addons = [];
+        $fallbackCodes = [];
+        foreach ($subscriptions as $subscription) {
+            foreach ($subscription->items as $item) {
+                if ($item->item_type !== 'addon' && $item->addon_id === null) {
+                    continue;
+                }
+                if ($item->addon !== null) {
+                    $addons[$item->addon->code] = $item->addon;
+                } elseif ($item->code !== '') {
+                    $fallbackCodes[] = $item->code;
+                }
+            }
+        }
+
+        if ($fallbackCodes !== []) {
+            $missing = array_values(array_diff(array_unique($fallbackCodes), array_keys($addons)));
+            if ($missing !== []) {
+                foreach (SubscriptionAddon::query()->whereIn('code', $missing)->get() as $fallback) {
+                    $addons[$fallback->code] = $fallback;
+                }
+            }
+        }
+
+        return collect(array_values($addons));
     }
 
     /**

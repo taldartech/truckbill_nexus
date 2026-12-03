@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Catalogue;
 
+use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\SubscriptionAddon;
@@ -18,6 +19,7 @@ final class SubscriptionCalculatorService
     public function __construct(
         private readonly SubscriptionPurchaseService $purchase = new SubscriptionPurchaseService,
         private readonly SubscriptionCatalogueAdminService $catalogue = new SubscriptionCatalogueAdminService,
+        private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
     ) {}
 
     /**
@@ -62,22 +64,43 @@ final class SubscriptionCalculatorService
             'extra_storage' => $this->packsFor($addons->get('extra_storage'), (int) ($requirements['total_storage_gb'] ?? 0), $includedStorageGb, 'storage'),
         ]);
 
+        $selectedModules = array_values($plans->pluck('module')->unique()->map(static fn (mixed $m): string => (string) $m)->all());
+
         $addonIds = [];
         $addonQuantities = [];
         $derived = [];
         foreach ($quantities as $code => $quantity) {
             $addon = $addons->get($code);
-            if ($addon === null) {
+            if ($addon === null || ! $this->addonDependencies->isEligible($addon, $selectedModules)) {
                 continue;
             }
             $addonQuantities[(string) $addon->id] = $quantity;
             $derived[] = ['code' => $code, 'name' => $addon->name, 'quantity' => $quantity];
         }
 
+        $selectedAddonModels = collect();
         foreach (array_map('strval', $requirements['addon_ids'] ?? []) as $addonId) {
             $addon = $addons->firstWhere('id', $addonId);
             if ($addon !== null && ! $addon->is_quantifiable) {
+                $selectedAddonModels->push($addon);
                 $addonIds[] = $addon->id;
+            }
+        }
+
+        $selectedAddonCodes = array_values(array_unique(array_merge(
+            array_column($derived, 'code'),
+            $selectedAddonModels->pluck('code')->map(static fn (mixed $c): string => (string) $c)->all(),
+        )));
+
+        foreach ($selectedAddonModels as $addon) {
+            $eligibility = $this->addonDependencies->resolveEligibility(
+                addon: $addon,
+                moduleCodes: $selectedModules,
+                addonCodes: $selectedAddonCodes,
+                context: 'initial',
+            );
+            if (! $eligibility['eligible']) {
+                throw new SubscriptionDomainException((string) $eligibility['reason']);
             }
         }
 
