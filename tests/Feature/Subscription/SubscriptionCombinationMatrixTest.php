@@ -7,6 +7,7 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Support\SubscriptionClock;
+use App\Models\CustomerWebSession;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -169,6 +170,51 @@ test('subscription combination matrix aligns navigation flags and blocks cross-m
         );
     expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::ACCOUNTING))
         ->toBe(in_array('accounting', $addons, true));
+})->with('subscription_combinations');
+
+test('subscription combination HTTP denies cross-module indexes', function (array $modules, array $addons): void {
+    $ctx = tripWorkspace($modules, $addons);
+    tripActivate($ctx['company'], $ctx['branch']);
+    CompanyCapabilityResolver::invalidate($ctx['company']);
+
+    $allCustomerCodes = PermissionCodes::customerAllCodes();
+    foreach ($allCustomerCodes as $code) {
+        tripGrant('customer.admin', $code);
+    }
+
+    $this->flushSession();
+    auth()->guard('web')->logout();
+    app('auth')->forgetGuards();
+    CustomerWebSession::query()->where('user_id', $ctx['owner']->id)->delete();
+    $login = $this->post(route('login.store'), [
+        'email' => $ctx['owner']->email,
+        'password' => 'owner-secret',
+    ]);
+    foreach ($login->headers->getCookies() as $cookie) {
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    }
+    enterBranchWorkspace($ctx['company'], $ctx['branch'])->assertRedirect();
+
+    $hasBroker = in_array(SubscriptionModule::Broker->value, $modules, true);
+    $hasOwnFleet = in_array(SubscriptionModule::OwnFleet->value, $modules, true);
+    $hasPartload = in_array(SubscriptionModule::Partload->value, $modules, true);
+    $hasFtl = $hasBroker || $hasOwnFleet;
+    $hasAccounting = in_array('accounting', $addons, true);
+
+    $assertAccess = function (string $routeName, bool $allowed): void {
+        $response = test()->get(route($routeName));
+        if ($allowed) {
+            $response->assertOk();
+        } else {
+            $response->assertStatus(403);
+        }
+    };
+
+    $assertAccess('branch.lorry-receipts.index', $hasFtl);
+    $assertAccess('branch.broker.lorry-hires.index', $hasBroker);
+    $assertAccess('branch.partload.challans.index', $hasPartload);
+    $assertAccess('branch.vehicle-drivers.index', $hasOwnFleet);
+    $assertAccess('branch.accounting.vouchers.index', $hasAccounting);
 })->with('subscription_combinations');
 
 test('named branch routes declare subscription capability middleware or are exempt', function (): void {
