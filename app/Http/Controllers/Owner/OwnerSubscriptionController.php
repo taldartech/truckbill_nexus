@@ -1137,21 +1137,26 @@ class OwnerSubscriptionController extends Controller
                 ->all()
             : [];
 
-        return SubscriptionPlan::query()
+        $rows = [];
+        foreach (SubscriptionPlan::query()
             ->where('catalogue_version_id', $catalogue->id)
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('module')
-            ->get()
-            ->filter(fn (SubscriptionPlan $plan): bool => ! in_array((string) $plan->module, $subscribedModules, true))
-            ->map(fn (SubscriptionPlan $plan): array => [
+            ->get() as $plan) {
+            if (in_array((string) $plan->module, $subscribedModules, true)) {
+                continue;
+            }
+
+            $rows[] = [
                 'module' => (string) $plan->module,
                 'name' => $plan->name,
                 'annual_price' => (string) $plan->annual_price,
-                'capacity_units' => $plan->capacity_units,
-            ])
-            ->values()
-            ->all();
+                'capacity_units' => isset($plan->capacity_units) ? (int) $plan->capacity_units : null,
+            ];
+        }
+
+        return $rows;
     }
 
     private function remainingPeriodDays(?string $periodEnd): ?int
