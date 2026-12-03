@@ -29,18 +29,19 @@ type NotificationShare = {
 };
 
 type PageProps = {
-    notifications: NotificationShare | null;
+    notificationBell: NotificationShare | null;
 };
 
 export function NotificationBell() {
-    const { notifications } = usePage<PageProps>().props;
+    const { notificationBell } = usePage<PageProps>().props;
 
-    if (!notifications) {
+    if (!notificationBell) {
         return null;
     }
 
     const { unread_count, index_url, mark_all_read_url, recent } =
-        notifications;
+        notificationBell;
+    const recentItems = recent ?? [];
 
     return (
         <DropdownMenu>
@@ -85,12 +86,12 @@ export function NotificationBell() {
                     ) : null}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {recent.length === 0 ? (
+                {recentItems.length === 0 ? (
                     <p className="px-2 py-3 text-sm text-muted-foreground">
                         No notifications yet.
                     </p>
                 ) : (
-                    recent.map((row) => (
+                    recentItems.map((row) => (
                         <DropdownMenuItem
                             key={row.id}
                             className="flex flex-col items-start gap-1 py-2"

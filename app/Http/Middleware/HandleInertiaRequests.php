@@ -84,7 +84,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'tds_preview' => $request->session()->get('tds_preview'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
-            'notifications' => $user === null ? null : $this->notificationShare($user),
+            'notificationBell' => $user === null ? null : $this->notificationShare($user),
             'workspace' => $this->workspaceShare($request, $user),
         ];
     }
