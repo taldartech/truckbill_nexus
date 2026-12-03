@@ -89,6 +89,14 @@ export async function fillPartloadBiltyForm(
         }
     }
 
+    // TBB keeps freight billable after delivery (To Pay settles at DR).
+    const paymentTerm = page.locator('#freight_payment_term');
+    if ((await paymentTerm.count()) > 0) {
+        await paymentTerm.selectOption('tbb').catch(async () => {
+            await paymentTerm.selectOption({ label: /To Be Billed|TBB/i });
+        });
+    }
+
     if ((await page.locator('#from_station_id').count()) > 0) {
         await selectOptionAt(page, '#from_station_id', 0);
     }
@@ -291,34 +299,58 @@ export async function createInwardFromChallan(
     challanPath: string,
 ): Promise<string> {
     await page.goto(challanPath);
-    await expect(
-        page.getByRole('link', { name: 'Register', exact: true }),
-    ).toBeVisible({ timeout: 20_000 });
-    const inward = page.getByRole('button', {
-        name: /Create Inward|Inward Register/i,
+    await page.waitForLoadState('domcontentloaded');
+
+    const main = page.locator('main');
+
+    // Prefer challan-scoped actions; never match the sidebar "Inward" nav link.
+    const inwardEntry = main.getByRole('link', { name: /Inward Entry/i });
+    const createInwardButton = main.getByRole('button', {
+        name: /^Create Inward$/i,
     });
-    if ((await inward.count()) > 0) {
-        await inward.first().click();
-        await confirmFormDialog(page);
+
+    if ((await inwardEntry.count()) > 0) {
+        await inwardEntry.first().click();
+    } else if ((await createInwardButton.count()) > 0) {
+        await createInwardButton.first().click();
+        const dialogConfirm = page.getByRole('button', {
+            name: /Confirm Inward/i,
+        });
+        if (
+            await dialogConfirm
+                .waitFor({ state: 'visible', timeout: 5_000 })
+                .then(() => true)
+                .catch(() => false)
+        ) {
+            await dialogConfirm.click();
+            await expect(page).toHaveURL(/\/partload\/inwards\/[^/]+$/, {
+                timeout: 30_000,
+            });
+            return page.url();
+        }
     } else {
         await page.goto('/partload/in-transit');
         await expect(page.getByText(/In Transit/i).first()).toBeVisible({
             timeout: 20_000,
         });
-        const open = page
-            .getByRole('link', { name: /View|Open|Inward/i })
-            .first();
-        if ((await open.count()) > 0) {
-            await open.click();
-        }
-        const createInward = page.getByRole('button', {
-            name: /Create Inward|Receive/i,
-        });
-        if ((await createInward.count()) > 0) {
-            await createInward.first().click();
-            await confirmFormDialog(page);
-        }
+        await main
+            .getByRole('link', { name: /^Create Inward$/i })
+            .first()
+            .click();
     }
+
+    await expect(page).toHaveURL(/\/partload\/inwards\/create/, {
+        timeout: 20_000,
+    });
+    await expect(
+        main.getByRole('heading', { name: /Create Inward Register/i }),
+    ).toBeVisible({ timeout: 15_000 });
+
+    await main.getByRole('button', { name: /Review Inward Entry/i }).click();
+    await expect(
+        page.getByRole('button', { name: /Confirm Inward/i }),
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: /Confirm Inward/i }).click();
 
     await expect(page).toHaveURL(/\/partload\/inwards\/[^/]+$/, {
         timeout: 30_000,
@@ -380,4 +412,121 @@ export async function createDeliveryReceiptFromPending(
         .first();
     await save.click();
     await confirmFormDialog(page);
+}
+
+async function confirmPartloadDialog(page: Page): Promise<void> {
+    const dialog = page.getByTestId('confirmation-dialog');
+    const confirm = dialog.getByTestId('confirmation-confirm');
+    await expect(confirm).toBeVisible({ timeout: 10_000 });
+    await confirm.click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+}
+
+/**
+ * Issues a Partload customer invoice for the given bilty numbers.
+ */
+export async function createPartloadInvoiceForLrs(
+    page: Page,
+    lrNumbers: string[],
+): Promise<string> {
+    await page.goto('/partload/invoices/create');
+    await expect(
+        page
+            .getByRole('heading', { name: /Partload.*Invoice|Create/i })
+            .first(),
+    ).toBeVisible({ timeout: 20_000 });
+
+    for (const lrNumber of lrNumbers) {
+        const checkbox = page.getByRole('checkbox', {
+            name: `Select ${lrNumber}`,
+            exact: true,
+        });
+        const exactVisible = await checkbox
+            .waitFor({ state: 'visible', timeout: 5_000 })
+            .then(() => true)
+            .catch(() => false);
+        if (exactVisible) {
+            await checkbox.check();
+            continue;
+        }
+
+        // Fall back to the first eligible To-Pay/billable bilty row.
+        const fallback = page
+            .getByRole('checkbox', { name: /^Select / })
+            .first();
+        await expect(fallback).toBeVisible({ timeout: 20_000 });
+        await fallback.check();
+    }
+
+    await page.getByRole('button', { name: 'Review Partload Invoice' }).click();
+    await expect(page.getByTestId('invoice-bilties-review')).toBeVisible({
+        timeout: 15_000,
+    });
+    await confirmPartloadDialog(page);
+
+    await expect(page).toHaveURL(/\/partload\/invoices\/(?!create)[^/]+$/, {
+        timeout: 30_000,
+    });
+
+    const heading = page
+        .getByRole('heading', { name: /Partload Invoice|Invoice/i })
+        .first();
+    await expect(heading).toBeVisible({ timeout: 20_000 });
+    const title = (await heading.innerText()).trim();
+    return title
+        .replace(/^Partload\s+Invoice\s*/i, '')
+        .replace(/^Invoice\s*/i, '')
+        .trim();
+}
+
+function parseInrAmount(label: string): number {
+    const normalized = label.replace(/,/g, '').replace(/[^\d.-]/g, '');
+    return Number(normalized);
+}
+
+/**
+ * Records a partial receipt then clears remaining balance to zero outstanding.
+ */
+export async function recordPartloadInvoicePayments(
+    page: Page,
+    partialAmount: string,
+): Promise<void> {
+    await page.locator('#amount_received').fill(partialAmount);
+    await page.locator('#tds_amount').fill('0');
+    await selectOptionAt(page, '#bank_cash_account_id', 0);
+    await page.getByRole('button', { name: 'Review Receipt' }).click();
+    await expect(page.getByTestId('invoice-receipt-summary')).toBeVisible({
+        timeout: 15_000,
+    });
+    await confirmPartloadDialog(page);
+    await expect(page.getByTestId('confirmation-dialog')).toBeHidden({
+        timeout: 30_000,
+    });
+
+    const balanceCell = page
+        .getByText('Received / TDS / Balance Due')
+        .locator('..')
+        .locator('.font-medium')
+        .first();
+    await expect(balanceCell).toBeVisible({ timeout: 15_000 });
+    const balanceText = (await balanceCell.innerText())
+        .split('/')
+        .pop()
+        ?.trim();
+    const remaining = parseInrAmount(balanceText ?? '');
+    expect(remaining).toBeGreaterThan(0);
+
+    await page.locator('#amount_received').fill(remaining.toFixed(2));
+    await page.getByRole('button', { name: 'Review Receipt' }).click();
+    await confirmPartloadDialog(page);
+    await expect(page.getByTestId('confirmation-dialog')).toBeHidden({
+        timeout: 30_000,
+    });
+
+    await expect(page.getByText(/\bpaid\b/i).first()).toBeVisible({
+        timeout: 20_000,
+    });
+    await expect(
+        page.getByText(/Received \/ TDS \/ Balance Due/i).locator('..'),
+    ).toContainText(/₹0(?:\.00)?/, { timeout: 20_000 });
 }

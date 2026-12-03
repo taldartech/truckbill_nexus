@@ -3,8 +3,10 @@ import {
     createAndDispatchPartloadChallan,
     createDeliveryReceiptFromPending,
     createInwardFromChallan,
+    createPartloadInvoiceForLrs,
     createPartloadLrViaUi,
     loginAndEnterPartloadBranch,
+    recordPartloadInvoicePayments,
 } from '../fixtures/partload-workflow';
 
 test.describe('Partload complete workflow', () => {
@@ -63,6 +65,12 @@ test.describe('Partload complete workflow', () => {
         });
 
         await createDeliveryReceiptFromPending(page, first.lrNumber);
+
+        const invoiceNumber = await createPartloadInvoiceForLrs(page, [
+            first.lrNumber!,
+        ]);
+        expect(invoiceNumber.length).toBeGreaterThan(0);
+        await recordPartloadInvoicePayments(page, '500');
 
         await page.goto('/partload/pending-delivery');
         await expect(page.getByText(/Pending Delivery/i).first()).toBeVisible({
