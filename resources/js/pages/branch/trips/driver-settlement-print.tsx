@@ -1,6 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
+import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { formatAmount } from '@/lib/display-format';
+import type { PrintTemplateProps } from '@/lib/print-template';
 
 type Props = {
     trip: {
@@ -43,6 +45,7 @@ type Props = {
         lr_show?: string;
         show?: string;
     };
+    printTemplate?: PrintTemplateProps;
 };
 
 export default function DriverSettlementPrint({
@@ -50,16 +53,21 @@ export default function DriverSettlementPrint({
     driverAdvances,
     company,
     urls,
+    printTemplate,
 }: Props) {
     const balance = trip.driver_trip_balance;
     const entries = driverAdvances?.entries ?? [];
+    const netSettlement = balance?.net_balance ?? null;
 
     return (
         <>
             <Head
                 title={`Driver Settlement - ${trip.lr_number ?? trip.trip_number ?? trip.id}`}
             />
-            <div className="mx-auto max-w-3xl space-y-6 p-6 text-sm print:p-0">
+            <PrintDocumentShell
+                printTemplate={printTemplate}
+                className="mx-auto max-w-3xl space-y-6 p-6 text-sm print:p-0"
+            >
                 <div className="flex items-center justify-between gap-3 print:hidden">
                     <div className="flex items-center gap-2">
                         {urls.expenses ? (
@@ -139,54 +147,73 @@ export default function DriverSettlementPrint({
                     </div>
 
                     {balance ? (
-                        <div className="mt-5 grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-5">
-                            <div>
-                                <span className="block text-muted-foreground">
-                                    Planned Advance
+                        <>
+                            <div className="mt-5 grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                                <div>
+                                    <span className="block text-muted-foreground">
+                                        Planned Advance
+                                    </span>
+                                    <strong className="text-sm text-slate-900 tabular-nums">
+                                        {balance.planned_advance
+                                            ? formatAmount(
+                                                  balance.planned_advance,
+                                              )
+                                            : '—'}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-muted-foreground">
+                                        Advances Paid
+                                    </span>
+                                    <strong className="text-sm text-slate-900 tabular-nums">
+                                        {formatAmount(
+                                            balance.advances ?? '0.00',
+                                        )}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-muted-foreground">
+                                        Expenses Settled
+                                    </span>
+                                    <strong className="text-sm text-slate-900 tabular-nums">
+                                        {formatAmount(
+                                            balance.settlements ?? '0.00',
+                                        )}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span className="block text-muted-foreground">
+                                        Cash Recovered
+                                    </span>
+                                    <strong className="text-sm text-slate-900 tabular-nums">
+                                        {formatAmount(
+                                            balance.recoveries ?? '0.00',
+                                        )}
+                                    </strong>
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-1">
+                                    <span className="block text-muted-foreground">
+                                        Net Balance
+                                    </span>
+                                    <strong className="text-sm text-slate-900 tabular-nums">
+                                        {formatAmount(
+                                            balance.net_balance ?? '0.00',
+                                        )}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 flex items-center justify-between rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3">
+                                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    Settlement Amount (Net)
                                 </span>
-                                <strong className="text-sm text-slate-900 tabular-nums">
-                                    {balance.planned_advance
-                                        ? formatAmount(balance.planned_advance)
+                                <span className="text-lg font-bold text-slate-900 tabular-nums">
+                                    {netSettlement
+                                        ? formatAmount(netSettlement)
                                         : '—'}
-                                </strong>
-                            </div>
-                            <div>
-                                <span className="block text-muted-foreground">
-                                    Advances Paid
                                 </span>
-                                <strong className="text-sm text-slate-900 tabular-nums">
-                                    {formatAmount(balance.advances ?? '0.00')}
-                                </strong>
                             </div>
-                            <div>
-                                <span className="block text-muted-foreground">
-                                    Expenses Settled
-                                </span>
-                                <strong className="text-sm text-slate-900 tabular-nums">
-                                    {formatAmount(
-                                        balance.settlements ?? '0.00',
-                                    )}
-                                </strong>
-                            </div>
-                            <div>
-                                <span className="block text-muted-foreground">
-                                    Cash Recovered
-                                </span>
-                                <strong className="text-sm text-slate-900 tabular-nums">
-                                    {formatAmount(balance.recoveries ?? '0.00')}
-                                </strong>
-                            </div>
-                            <div>
-                                <span className="block text-muted-foreground">
-                                    Net Balance
-                                </span>
-                                <strong className="text-sm text-slate-900 tabular-nums">
-                                    {formatAmount(
-                                        balance.net_balance ?? '0.00',
-                                    )}
-                                </strong>
-                            </div>
-                        </div>
+                        </>
                     ) : null}
 
                     <div className="mt-5 overflow-hidden rounded-lg border border-border">
@@ -248,29 +275,29 @@ export default function DriverSettlementPrint({
                         </table>
                     </div>
 
-                    <div className="mt-8 flex items-end justify-between text-xs text-muted-foreground">
-                        <div className="border-t border-border pt-1">
-                            Driver Signature
+                    <div className="mt-10 grid gap-8 border-t border-border pt-6 text-xs sm:grid-cols-2">
+                        <div className="flex min-h-24 flex-col justify-end">
+                            <div className="border-t border-slate-400 pt-1 text-center font-medium text-slate-800">
+                                Driver Signature
+                            </div>
                         </div>
-                        {company.signature_url ? (
-                            <div className="text-center">
+                        <div className="flex min-h-24 flex-col items-end justify-end text-center">
+                            {company.signature_url ? (
                                 <img
                                     src={company.signature_url}
                                     alt="Authorized Signatory"
-                                    className="mx-auto h-10 object-contain"
+                                    className="mb-2 h-10 object-contain"
                                 />
-                                <div className="border-t border-border pt-1">
-                                    Authorized Signatory
-                                </div>
+                            ) : (
+                                <div className="mb-2 h-10 w-full" />
+                            )}
+                            <div className="w-full border-t border-slate-400 pt-1 font-medium text-slate-800">
+                                Authorized Signatory · {company.name}
                             </div>
-                        ) : (
-                            <div className="border-t border-border pt-1">
-                                Authorized Signatory
-                            </div>
-                        )}
+                        </div>
                     </div>
                 </div>
-            </div>
+            </PrintDocumentShell>
         </>
     );
 }

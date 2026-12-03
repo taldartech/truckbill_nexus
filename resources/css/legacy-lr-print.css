@@ -1,17 +1,66 @@
 /* Legacy Broker/OwnFleet LR copy variants (lr-copy-modern-a / lr-copy-modern-c) */
 
-.print-layout-legacy_modern_a article {
+.print-layout-legacy_modern_a {
+    color: #0f172a;
+    font-size: 8.5px;
+    line-height: 1.35;
+}
+
+.print-layout-legacy_modern_c {
+    color: #1c1917;
+    font-size: 8px;
+    line-height: 1.35;
+}
+
+.print-layout-legacy_modern_a p,
+.print-layout-legacy_modern_c p {
+    margin: 2px 0;
+}
+
+.print-layout-legacy_modern_c p {
+    margin: 1px 0;
+}
+
+.legacy-lr-values {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.print-layout-legacy_modern_a .lr-bilty-wrap,
+.print-layout-legacy_modern_c .lr-bilty-wrap {
+    margin: 0 0 8px;
+    padding: 0;
+    page-break-inside: auto;
+}
+
+.print-layout-legacy_modern_c .lr-bilty-wrap {
+    margin-bottom: 2px;
+}
+
+.print-layout-legacy_modern_a .lr-bilty-wrap:last-child,
+.print-layout-legacy_modern_c .lr-bilty-wrap:last-child {
+    margin-bottom: 0;
+}
+
+.print-layout-legacy_modern_a .lr-bilty-wrap + .lr-bilty-wrap {
+    margin-top: 35px;
+}
+
+.print-layout-legacy_modern_c .lr-bilty-page-pair {
+    page-break-inside: avoid;
+}
+
+/* Modern A — green framed sheet */
+.print-layout-legacy_modern_a .lr-sheet--a {
     border: 2px solid #10b981;
     border-radius: 10px;
     overflow: hidden;
+    background: #ffffff;
     box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15);
 }
 
-.print-layout-legacy_modern_a article::before {
-    content: attr(data-copy-label);
-    display: block;
+.print-layout-legacy_modern_a .lr-sheet__ribbon {
     background: #059669;
-    color: #fff;
+    color: #ffffff;
     font-weight: 800;
     font-size: 9px;
     letter-spacing: 0.6px;
@@ -19,39 +68,127 @@
     text-align: center;
 }
 
-.print-layout-legacy_modern_a article > header {
+.print-layout-legacy_modern_a .lr-sheet__inner {
+    padding: 6px 7px 8px;
     background: #f8fffc;
-    padding: 6px 7px;
 }
 
-.print-layout-legacy_modern_a article table {
+.print-layout-legacy_modern_a .lr-bilty-table {
+    width: 100%;
+    border-collapse: collapse;
     border: 1px solid #34d399;
 }
 
-.print-layout-legacy_modern_a article th,
-.print-layout-legacy_modern_a article td {
+.print-layout-legacy_modern_a .lr-bilty-table td,
+.print-layout-legacy_modern_a .lr-bilty-table th {
     border: 1px solid #a7f3d0;
+    padding: 3px 4px;
+    vertical-align: top;
 }
 
-.print-layout-legacy_modern_c article {
-    border: 2px solid #0ea5e9;
-    border-radius: 8px;
+.print-layout-legacy_modern_a .lr-bilty-table tr.legacy-lr-caution-row td {
+    background: #ecfdf5;
 }
 
-.print-layout-legacy_modern_c article::before {
-    content: attr(data-copy-label);
-    display: block;
-    background: #0284c7;
-    color: #fff;
-    font-weight: 700;
-    font-size: 9px;
-    padding: 6px 10px;
+.print-layout-legacy_modern_a .legacy-lr-fs-5 {
+    font-size: 11px;
+}
+
+.print-layout-legacy_modern_a .legacy-lr-fs-6 {
+    font-size: 8px;
+}
+
+/* Modern C — amber dashed utility frame */
+.print-layout-legacy_modern_c .lr-sheet--c {
+    border: 2px dashed #d97706;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fffbeb;
+}
+
+.print-layout-legacy_modern_c .lr-sheet__ribbon {
+    background: #fef3c7;
+    color: #92400e;
+    font-weight: 800;
+    font-size: 8px;
+    letter-spacing: 0.4px;
+    padding: 5px 10px;
     text-align: center;
+    border-bottom: 1px solid #fbbf24;
+}
+
+.print-layout-legacy_modern_c .lr-sheet__inner {
+    padding: 5px 6px 7px;
+    border-left: 5px solid #ea580c;
+    background: #fffef7;
+}
+
+.print-layout-legacy_modern_c .lr-bilty-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #78716c;
+}
+
+.print-layout-legacy_modern_c .lr-bilty-table td,
+.print-layout-legacy_modern_c .lr-bilty-table th {
+    border: 1px solid #57534e;
+    padding: 2px 3px;
+    vertical-align: top;
+}
+
+.print-layout-legacy_modern_c .legacy-lr-fs-5 {
+    font-size: 10px;
+}
+
+.print-layout-legacy_modern_c .legacy-lr-fs-6 {
+    font-size: 7.5px;
+}
+
+.print-layout-legacy_modern_c .lr-cut-line {
+    margin: 15px 0;
+    padding: 5px 8px;
+    text-align: center;
+    font-size: 7px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #92400e;
+    text-decoration: line-through dashed #92400e;
+}
+
+.legacy-lr-managed-by {
+    text-align: right;
+    margin-top: 1px;
+    line-height: 1;
+    font-size: 7px;
+    font-weight: 700;
+}
+
+.print-layout-legacy_modern_a article.lr-bilty-wrap,
+.print-layout-legacy_modern_c article.lr-bilty-wrap {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
 }
 
 @media print {
-    .print-layout-legacy_modern_a article,
-    .print-layout-legacy_modern_c article {
+    @page {
+        margin: 6px 8px;
+    }
+
+    .print-layout-legacy_modern_c {
+        /* Legacy Form C PDF used 5px 6px; browser print keeps shared @page for simplicity */
+    }
+
+    .print-layout-legacy_modern_a .lr-sheet--a,
+    .print-layout-legacy_modern_c .lr-sheet--c,
+    .print-layout-legacy_modern_c .lr-bilty-page-pair {
         break-inside: avoid;
+    }
+
+    .legacy-lr-page-break {
+        break-after: page;
     }
 }
