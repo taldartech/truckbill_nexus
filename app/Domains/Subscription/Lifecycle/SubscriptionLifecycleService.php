@@ -35,6 +35,7 @@ final class SubscriptionLifecycleService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly CompanySubscriptionContractService $contracts = new CompanySubscriptionContractService,
         private readonly LeadLifecycleService $leadLifecycle = new LeadLifecycleService,
+        private readonly LifecyclePolicyService $policies = new LifecyclePolicyService,
     ) {
         $this->clock = $clock ?? app(SubscriptionClock::class);
         $this->evaluator = $evaluator ?? new SubscriptionStatusEvaluator($this->clock);
@@ -170,7 +171,7 @@ final class SubscriptionLifecycleService
                     throw new SubscriptionDomainException('Subscription cannot be activated from status '.$locked->status);
                 }
 
-                $graceDays = (int) config('subscription.paid_grace.days', 10);
+                $graceDays = $this->policies->paidGraceDays();
                 $before = $locked->toArray();
                 $locked->fill([
                     'status' => 'active',
@@ -223,7 +224,7 @@ final class SubscriptionLifecycleService
                     throw new SubscriptionDomainException('Only active subscriptions can be renewed.');
                 }
 
-                $graceDays = (int) config('subscription.paid_grace.days', 10);
+                $graceDays = $this->policies->paidGraceDays();
                 $before = $locked->toArray();
                 $locked->fill([
                     'paid_through_date' => $newPaidThrough->toDateString(),

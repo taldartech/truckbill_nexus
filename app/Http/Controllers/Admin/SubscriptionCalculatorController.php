@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
+use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\SubscriptionCalculatorService;
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -10,10 +12,10 @@ use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Http\Controllers\Controller;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionPlan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -28,6 +30,8 @@ class SubscriptionCalculatorController extends Controller
         private readonly SubscriptionCalculatorService $calculator = new SubscriptionCalculatorService,
         private readonly SubscriptionCatalogueAdminService $catalogue = new SubscriptionCatalogueAdminService,
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
+        private readonly BillingPeriodService $periods = new BillingPeriodService,
+        private readonly CommercialCapacityResolver $capacityResolver = new CommercialCapacityResolver,
     ) {}
 
     public function index(Request $request): Response
@@ -48,6 +52,33 @@ class SubscriptionCalculatorController extends Controller
             ->orderBy('sort_order')
             ->get();
 
+        $activePeriods = $this->periods->listActive();
+        $tenures = $activePeriods->isNotEmpty()
+            ? $activePeriods->map(fn (SubscriptionBillingPeriod $period): array => [
+                'value' => $period->code,
+                'label' => $period->name,
+                'discount_percent' => $period->formattedDiscountPercent(),
+                'months' => $this->periods->effectiveMonths($period),
+                'duration_unit' => $period->duration_unit,
+                'duration_value' => (int) $period->duration_value,
+                'duration_days' => $period->duration_days !== null ? (int) $period->duration_days : null,
+                'allow_new_purchase' => (bool) $period->allow_new_purchase,
+                'allow_renewal' => (bool) $period->allow_renewal,
+            ])->values()->all()
+            : array_map(fn (SubscriptionTenure $tenure): array => [
+                'value' => $tenure->value,
+                'label' => SubscriptionCatalogueController::tenureLabel($tenure),
+                'discount_percent' => $tenure->discountPercent(),
+                'months' => $tenure->months(),
+                'duration_unit' => $tenure->months() >= 12 ? 'year' : 'month',
+                'duration_value' => $tenure->months() >= 12 ? intdiv($tenure->months(), 12) : $tenure->months(),
+                'duration_days' => null,
+                'allow_new_purchase' => true,
+                'allow_renewal' => true,
+            ], SubscriptionTenure::cases());
+
+        $included = $this->capacityResolver->resolve($catalogue, collect());
+
         return Inertia::render('admin/subscription-calculator', [
             'modules' => collect(['broker', 'ownfleet', 'partload'])->map(fn (string $module): array => [
                 'value' => $module,
@@ -65,17 +96,16 @@ class SubscriptionCalculatorController extends Controller
                 'name' => $addon->name,
                 'annual_price' => (string) $addon->annual_price,
             ])->values()->all(),
-            'tenures' => array_map(fn (SubscriptionTenure $tenure): array => [
-                'value' => $tenure->value,
-                'label' => SubscriptionCatalogueController::tenureLabel($tenure),
-                'discount_percent' => $tenure->discountPercent(),
-            ], SubscriptionTenure::cases()),
+            'tenures' => $tenures,
             'states' => State::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (State $state): array => ['id' => $state->id, 'name' => $state->name])->values()->all(),
             'included' => [
-                'branches' => (int) config('subscription.capacity.included_branches', 2),
-                'users' => (int) config('subscription.capacity.included_branches', 2) * (int) config('subscription.capacity.seats_per_included_branch', 3),
-                'storage_gb' => intdiv((int) config('subscription.storage.default_allocation_bytes', 0), SubscriptionCatalogueAdminService::BYTES_PER_GB),
+                'branches' => $included['included_branches'],
+                'branches_unlimited' => $included['branches_unlimited'],
+                'users' => $included['included_seats'],
+                'seats_unlimited' => $included['seats_unlimited'],
+                'storage_gb' => $included['included_storage_gb'],
+                'storage_unlimited' => $included['storage_unlimited'],
             ],
             'links' => [
                 'quote' => route('admin.subscription-calculator.quote'),
@@ -92,7 +122,7 @@ class SubscriptionCalculatorController extends Controller
             'plan_ids.*' => ['uuid'],
             'addon_ids' => ['nullable', 'array'],
             'addon_ids.*' => ['uuid'],
-            'tenure' => ['required', Rule::enum(SubscriptionTenure::class)],
+            'tenure' => ['required', 'string', 'max:64'],
             'total_branches' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'total_users' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'broker_lr_credits' => ['nullable', 'integer', 'min:0', 'max:100000000'],

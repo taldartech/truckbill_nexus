@@ -6,6 +6,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
+use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -27,6 +28,7 @@ use App\Models\CompanyQuotaCounter;
 use App\Models\CompanySubscription;
 use App\Models\PaymentIntent;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionChangeProposal;
 use App\Models\SubscriptionCreditEntry;
@@ -66,6 +68,7 @@ class OwnerSubscriptionController extends Controller
         private readonly StorageReconciliationService $storage = new StorageReconciliationService,
         private readonly QuotaAllocationService $quotas = new QuotaAllocationService,
         private readonly SubscriptionInvoiceDocumentService $invoiceDocuments = new SubscriptionInvoiceDocumentService,
+        private readonly BillingPeriodService $periods = new BillingPeriodService,
     ) {}
 
     /**
@@ -134,7 +137,7 @@ class OwnerSubscriptionController extends Controller
             'addon_ids.*' => ['uuid'],
             'addon_quantities' => ['nullable', 'array'],
             'addon_quantities.*' => ['integer', 'min:0', 'max:500'],
-            'tenure' => ['nullable', Rule::enum(SubscriptionTenure::class)],
+            'tenure' => ['nullable', 'string', 'max:64'],
             'mode' => ['nullable', Rule::in(['initial', 'upgrade', 'renewal'])],
             'promo_code' => ['nullable', 'string', 'max:64'],
         ]);
@@ -162,7 +165,7 @@ class OwnerSubscriptionController extends Controller
             'addon_ids.*' => ['uuid'],
             'addon_quantities' => ['nullable', 'array'],
             'addon_quantities.*' => ['integer', 'min:0', 'max:500'],
-            'tenure' => ['nullable', Rule::enum(SubscriptionTenure::class)],
+            'tenure' => ['nullable', 'string', 'max:64'],
             'mode' => ['nullable', Rule::in(['initial', 'upgrade', 'renewal'])],
             'promo_code' => ['nullable', 'string', 'max:64'],
         ]);
@@ -202,11 +205,11 @@ class OwnerSubscriptionController extends Controller
 
         $entitlement = $this->entitlements->evaluate($company);
         $effective = $this->lifecycle->effectiveStatus($company);
-        [$purchasedBranches, $purchasedSeats, $extraStorageBytes] = $this->capacity->activePurchasedExtras($company);
-        $capacity = $this->capacity->evaluate($company, $purchasedBranches, $purchasedSeats);
-        $vehicleCapacity = $this->vehicleCapacityFromSubscription($active);
-        $baseStorage = (int) config('subscription.storage.default_allocation_bytes', 0);
-        $allocationBytes = ($baseStorage > 0 || $extraStorageBytes > 0) ? ($baseStorage + $extraStorageBytes) : 0;
+        $capacity = $this->capacity->evaluateForCompany($company);
+        $vehicleCapacity = $capacity['vehicles_unlimited']
+            ? null
+            : ($capacity['vehicle_limit'] ?? $this->vehicleCapacityFromSubscription($active));
+        $allocationBytes = $capacity['storage_unlimited'] ? 0 : (int) $capacity['storage_limit_bytes'];
         $storage = $this->storage->reconcile($company, $allocationBytes > 0 ? $allocationBytes : null);
         $quotaCounters = CompanyQuotaCounter::query()
             ->where('company_id', $company->id)
@@ -799,6 +802,7 @@ class OwnerSubscriptionController extends Controller
             : SubscriptionPlan::query()
                 ->where('catalogue_version_id', $catalogue->id)
                 ->where('is_active', true)
+                ->with('periodPrices')
                 ->orderBy('module')
                 ->orderBy('sort_order')
                 ->orderBy('annual_price')
@@ -809,6 +813,7 @@ class OwnerSubscriptionController extends Controller
             : SubscriptionAddon::query()
                 ->where('catalogue_version_id', $catalogue->id)
                 ->where('is_active', true)
+                ->with('periodPrices')
                 ->orderBy('sort_order')
                 ->orderBy('name')
                 ->get();
@@ -827,6 +832,41 @@ class OwnerSubscriptionController extends Controller
             ? 'renewal'
             : ($activeSub !== null ? 'upgrade' : 'initial');
 
+        $periodContext = $defaultMode === 'upgrade' ? null : $defaultMode;
+        $activePeriods = $this->periods->listActive($periodContext);
+        $tenureOptions = $activePeriods->isNotEmpty()
+            ? $activePeriods->map(fn (SubscriptionBillingPeriod $p): array => [
+                'value' => $p->code,
+                'label' => $p->name,
+                'months' => $this->periods->effectiveMonths($p),
+                'duration_unit' => $p->duration_unit,
+                'duration_value' => (int) $p->duration_value,
+                'duration_days' => $p->duration_days !== null ? (int) $p->duration_days : null,
+                'instalment_count' => (int) $p->instalment_count,
+                'discount_percent' => $p->formattedDiscountPercent(),
+                'allow_new_purchase' => (bool) $p->allow_new_purchase,
+                'allow_renewal' => (bool) $p->allow_renewal,
+            ])->values()->all()
+            : collect(SubscriptionTenure::cases())->map(fn (SubscriptionTenure $t): array => [
+                'value' => $t->value,
+                'label' => match ($t) {
+                    SubscriptionTenure::Monthly => 'Monthly',
+                    SubscriptionTenure::Quarterly => 'Quarterly',
+                    SubscriptionTenure::HalfYearly => 'Half-Yearly',
+                    SubscriptionTenure::Yearly => 'Yearly',
+                    SubscriptionTenure::ThreeYearFullAdvance => '3-Year Full Advance',
+                    SubscriptionTenure::ThreeYearAnnualInstalments => '3-Year Annual Instalments',
+                },
+                'months' => $t->months(),
+                'duration_unit' => $t->months() >= 12 ? 'year' : 'month',
+                'duration_value' => $t->months() >= 12 ? intdiv($t->months(), 12) : $t->months(),
+                'duration_days' => null,
+                'instalment_count' => $t === SubscriptionTenure::ThreeYearAnnualInstalments ? 3 : 1,
+                'discount_percent' => $t->discountPercent(),
+                'allow_new_purchase' => true,
+                'allow_renewal' => true,
+            ])->values()->all();
+
         $defaultPlanIds = [];
         if ($defaultMode === 'renewal') {
             $defaultPlanIds = array_values(
@@ -839,11 +879,19 @@ class OwnerSubscriptionController extends Controller
             );
         }
 
+        $defaultTenure = $activeSub !== null ? ($activeSub->tenure ?? SubscriptionTenure::Yearly->value) : SubscriptionTenure::Yearly->value;
+        $allowedValues = array_column($tenureOptions, 'value');
+        if ($allowedValues !== [] && ! in_array($defaultTenure, $allowedValues, true)) {
+            $defaultTenure = in_array(SubscriptionTenure::Yearly->value, $allowedValues, true)
+                ? SubscriptionTenure::Yearly->value
+                : $allowedValues[0];
+        }
+
         $initialQuote = $catalogue !== null
             ? $this->purchase->quote($company, [
                 'plan_ids' => $defaultPlanIds,
                 'mode' => $defaultMode,
-                'tenure' => $activeSub !== null ? ($activeSub->tenure ?? SubscriptionTenure::Yearly->value) : SubscriptionTenure::Yearly->value,
+                'tenure' => $defaultTenure,
             ])
             : null;
 
@@ -876,6 +924,10 @@ class OwnerSubscriptionController extends Controller
                 'module' => $p->module,
                 'name' => $p->name,
                 'annual_price' => (string) $p->annual_price,
+                'period_prices' => $p->periodPrices
+                    ->where('is_active', true)
+                    ->mapWithKeys(fn ($pp): array => [$pp->billing_period_code => (string) $pp->price])
+                    ->all(),
                 'capacity_units' => $p->capacity_units,
                 'subscribed' => in_array($p->id, $subscribedPlanIds, true),
             ])->values()->all(),
@@ -890,6 +942,10 @@ class OwnerSubscriptionController extends Controller
                 'name' => $a->name,
                 'description' => $a->description,
                 'annual_price' => (string) $a->annual_price,
+                'period_prices' => $a->periodPrices
+                    ->where('is_active', true)
+                    ->mapWithKeys(fn ($pp): array => [$pp->billing_period_code => (string) $pp->price])
+                    ->all(),
                 'unit_label' => $a->unit_label,
                 'is_quantifiable' => (bool) $a->is_quantifiable,
                 'min_quantity' => (int) ($a->min_quantity ?? 1),
@@ -901,19 +957,7 @@ class OwnerSubscriptionController extends Controller
                 'storage_bytes_per_unit' => $a->storage_bytes_per_unit,
                 'subscribed' => ! $a->is_quantifiable && in_array($a->code, $subscribedAddonCodes, true),
             ])->values()->all(),
-            'tenureOptions' => collect(SubscriptionTenure::cases())->map(fn (SubscriptionTenure $t): array => [
-                'value' => $t->value,
-                'label' => match ($t) {
-                    SubscriptionTenure::Monthly => 'Monthly',
-                    SubscriptionTenure::Quarterly => 'Quarterly',
-                    SubscriptionTenure::HalfYearly => 'Half-Yearly',
-                    SubscriptionTenure::Yearly => 'Yearly',
-                    SubscriptionTenure::ThreeYearFullAdvance => '3-Year Full Advance',
-                    SubscriptionTenure::ThreeYearAnnualInstalments => '3-Year Annual Instalments',
-                },
-                'months' => $t->months(),
-                'discount_percent' => $t->discountPercent(),
-            ])->values()->all(),
+            'tenureOptions' => $tenureOptions,
             'initialQuote' => $initialQuote,
             'customerBilling' => $this->billingProfiles->customerSnapshot($company),
             'links' => [

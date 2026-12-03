@@ -11,6 +11,7 @@ use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\Exceptions\RbacDomainException;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
+use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
@@ -93,45 +94,53 @@ final class OwnerUserProvisioningService
             /** @var list<array{branch_id: string, role_id: string}> $assignments */
             $assignments = $this->normalizeAssignments($company, $block['assignments']);
 
-            $this->assertSeatCapacityForAssignments($company, $existing, $assignments);
+            $result = $this->auditedTransaction->run(function () use ($actor, $company, $existing, $email, $inviteeName, $assignments, $remark): array {
+                Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+                $this->assertSeatCapacityForAssignments($company, $existing);
 
-            if ($existing !== null && $existing->isActive() && $existing->isCustomer()) {
-                $membership = $this->access->activeMembership($existing, $company);
-                if ($membership === null) {
-                    $membership = $this->workspace->addMembership($company, $existing, $remark);
+                if ($existing !== null && $existing->isActive() && $existing->isCustomer()) {
+                    $membership = $this->access->activeMembership($existing, $company);
+                    if ($membership === null) {
+                        $membership = $this->workspace->addMembership($company, $existing, $remark);
+                    }
+
+                    $this->applyAssignmentsToMembership($actor, $company, $membership, $assignments, $remark);
+
+                    return ['type' => 'membership', 'id' => $membership->id];
                 }
 
-                $this->applyAssignmentsToMembership($actor, $company, $membership, $assignments, $remark);
-                $membershipIds[] = $membership->id;
+                $this->assertNoConflictingPendingInvitation($company, $email);
+
+                $firstBranch = Branch::query()->findOrFail($assignments[0]['branch_id']);
+                $invitationResult = $this->invitations->create(
+                    $actor,
+                    $company,
+                    $email,
+                    $firstBranch,
+                    $inviteeName,
+                );
+
+                /** @var Invitation $invitation */
+                $invitation = $invitationResult['invitation'];
+
+                foreach ($assignments as $assignment) {
+                    InvitationBranchAccessIntent::query()->create([
+                        'invitation_id' => $invitation->id,
+                        'branch_id' => $assignment['branch_id'],
+                        'role_id' => $assignment['role_id'],
+                    ]);
+                }
+
+                return ['type' => 'invitation', 'id' => $invitation->id];
+            });
+
+            if ($result['type'] === 'membership') {
+                $membershipIds[] = $result['id'];
                 $messages[] = 'Access updated for '.$company->name.'.';
-
-                continue;
+            } else {
+                $invitationIds[] = $result['id'];
+                $messages[] = 'Invitation sent for '.$company->name.'.';
             }
-
-            $this->assertNoConflictingPendingInvitation($company, $email);
-
-            $firstBranch = Branch::query()->findOrFail($assignments[0]['branch_id']);
-            $invitationResult = $this->invitations->create(
-                $actor,
-                $company,
-                $email,
-                $firstBranch,
-                $inviteeName,
-            );
-
-            /** @var Invitation $invitation */
-            $invitation = $invitationResult['invitation'];
-
-            foreach ($assignments as $assignment) {
-                InvitationBranchAccessIntent::query()->create([
-                    'invitation_id' => $invitation->id,
-                    'branch_id' => $assignment['branch_id'],
-                    'role_id' => $assignment['role_id'],
-                ]);
-            }
-
-            $invitationIds[] = $invitation->id;
-            $messages[] = 'Invitation sent for '.$company->name.'.';
         }
 
         $outcome = $invitationIds !== [] && $membershipIds === []
@@ -174,7 +183,8 @@ final class OwnerUserProvisioningService
      *     included_seats: int,
      *     seat_limit: int,
      *     used_billable_seats: int,
-     *     available_user_capacity: int
+     *     available_user_capacity: int,
+     *     seats_unlimited: bool
      * }
      */
     public function seatCapacitySnapshot(Company $company): array
@@ -187,6 +197,7 @@ final class OwnerUserProvisioningService
             'seat_limit' => $capacity['seat_limit'],
             'used_billable_seats' => $capacity['used_billable_seats'],
             'available_user_capacity' => $capacity['available_user_capacity'],
+            'seats_unlimited' => $capacity['seats_unlimited'],
         ];
     }
 
@@ -283,10 +294,7 @@ final class OwnerUserProvisioningService
         return $normalized;
     }
 
-    /**
-     * @param  list<array{branch_id: string, role_id: string}>  $assignments
-     */
-    private function assertSeatCapacityForAssignments(Company $company, ?User $existing, array $assignments): void
+    private function assertSeatCapacityForAssignments(Company $company, ?User $existing): void
     {
         $seatsNeeded = 0;
         $membership = null;
@@ -297,15 +305,13 @@ final class OwnerUserProvisioningService
 
         $alreadyBillable = $membership !== null && $this->membershipConsumesBillableSeat($company, $membership);
 
-        if ($membership === null) {
-            $seatsNeeded = count($assignments);
-        } elseif (! $alreadyBillable) {
+        if ($membership === null || ! $alreadyBillable) {
             $seatsNeeded = 1;
         }
 
         $snapshot = $this->seatCapacitySnapshot($company);
 
-        if ($snapshot['available_user_capacity'] < $seatsNeeded) {
+        if (! $snapshot['seats_unlimited'] && $snapshot['available_user_capacity'] < $seatsNeeded) {
             throw new CompanyDomainException(
                 'User seat capacity limit reached ('.$snapshot['used_billable_seats'].'/'.$snapshot['seat_limit'].'). Purchase additional seats before adding users.'
             );
@@ -314,7 +320,7 @@ final class OwnerUserProvisioningService
 
     private function membershipConsumesBillableSeat(Company $company, CompanyMembership $membership): bool
     {
-        $ownerBillable = (bool) config('subscription.capacity.owner_is_billable_seat', false);
+        $ownerBillable = (new LifecyclePolicyService)->ownerIsBillableSeat();
 
         if (! $ownerBillable && (int) $membership->user_id === (int) $company->owner_user_id) {
             return false;

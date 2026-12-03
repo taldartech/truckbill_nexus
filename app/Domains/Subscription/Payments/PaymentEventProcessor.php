@@ -3,6 +3,7 @@
 namespace App\Domains\Subscription\Payments;
 
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
+use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -277,24 +278,27 @@ final class PaymentEventProcessor
                     $meta = is_array($intent->meta) ? $intent->meta : [];
                     $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : [];
                     $tenureValue = (string) ($quote['tenure'] ?? $subscription->tenure);
-                    $months = match ($tenureValue) {
-                        'monthly' => 1,
-                        'quarterly' => 3,
-                        'half_yearly' => 6,
-                        default => 12,
-                    };
                     $current = $subscription->paid_through_date
                         ? CarbonImmutable::parse($subscription->paid_through_date->toDateString())
                         : CarbonImmutable::parse($subscription->common_renewal_date?->toDateString() ?? now()->toDateString());
-                    $newPaidThrough = filled($quote['service_period_end'] ?? null)
-                        ? CarbonImmutable::parse((string) $quote['service_period_end'])
-                        : $current->addMonthsNoOverflow($months);
+
+                    if (filled($quote['service_period_end'] ?? null)) {
+                        $newPaidThrough = CarbonImmutable::parse((string) $quote['service_period_end']);
+                    } else {
+                        $period = app(BillingPeriodService::class)
+                            ->resolveOrFail($tenureValue, 'renewal', allowInactiveFallback: true);
+                        $newPaidThrough = app(BillingPeriodService::class)
+                            ->addPeriodEnd($current->addDay(), $period);
+                    }
 
                     $this->lifecycle->extendAfterVerifiedRenewal(
                         $subscription,
                         $newPaidThrough,
                         remark: 'Renew from verified payment '.$reference,
                     );
+                    if ($tenureValue !== '' && $subscription->tenure !== $tenureValue) {
+                        $subscription->forceFill(['tenure' => $tenureValue])->save();
+                    }
                 }
             }
         }

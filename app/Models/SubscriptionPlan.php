@@ -6,6 +6,7 @@ use Database\Factories\SubscriptionPlanFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class SubscriptionPlan extends Model
@@ -54,5 +55,13 @@ class SubscriptionPlan extends Model
     public function catalogueVersion(): BelongsTo
     {
         return $this->belongsTo(SubscriptionCatalogueVersion::class, 'catalogue_version_id');
+    }
+
+    /**
+     * @return HasMany<SubscriptionPlanPeriodPrice, $this>
+     */
+    public function periodPrices(): HasMany
+    {
+        return $this->hasMany(SubscriptionPlanPeriodPrice::class, 'subscription_plan_id');
     }
 }

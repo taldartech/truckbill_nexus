@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscription;
@@ -132,7 +133,7 @@ final class CoreModuleEntitlementResolver
         }
 
         if ($this->trialGrantsAllCoreModules($company, $decision)
-            && (bool) config('subscription.trial.include_accounting', false)) {
+            && ((new LifecyclePolicyService)->trialIncludeAccounting())) {
             return ['accounting'];
         }
 

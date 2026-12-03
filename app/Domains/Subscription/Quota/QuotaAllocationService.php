@@ -2,32 +2,50 @@
 
 namespace App\Domains\Subscription\Quota;
 
+use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
+use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\Company;
 use App\Models\CompanyQuotaCounter;
+use App\Models\SubscriptionBillingPeriod;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 /**
- * Broker/Partload quota foundations. Does not wire LR/Bilty creation gates yet.
+ * Broker/Partload quota foundations.
  */
 final class QuotaAllocationService
 {
+    public function __construct(
+        private readonly LifecyclePolicyService $policies = new LifecyclePolicyService,
+        private readonly BillingPeriodService $periods = new BillingPeriodService,
+    ) {}
+
     /**
-     * Prorate included quota units for the selected tenure (floor fractional).
+     * Prorate included quota units for the selected tenure / billing period (floor fractional).
      */
-    public function prorateIncludedUnits(string $annualIncludedUnits, SubscriptionTenure $tenure, int $couponExtraMonths = 0): string
+    public function prorateIncludedUnits(string $annualIncludedUnits, SubscriptionTenure|SubscriptionBillingPeriod $tenure, int $couponExtraMonths = 0): string
     {
-        $base = match ($tenure) {
-            SubscriptionTenure::Monthly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('1', '12', 8), 8),
-            SubscriptionTenure::Quarterly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('3', '12', 8), 8),
-            SubscriptionTenure::HalfYearly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('6', '12', 8), 8),
-            SubscriptionTenure::Yearly,
-            SubscriptionTenure::ThreeYearFullAdvance,
-            SubscriptionTenure::ThreeYearAnnualInstalments => DecimalMath::of($annualIncludedUnits, 8),
-        };
+        if ($tenure instanceof SubscriptionBillingPeriod) {
+            $months = $this->periods->effectiveMonths($tenure);
+            $annualCycleMonths = $months >= 12 ? 12 : $months;
+            $base = DecimalMath::mul(
+                $annualIncludedUnits,
+                DecimalMath::div((string) $annualCycleMonths, '12', 8),
+                8,
+            );
+        } else {
+            $base = match ($tenure) {
+                SubscriptionTenure::Monthly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('1', '12', 8), 8),
+                SubscriptionTenure::Quarterly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('3', '12', 8), 8),
+                SubscriptionTenure::HalfYearly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('6', '12', 8), 8),
+                SubscriptionTenure::Yearly,
+                SubscriptionTenure::ThreeYearFullAdvance,
+                SubscriptionTenure::ThreeYearAnnualInstalments => DecimalMath::of($annualIncludedUnits, 8),
+            };
+        }
 
         if ($couponExtraMonths > 0) {
             $extra = DecimalMath::mul($annualIncludedUnits, DecimalMath::div((string) $couponExtraMonths, '12', 8), 8);
@@ -93,8 +111,9 @@ final class QuotaAllocationService
         $included = (float) $counter->included_units;
         $used = (float) $counter->used_units;
         $percent = $included <= 0.0 ? ($used > 0 ? 100.0 : 0.0) : ($used / $included) * 100.0;
-        $alertAt = (float) config('subscription.quota.alert_percent', 80);
-        $blockAt = (float) config('subscription.quota.block_percent', 100);
+        $policy = $this->policies->current();
+        $alertAt = (float) ($policy->quota_alert_percent ?? config('subscription.quota.alert_percent', 80));
+        $blockAt = (float) ($policy->quota_block_percent ?? config('subscription.quota.block_percent', 100));
 
         return [
             'percent_used' => round($percent, 2),

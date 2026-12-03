@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Company;
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Identity\IdentityLifecycleService;
+use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
@@ -13,6 +15,7 @@ use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CustomerWebSession;
 use App\Models\User;
+use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditEntry;
 use App\Support\Workspace\SafeInternalRedirect;
 use Illuminate\Support\Collection;
@@ -27,6 +30,7 @@ final class OwnerUserManagementService
         private readonly IdentityLifecycleService $identities = new IdentityLifecycleService,
         private readonly OwnerUserProvisioningService $provisioning = new OwnerUserProvisioningService,
         private readonly WebSessionService $webSessions = new WebSessionService,
+        private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
     ) {}
 
     public function assertOwnerCanManageUser(User $owner, User $target): void
@@ -218,7 +222,42 @@ final class OwnerUserManagementService
         $this->assertOwnerCanManageUser($owner, $target);
         $this->assertCanOwnerMutateGlobalAccount($owner, $target);
 
-        return $this->identities->reactivate($target, $remark);
+        return $this->auditedTransaction->run(function () use ($owner, $target, $remark): User {
+            $ownerBillable = (new LifecyclePolicyService)->ownerIsBillableSeat();
+
+            $memberships = CompanyMembership::query()
+                ->where('user_id', $target->id)
+                ->whereNull('deactivated_at')
+                ->whereNull('deleted_at')
+                ->whereHas('company', fn ($q) => $q->where('owner_user_id', $owner->id)->whereNull('deleted_at'))
+                ->get();
+
+            foreach ($memberships as $membership) {
+                $company = Company::query()->whereKey($membership->company_id)->lockForUpdate()->first();
+                if ($company === null) {
+                    continue;
+                }
+                if (! $ownerBillable && (int) $target->id === (int) $company->owner_user_id) {
+                    continue;
+                }
+                $hasBranchSeat = BranchAssignment::query()
+                    ->where('company_membership_id', $membership->id)
+                    ->whereNull('deactivated_at')
+                    ->whereNull('deleted_at')
+                    ->exists();
+                if (! $hasBranchSeat) {
+                    continue;
+                }
+                $snapshot = $this->provisioning->seatCapacitySnapshot($company);
+                if (! $snapshot['seats_unlimited'] && $snapshot['available_user_capacity'] < 1) {
+                    throw new CompanyDomainException(
+                        'Cannot reactivate user: seat capacity limit reached in '.$company->name.' ('.$snapshot['used_billable_seats'].'/'.$snapshot['seat_limit'].').'
+                    );
+                }
+            }
+
+            return $this->identities->reactivate($target, $remark);
+        });
     }
 
     public function softDeleteAccount(User $owner, User $target, string $remark): User

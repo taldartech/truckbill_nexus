@@ -61,4 +61,12 @@ class SubscriptionCatalogueVersion extends Model
     {
         return $this->hasMany(SubscriptionAddon::class, 'catalogue_version_id');
     }
+
+    /**
+     * @return HasMany<SubscriptionIncludedCapacityRule, $this>
+     */
+    public function includedCapacityRules(): HasMany
+    {
+        return $this->hasMany(SubscriptionIncludedCapacityRule::class, 'catalogue_version_id');
+    }
 }

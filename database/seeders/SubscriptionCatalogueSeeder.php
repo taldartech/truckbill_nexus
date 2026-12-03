@@ -114,6 +114,8 @@ class SubscriptionCatalogueSeeder extends Seeder
         if ($addonInserts !== []) {
             DB::table('subscription_addons')->insert($addonInserts);
         }
+
+        (new CommercialConfigurationSeeder)->run($version);
     }
 
     /**

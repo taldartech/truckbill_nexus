@@ -31,6 +31,7 @@ final class SubscriptionTrialService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly OutboxWriter $outbox = new OutboxWriter,
         private readonly LeadLifecycleService $leadLifecycle = new LeadLifecycleService,
+        private readonly LifecyclePolicyService $policies = new LifecyclePolicyService,
     ) {
         $this->clock = $clock ?? app(SubscriptionClock::class);
     }
@@ -41,7 +42,11 @@ final class SubscriptionTrialService
             throw new SubscriptionDomainException('Trial may only start for the company owner.');
         }
 
-        $days = (int) config('subscription.trial.days', 15);
+        if (! $this->policies->trialEnabled()) {
+            return null;
+        }
+
+        $days = $this->policies->trialDays();
         $timezone = (string) config('subscription.timezone', 'UTC');
 
         try {

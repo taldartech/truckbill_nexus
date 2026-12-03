@@ -52,13 +52,14 @@ final class OwnerBranchAdministrationService
             throw new InvalidArgumentException('Branch name is required.');
         }
 
-        $this->assertBranchCapacityAvailable($company);
-
         $assignmentRemark = filled(trim((string) $remark))
             ? trim((string) $remark)
             : 'Assigned during branch creation';
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $name, $remark, $memberAssignments, $attributes, $assignmentRemark): Branch {
+            Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $this->assertBranchCapacityAvailable($company);
+
             $branch = $this->workspace->createBranch($company, trim($name), $remark, $attributes);
 
             foreach ($memberAssignments as $assignment) {
@@ -120,7 +121,8 @@ final class OwnerBranchAdministrationService
      *     purchased_branches: int,
      *     branch_limit: int,
      *     used_branches: int,
-     *     available_branch_slots: int
+     *     available_branch_slots: int,
+     *     branches_unlimited: bool
      * }
      */
     public function capacitySnapshot(Company $company): array
@@ -134,13 +136,14 @@ final class OwnerBranchAdministrationService
             'branch_limit' => $capacity['branch_limit'],
             'used_branches' => $capacity['used_branches'],
             'available_branch_slots' => $capacity['available_branch_slots'],
+            'branches_unlimited' => $capacity['branches_unlimited'],
         ];
     }
 
     private function assertBranchCapacityAvailable(Company $company): void
     {
         $snapshot = $this->capacitySnapshot($company);
-        if ($snapshot['available_branch_slots'] < 1) {
+        if (! $snapshot['branches_unlimited'] && $snapshot['available_branch_slots'] < 1) {
             throw new CompanyDomainException(
                 'Branch capacity limit reached ('.$snapshot['used_branches'].'/'.$snapshot['branch_limit'].'). Purchase additional capacity before creating another branch.'
             );

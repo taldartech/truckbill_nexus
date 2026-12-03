@@ -1046,10 +1046,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.subscription-catalogue.plans.store');
     Route::put('/admin/subscription-catalogue/plans/{plan}', [SubscriptionCatalogueController::class, 'updatePlan'])
         ->name('admin.subscription-catalogue.plans.update');
+    Route::put('/admin/subscription-catalogue/plans/{plan}/period-prices', [SubscriptionCatalogueController::class, 'syncPlanPeriodPrices'])
+        ->name('admin.subscription-catalogue.plans.period-prices');
     Route::post('/admin/subscription-catalogue/addons', [SubscriptionCatalogueController::class, 'storeAddon'])
         ->name('admin.subscription-catalogue.addons.store');
     Route::put('/admin/subscription-catalogue/addons/{addon}', [SubscriptionCatalogueController::class, 'updateAddon'])
         ->name('admin.subscription-catalogue.addons.update');
+    Route::put('/admin/subscription-catalogue/addons/{addon}/period-prices', [SubscriptionCatalogueController::class, 'syncAddonPeriodPrices'])
+        ->name('admin.subscription-catalogue.addons.period-prices');
+    Route::post('/admin/subscription-catalogue/billing-periods', [SubscriptionCatalogueController::class, 'storeBillingPeriod'])
+        ->name('admin.subscription-catalogue.billing-periods.store');
+    Route::put('/admin/subscription-catalogue/billing-periods/{period}', [SubscriptionCatalogueController::class, 'updateBillingPeriod'])
+        ->name('admin.subscription-catalogue.billing-periods.update');
+    Route::post('/admin/subscription-catalogue/capacity-rules', [SubscriptionCatalogueController::class, 'storeCapacityRule'])
+        ->name('admin.subscription-catalogue.capacity-rules.store');
+    Route::put('/admin/subscription-catalogue/capacity-rules/{rule}', [SubscriptionCatalogueController::class, 'updateCapacityRule'])
+        ->name('admin.subscription-catalogue.capacity-rules.update');
+    Route::put('/admin/subscription-catalogue/lifecycle-policy', [SubscriptionCatalogueController::class, 'updateLifecyclePolicy'])
+        ->name('admin.subscription-catalogue.lifecycle-policy.update');
     Route::put('/admin/subscription-catalogue/gst', [SubscriptionCatalogueController::class, 'updateGst'])
         ->name('admin.subscription-catalogue.gst.update');
     Route::get('/admin/subscription-calculator', [SubscriptionCalculatorController::class, 'index'])

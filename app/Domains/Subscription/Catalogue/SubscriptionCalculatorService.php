@@ -2,12 +2,12 @@
 
 namespace App\Domains\Subscription\Catalogue;
 
+use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionPlan;
-use Illuminate\Support\Collection;
 
 /**
  * Internal Admin/CRM subscription calculator. Converts total requirements into catalogue
@@ -20,6 +20,7 @@ final class SubscriptionCalculatorService
         private readonly SubscriptionPurchaseService $purchase = new SubscriptionPurchaseService,
         private readonly SubscriptionCatalogueAdminService $catalogue = new SubscriptionCatalogueAdminService,
         private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
+        private readonly CommercialCapacityResolver $capacityResolver = new CommercialCapacityResolver,
     ) {}
 
     /**
@@ -52,15 +53,18 @@ final class SubscriptionCalculatorService
             ->get()
             ->keyBy('code');
 
-        $includedBranches = (int) config('subscription.capacity.included_branches', 2);
-        $includedUsers = $includedBranches * (int) config('subscription.capacity.seats_per_included_branch', 3);
-        $includedStorageGb = intdiv((int) config('subscription.storage.default_allocation_bytes', 0), SubscriptionCatalogueAdminService::BYTES_PER_GB);
+        $resolvedCapacity = $this->capacityResolver->resolve($catalogue, $plans);
+        $includedBranches = $resolvedCapacity['branches_unlimited'] ? PHP_INT_MAX : $resolvedCapacity['included_branches'];
+        $includedUsers = $resolvedCapacity['seats_unlimited'] ? PHP_INT_MAX : $resolvedCapacity['included_seats'];
+        $includedStorageGb = $resolvedCapacity['storage_unlimited'] ? PHP_INT_MAX : $resolvedCapacity['included_storage_gb'];
+        $includedBrokerCredits = $resolvedCapacity['broker_credits_unlimited'] ? PHP_INT_MAX : $resolvedCapacity['lr_credits_broker'];
+        $includedPartloadCredits = $resolvedCapacity['partload_credits_unlimited'] ? PHP_INT_MAX : $resolvedCapacity['lr_credits_partload'];
 
         $quantities = array_filter([
             'extra_branch' => max(0, (int) ($requirements['total_branches'] ?? 0) - $includedBranches),
             'extra_user' => max(0, (int) ($requirements['total_users'] ?? 0) - $includedUsers),
-            'lr_credits_broker' => $this->packsFor($addons->get('lr_credits_broker'), (int) ($requirements['broker_lr_credits'] ?? 0), $this->includedCredits($plans, 'broker'), 'credit'),
-            'lr_credits_partload' => $this->packsFor($addons->get('lr_credits_partload'), (int) ($requirements['partload_lr_credits'] ?? 0), $this->includedCredits($plans, 'partload'), 'credit'),
+            'lr_credits_broker' => $this->packsFor($addons->get('lr_credits_broker'), (int) ($requirements['broker_lr_credits'] ?? 0), $includedBrokerCredits, 'credit'),
+            'lr_credits_partload' => $this->packsFor($addons->get('lr_credits_partload'), (int) ($requirements['partload_lr_credits'] ?? 0), $includedPartloadCredits, 'credit'),
             'extra_storage' => $this->packsFor($addons->get('extra_storage'), (int) ($requirements['total_storage_gb'] ?? 0), $includedStorageGb, 'storage'),
         ]);
 
@@ -127,17 +131,9 @@ final class SubscriptionCalculatorService
         ];
     }
 
-    /**
-     * @param  Collection<int, SubscriptionPlan>  $plans
-     */
-    private function includedCredits(Collection $plans, string $module): int
-    {
-        return (int) $plans->where('module', $module)->sum('capacity_units');
-    }
-
     private function packsFor(?SubscriptionAddon $addon, int $required, int $included, string $unit): int
     {
-        if ($addon === null) {
+        if ($addon === null || $included === PHP_INT_MAX) {
             return 0;
         }
 

@@ -11,6 +11,7 @@ use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Driver\VehicleDriverAssignmentService;
+use App\Domains\Subscription\Capacity\CompanyCapacityService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
@@ -85,6 +86,9 @@ final class VehicleService
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $panelBranch, $attributes, $normalized, $remark): Vehicle {
             return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $company, $branch, $panelBranch, $attributes, $normalized, $remark): Vehicle {
+                if ($normalized['ownership'] === VehicleOwnership::Own) {
+                    $this->assertOwnVehicleCapacityAvailable($company);
+                }
                 $technical = $normalized['ownership'] === VehicleOwnership::Market
                     ? []
                     : collect($attributes)->only(self::OWN_FLEET_ONLY_FIELDS)->all();
@@ -173,6 +177,9 @@ final class VehicleService
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $panelBranch, $vehicle, $attributes, $normalized, $remark): Vehicle {
             return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $company, $panelBranch, $vehicle, $attributes, $normalized, $remark): Vehicle {
+                if ($normalized['ownership'] === VehicleOwnership::Own && $vehicle->ownership !== VehicleOwnership::Own) {
+                    $this->assertOwnVehicleCapacityAvailable($company);
+                }
                 $before = $vehicle->toArray();
                 $previousDriverId = $vehicle->primary_driver_party_id;
                 $editable = ['registration_number', 'registration_date', 'is_active'];
@@ -556,6 +563,21 @@ final class VehicleService
     {
         if ($branch !== null && $branch->company_id !== $company->id) {
             throw new MasterDomainException('Branch does not belong to company.');
+        }
+    }
+
+    private function assertOwnVehicleCapacityAvailable(Company $company): void
+    {
+        Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+        $capacity = app(CompanyCapacityService::class)->evaluateForCompany($company);
+
+        if (! $capacity['vehicles_unlimited']
+            && $capacity['vehicle_limit'] !== null
+            && $capacity['used_own_vehicles'] >= $capacity['vehicle_limit']
+        ) {
+            throw new MasterDomainException(
+                'Own vehicle capacity limit reached ('.$capacity['used_own_vehicles'].'/'.$capacity['vehicle_limit'].'). Upgrade your OwnFleet plan to add more own vehicles.'
+            );
         }
     }
 

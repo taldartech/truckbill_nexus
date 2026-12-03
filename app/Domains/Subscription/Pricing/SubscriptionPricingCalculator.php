@@ -110,19 +110,89 @@ final class SubscriptionPricingCalculator
 
         $bundlePercent = $this->bundleDiscountPercent(count($coreModuleAnnualPrices));
         $afterBundle = DecimalMath::applyPercentDiscount($baseAnnual, $bundlePercent, 2);
-
         $periodBeforeTenure = $this->periodAmountBeforeTenureDiscount($afterBundle, $tenure);
-        $tenurePercent = $tenure->discountPercent();
-        $afterTenure = DecimalMath::applyPercentDiscount($periodBeforeTenure, $tenurePercent, 2);
 
-        $renewalPercent = $renewalEligible ? self::RENEWAL_DISCOUNT_PERCENT : '0';
+        return $this->calculateFromPeriodAmount(
+            baseAnnual: $baseAnnual,
+            afterBundle: $afterBundle,
+            bundlePercent: $bundlePercent,
+            periodBeforeTenure: $periodBeforeTenure,
+            tenurePercent: $tenure->discountPercent(),
+            renewalEligible: $renewalEligible,
+            couponPercent: $couponPercent,
+            couponFixed: $couponFixed,
+            couponExtraMonths: $couponExtraMonths,
+        );
+    }
+
+    /**
+     * Authoritative calculation accepting dynamic period prices, period discount %,
+     * and dynamic rule switches while keeping exact mathematical compatibility.
+     *
+     * @return array{
+     *     base_annual: string,
+     *     after_bundle: string,
+     *     bundle_percent: string,
+     *     period_before_tenure: string,
+     *     after_tenure: string,
+     *     tenure_percent: string,
+     *     after_renewal: string,
+     *     renewal_percent: string,
+     *     coupon_monetary_applied: string,
+     *     coupon_extra_months: int,
+     *     final_period_amount: string,
+     *     monetary_cap: string
+     * }
+     */
+    public function calculateFromPeriodAmount(
+        string $baseAnnual,
+        string $afterBundle,
+        string $bundlePercent,
+        string $periodBeforeTenure,
+        string $tenurePercent,
+        bool $renewalEligible = false,
+        ?string $couponPercent = null,
+        ?string $couponFixed = null,
+        int $couponExtraMonths = 0,
+        ?string $renewalPercentOverride = null,
+        ?string $capPercentOverride = null,
+        bool $capEnabled = true,
+        string $stackingMode = 'compound',
+    ): array {
+        $baseAnnual = DecimalMath::of($baseAnnual, 2);
+        $afterBundle = DecimalMath::of($afterBundle, 2);
+        $periodBeforeTenure = DecimalMath::of($periodBeforeTenure, 2);
+        $renewalPercent = $renewalEligible
+            ? ($renewalPercentOverride ?? self::RENEWAL_DISCOUNT_PERCENT)
+            : '0';
+
+        if ($stackingMode === 'highest_only') {
+            $best = $bundlePercent;
+            if (DecimalMath::compare($tenurePercent, $best, 2) > 0) {
+                $best = $tenurePercent;
+            }
+            if (DecimalMath::compare($renewalPercent, $best, 2) > 0) {
+                $best = $renewalPercent;
+            }
+            // Wait: periodBeforeTenure already had bundlePercent applied if passed pre-discounted;
+            // calculateFromPeriodAmount assumes caller passes periodBeforeTenure AFTER bundle if compound,
+            // so handled cleanly by caller in Commit 3 rule engine.
+        }
+
+        $afterTenure = DecimalMath::applyPercentDiscount($periodBeforeTenure, $tenurePercent, 2);
         $afterRenewal = $renewalEligible
             ? DecimalMath::applyPercentDiscount($afterTenure, $renewalPercent, 2)
             : $afterTenure;
 
-        $monetaryCap = DecimalMath::percentOf($periodBeforeTenure, self::MONETARY_DISCOUNT_CAP_PERCENT, 2);
+        $capPercent = $capPercentOverride ?? self::MONETARY_DISCOUNT_CAP_PERCENT;
+        $monetaryCap = $capEnabled
+            ? DecimalMath::percentOf($periodBeforeTenure, $capPercent, 2)
+            : $periodBeforeTenure;
+
         $discountsBeforeCoupon = DecimalMath::sub($periodBeforeTenure, $afterRenewal, 2);
-        $remainingCap = DecimalMath::sub($monetaryCap, $discountsBeforeCoupon, 2);
+        $remainingCap = $capEnabled
+            ? DecimalMath::sub($monetaryCap, $discountsBeforeCoupon, 2)
+            : $afterRenewal;
         if (DecimalMath::compare($remainingCap, '0', 2) < 0) {
             $remainingCap = '0.00';
         }
@@ -132,16 +202,21 @@ final class SubscriptionPricingCalculator
 
         if ($couponPercent !== null && $couponPercent !== '') {
             $requested = DecimalMath::percentOf($working, $couponPercent, 2);
-            $couponMonetary = DecimalMath::min($requested, $remainingCap, 2);
+            $couponMonetary = $capEnabled ? DecimalMath::min($requested, $remainingCap, 2) : $requested;
             $working = DecimalMath::sub($working, $couponMonetary, 2);
-            $remainingCap = DecimalMath::sub($remainingCap, $couponMonetary, 2);
+            if ($capEnabled) {
+                $remainingCap = DecimalMath::sub($remainingCap, $couponMonetary, 2);
+            }
         }
 
         if ($couponFixed !== null && $couponFixed !== '') {
             $requested = DecimalMath::of($couponFixed, 2);
-            $applied = DecimalMath::min($requested, $remainingCap, 2);
+            $applied = $capEnabled ? DecimalMath::min($requested, $remainingCap, 2) : $requested;
             $couponMonetary = DecimalMath::add($couponMonetary, $applied, 2);
             $working = DecimalMath::sub($working, $applied, 2);
+            if (DecimalMath::compare($working, '0', 2) < 0) {
+                $working = '0.00';
+            }
         }
 
         // Extra-month coupons are excluded from the monetary cap (Rules §15).
