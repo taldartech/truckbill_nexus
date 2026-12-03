@@ -19,7 +19,7 @@ Classification: **Implemented and Verified** | **Implemented but Unverified** | 
 | Requirement | Classification | Notes |
 |---|---|---|
 | Central capability resolver | **Implemented and Verified** | Pre-existing `CompanyCapabilityResolver` |
-| Full route/screen matrix certification | **Missing** | SUB-01…SUB-15 + browser matrix not yet executed |
+| Full route/screen matrix certification | **Partially Implemented** | `SubscriptionCombinationMatrixTest` (SUB-01–04, 08) + existing entitlement suites; browser matrix pending |
 | Dynamic sidebar | **Implemented but Unverified** | `WorkspaceNavigationService` — combination testing pending |
 
 ## Legacy print parity

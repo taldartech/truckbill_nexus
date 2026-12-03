@@ -217,6 +217,7 @@ export default function LorryReceiptPrint({
                 {activeCopies.map((copy, copyIndex) => (
                     <article
                         key={copy.key}
+                        data-copy-label={copy.label}
                         className={`space-y-6 rounded-lg border border-border bg-background p-6 print:rounded-none print:border-0 print:p-0 ${
                             copyIndex > 0 ? 'print:break-before-page' : ''
                         }`}

@@ -1,0 +1,57 @@
+/* Legacy Broker/OwnFleet LR copy variants (lr-copy-modern-a / lr-copy-modern-c) */
+
+.print-layout-legacy_modern_a article {
+    border: 2px solid #10b981;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15);
+}
+
+.print-layout-legacy_modern_a article::before {
+    content: attr(data-copy-label);
+    display: block;
+    background: #059669;
+    color: #fff;
+    font-weight: 800;
+    font-size: 9px;
+    letter-spacing: 0.6px;
+    padding: 7px 12px;
+    text-align: center;
+}
+
+.print-layout-legacy_modern_a article > header {
+    background: #f8fffc;
+    padding: 6px 7px;
+}
+
+.print-layout-legacy_modern_a article table {
+    border: 1px solid #34d399;
+}
+
+.print-layout-legacy_modern_a article th,
+.print-layout-legacy_modern_a article td {
+    border: 1px solid #a7f3d0;
+}
+
+.print-layout-legacy_modern_c article {
+    border: 2px solid #0ea5e9;
+    border-radius: 8px;
+}
+
+.print-layout-legacy_modern_c article::before {
+    content: attr(data-copy-label);
+    display: block;
+    background: #0284c7;
+    color: #fff;
+    font-weight: 700;
+    font-size: 9px;
+    padding: 6px 10px;
+    text-align: center;
+}
+
+@media print {
+    .print-layout-legacy_modern_a article,
+    .print-layout-legacy_modern_c article {
+        break-inside: avoid;
+    }
+}

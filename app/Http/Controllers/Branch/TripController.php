@@ -23,12 +23,14 @@ use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\OwnFleet\Trip\VendorExpensePaymentService;
+use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
+use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
@@ -61,6 +63,7 @@ class TripController extends Controller
 {
     use AuthorizesBranchPanel;
     use PresentsDocumentDrawer;
+    use ResolvesBranchPrintTemplate;
 
     public function __construct(
         private readonly CompanyAccessService $access,
@@ -263,19 +266,25 @@ class TripController extends Controller
         $props = $this->tripExpenseWorkspaceProps($actor, $company, $branch, $trip, $maySeeFreight);
         $props['urls']['expenses'] = route('branch.trips.expenses', [$trip], absolute: false);
 
-        return Inertia::render('branch/trips/driver-settlement-print', array_merge(
-            $props,
-            [
-                'company' => [
-                    'name' => $company->name,
-                    'branch_name' => $branch->name,
-                    'gstin' => $company->gstin,
-                    'signature_url' => $company->signature_file_id !== null
-                        ? route('branch.company.signature', absolute: false)
-                        : null,
+        return $this->renderPrintPage(
+            'branch/trips/driver-settlement-print',
+            $company,
+            $branch,
+            PrintDocumentType::DriverSettlement,
+            array_merge(
+                $props,
+                [
+                    'company' => [
+                        'name' => $company->name,
+                        'branch_name' => $branch->name,
+                        'gstin' => $company->gstin,
+                        'signature_url' => $company->signature_file_id !== null
+                            ? route('branch.company.signature', absolute: false)
+                            : null,
+                    ],
                 ],
-            ],
-        ));
+            ),
+        );
     }
 
     public function cancel(Request $request, Trip $trip, Company $company, Branch $branch): RedirectResponse
