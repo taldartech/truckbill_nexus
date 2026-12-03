@@ -106,7 +106,7 @@ jobs:
         run: vendor/bin/pint --test
 
       - name: Larastan
-        run: vendor/bin/phpstan analyse --memory-limit=512M --no-interaction
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-interaction
 
       - name: Pest (PostgreSQL — Unit & Non-DB fast suite)
         run: |

@@ -92,7 +92,7 @@
             "@php artisan test --compact tests/LegacyParity/OwnFleet/LegacyOwnFleetTripsAndDieselParityTest.php --filter='expense date bounds|diesel variance'"
         ],
         "types:check": [
-            "phpstan analyse"
+            "@php vendor/bin/phpstan analyse --memory-limit=1G --no-interaction"
         ],
         "test:fast": [
             "@php artisan test --testsuite=Unit --compact",
