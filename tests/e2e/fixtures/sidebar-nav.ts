@@ -5,8 +5,8 @@ export function sidebarRoot(page: Page): Locator {
 }
 
 /**
- * Accordion categories start collapsed. Expand a main or nested category
- * trigger when asserting or clicking items inside it.
+ * Accordion categories start collapsed. Expand a Level-1 category
+ * trigger when asserting or clicking its Level-2 child links.
  */
 export async function ensureSidebarCategoryExpanded(
     sidebar: Locator,
@@ -26,13 +26,8 @@ export async function expectSidebarLinkVisible(
     sidebar: Locator,
     categoryLabel: string,
     linkLabel: string,
-    nestedCategoryLabel?: string,
 ): Promise<void> {
     await ensureSidebarCategoryExpanded(sidebar, categoryLabel);
-
-    if (nestedCategoryLabel) {
-        await ensureSidebarCategoryExpanded(sidebar, nestedCategoryLabel);
-    }
 
     await expect(
         sidebar.getByRole('link', { name: linkLabel, exact: true }),

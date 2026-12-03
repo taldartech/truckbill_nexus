@@ -43,18 +43,22 @@ function filterItems(
     return items.filter((entry): entry is NavLink => Boolean(entry));
 }
 
-function voucher(title: string, type: string, icon: NavLink['icon']): NavLink {
+function accountingRegister(
+    title: string,
+    voucherType: string,
+    icon: NavLink['icon'],
+): NavLink {
     return item(
         title,
-        `/accounting/vouchers/create?voucher_type=${type}`,
+        `/accounting/vouchers?voucher_type=${voucherType}`,
         icon,
-        { matchQuery: { voucher_type: type } },
+        { matchQuery: { voucher_type: voucherType } },
     );
 }
 
 /**
- * Authoritative Branch Panel navigation. Only implemented + entitled items
- * are included; unfinished Fleet / report placeholders are omitted.
+ * Authoritative Branch Panel navigation (strict maximum two-level hierarchy).
+ * Only implemented + entitled items are included; empty groups are omitted.
  */
 export function buildBranchNavigation(
     nav: WorkspaceNavigation | null | undefined,
@@ -178,122 +182,71 @@ export function buildBranchNavigation(
 
     const accountingItems = nav.accounting
         ? filterItems([
-              item('Dashboard', '/accounting', LayoutDashboard),
+              item('Accounting Dashboard', '/accounting', LayoutDashboard),
               item('Account Groups', '/accounting/account-groups', BookOpen, {
                   match: ['/accounting/account-groups'],
               }),
-              item('Ledgers', '/accounting/ledgers', BookOpen, {
+              item('Ledger Master', '/accounting/ledgers', BookOpen, {
                   match: ['/accounting/ledgers'],
               }),
               item('Cost Centres', '/accounting/cost-centres', BookOpen, {
                   match: ['/accounting/cost-centres'],
               }),
-              nav.accounting_tally_export &&
-                  item('Tally Export', '/accounting/tally', Sheet, {
-                      match: ['/accounting/tally'],
-                  }),
-              item('Financial Years', '/accounting/periods', BookOpen, {
-                  match: ['/accounting/periods'],
+              item('New Voucher', '/accounting/vouchers/create', FileText, {
+                  match: ['/accounting/vouchers/create'],
               }),
-              voucher('Payment Voucher', 'payment', CreditCard),
-              voucher('Receipt Voucher', 'receipt', Wallet),
-              voucher('Contra Voucher', 'contra', Landmark),
-              voucher('Journal Voucher', 'journal', FileText),
-              voucher('Sales Voucher', 'sales', Receipt),
-              voucher('Purchase Voucher', 'purchase', Package),
-              voucher('Credit Note', 'credit_note', FileText),
-              voucher('Debit Note', 'debit_note', FileText),
               item(
                   'Bank Reconciliation',
                   '/accounting/reports/bank-reconciliation',
                   Landmark,
                   { match: ['/accounting/reports/bank-reconciliation'] },
               ),
+              item(
+                  'Cash & Bank Book',
+                  '/accounting/reports/cash-book',
+                  Wallet,
+                  {
+                      match: [
+                          '/accounting/reports/cash-book',
+                          '/accounting/reports/bank-book',
+                      ],
+                  },
+              ),
+              item('Financial Years', '/accounting/periods', BookOpen, {
+                  match: ['/accounting/periods'],
+              }),
               item('TDS Periods', '/accounting/tds-periods', Percent, {
                   match: ['/accounting/tds-periods'],
               }),
+              nav.accounting_tally_export &&
+                  item('Tally Export', '/accounting/tally', Sheet, {
+                      match: ['/accounting/tally'],
+                  }),
           ])
         : [];
 
-    const partyMasters = filterItems([
-        nav.masters_parties &&
-            item('Party Master', '/parties', Users, { match: ['/parties'] }),
-        nav.masters_drivers &&
-            item('Driver Master', '/drivers', UserCog, { match: ['/drivers'] }),
-    ]);
-
-    const vehicleMasters = filterItems([
-        nav.masters_vehicles &&
-            item('Truck Master', '/vehicles', Truck, { match: ['/vehicles'] }),
-        nav.masters_truck_types &&
-            item('Truck Type', '/truck-types', Truck, {
-                match: ['/truck-types'],
-            }),
-        nav.masters_tyre_layouts &&
-            item('Tyre Layout', '/tyre-layouts', Fuel, {
-                match: ['/tyre-layouts'],
-            }),
-    ]);
-
-    const operationalMasters = filterItems([
-        nav.masters_stations &&
-            item('Station Master', '/stations', MapPin, {
-                match: ['/stations'],
-            }),
-        nav.masters_goods_types &&
-            item('Goods Type', '/goods-types', Package, {
-                match: ['/goods-types'],
-            }),
-        nav.masters_package_types &&
-            item('Package Type', '/package-types', Package, {
-                match: ['/package-types'],
-            }),
-    ]);
-
-    const financialMasters = filterItems([
-        nav.masters_bank_cash &&
-            item('Bank / Cash Account', '/bank-cash', Landmark, {
-                match: ['/bank-cash'],
-            }),
-        nav.masters_expense_categories &&
-            item('Expense Category', '/expense-categories', Percent, {
-                match: ['/expense-categories'],
-            }),
-    ]);
-
-    const supportingMasters = filterItems([
-        nav.masters_document_types &&
-            item('Document Type', '/document-types', FileSearch, {
-                match: ['/document-types'],
-            }),
-    ]);
-
-    const ftlReports = filterItems([
-        nav.broker_reports &&
-            item('FTL Reports', '/broker/reports', FileSearch, {
-                match: ['/broker/reports'],
-            }),
-    ]);
-
-    const partloadReports = filterItems([
-        nav.partload_reports &&
-            item('Partload Reports', '/partload/reports', FileSearch, {
-                match: ['/partload/reports'],
-            }),
-        nav.partload_loading_reports &&
-            item(
-                'Loading Report',
-                '/partload/loading-reports/create',
-                FileSearch,
-                { match: ['/partload/loading-reports'] },
-            ),
-    ]);
-
-    const accountingReports = nav.accounting
+    const accountingRegisters = nav.accounting
         ? filterItems([
               item('Day Book', '/accounting/vouchers', BookOpen, {
                   match: ['/accounting/vouchers'],
               }),
+              accountingRegister('Sales Register', 'sales', Receipt),
+              accountingRegister('Purchase Register', 'purchase', Package),
+              accountingRegister('Payment Register', 'payment', CreditCard),
+              accountingRegister('Receipt Register', 'receipt', Wallet),
+              accountingRegister('Journal Register', 'journal', FileText),
+              accountingRegister('Contra Register', 'contra', Landmark),
+              accountingRegister('Debit Note Register', 'debit_note', FileText),
+              accountingRegister(
+                  'Credit Note Register',
+                  'credit_note',
+                  FileText,
+              ),
+          ])
+        : [];
+
+    const financialStatements = nav.accounting
+        ? filterItems([
               item(
                   'Trial Balance',
                   '/accounting/reports/trial-balance',
@@ -319,9 +272,7 @@ export function buildBranchNavigation(
                       'Cash Flow',
                       '/accounting/reports/cash-flow',
                       FileSearch,
-                      {
-                          match: ['/accounting/reports/cash-flow'],
-                      },
+                      { match: ['/accounting/reports/cash-flow'] },
                   ),
               nav.accounting_financial &&
                   item(
@@ -330,8 +281,76 @@ export function buildBranchNavigation(
                       FileSearch,
                       { match: ['/accounting/reports/funds-flow'] },
                   ),
+              item(
+                  'Outstanding Report',
+                  '/accounting/reports/outstanding',
+                  FileSearch,
+                  { match: ['/accounting/reports/outstanding'] },
+              ),
+              item('Tax Summary', '/accounting/reports/tax-summary', Percent, {
+                  match: ['/accounting/reports/tax-summary'],
+              }),
           ])
         : [];
+
+    const masterItems = filterItems([
+        nav.masters_parties &&
+            item('Party Master', '/parties', Users, { match: ['/parties'] }),
+        nav.masters_drivers &&
+            item('Driver Master', '/drivers', UserCog, { match: ['/drivers'] }),
+        nav.masters_vehicles &&
+            item('Truck Master', '/vehicles', Truck, { match: ['/vehicles'] }),
+        nav.masters_truck_types &&
+            item('Truck Type', '/truck-types', Truck, {
+                match: ['/truck-types'],
+            }),
+        nav.masters_tyre_layouts &&
+            item('Tyre Layout', '/tyre-layouts', Fuel, {
+                match: ['/tyre-layouts'],
+            }),
+        nav.masters_stations &&
+            item('Station Master', '/stations', MapPin, {
+                match: ['/stations'],
+            }),
+        nav.masters_goods_types &&
+            item('Goods Type', '/goods-types', Package, {
+                match: ['/goods-types'],
+            }),
+        nav.masters_package_types &&
+            item('Package Type', '/package-types', Package, {
+                match: ['/package-types'],
+            }),
+        nav.masters_bank_cash &&
+            item('Bank / Cash Account', '/bank-cash', Landmark, {
+                match: ['/bank-cash'],
+            }),
+        nav.masters_expense_categories &&
+            item('Expense Category', '/expense-categories', Percent, {
+                match: ['/expense-categories'],
+            }),
+        nav.masters_document_types &&
+            item('Document Type', '/document-types', FileSearch, {
+                match: ['/document-types'],
+            }),
+    ]);
+
+    const reportItems = filterItems([
+        nav.broker_reports &&
+            item('FTL Reports', '/broker/reports', FileSearch, {
+                match: ['/broker/reports'],
+            }),
+        nav.partload_reports &&
+            item('Partload Reports', '/partload/reports', FileSearch, {
+                match: ['/partload/reports'],
+            }),
+        nav.partload_loading_reports &&
+            item(
+                'Loading Report',
+                '/partload/loading-reports/create',
+                FileSearch,
+                { match: ['/partload/loading-reports'] },
+            ),
+    ]);
 
     const categories: NavCategory[] = [
         {
@@ -391,62 +410,34 @@ export function buildBranchNavigation(
         });
     }
 
-    const masterChildren = [
-        partyMasters.length > 0
-            ? {
-                  id: 'masters-party',
-                  label: 'Party Masters',
-                  items: partyMasters,
-              }
-            : null,
-        vehicleMasters.length > 0
-            ? {
-                  id: 'masters-vehicle',
-                  label: 'Vehicle Masters',
-                  items: vehicleMasters,
-              }
-            : null,
-        operationalMasters.length > 0
-            ? {
-                  id: 'masters-ops',
-                  label: 'Operational Masters',
-                  items: operationalMasters,
-              }
-            : null,
-        financialMasters.length > 0
-            ? {
-                  id: 'masters-finance',
-                  label: 'Financial Masters',
-                  items: financialMasters,
-              }
-            : null,
-        supportingMasters.length > 0
-            ? {
-                  id: 'masters-support',
-                  label: 'Supporting Masters',
-                  items: supportingMasters,
-              }
-            : null,
-    ].filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    if (accountingRegisters.length > 0) {
+        categories.push({
+            id: 'accounting-registers',
+            label: 'Accounting Registers',
+            icon: BookOpen,
+            items: accountingRegisters,
+        });
+    }
 
-    if (masterChildren.length > 0) {
+    if (financialStatements.length > 0) {
+        categories.push({
+            id: 'financial-statements',
+            label: 'Financial Statements',
+            icon: Sheet,
+            items: financialStatements,
+        });
+    }
+
+    if (masterItems.length > 0) {
         categories.push({
             id: 'masters',
             label: 'Masters',
             icon: Users,
-            children: masterChildren,
+            items: masterItems,
         });
     }
 
-    const reportItems = [
-        ...ftlReports,
-        ...partloadReports,
-        ...accountingReports,
-    ];
-
     if (reportItems.length > 0) {
-        // Flat report links (existing tabbed workspaces). Nested report
-        // subcategories would only duplicate the same workspace titles.
         categories.push({
             id: 'reports',
             label: 'Reports',

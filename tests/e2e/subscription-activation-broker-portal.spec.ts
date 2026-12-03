@@ -463,31 +463,19 @@ test.describe
         ).toBeVisible();
 
         await ensureSidebarCategoryExpanded(sidebar, 'Masters');
-        await ensureSidebarCategoryExpanded(sidebar, 'Party Masters');
-        await expect(
-            sidebar.getByRole('link', { name: 'Party Master', exact: true }),
-        ).toBeVisible();
-        await ensureSidebarCategoryExpanded(sidebar, 'Vehicle Masters');
-        await expect(
-            sidebar.getByRole('link', { name: 'Truck Master', exact: true }),
-        ).toBeVisible();
-        await ensureSidebarCategoryExpanded(sidebar, 'Financial Masters');
-        await expect(
-            sidebar.getByRole('link', {
-                name: 'Bank / Cash Account',
-                exact: true,
-            }),
-        ).toBeVisible();
-        await ensureSidebarCategoryExpanded(sidebar, 'Operational Masters');
-        for (const label of ['Station Master', 'Goods Type', 'Package Type']) {
+        for (const label of [
+            'Party Master',
+            'Truck Master',
+            'Bank / Cash Account',
+            'Station Master',
+            'Goods Type',
+            'Package Type',
+            'Document Type',
+        ]) {
             await expect(
                 sidebar.getByRole('link', { name: label, exact: true }),
             ).toBeVisible();
         }
-        await ensureSidebarCategoryExpanded(sidebar, 'Supporting Masters');
-        await expect(
-            sidebar.getByRole('link', { name: 'Document Type', exact: true }),
-        ).toBeVisible();
 
         for (const hiddenLabel of [
             'Driver Assignment',
@@ -795,5 +783,30 @@ test.describe
         const blockedPartload = await operatorPage.goto('/partload/challans');
         expect(blockedPartload?.status()).toBe(403);
         await operatorCtx.close();
+    });
+
+    test('pre-activated OwnFleet, Partload, and Accounting companies show active subscription on management desk', async ({
+        page,
+    }) => {
+        test.setTimeout(90_000);
+
+        await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD);
+        await page.goto('/management/companies', { waitUntil: 'networkidle' });
+        await expect(
+            page.getByRole('heading', { name: /Companies|Workspace/i }).first(),
+        ).toBeVisible({ timeout: 20_000 });
+
+        for (const companyName of [
+            COMPANIES.ownFleet,
+            COMPANIES.partload,
+            COMPANIES.accounting,
+        ]) {
+            const row = page
+                .locator('table tbody tr')
+                .filter({ hasText: companyName })
+                .first();
+            await expect(row).toBeVisible({ timeout: 15_000 });
+            await expect(row.getByText(/active/i)).toBeVisible();
+        }
     });
 });

@@ -17,20 +17,16 @@ export type NavLink = {
     matchQuery?: Record<string, string>;
 };
 
-export type NavSubcategory = {
-    id: string;
-    label: string;
-    items: NavLink[];
-};
-
+/**
+ * Maximum sidebar depth is strictly two levels:
+ * - Level 1: Category (or pinned direct link)
+ * - Level 2: Direct child links (`items`)
+ */
 export type NavCategory = {
     id: string;
     label: string;
     icon?: LucideIcon | null;
-    /** Flat items (no second level). */
-    items?: NavLink[];
-    /** Optional second expandable level (Masters / Reports). */
-    children?: NavSubcategory[];
+    items: NavLink[];
     /** When true, items render directly without a collapsible heading. */
     pinned?: boolean;
 };

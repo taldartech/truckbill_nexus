@@ -114,10 +114,24 @@ export function AppSidebar() {
     const internalPerms = auth.internal_permissions ?? [];
     const activeCompanyId = workspace?.active_company_id ?? null;
     const activeBranchId = workspace?.active_branch_id ?? null;
-    const ownsAnyCompany =
-        workspace?.companies.some((company) => company.is_owner) === true;
+    const ownedCompanies =
+        workspace?.companies.filter((company) => company.is_owner) ?? [];
+    const ownsAnyCompany = ownedCompanies.length > 0;
     const activeCompany =
         workspace?.companies.find((c) => c.id === activeCompanyId) ?? null;
+    const ownerPathCompanyMatch = pathname.match(
+        /^\/management\/companies\/([0-9a-f-]{36})(?:\/|$)/i,
+    );
+    const ownedActiveCompanyId =
+        activeCompanyId &&
+        ownedCompanies.some((company) => company.id === activeCompanyId)
+            ? activeCompanyId
+            : null;
+    const scopedOwnerCompanyId =
+        ownerPathCompanyMatch?.[1] ??
+        ownedActiveCompanyId ??
+        ownedCompanies[0]?.id ??
+        null;
     const inOwnerCompanyDetail =
         isCustomer &&
         ownsAnyCompany &&
@@ -148,9 +162,10 @@ export function AppSidebar() {
         categories = buildBranchNavigation(workspace?.navigation ?? null);
     } else if (resolved.kind === 'owner') {
         navWorkspace = 'owner';
-        scopeId = activeCompanyId;
+        scopeId = scopedOwnerCompanyId;
         categories = buildOwnerNavigation({
             ownsAnyCompany,
+            scopedCompanyId: scopedOwnerCompanyId,
         });
     } else {
         navWorkspace = 'owner';

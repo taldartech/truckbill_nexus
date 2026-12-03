@@ -1,5 +1,5 @@
 import { toUrl } from '@/lib/utils';
-import type { NavCategory, NavLink, NavSubcategory } from '@/navigation/types';
+import type { NavCategory, NavLink } from '@/navigation/types';
 
 type ParsedHref = {
     path: string;
@@ -85,8 +85,6 @@ export function linkMatchScore(
 
     for (const prefix of prefixes) {
         if (prefix !== '/' && pathname.startsWith(`${prefix}/`)) {
-            // Query-scoped links should not claim unrelated subpages via prefix
-            // unless the query also matches (already enforced above when required).
             if (hasRequiredQuery && !queryOk) {
                 continue;
             }
@@ -146,14 +144,8 @@ export function resolveActiveHref(
     };
 
     for (const category of categories) {
-        for (const link of category.items ?? []) {
+        for (const link of category.items) {
             consider(link);
-        }
-
-        for (const child of category.children ?? []) {
-            for (const link of child.items) {
-                consider(link);
-            }
         }
     }
 
@@ -169,24 +161,7 @@ export function categoryContainsActive(
         return false;
     }
 
-    const links = [
-        ...(category.items ?? []),
-        ...(category.children ?? []).flatMap((child) => child.items),
-    ];
-
-    return links.some((link) => isLinkActive(link, pathname, activeHref));
-}
-
-export function subcategoryContainsActive(
-    subcategory: NavSubcategory,
-    activeHref: string | null,
-    pathname: string,
-): boolean {
-    if (activeHref === null) {
-        return false;
-    }
-
-    return subcategory.items.some((link) =>
+    return category.items.some((link) =>
         isLinkActive(link, pathname, activeHref),
     );
 }

@@ -636,7 +636,6 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
             }),
         ).toBeVisible();
         await ensureSidebarCategoryExpanded(sidebar, 'Masters');
-        await ensureSidebarCategoryExpanded(sidebar, 'Vehicle Masters');
         await expect(
             sidebar.getByRole('link', { name: 'Tyre Layout', exact: true }),
         ).toBeVisible();

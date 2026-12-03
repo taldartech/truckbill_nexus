@@ -49,11 +49,11 @@ final class CommunicationTemplateController extends Controller
                 'approval_status' => $row->approval_status,
                 'version' => $row->version,
                 'is_active' => $row->is_active,
+                'update_url' => $canManage ? route('admin.communication-templates.update', $row) : null,
             ])->values(),
             'channels' => ['in_app', 'email', 'sms', 'whatsapp'],
             'urls' => [
                 'store' => $canManage ? route('admin.communication-templates.store') : null,
-                'update' => $canManage ? route('admin.communication-templates.update') : null,
             ],
         ]);
     }

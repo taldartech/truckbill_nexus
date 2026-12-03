@@ -15,6 +15,7 @@ use App\Models\Company;
 use App\Models\NotificationPreference;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,9 +28,9 @@ final class OwnerCommunicationSettingsController extends Controller
         private readonly CompanyAccessService $access,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, ?Company $company = null): Response
     {
-        $company = $this->resolveExplicitCompany($request);
+        $company = $this->resolveExplicitCompany($request, $company);
         $this->authorizeOwnerPanel($request, $company, $this->access);
 
         $events = CommunicationEvent::query()->where('is_active', true)->orderBy('code')->get();
@@ -95,9 +96,9 @@ final class OwnerCommunicationSettingsController extends Controller
         ]);
     }
 
-    public function savePreferences(Request $request): RedirectResponse
+    public function savePreferences(Request $request, ?Company $company = null): RedirectResponse
     {
-        $company = $this->resolveExplicitCompany($request);
+        $company = $this->resolveExplicitCompany($request, $company);
         $user = $this->authorizeOwnerPanel($request, $company, $this->access)['user'];
 
         $validated = $request->validate([
@@ -124,14 +125,25 @@ final class OwnerCommunicationSettingsController extends Controller
             ->with('success', 'Notification preferences saved.');
     }
 
-    private function resolveExplicitCompany(Request $request): Company
+    private function resolveExplicitCompany(Request $request, ?Company $routeModel = null): Company
     {
+        if ($routeModel instanceof Company) {
+            return $routeModel;
+        }
+
         $company = $request->route('company');
         if ($company instanceof Company) {
             return $company;
         }
 
-        $companyId = (string) $request->query('company', '');
+        $companyId = is_string($company) && $company !== ''
+            ? $company
+            : (string) $request->query('company', '');
+
+        if ($companyId === '' || ! Str::isUuid($companyId)) {
+            abort(404);
+        }
+
         $model = Company::query()->find($companyId);
         if ($model === null) {
             abort(404);

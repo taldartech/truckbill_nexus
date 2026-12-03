@@ -215,13 +215,6 @@ test.describe('Book Balance, Broker Driver Master, and Voucher Blank Amount Defa
         if ((await masters.getAttribute('data-state')) !== 'open') {
             await masters.click();
         }
-        const partyMasters = sidebar.getByRole('button', {
-            name: 'Party Masters',
-            exact: true,
-        });
-        if ((await partyMasters.getAttribute('data-state')) !== 'open') {
-            await partyMasters.click();
-        }
         await expect(
             sidebar.getByRole('link', { name: 'Driver Master', exact: true }),
         ).toBeVisible({ timeout: 15_000 });

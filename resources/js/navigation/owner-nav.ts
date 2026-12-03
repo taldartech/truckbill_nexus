@@ -1,10 +1,12 @@
 import {
     Building2,
+    Coins,
     CreditCard,
     FileSearch,
     FileText,
     GitBranch,
     LayoutDashboard,
+    MessageSquare,
     Package,
     Receipt,
     Settings,
@@ -21,12 +23,19 @@ function item(
     return { title, href, icon, match };
 }
 
+function filterItems(
+    items: Array<NavLink | null | false | undefined>,
+): NavLink[] {
+    return items.filter((entry): entry is NavLink => Boolean(entry));
+}
+
 /**
- * Authoritative Owner Panel navigation — global lists and explicit-company URLs.
- * No workspace company session is required for administration.
+ * Authoritative Owner Panel navigation — two levels maximum, global lists and
+ * explicit-company URLs. No operational Company session is required.
  */
 export function buildOwnerNavigation(options: {
     ownsAnyCompany: boolean;
+    scopedCompanyId?: string | null;
 }): NavCategory[] {
     if (!options.ownsAnyCompany) {
         return [
@@ -43,7 +52,92 @@ export function buildOwnerNavigation(options: {
         ];
     }
 
-    return [
+    const companyId = options.scopedCompanyId ?? null;
+    const companyPrefix = companyId
+        ? `/management/companies/${companyId}`
+        : null;
+
+    const subscriptionItems = filterItems([
+        item('Subscriptions', '/management/subscriptions', CreditCard, [
+            '/management/subscriptions',
+        ]),
+        item(
+            'Modules & Add-ons',
+            companyPrefix
+                ? `${companyPrefix}/subscription/purchase`
+                : '/management/subscription/purchase',
+            Package,
+            [
+                '/management/subscription/purchase',
+                ...(companyPrefix
+                    ? [
+                          `${companyPrefix}/subscription/purchase`,
+                          `${companyPrefix}/subscription/checkout`,
+                      ]
+                    : []),
+            ],
+        ),
+        companyPrefix !== null
+            ? item(
+                  'Service Credits',
+                  `${companyPrefix}/subscription/credits`,
+                  Coins,
+                  [
+                      `${companyPrefix}/subscription/credits`,
+                      '/management/subscription/credits',
+                  ],
+              )
+            : null,
+        companyPrefix !== null
+            ? item(
+                  'Payment History',
+                  `${companyPrefix}/subscription/payments`,
+                  Receipt,
+                  [
+                      `${companyPrefix}/subscription/payments`,
+                      '/management/subscription/payments',
+                  ],
+              )
+            : null,
+        companyPrefix !== null
+            ? item(
+                  'Subscription Invoices',
+                  `${companyPrefix}/subscription/invoices`,
+                  FileText,
+                  [
+                      `${companyPrefix}/subscription/invoices`,
+                      '/management/subscription/invoices',
+                  ],
+              )
+            : null,
+    ]);
+
+    const configItems = filterItems([
+        companyPrefix !== null
+            ? item('Company Settings', `${companyPrefix}/settings`, Settings, [
+                  `${companyPrefix}/settings`,
+                  '/management/company/settings',
+              ])
+            : null,
+        companyPrefix !== null
+            ? item(
+                  'Print Templates',
+                  `${companyPrefix}/print-templates`,
+                  FileText,
+                  [`${companyPrefix}/print-templates`],
+              )
+            : null,
+        companyPrefix !== null
+            ? item(
+                  'Communication Settings',
+                  `${companyPrefix}/communication-settings`,
+                  MessageSquare,
+                  [`${companyPrefix}/communication-settings`],
+              )
+            : null,
+    ]);
+
+    const categories: NavCategory[] = [
         {
             id: 'overview',
             label: 'Overview',
@@ -60,11 +154,11 @@ export function buildOwnerNavigation(options: {
                 ]),
                 item('Branches', '/management/branches', GitBranch, [
                     '/management/branches',
-                    '/management/companies/',
+                    ...(companyPrefix ? [`${companyPrefix}/branches`] : []),
                 ]),
                 item('Users', '/management/users', Users, [
                     '/management/users',
-                    '/management/companies/',
+                    ...(companyPrefix ? [`${companyPrefix}/users`] : []),
                 ]),
             ],
         },
@@ -72,51 +166,30 @@ export function buildOwnerNavigation(options: {
             id: 'subscription',
             label: 'Subscription & Billing',
             icon: CreditCard,
-            items: [
-                item('Subscriptions', '/management/subscriptions', CreditCard, [
-                    '/management/subscriptions',
-                    '/management/companies/',
-                ]),
-                item(
-                    'Modules & Add-ons',
-                    '/management/subscription/purchase',
-                    Package,
-                    [
-                        '/management/subscription/purchase',
-                        '/management/companies/',
-                    ],
-                ),
-                item('Payment History', '/management/subscriptions', Receipt, [
-                    '/management/subscriptions',
-                    '/management/companies/',
-                ]),
-            ],
+            items: subscriptionItems,
         },
-        {
+    ];
+
+    if (configItems.length > 0) {
+        categories.push({
             id: 'configuration',
             label: 'Configuration',
             icon: Settings,
-            items: [
-                item('Company Settings', '/management/companies', Settings, [
-                    '/management/companies/',
-                    '/settings',
-                ]),
-                item('Print Templates', '/management/companies', FileText, [
-                    '/management/companies/',
-                    '/print-templates',
-                ]),
-            ],
-        },
-        {
-            id: 'administration',
-            label: 'Administration',
-            icon: FileSearch,
-            items: [
-                item('Audit Logs', '/management/audit', FileSearch, [
-                    '/management/audit',
-                    '/management/companies/',
-                ]),
-            ],
-        },
-    ];
+            items: configItems,
+        });
+    }
+
+    categories.push({
+        id: 'reports-audit',
+        label: 'Reports & Audit',
+        icon: FileSearch,
+        items: [
+            item('Audit History', '/management/audit', FileSearch, [
+                '/management/audit',
+                ...(companyPrefix ? [`${companyPrefix}/audit`] : []),
+            ]),
+        ],
+    });
+
+    return categories;
 }

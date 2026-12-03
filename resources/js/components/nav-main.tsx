@@ -17,7 +17,6 @@ import {
     categoryContainsActive,
     isLinkActive,
     resolveActiveHref,
-    subcategoryContainsActive,
 } from '@/navigation/active';
 import { navStyles } from '@/navigation/nav-styles';
 import type { NavCategory, NavLink, NavWorkspace } from '@/navigation/types';
@@ -29,7 +28,7 @@ type NavMainProps = {
     scopeId?: string | null;
 };
 
-type NavDepth = 'primary' | 'child' | 'nested';
+type NavDepth = 'primary' | 'child';
 
 function NavLinkButton({
     link,
@@ -44,17 +43,9 @@ function NavLinkButton({
 }) {
     const Icon = link.icon;
     const className =
-        depth === 'primary'
-            ? navStyles.primaryLink
-            : depth === 'child'
-              ? navStyles.childLink
-              : navStyles.nestedLink;
+        depth === 'primary' ? navStyles.primaryLink : navStyles.childLink;
     const iconClass =
-        depth === 'primary'
-            ? navStyles.primaryIcon
-            : depth === 'child'
-              ? navStyles.childIcon
-              : 'size-3.5 shrink-0 opacity-75';
+        depth === 'primary' ? navStyles.primaryIcon : navStyles.childIcon;
 
     return (
         <li className="min-w-0 list-none">
@@ -62,6 +53,7 @@ function NavLinkButton({
                 href={link.href}
                 prefetch
                 data-active={active ? 'true' : 'false'}
+                data-nav-depth={depth === 'primary' ? '1' : '2'}
                 className={className}
                 title={link.title}
             >
@@ -81,23 +73,30 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
     const pathname = pathPart;
     const search = queryPart ? `?${queryPart}` : '';
     const activeHref = resolveActiveHref(categories, pathname, search);
-    const { isExpanded, setExpanded, isSubExpanded, setSubExpanded } =
-        useNavExpansion({
-            workspace,
-            scopeId,
-            categories,
-            activeHref,
-            pathname,
-        });
+    const { isExpanded, setExpanded } = useNavExpansion({
+        workspace,
+        scopeId,
+        categories,
+        activeHref,
+        pathname,
+    });
 
     return (
         <>
             {categories.map((category) => {
+                if (category.items.length === 0) {
+                    return null;
+                }
+
                 if (category.pinned) {
                     return (
-                        <SidebarGroup key={category.id} className="px-2 py-1">
+                        <SidebarGroup
+                            key={category.id}
+                            className="px-2 py-1"
+                            data-nav-category={category.id}
+                        >
                             <ul className="flex flex-col gap-0.5">
-                                {(category.items ?? []).map((link) => (
+                                {category.items.map((link) => (
                                     <NavLinkButton
                                         key={`${category.id}-${link.title}`}
                                         link={link}
@@ -124,17 +123,14 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
                 const CategoryIcon = category.icon;
 
                 if (collapsed) {
-                    const firstLink =
-                        category.items?.[0] ??
-                        category.children?.[0]?.items[0] ??
-                        null;
-
-                    if (!firstLink) {
-                        return null;
-                    }
+                    const firstLink = category.items[0];
 
                     return (
-                        <SidebarGroup key={category.id} className="px-2 py-0.5">
+                        <SidebarGroup
+                            key={category.id}
+                            className="px-2 py-0.5"
+                            data-nav-category={category.id}
+                        >
                             <SidebarMenu>
                                 <SidebarMenuItem>
                                     <SidebarMenuButton
@@ -161,7 +157,11 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
                 }
 
                 return (
-                    <SidebarGroup key={category.id} className="px-2 py-0.5">
+                    <SidebarGroup
+                        key={category.id}
+                        className="px-2 py-0.5"
+                        data-nav-category={category.id}
+                    >
                         <Collapsible
                             open={open}
                             onOpenChange={(next) =>
@@ -169,6 +169,7 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
                             }
                         >
                             <CollapsibleTrigger
+                                data-nav-depth="1"
                                 className={cn(
                                     navStyles.categoryTrigger,
                                     hasActive &&
@@ -196,7 +197,7 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
 
                             <CollapsibleContent>
                                 <ul className={navStyles.childList}>
-                                    {(category.items ?? []).map((link) => (
+                                    {category.items.map((link) => (
                                         <NavLinkButton
                                             key={`${category.id}-${link.title}`}
                                             link={link}
@@ -209,85 +210,6 @@ export function NavMain({ categories, workspace, scopeId }: NavMainProps) {
                                             )}
                                         />
                                     ))}
-
-                                    {(category.children ?? []).map((child) => {
-                                        const subOpen = isSubExpanded(child.id);
-                                        const subActive =
-                                            subcategoryContainsActive(
-                                                child,
-                                                activeHref,
-                                                pathname,
-                                            );
-
-                                        return (
-                                            <li
-                                                key={child.id}
-                                                className="min-w-0 list-none"
-                                            >
-                                                <Collapsible
-                                                    open={subOpen}
-                                                    onOpenChange={(next) =>
-                                                        setSubExpanded(
-                                                            child.id,
-                                                            next,
-                                                        )
-                                                    }
-                                                >
-                                                    <CollapsibleTrigger
-                                                        className={cn(
-                                                            navStyles.nestedTrigger,
-                                                            subActive &&
-                                                                navStyles.nestedTriggerActive,
-                                                        )}
-                                                    >
-                                                        <span className="min-w-0 flex-1 truncate text-left">
-                                                            {child.label}
-                                                        </span>
-                                                        {subOpen ? (
-                                                            <ChevronDown
-                                                                className={
-                                                                    navStyles.nestedChevron
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            <ChevronRight
-                                                                className={
-                                                                    navStyles.nestedChevron
-                                                                }
-                                                            />
-                                                        )}
-                                                    </CollapsibleTrigger>
-                                                    <CollapsibleContent>
-                                                        <ul
-                                                            className={
-                                                                navStyles.nestedList
-                                                            }
-                                                        >
-                                                            {child.items.map(
-                                                                (link) => (
-                                                                    <NavLinkButton
-                                                                        key={`${child.id}-${link.title}`}
-                                                                        link={
-                                                                            link
-                                                                        }
-                                                                        depth="nested"
-                                                                        showIcon={
-                                                                            false
-                                                                        }
-                                                                        active={isLinkActive(
-                                                                            link,
-                                                                            pathname,
-                                                                            activeHref,
-                                                                        )}
-                                                                    />
-                                                                ),
-                                                            )}
-                                                        </ul>
-                                                    </CollapsibleContent>
-                                                </Collapsible>
-                                            </li>
-                                        );
-                                    })}
                                 </ul>
                             </CollapsibleContent>
                         </Collapsible>

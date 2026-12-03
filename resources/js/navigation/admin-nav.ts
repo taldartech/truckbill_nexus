@@ -6,6 +6,7 @@ import {
     LayoutDashboard,
     LifeBuoy,
     MapPin,
+    MessageSquare,
     Package,
     Percent,
     Receipt,
@@ -40,8 +41,8 @@ function filterItems(
 }
 
 /**
- * Authoritative Internal Admin navigation. Permission-gated; empty categories
- * are omitted by the caller when item arrays are empty.
+ * Authoritative Internal Admin navigation (maximum two levels).
+ * Permission-gated; empty categories are never added.
  */
 export function buildAdminNavigation(options: {
     isSuperAdmin: boolean;
@@ -62,10 +63,9 @@ export function buildAdminNavigation(options: {
 
     const crm = filterItems([
         has('internal.crm.view', 'internal.crm.manage') &&
-            item('Leads', '/admin/crm/leads', LifeBuoy, [
-                '/admin/crm/leads',
-                '/admin/crm',
-            ]),
+            item('CRM Overview', '/admin/crm', LayoutDashboard, ['/admin/crm']),
+        has('internal.crm.view', 'internal.crm.manage') &&
+            item('Leads', '/admin/crm/leads', LifeBuoy, ['/admin/crm/leads']),
         has('internal.crm.view', 'internal.crm.manage') &&
             item('Support Tickets', '/admin/crm/tickets', Ticket, [
                 '/admin/crm/tickets',
@@ -104,7 +104,45 @@ export function buildAdminNavigation(options: {
         });
     }
 
-    const billing = filterItems([
+    const productCatalogue = filterItems([
+        has(
+            'internal.subscription_billing.view',
+            'internal.subscription_billing.manage',
+            'internal.crm.view',
+        ) &&
+            item('Catalogue & Plans', subscriptionCatalogue.url(), Package, [
+                '/admin/subscription-catalogue',
+            ]),
+        has(
+            'internal.subscription_billing.view',
+            'internal.subscription_billing.manage',
+            'internal.crm.view',
+        ) &&
+            item(
+                'Pricing Simulator',
+                subscriptionCalculator.url(),
+                Calculator,
+                ['/admin/subscription-calculator'],
+            ),
+        has(
+            'internal.subscription_promos.view',
+            'internal.subscription_promos.manage',
+        ) &&
+            item('Discounts & Promos', '/admin/subscription-promo-codes', Tag, [
+                '/admin/subscription-promo-codes',
+            ]),
+    ]);
+
+    if (productCatalogue.length > 0) {
+        categories.push({
+            id: 'product-catalogue',
+            label: 'Product Catalogue',
+            icon: Package,
+            items: productCatalogue,
+        });
+    }
+
+    const finance = filterItems([
         has(
             'internal.subscription_billing.view',
             'internal.subscription_billing.manage',
@@ -123,73 +161,57 @@ export function buildAdminNavigation(options: {
                 '/admin/billing-profiles',
                 '/admin/billing-profile',
             ]),
-        has(
-            'internal.subscription_billing.view',
-            'internal.subscription_billing.manage',
-            'internal.crm.view',
-        ) &&
-            item('Module Configuration', subscriptionCatalogue.url(), Package, [
-                '/admin/subscription-catalogue',
-            ]),
-        has(
-            'internal.subscription_billing.view',
-            'internal.subscription_billing.manage',
-            'internal.crm.view',
-        ) &&
-            item(
-                'Subscription Calculator',
-                subscriptionCalculator.url(),
-                Calculator,
-                ['/admin/subscription-calculator'],
-            ),
-        has(
-            'internal.subscription_promos.view',
-            'internal.subscription_promos.manage',
-        ) &&
-            item('Promo Codes', '/admin/subscription-promo-codes', Tag, [
-                '/admin/subscription-promo-codes',
-            ]),
     ]);
 
-    if (billing.length > 0) {
+    if (finance.length > 0) {
         categories.push({
-            id: 'billing',
-            label: 'Billing & Finance',
+            id: 'finance',
+            label: 'Finance',
             icon: CreditCard,
-            items: billing,
+            items: finance,
         });
     }
 
-    categories.push({
-        id: 'system',
-        label: 'System Configuration',
-        icon: Settings,
-        items: [
-            item('GST Rules', gstRates.url(), Percent, ['/admin/gst-rates']),
-            item('TDS Rules', tdsRules.url(), Receipt, ['/admin/tds-rules']),
-            item('State Master', '/admin/states', MapPin, ['/admin/states']),
-            item('City Master', '/admin/cities', MapPin, [
-                '/admin/cities',
-                '/admin/locations',
+    const communications = filterItems([
+        has('internal.settings.manage') &&
+            item('Templates', '/admin/communication-templates', MessageSquare, [
+                '/admin/communication-templates',
             ]),
-        ],
-    });
+    ]);
 
-    const administration = filterItems([
+    if (communications.length > 0) {
+        categories.push({
+            id: 'communications',
+            label: 'Communications',
+            icon: MessageSquare,
+            items: communications,
+        });
+    }
+
+    const systemAdmin = filterItems([
         has('internal.users.view', 'internal.users.manage') &&
-            item('Internal Team', admin.internalUsers.index.url(), UserCog, [
+            item('Internal Users', admin.internalUsers.index.url(), UserCog, [
                 '/admin/internal-users',
             ]),
         has('internal.settings.view', 'internal.settings.manage') &&
-            item('Permissions', '/admin/roles', Settings, ['/admin/roles']),
+            item('Roles & Permissions', '/admin/roles', Settings, [
+                '/admin/roles',
+            ]),
+        item('Tax — GST Rules', gstRates.url(), Percent, ['/admin/gst-rates']),
+        item('Tax — TDS Rules', tdsRules.url(), Receipt, ['/admin/tds-rules']),
+        item('State Master', '/admin/states', MapPin, ['/admin/states']),
+        item('City Master', '/admin/cities', MapPin, [
+            '/admin/cities',
+            '/admin/locations',
+        ]),
     ]);
 
-    if (administration.length > 0) {
+    if (systemAdmin.length > 0) {
         categories.push({
-            id: 'administration',
-            label: 'Administration',
-            icon: UserCog,
-            items: administration,
+            id: 'system',
+            label: 'System Administration',
+            icon: Settings,
+            items: systemAdmin,
         });
     }
 
