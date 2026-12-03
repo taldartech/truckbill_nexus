@@ -178,7 +178,7 @@ class SubscriptionCalculatorController extends Controller
             'tenure' => ['required', 'string', 'max:64'],
             'mode' => ['nullable', Rule::in(['initial', 'renewal', 'upgrade'])],
             'as_of_date' => ['nullable', 'date'],
-            'company_id' => ['nullable', 'uuid'],
+            'simulated_company_id' => ['nullable', 'uuid'],
             'catalogue_version_id' => ['nullable', 'uuid'],
             'total_branches' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'total_users' => ['nullable', 'integer', 'min:0', 'max:100000'],

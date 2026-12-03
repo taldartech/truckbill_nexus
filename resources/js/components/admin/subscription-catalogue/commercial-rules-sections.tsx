@@ -1782,14 +1782,19 @@ export function CatalogueVersionsSection({
                                 <span className="font-medium">{v.name}</span>
                                 <Badge
                                     variant={
-                                        v.is_active
+                                        v.is_live
                                             ? 'default'
-                                            : v.status === 'draft'
+                                            : v.status === 'draft' ||
+                                                v.is_scheduled
                                               ? 'secondary'
                                               : 'outline'
                                     }
                                 >
-                                    {v.is_active ? 'Live Published' : v.status}
+                                    {v.is_live
+                                        ? 'Live Published'
+                                        : v.is_scheduled
+                                          ? 'Scheduled'
+                                          : v.status}
                                 </Badge>
                                 {inspectedCatalogueId === v.id ? (
                                     <Badge variant="outline">

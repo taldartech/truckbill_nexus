@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,12 +18,13 @@ class SubscriptionCatalogueSeeder extends Seeder
     public function run(): void
     {
         $now = now()->subSecond();
+        $baselineEffectiveFrom = CarbonImmutable::create(2026, 1, 1, 0, 0, 0, 'UTC');
         $version = SubscriptionCatalogueVersion::query()->firstOrCreate(
             ['code' => 'v2026-initial'],
             [
                 'id' => (string) Str::uuid(),
                 'name' => 'Initial Phase 3 catalogue',
-                'effective_from' => $now,
+                'effective_from' => $baselineEffectiveFrom,
                 'is_active' => true,
                 'status' => SubscriptionCatalogueVersion::STATUS_PUBLISHED,
             ],

@@ -32,6 +32,7 @@ final class SubscriptionCalculatorService
      *     tenure?: string|null,
      *     mode?: string|null,
      *     as_of_date?: string|null,
+     *     simulated_company_id?: string|null,
      *     company_id?: string|null,
      *     catalogue_version_id?: string|null,
      *     total_branches?: int|null,
@@ -132,8 +133,9 @@ final class SubscriptionCalculatorService
             'skip_quote_persist' => true,
         ];
 
-        $company = ! empty($requirements['company_id'])
-            ? Company::query()->find((string) $requirements['company_id'])
+        $companyId = $requirements['simulated_company_id'] ?? $requirements['company_id'] ?? null;
+        $company = ! empty($companyId)
+            ? Company::query()->find((string) $companyId)
             : null;
 
         if ($company !== null) {

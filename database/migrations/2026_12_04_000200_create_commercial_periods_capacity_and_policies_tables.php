@@ -34,7 +34,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['subscription_plan_id', 'billing_period_code'], 'sub_plan_period_unique');
-            $table->foreign('subscription_plan_id')
+            $table->foreign('subscription_plan_id', 'sub_plan_pp_plan_fk')
                 ->references('id')
                 ->on('subscription_plans')
                 ->cascadeOnDelete();
@@ -49,7 +49,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['subscription_addon_id', 'billing_period_code'], 'sub_addon_period_unique');
-            $table->foreign('subscription_addon_id')
+            $table->foreign('subscription_addon_id', 'sub_addon_pp_addon_fk')
                 ->references('id')
                 ->on('subscription_addons')
                 ->cascadeOnDelete();
@@ -75,7 +75,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['catalogue_version_id', 'code'], 'sub_cap_rule_ver_code_unique');
-            $table->foreign('catalogue_version_id')
+            $table->foreign('catalogue_version_id', 'sub_cap_rule_cat_ver_fk')
                 ->references('id')
                 ->on('subscription_catalogue_versions')
                 ->cascadeOnDelete();

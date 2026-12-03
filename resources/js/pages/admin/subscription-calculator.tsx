@@ -275,7 +275,7 @@ export default function SubscriptionCalculator({
                     tenure: inputs.tenure,
                     mode: inputs.mode,
                     as_of_date: inputs.as_of_date || null,
-                    company_id: inputs.company_id || null,
+                    simulated_company_id: inputs.company_id || null,
                     catalogue_version_id: inputs.catalogue_version_id || null,
                     total_branches: toInt(inputs.total_branches),
                     total_users: toInt(inputs.total_users),

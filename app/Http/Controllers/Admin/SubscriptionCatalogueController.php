@@ -118,6 +118,12 @@ class SubscriptionCatalogueController extends Controller
                 'name' => $v->name,
                 'status' => $v->status ?? ($v->is_active ? 'published' : 'archived'),
                 'is_active' => (bool) $v->is_active,
+                'is_live' => $activeCatalogue !== null && $v->id === $activeCatalogue->id,
+                'is_scheduled' => (bool) $v->is_active
+                    && $v->status === SubscriptionCatalogueVersion::STATUS_PUBLISHED
+                    && $v->effective_from !== null
+                    && $v->effective_from->isFuture()
+                    && ($activeCatalogue === null || $v->id !== $activeCatalogue->id),
                 'effective_from' => $v->effective_from?->toDateString(),
                 'published_at' => $v->published_at?->toIso8601String(),
                 'publish_remark' => $v->publish_remark,

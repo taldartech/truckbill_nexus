@@ -107,6 +107,8 @@ export type CatalogueVersionSummary = {
     name: string;
     status: string;
     is_active: boolean;
+    is_live?: boolean;
+    is_scheduled?: boolean;
     effective_from: string | null;
     published_at: string | null;
     publish_remark: string | null;
