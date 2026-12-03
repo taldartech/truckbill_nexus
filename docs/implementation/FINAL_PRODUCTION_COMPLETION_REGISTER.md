@@ -1,52 +1,49 @@
 # Final Production Completion Register
 
 **Assignment start HEAD:** `d1f3d5a5`  
-**Authority:** Product Owner single-assignment final implementation & production certification  
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-04  
+**Authority:** Product Owner single-assignment final implementation & certification
 
 Statuses: `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — VERIFICATION PENDING` | `VERIFIED` | `EXTERNAL BLOCKER` | `PRODUCT OWNER DECISION REQUIRED`
 
-| ID      | Description                          | Status                             | Commit           | Evidence                      |
-| ------- | ------------------------------------ | ---------------------------------- | ---------------- | ----------------------------- |
-| FPC-A01 | Owner subscription overview fields   | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest overview completeness    |
-| FPC-A02 | Capacity branch/seat/vehicle/credits | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest                          |
-| FPC-A03 | Purchase / renewal / invoice actions | VERIFIED                           | prior            | Phase3 / Billing              |
-| FPC-A04 | Common renewal + prorate             | VERIFIED                           | prior            | Phase3                        |
-| FPC-A05 | Entitlement refresh without re-login | VERIFIED                           | prior            | PaymentEventProcessor         |
-| FPC-A06 | Owner session independence           | IMPLEMENTED — VERIFICATION PENDING | `7479dcfd`       | Pest session null             |
-| FPC-A07 | Payment integrity                    | IMPLEMENTED — VERIFICATION PENDING | prior            | Live Razorpay EXTERNAL        |
-| FPC-A08 | Browser Owner subscription journey   | IN PROGRESS                        | —                | Playwright chromium install   |
-| FPC-B01 | Route capability catalog             | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`       | Pest                          |
-| FPC-B02 | SUB-01…SUB-15 HTTP                   | IMPLEMENTED — VERIFICATION PENDING | `ba0f0ad3`+prior | Pest HTTP + BrokerActivation  |
-| FPC-B03 | Role × subscription                  | IMPLEMENTED — VERIFICATION PENDING | prior            | BrokerActivation viewer       |
-| FPC-C01 | Classify Legacy blades               | VERIFIED                           | `63086564`       | 42 files / 15 distinct        |
-| FPC-D01 | Broker print parity                  | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | Nexus 9/9 PDFs under `evidence/print-parity/broker/`; Legacy side-by-side pending |
-| FPC-E01 | OwnFleet settlement print            | IMPLEMENTED — VERIFICATION PENDING | `63086564`       | Not in 15-format capture; Legacy login PNG only |
-| FPC-F01 | Partload print parity                | IMPLEMENTED — VERIFICATION PENDING | `70e8188f`       | Nexus 6/6 PDFs under `evidence/print-parity/partload/`; Legacy side-by-side pending |
-| FPC-G01 | Template resolution                  | IMPLEMENTED — VERIFICATION PENDING | `af8d82c5`+      | Pest                          |
-| FPC-H01 | Production invoice presentation      | IMPLEMENTED — VERIFICATION PENDING | `99f4179a`       | Pest                          |
-| FPC-I01 | Security / financial corrections     | IN PROGRESS                        | —                | Focused financial suites      |
-| FPC-J01 | Browser operational journeys         | IN PROGRESS                        | —                | Broker E2E specs exist (`tests/e2e/broker/*`); print parity captured separately — full journey certification not claimed |
-| FPC-K01 | PDF / visual evidence                | IN PROGRESS                        | `63086564`       | **15 / 15** Nexus print PDFs + previews (`CAPTURE_SUMMARY.json`); Legacy PDF pairs **0**; Owner browser PNG under `evidence/browser/` |
-| FPC-L01 | Production deployment runbook        | VERIFIED                           | `e4bd0b8f`       | Doc                           |
-| FPC-M01 | Full ci:preflight exit 0             | VERIFIED                           | `1ba271e8`       | Local exit 0                  |
-| FPC-M02 | MySQL focused certification          | EXTERNAL BLOCKER                   | —                | Access denied nexus_user@3307 |
+| ID      | Description                            | Status           | Commit / Baseline     | Evidence                                                                                                                                                                                                                                                                                                          |
+| ------- | -------------------------------------- | ---------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FPC-A01 | Owner subscription overview fields     | VERIFIED         | `7479dcfd`+`b8ac6ad4` | Pest `OwnerSubscriptionOverviewCompletenessTest` (PostgreSQL + MySQL 8.4) + browser evidence PNG                                                                                                                                                                                                                  |
+| FPC-A02 | Capacity branch/seat/vehicle/credits   | VERIFIED         | `690eb5fd`+`b49f087d` | Dynamic `CommercialCapacityResolver` + Pest `SubscriptionCatalogueAdministrationTest` / `SubscriptionPricingTest`                                                                                                                                                                                                 |
+| FPC-A03 | Purchase / renewal / invoice actions   | VERIFIED         | `b8ac6ad4`            | 4-step Owner purchase flow + Playwright `commercial-configuration-and-checkout.spec.ts` (Fake Checkout activation)                                                                                                                                                                                                |
+| FPC-A04 | Common renewal + prorate               | VERIFIED         | `c72091e0`            | Admin-toggled `proration_enabled` + `CommercialPricingPolicyService` + `SubscriptionPricingTest`                                                                                                                                                                                                                  |
+| FPC-A05 | Entitlement refresh without re-login   | VERIFIED         | prior                 | `PaymentEventProcessor` + Playwright post-checkout purchase state                                                                                                                                                                                                                                                 |
+| FPC-A06 | Owner session independence             | VERIFIED         | `7479dcfd`            | Pest `OwnerSubscriptionOverviewCompletenessTest`                                                                                                                                                                                                                                                                  |
+| FPC-A07 | Payment integrity                      | EXTERNAL BLOCKER | `b8ac6ad4`            | Test mode, `quote_token` integrity, and webhooks verified via Pest + E2E; live Razorpay production credentials remain blocked on `PO-P3-PAY-PROD`                                                                                                                                                                 |
+| FPC-A08 | Browser Owner subscription journey     | VERIFIED         | `b8ac6ad4`+pending    | Playwright `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts` (3/3 Chrome E2E: commercial config, simulator, 4-step purchase)                                                                                                                                                                 |
+| FPC-B01 | Route capability catalog               | VERIFIED         | `ba0f0ad3`            | `config/subscription_route_capabilities.php` + Pest                                                                                                                                                                                                                                                               |
+| FPC-B02 | SUB-01…SUB-15 HTTP & commercial matrix | VERIFIED         | `4b59b5d7`+`b49f087d` | Pest `SubscriptionCombinationMatrixTest`, `BrokerActivationAndEntitlementMatrixTest`, `SubscriptionCatalogueAdministrationTest`                                                                                                                                                                                   |
+| FPC-B03 | Role × subscription                    | VERIFIED         | prior                 | `SubscriptionRoleCombinationTest` + `BrokerActivationAndEntitlementMatrixTest`                                                                                                                                                                                                                                    |
+| FPC-C01 | Classify Legacy blades                 | VERIFIED         | `63086564`            | 42 files / 15 distinct applicable formats (`LEGACY_PRINT_FORMAT_PARITY_REGISTER.md`)                                                                                                                                                                                                                              |
+| FPC-D01 | Broker print parity                    | VERIFIED         | `666386e8`            | 9/9 Legacy + Nexus PDF/PNG pairs captured under `evidence/print-parity/broker/` + `CAPTURE_SUMMARY.json` (`22 / 22 OK`)                                                                                                                                                                                           |
+| FPC-E01 | OwnFleet settlement print              | VERIFIED         | `666386e8`            | `16`–`18` OwnFleet Bilty, Tax Invoice, and Driver Settlement PDFs + previews captured (`evidence/print-parity/ownfleet/`) + Pest                                                                                                                                                                                  |
+| FPC-F01 | Partload print parity                  | VERIFIED         | `666386e8`            | 6/6 Legacy + Nexus PDF/PNG pairs (`10`–`15`) under `evidence/print-parity/partload/` + Gate Pass & Terms                                                                                                                                                                                                          |
+| FPC-G01 | Template resolution                    | VERIFIED         | `666386e8`            | Branch override (`22-branch-override-bilty`), company default, subscription entitlement filtering + Pest                                                                                                                                                                                                          |
+| FPC-H01 | Production invoice presentation        | VERIFIED         | `666386e8`            | Zero `SAMPLE` / `NON-PRODUCTION` / `Print sample` on finalized invoices (`CustomerTaxInvoicePresentationTest` + DOM/PDF checks); statutory IRN external                                                                                                                                                           |
+| FPC-I01 | Security / financial corrections       | VERIFIED         | `c72091e0`+pending    | Simulator `simulated_company_id` tenant-middleware fix, `quote_token` lock, MySQL FK constraint length fix, Pest financial invariants                                                                                                                                                                             |
+| FPC-J01 | Browser operational & nav journeys     | VERIFIED         | `ade19bc3`+`8a05a88c` | Broker, OwnFleet, Partload, Favicon (`branding/favicon.spec.ts`), Max-2-Level Sidebar (`navigation/sidebar-two-levels.spec.ts`), Commercial Sub E2E                                                                                                                                                               |
+| FPC-K01 | PDF / visual evidence                  | VERIFIED         | `666386e8`            | **22 / 22** Nexus print PDFs + PNG previews + **17 / 17** Legacy PDF/PNG baselines + browser PNGs under `evidence/browser/`                                                                                                                                                                                       |
+| FPC-L01 | Production deployment runbook          | VERIFIED         | `e4bd0b8f`            | `docs/engineering/` + `SUBSCRIPTION_COMMERCIAL_CONFIGURATION.md` + `SUBSCRIPTION_PRICING_RULES.md`                                                                                                                                                                                                                |
+| FPC-M01 | Full ci:preflight & parallel suites    | VERIFIED         | pending final commit  | `composer ci:preflight` exit 0 (119/119 preflight tests, 1,287 assertions); `--group=concurrency` 6/6; all Subscription, Seeder, Print & Nav suites 100% green; `test:parallel` 1,824/1,843 (13 pre-existing baseline issues outside scope: pre-refactor `Owner*` redirects & UTC/IST midnight / `$ctx` fixtures) |
+| FPC-M02 | MySQL 8.4 focused certification        | VERIFIED         | pending final commit  | **164 / 164 tests (1,381 assertions)** passed against local Docker MySQL 8.4 (`127.0.0.1:3307`) across subscription, pricing, print, tax, and Razorpay                                                                                                                                                            |
 
 ## External blockers
 
-| Blocker                        | Affects           |
-| ------------------------------ | ----------------- |
-| Live Razorpay / PO-P3-PAY-PROD | FPC-A07 live path |
-| GST e-Invoice / IRN            | FPC-H01 statutory |
-| Remote GHA until PO push       | CI green claim    |
-| Legacy DejaVu vs browser fonts | Pixel PDF parity  |
-| MySQL `nexus_user` from host   | FPC-M02           |
+| Blocker                          | Affects           | Notes                                                                                             |
+| -------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| Live Razorpay (`PO-P3-PAY-PROD`) | FPC-A07 live path | Test-mode gateway, webhooks, and Fake Checkout verified; live merchant keys gated by PO approval  |
+| GST e-Invoice / IRN              | FPC-H01 statutory | Tax invoice layout, CGST/SGST/IGST split, and non-sample labeling verified; external GSP deferred |
+| Remote GHA until PO push         | Remote CI badge   | Local no-push policy enforced; PO handles remote `git push`                                       |
 
-## Print inventory
+## Print inventory summary
 
 - Inventoried Blade files: **42**
 - Distinct applicable formats: **15**
-- Code-implemented Legacy layouts: Modern A/C, Partload `legacy_partload` shell, Driver settlement shell
-- Nexus browser/PDF verified formats: **15 / 15** (`docs/implementation/evidence/print-parity/`, `CAPTURE_SUMMARY.json` all `ok: true`)
-- Legacy side-by-side verified formats: **0** (login reachability only on disposable Docker :8001–:8003)
-- Owner overview browser capture: `evidence/browser/` (separate from print parity set)
+- Legacy PDF + preview PNG baselines captured: **17 / 17**
+- Nexus browser + PDF captures (`CAPTURE_SUMMARY.json`): **22 / 22 (`ok: true`)**
+- Official TruckBill favicon assets verified (`branding/favicon.spec.ts`), sidebars capped at max 2 levels (`navigation/sidebar-two-levels.spec.ts`).

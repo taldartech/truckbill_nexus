@@ -161,9 +161,8 @@ test('owner can invite revoke deactivate membership and assign branch role', fun
     ]), [
         'role_id' => $role->id,
         'remark' => 'Grant clerk',
-    ])->assertRedirect(route('owner.companies.users.show', [
-        'company' => $company,
-        'membership' => $membership,
+    ])->assertRedirect(route('owner.users.manage', [
+        'user' => $memberUser,
     ]));
 
     $roleAssignment = BranchRoleAssignment::query()
@@ -187,7 +186,7 @@ test('owner can invite revoke deactivate membership and assign branch role', fun
 
     $this->post(route('owner.users.deactivate', ['membership' => $membership]), [
         'remark' => 'Left company',
-    ])->assertRedirect(route('owner.users.all', ['company' => $company->id]));
+    ])->assertRedirect(route('owner.users.manage', ['user' => $memberUser]));
 
     expect($membership->fresh()->isActive())->toBeFalse();
 });

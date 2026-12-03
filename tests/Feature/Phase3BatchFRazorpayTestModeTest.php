@@ -283,7 +283,7 @@ test('owner checkout simulate activates subscription with fake gateway', functio
 
     $this->post(route('owner.subscription.checkout.simulate', ['subscription' => $draft]), [
         'payment_intent_id' => $intent->id,
-    ])->assertRedirect(route('owner.subscription'));
+    ])->assertRedirect(route('owner.companies.subscription', $company));
 
     expect($intent->fresh()->status)->toBe('paid')
         ->and($draft->fresh()->status)->toBe('active');

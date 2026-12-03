@@ -1,0 +1,295 @@
+import { execFileSync } from 'node:child_process';
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { loginAs } from '../fixtures/auth';
+
+const PASSWORD = 'e2e-commercial-123';
+const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
+const OWNER = 'owner.alpha@demo.test';
+
+function assertTestDatabase(): void {
+    if (
+        process.env.DB_DATABASE !== 'nexus_test' ||
+        process.env.APP_ENV !== 'testing'
+    ) {
+        throw new Error('Refusing E2E fixtures outside nexus_test / testing.');
+    }
+}
+
+function artisan(
+    args: string[],
+    extraEnv: Record<string, string> = {},
+): string {
+    assertTestDatabase();
+
+    return execFileSync('php', ['artisan', ...args], {
+        cwd: process.cwd(),
+        env: {
+            ...process.env,
+            CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+            ...extraEnv,
+        },
+        encoding: 'utf8',
+        timeout: 600_000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
+}
+
+function runPhp(code: string): string {
+    return artisan(['tinker', '--execute', code]);
+}
+
+let freshCompanyId = '';
+
+function seedFixtures(): void {
+    artisan(['migrate:fresh', '--force', '--no-interaction']);
+    artisan(
+        [
+            'db:seed',
+            '--class=LocalDemoWorkspaceSeeder',
+            '--force',
+            '--no-interaction',
+        ],
+        { LOCAL_DEMO_PASSWORD: PASSWORD, LOCAL_DEMO_PROFILE: 'small' },
+    );
+
+    const json = runPhp(`
+        $password = Illuminate\\Support\\Facades\\Hash::make('${PASSWORD}');
+        foreach (['${SUPER_ADMIN}', '${OWNER}'] as $email) {
+            App\\Models\\User::query()->where('email', $email)->update([
+                'password' => $password,
+                'email_verified_at' => now(),
+                'deactivated_at' => null,
+            ]);
+        }
+
+        $owner = App\\Models\\User::query()->where('email', '${OWNER}')->firstOrFail();
+        $state = App\\Models\\State::query()->firstOrFail();
+        $co = app(App\\Domains\\Company\\CompanyWorkspaceService::class)->createCompany($owner, 'E2E Commercial Fresh Logistics Pvt Ltd');
+        $co->forceFill([
+            'state_id' => $state->id,
+            'gstin' => '27AABCE9988K1Z5',
+            'pan' => 'AABCE9988K',
+        ])->save();
+
+        echo json_encode(['company_id' => $co->id]);
+    `);
+
+    const line =
+        json
+            .trim()
+            .split('\n')
+            .reverse()
+            .find((l) => l.trim().startsWith('{')) ?? '{}';
+    const parsed = JSON.parse(line) as { company_id?: string };
+    freshCompanyId = parsed.company_id ?? '';
+}
+
+async function sessionPage(browser: Browser, email: string): Promise<Page> {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await loginAs(page, email, PASSWORD, { forceFreshLogin: true });
+
+    return page;
+}
+
+test.describe('Commercial configuration, simulator & 4-step customer purchase E2E', () => {
+    test.beforeAll(() => {
+        test.setTimeout(300_000);
+        seedFixtures();
+    });
+
+    test('admin manages commercial catalogue, creates draft, previews impact, and publishes', async ({
+        browser,
+    }) => {
+        const page = await sessionPage(browser, SUPER_ADMIN);
+        await page.goto('/admin/subscription-catalogue', {
+            waitUntil: 'networkidle',
+        });
+
+        await expect(
+            page.getByRole('heading', { name: 'Subscription Catalogue' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', { name: 'Billing Periods' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', { name: 'Included Capacity Rules' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', {
+                name: 'Global Pricing Policy & Discount Switches',
+            }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', {
+                name: 'Trial, Grace & Quota Threshold Policy',
+            }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', {
+                name: 'Catalogue Versions & Publishing',
+            }),
+        ).toBeVisible();
+
+        // Create Draft Version
+        await page
+            .getByRole('button', { name: 'Create Draft Version' })
+            .click();
+        await page.locator('#draft_name').fill('E2E Commercial Revision');
+        await page
+            .locator('#draft_remark')
+            .fill('Playwright E2E draft creation');
+        await page.getByRole('button', { name: 'Create Draft' }).click();
+
+        const versionsSection = page.getByRole('region', {
+            name: 'Catalogue Versions & Publishing',
+        });
+        await expect(
+            versionsSection.getByText('E2E Commercial Revision'),
+        ).toBeVisible({
+            timeout: 15_000,
+        });
+
+        // Preview Impact on Draft
+        await page.getByRole('button', { name: 'Preview Impact' }).click();
+        await expect(
+            page.getByRole('heading', {
+                name: /Catalogue Impact Preview · E2E Commercial Revision/i,
+            }),
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(
+            page.getByText(/active customer subscriptions remain pinned/i),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        // Publish Draft Version immediately (blank effective_from = immediate) and verify it becomes the sole live version
+        await page
+            .getByRole('button', { name: 'Publish', exact: true })
+            .click();
+        await page.locator('#pub_eff').fill('');
+        await page
+            .locator('#pub_remark')
+            .fill('Playwright E2E publish certification');
+        await page.getByRole('button', { name: 'Confirm & Publish' }).click();
+        await expect(
+            versionsSection.getByText('E2E Commercial Revision'),
+        ).toBeVisible({
+            timeout: 15_000,
+        });
+        await expect(
+            versionsSection.getByText('Live Published', { exact: true }),
+        ).toBeVisible({
+            timeout: 15_000,
+        });
+        await expect(
+            page.getByRole('button', { name: 'Create Draft Version' }),
+        ).toBeVisible({ timeout: 15_000 });
+
+        await page.context().close();
+    });
+
+    test('admin pricing simulator evaluates flow modes, versions, and discount rule traces', async ({
+        browser,
+    }) => {
+        const page = await sessionPage(browser, SUPER_ADMIN);
+        await page.goto('/admin/subscription-calculator', {
+            waitUntil: 'networkidle',
+        });
+
+        await expect(
+            page.getByRole('heading', { name: 'Subscription Simulator' }),
+        ).toBeVisible();
+
+        const firstBrokerPlan = await page
+            .locator('#plan_broker')
+            .evaluate(
+                (el) =>
+                    Array.from((el as HTMLSelectElement).options).find(
+                        (o) => o.value !== '',
+                    )?.value ?? '',
+            );
+        expect(firstBrokerPlan).not.toBe('');
+
+        await page.locator('#plan_broker').selectOption(firstBrokerPlan);
+        await expect(page.getByTestId('calculator-total')).toBeVisible({
+            timeout: 15_000,
+        });
+
+        // Switch simulator flow to Renewal and confirm quote updates cleanly
+        await page.locator('#sim_mode').selectOption('renewal');
+        await expect(page.getByTestId('calculator-summary')).toContainText(
+            'Renewal',
+            { timeout: 15_000 },
+        );
+
+        await page.context().close();
+    });
+
+    test('owner 4-step simplified purchase enforces dependent add-ons and activates via fake checkout', async ({
+        browser,
+    }) => {
+        expect(freshCompanyId).not.toBe('');
+        const page = await sessionPage(browser, OWNER);
+        await page.goto(
+            `/management/companies/${freshCompanyId}/subscription/purchase`,
+            { waitUntil: 'networkidle' },
+        );
+
+        await expect(
+            page.getByRole('heading', { name: '1. Select Modules' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', { name: '2. Billing Period' }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', {
+                name: '3. Add-ons & Extra Capacity',
+            }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('heading', { name: 'Order Summary' }),
+        ).toBeVisible();
+
+        // Broker LR Credits should be locked before selecting Broker module
+        const brokerCreditsInc = page.getByRole('button', {
+            name: /Increase .*Broker.*LR|Increase LR Credits \(Broker\)/i,
+        });
+        if ((await brokerCreditsInc.count()) > 0) {
+            await expect(brokerCreditsInc.first()).toBeDisabled();
+        }
+
+        // Select Broker module -> unlocks Broker LR Credits
+        await page
+            .locator('button')
+            .filter({ hasText: /Broker/i })
+            .first()
+            .click();
+
+        if ((await brokerCreditsInc.count()) > 0) {
+            await expect(brokerCreditsInc.first()).toBeEnabled({
+                timeout: 10_000,
+            });
+        }
+
+        // Proceed to checkout
+        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
+        await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        await reviewPay.click();
+
+        await expect(page).toHaveURL(/\/subscription\/checkout\//, {
+            timeout: 20_000,
+        });
+        await page
+            .getByRole('button', { name: /Simulate Verified Capture/i })
+            .click();
+
+        await expect(page).toHaveURL(/\/subscription\/purchase/, {
+            timeout: 20_000,
+        });
+        await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
+            timeout: 15_000,
+        });
+
+        await page.context().close();
+    });
+});

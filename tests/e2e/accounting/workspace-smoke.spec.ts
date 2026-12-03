@@ -70,4 +70,32 @@ test.describe('Accounting workspace smoke', () => {
             page.getByRole('heading', { name: /Outstanding/i }).first(),
         ).toBeVisible({ timeout: 20_000 });
     });
+
+    test('journey — accounting hub links Day Book and voucher create', async ({
+        page,
+    }) => {
+        test.setTimeout(120_000);
+        const { email, password } = demoCredentials();
+        await loginAs(page, email, password);
+        await enterDemoAlphaBranch(page);
+
+        await page.goto('/accounting');
+        await page
+            .getByRole('link', { name: /^Day Book/ })
+            .first()
+            .click();
+        await expect(page).toHaveURL(/\/accounting\/vouchers/, {
+            timeout: 20_000,
+        });
+        await page
+            .getByRole('link', { name: /New voucher|Create voucher/i })
+            .first()
+            .click();
+        await expect(page).toHaveURL(/\/accounting\/vouchers\/create/, {
+            timeout: 20_000,
+        });
+        await expect(
+            page.getByRole('heading', { name: /Voucher|Create/i }).first(),
+        ).toBeVisible();
+    });
 });

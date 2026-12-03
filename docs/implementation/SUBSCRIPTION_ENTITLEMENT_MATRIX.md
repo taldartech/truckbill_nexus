@@ -1,16 +1,17 @@
 # Subscription Entitlement Matrix (Implementation Register)
 
-**Authority:** `App\Domains\Subscription\Entitlement\CompanyCapabilityResolver` + `CompanyCapabilities`  
-**Last updated:** 2026-12-03 (local — production readiness Stage 2 baseline)  
-**Status:** Implementation register — expand route/screen coverage in certification passes.
+**Authority:** `App\Domains\Subscription\Entitlement\CompanyCapabilityResolver` + `CompanyCapabilities` + `AddonDependencyResolver`  
+**Last updated:** 2026-12-04 (commercial catalogue + parent-dependent add-on rules + local readiness certification)  
+**Status:** Implementation register — verified across Pest matrices and Playwright browser suites.
 
 ## Resolution rules
 
 1. **Company-scoped only** — never resolve entitlements across Owner-held companies in one session.
-2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` determine active vs historical modules.
+2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules.
 3. **Capabilities** — each boolean is `read` / `mutate` from subscription module presence + lifecycle (trial, grace, expired).
 4. **RBAC** — subscription capability does not bypass role permissions (`PermissionAuthorizer`).
 5. **Shared masters** — parties, stations, bank/cash, documents remain readable when historical view is allowed; mutations follow `mutations_allowed`.
+6. **Admin-controlled capacity & thresholds** — `CommercialCapacityResolver` resolves dynamic `branches`, `users`, `storage_gb`, `vehicles`, `lr_credits_broker`, `lr_credits_partload`, and `sms_credits` per plan/module/global rule; `LifecyclePolicyService` supplies configurable `storage_alert_percent`, `storage_block_percent`, `quota_alert_percent`, `quota_block_percent`, and `owner_is_billable_seat`.
 
 ## Module → capability map (summary)
 
@@ -19,8 +20,21 @@
 | **Broker**                          | `broker.lr`, `broker.lorry_hire`, `broker.vouchers`, `broker.deliveries`, `broker.invoices`, `broker.book_balance`, `vehicle.ownership.market` |
 | **OwnFleet**                        | `ownfleet.lr`, `ownfleet.trips`, `ownfleet.trip_expenses`, `ownfleet.diesel`, `ownfleet.invoices`, `vehicle.ownership.own`                     |
 | **Partload**                        | `partload.lr`, `partload.challans`, `partload.inwards`, `partload.invoices`, `vehicle.ownership.market`                                        |
-| **Accounting (add-on)**             | `accounting`                                                                                                                                   |
+| **Accounting (add-on)**             | `accounting` (configurable parent mode — default eligible with Broker/OwnFleet/Partload via `parent_mode: any`)                                |
 | **Shared (any operational module)** | `customer_invoices`, `customer_payments`, `lr.unified` (Broker+OwnFleet only), `enquiries`, core masters                                       |
+
+## Configurable Add-on Dependency Rules (`AddonDependencyResolver`)
+
+| Attribute                     | Supported Values / Rules                                                                       | Enforcement Surface                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `addon_type`                  | `feature` \| `capacity` \| `credit` \| `storage`                                               | Catalogue admin + purchase UI grouping + calculator capacity mapping |
+| `charge_type`                 | `recurring` \| `one_time` \| `usage_pack`                                                      | `BillingPeriodService` / `SubscriptionPurchaseService`               |
+| `parent_mode`                 | `none` (global), `single` (exactly 1 parent), `any` (≥1 parent), `all` (every declared parent) | `AddonDependencyResolver::resolveEligibility()` + purchase UI lock   |
+| `required_parent_modules`     | Subset of `['broker', 'ownfleet', 'partload']`                                                 | Acyclic validated at save; auto-deselected in Owner purchase UI      |
+| `required_parent_addon_codes` | Acyclic references to sibling add-on codes in the same catalogue version                       | BFS cycle rejection + transitive eligibility resolution              |
+| `available_on_new_purchase`   | Boolean (`true` / `false`)                                                                     | Filters & enforces initial purchase eligibility                      |
+| `available_on_renewal`        | Boolean (`true` / `false`)                                                                     | Filters & enforces renewal eligibility                               |
+| Quantifiable step constraints | `is_quantifiable`, `min_quantity` (≥1), `max_quantity`, `quantity_increment`                   | Validated by server quote endpoint and UI increment stepper          |
 
 ## Cross-module dependency matrix (approved intent)
 
@@ -36,45 +50,42 @@
 
 ## Enforcement surfaces (verified present)
 
-| Surface             | Mechanism                                                    |
-| ------------------- | ------------------------------------------------------------ |
-| HTTP / Inertia      | Middleware + controller `CompanyCapabilityResolver::allows*` |
-| Policies / services | `CoreModuleEntitlementResolver`, capability constants        |
-| Sidebar             | `WorkspaceNavigationService` + shared Inertia capabilities   |
-| Vehicle ownership   | `allowedVehicleOwnerships()`                                 |
-| Party roles         | `allowedPartyRoles()`                                        |
+| Surface                  | Mechanism                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| HTTP / Inertia           | Middleware + controller `CompanyCapabilityResolver::allows*`                      |
+| Policies / services      | `CoreModuleEntitlementResolver`, `AddonDependencyResolver`, capability constants  |
+| Sidebar                  | `WorkspaceNavigationService` (strict max 2-level hierarchy) + shared capabilities |
+| Vehicle ownership        | `allowedVehicleOwnerships()`                                                      |
+| Party roles              | `allowedPartyRoles()`                                                             |
+| Print templates & emails | `PrintTemplateResolver` + `config/print_template_entitlements.php`                |
 
-## Verification backlog (SUB-01…SUB-15)
+## Verification matrix (SUB-01…SUB-15)
 
-| ID     | Coverage (local)                                                       |
-| ------ | ---------------------------------------------------------------------- |
-| SUB-01 | `SubscriptionCombinationMatrixTest` dataset                            |
-| SUB-02 | same                                                                   |
-| SUB-03 | same                                                                   |
-| SUB-04 | same                                                                   |
-| SUB-05 | same (broker + partload)                                               |
-| SUB-06 | same (ownfleet + partload)                                             |
-| SUB-07 | same (all operational)                                                 |
-| SUB-08 | same + accounting nav flag                                             |
-| SUB-09 | same (ownfleet + accounting)                                           |
-| SUB-10 | same (partload + accounting)                                           |
-| SUB-11 | same (all operational + accounting)                                    |
-| SUB-12 | `BrokerActivationAndEntitlementMatrixTest` (trial / initial lifecycle) |
-| SUB-13 | same (`paid_grace_broker` — read, no mutate)                           |
-| SUB-14 | same (`expired_broker`)                                                |
-| SUB-15 | same (mid-activation / purchase flows in activation suite)             |
+| ID     | Coverage (local)                                                              |
+| ------ | ----------------------------------------------------------------------------- |
+| SUB-01 | `SubscriptionCombinationMatrixTest` dataset                                   |
+| SUB-02 | same                                                                          |
+| SUB-03 | same                                                                          |
+| SUB-04 | same                                                                          |
+| SUB-05 | same (broker + partload)                                                      |
+| SUB-06 | same (ownfleet + partload)                                                    |
+| SUB-07 | same (all operational)                                                        |
+| SUB-08 | same + accounting nav flag                                                    |
+| SUB-09 | same (ownfleet + accounting)                                                  |
+| SUB-10 | same (partload + accounting)                                                  |
+| SUB-11 | same (all operational + accounting)                                           |
+| SUB-12 | `BrokerActivationAndEntitlementMatrixTest` (trial / initial lifecycle)        |
+| SUB-13 | same (`paid_grace_broker` — read, no mutate)                                  |
+| SUB-14 | same (`expired_broker`)                                                       |
+| SUB-15 | same + `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts` |
 
-Browser matrices for every SUB row remain **Pending** in `PRODUCTION_READINESS_REGISTER.md`.
+## Named route catalog & related code
 
-## Named route catalog
-
-Authoritative sample map: `config/subscription_route_capabilities.php`  
-Regression tests: `tests/Feature/Subscription/SubscriptionCombinationMatrixTest.php`  
-Broader HTTP matrix: `tests/Feature/EntitlementAndDriverWorkflowTest.php`, `tests/Feature/Subscription/BrokerActivationAndEntitlementMatrixTest.php`
-
-## Related code
-
+- Named route sample map: `config/subscription_route_capabilities.php`
+- Regression tests: `tests/Feature/Subscription/{SubscriptionCombinationMatrixTest,BrokerActivationAndEntitlementMatrixTest,SubscriptionPricingTest,SubscriptionCatalogueAdministrationTest}.php`, `tests/Feature/LegacyAdminSubscriptionsControlPlaneParityTest.php`, `tests/Feature/EntitlementAndDriverWorkflowTest.php`
+- Related docs: `docs/engineering/SUBSCRIPTION_COMMERCIAL_CONFIGURATION.md`, `docs/engineering/SUBSCRIPTION_PRICING_RULES.md`
 - `app/Domains/Subscription/Entitlement/CompanyCapabilities.php`
 - `app/Domains/Subscription/Entitlement/CompanyCapabilityResolver.php`
 - `app/Domains/Subscription/Entitlement/CoreModuleEntitlementResolver.php`
+- `app/Domains/Subscription/Catalogue/AddonDependencyResolver.php`
 - `app/Domains/Company/WorkspaceNavigationService.php`

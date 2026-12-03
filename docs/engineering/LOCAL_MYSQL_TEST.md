@@ -4,14 +4,14 @@
 **Host port:** `3307` → container `3306`  
 **Credentials (match CI / historical local certs):**
 
-| Variable | Value |
-| --- | --- |
-| `DB_CONNECTION` | `mysql` |
-| `DB_HOST` | `127.0.0.1` |
-| `DB_PORT` | `3307` |
-| `DB_DATABASE` | `nexus_test` (or `truckbill_mysql_test` / `nexus_mysql_test`) |
-| `DB_USERNAME` | `nexus_user` |
-| `DB_PASSWORD` | `secret` |
+| Variable        | Value                                                         |
+| --------------- | ------------------------------------------------------------- |
+| `DB_CONNECTION` | `mysql`                                                       |
+| `DB_HOST`       | `127.0.0.1`                                                   |
+| `DB_PORT`       | `3307`                                                        |
+| `DB_DATABASE`   | `nexus_test` (or `truckbill_mysql_test` / `nexus_mysql_test`) |
+| `DB_USERNAME`   | `nexus_user`                                                  |
+| `DB_PASSWORD`   | `secret`                                                      |
 
 ## One-time privileges
 

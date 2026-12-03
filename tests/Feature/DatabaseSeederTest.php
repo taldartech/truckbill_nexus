@@ -199,6 +199,7 @@ test('default database seeder execution order is documented by class list', func
         'GstRateSeeder::class',
         'TdsReferenceRulesSeeder::class',
         'SubscriptionCatalogueSeeder::class',
+        'CommunicationFoundationSeeder::class',
         'InternalSuperAdminSeeder::class',
     ];
 
@@ -222,6 +223,8 @@ test('production seeder inventory remains explicit and demo stays separate', fun
         ->all();
 
     expect($seeders)->toBe([
+        'CommercialConfigurationSeeder.php',
+        'CommunicationFoundationSeeder.php',
         'DatabaseSeeder.php',
         'GstRateSeeder.php',
         'IndiaGeographyData.php',
