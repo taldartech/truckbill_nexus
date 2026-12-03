@@ -41,10 +41,12 @@ test.describe('Broker complete workflow', () => {
 
         await assertTransporterBookBalanceHasActivity(page);
 
-        await assignMemoPodFromRegister(page, hire.hireNumber, memoNumber);
-        await markDeliveredFromHire(page, hire.hirePath);
-
+        // Fixed adjustments remain editable only before delivery.
+        await page.goto(hire.hirePath);
         await addBrokerLorryHireAdjustment(page, '500');
+
+        await markDeliveredFromHire(page, hire.hirePath);
+        await assignMemoPodFromRegister(page, hire.hireNumber, memoNumber);
 
         const invoiceNumber = await createBrokerCustomerInvoice(
             page,

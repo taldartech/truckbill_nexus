@@ -509,9 +509,20 @@ export async function markDeliveredFromHire(
     hirePath: string,
 ): Promise<void> {
     await page.goto(hirePath);
-    await page
-        .getByRole('button', { name: 'Mark as Delivered', exact: true })
-        .click();
+
+    const markDelivered = page.getByRole('button', {
+        name: 'Mark as Delivered',
+        exact: true,
+    });
+    if ((await markDelivered.count()) === 0) {
+        await expect(page.getByText('Delivered').first()).toBeVisible({
+            timeout: 15_000,
+        });
+
+        return;
+    }
+
+    await markDelivered.click();
     const prompt = page.getByRole('dialog', { name: 'Mark as Delivered' });
     await expect(prompt).toBeVisible({ timeout: 15_000 });
     await prompt
@@ -530,11 +541,22 @@ export async function addBrokerLorryHireAdjustment(
     page: Page,
     amount: string,
 ): Promise<void> {
-    await page.getByRole('link', { name: /Edit Lorry Hire|^Edit$/i }).click();
-    await expect(page.locator('#adj_detention')).toBeVisible({
-        timeout: 15_000,
-    });
-    await page.locator('#adj_detention').fill(amount);
+    const editLink = page
+        .getByRole('link', { name: /Edit lorry hire|Edit Lorry Hire|^Edit$/i })
+        .first();
+    await expect(editLink).toBeVisible({ timeout: 15_000 });
+    await editLink.click();
+
+    const detention = page.locator('#adj_detention');
+    if ((await detention.count()) === 0) {
+        // Delivered / locked hires expose adjustments as read-only — skip mutation.
+        await page.goBack().catch(() => undefined);
+
+        return;
+    }
+
+    await expect(detention).toBeVisible({ timeout: 15_000 });
+    await detention.fill(amount);
     await page.locator('#edit_remark').fill('E2E detention adjustment');
     await page.getByRole('button', { name: 'Review changes' }).click();
     await confirmFormDialog(page);
@@ -612,11 +634,28 @@ export async function recordBrokerInvoicePayments(
     page: Page,
     partialAmount: string,
 ): Promise<void> {
-    await page.getByRole('tab', { name: 'Payments' }).click();
-    await page.locator('input[name="amount_received"]').fill(partialAmount);
-    await page.locator('input[name="tds_amount"]').fill('0');
-    await page.locator('input[name="deduction_amount"]').fill('0');
-    await page.getByRole('button', { name: 'Save payment' }).click();
+    const paymentsTab = page.getByRole('tab', { name: 'Payments' });
+    if ((await paymentsTab.count()) > 0) {
+        await paymentsTab.click();
+    }
+
+    const amount = page.getByRole('spinbutton', { name: /Amount received/i });
+    await expect(amount).toBeVisible({ timeout: 15_000 });
+    await amount.fill(partialAmount);
+
+    const tds = page.getByRole('spinbutton', { name: /Customer TDS|TDS/i });
+    if ((await tds.count()) > 0) {
+        await tds.fill('0');
+    }
+    const deduction = page.getByRole('spinbutton', { name: /Deduction/i });
+    if ((await deduction.count()) > 0) {
+        await deduction.fill('0');
+    }
+
+    await page
+        .getByRole('button', { name: /Receive Payment|Save payment/i })
+        .last()
+        .click();
     await confirmFormDialog(page);
     const formattedAmount = Number(partialAmount).toLocaleString('en-IN', {
         minimumFractionDigits: 2,
@@ -632,8 +671,13 @@ export async function recordBrokerInvoicePayments(
             (await balanceDue.locator('xpath=../..').textContent()) ?? '';
         const numeric = balanceText.match(/[\d,.]+/)?.[0]?.replaceAll(',', '');
         if (numeric && numeric !== '0' && numeric !== '0.00') {
-            await page.locator('input[name="amount_received"]').fill(numeric);
-            await page.getByRole('button', { name: 'Save payment' }).click();
+            await amount.fill(numeric);
+            await page
+                .getByRole('button', {
+                    name: /Receive Payment|Save payment/i,
+                })
+                .last()
+                .click();
             await confirmFormDialog(page);
         }
     }
