@@ -159,6 +159,22 @@ return [
                     'preview_tone' => 'emerald',
                 ],
                 [
+                    'key' => 'legacy_modern',
+                    'name' => 'Legacy Modern invoice',
+                    'description' => 'Broker Legacy party-bill-pdf-modern green-band layout.',
+                    'inertia_page' => 'broker/invoices/print',
+                    'layout_variant' => 'legacy_modern',
+                    'preview_tone' => 'green',
+                ],
+                [
+                    'key' => 'legacy_compact',
+                    'name' => 'Legacy Compact invoice',
+                    'description' => 'Broker Legacy party-bill-pdf-compact dense layout.',
+                    'inertia_page' => 'broker/invoices/print',
+                    'layout_variant' => 'legacy_compact',
+                    'preview_tone' => 'lime',
+                ],
+                [
                     'key' => 'partload',
                     'name' => 'Partload invoice',
                     'description' => 'Partload customer invoice layout.',
