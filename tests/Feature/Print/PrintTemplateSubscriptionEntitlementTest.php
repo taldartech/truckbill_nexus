@@ -13,7 +13,6 @@ use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Support\Facades\Hash;
-use InvalidArgumentException;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 

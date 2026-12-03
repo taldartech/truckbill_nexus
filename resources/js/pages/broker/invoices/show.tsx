@@ -1,5 +1,11 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, FileText, Printer, ReceiptText, RotateCcw } from 'lucide-react';
+import {
+    ArrowLeft,
+    FileText,
+    Printer,
+    ReceiptText,
+    RotateCcw,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
@@ -683,13 +689,21 @@ function PaymentsPanel({
     const [reversalError, setReversalError] = useState<string | null>(null);
 
     const todayIso = new Date().toLocaleDateString('en-CA');
-    const tdsBasis = Number(invoice.tds_basis_freight ?? invoice.taxable_total ?? 0);
+    const tdsBasis = Number(
+        invoice.tds_basis_freight ?? invoice.taxable_total ?? 0,
+    );
     const remainingBalance = Number(invoice.balance_due ?? 0);
 
     const applyTdsPercent = (percent: number) => {
-        const tdsInput = document.getElementById('tds_amount') as HTMLInputElement | null;
-        const amtInput = document.getElementById('amount_received') as HTMLInputElement | null;
-        const dedInput = document.getElementById('deduction_amount') as HTMLInputElement | null;
+        const tdsInput = document.getElementById(
+            'tds_amount',
+        ) as HTMLInputElement | null;
+        const amtInput = document.getElementById(
+            'amount_received',
+        ) as HTMLInputElement | null;
+        const dedInput = document.getElementById(
+            'deduction_amount',
+        ) as HTMLInputElement | null;
         if (!tdsInput) {
             return;
         }
@@ -697,21 +711,33 @@ function PaymentsPanel({
         tdsInput.value = computedTds.toFixed(2);
         if (amtInput) {
             const ded = Number(dedInput?.value || 0);
-            const net = Math.max(0, Math.round((remainingBalance - computedTds - ded) * 100) / 100);
+            const net = Math.max(
+                0,
+                Math.round((remainingBalance - computedTds - ded) * 100) / 100,
+            );
             amtInput.value = net.toFixed(2);
         }
     };
 
     const fillNetAmount = () => {
-        const tdsInput = document.getElementById('tds_amount') as HTMLInputElement | null;
-        const dedInput = document.getElementById('deduction_amount') as HTMLInputElement | null;
-        const amtInput = document.getElementById('amount_received') as HTMLInputElement | null;
+        const tdsInput = document.getElementById(
+            'tds_amount',
+        ) as HTMLInputElement | null;
+        const dedInput = document.getElementById(
+            'deduction_amount',
+        ) as HTMLInputElement | null;
+        const amtInput = document.getElementById(
+            'amount_received',
+        ) as HTMLInputElement | null;
         if (!amtInput) {
             return;
         }
         const tds = Number(tdsInput?.value || 0);
         const ded = Number(dedInput?.value || 0);
-        const net = Math.max(0, Math.round((remainingBalance - tds - ded) * 100) / 100);
+        const net = Math.max(
+            0,
+            Math.round((remainingBalance - tds - ded) * 100) / 100,
+        );
         amtInput.value = net.toFixed(2);
     };
 
@@ -948,7 +974,9 @@ function PaymentsPanel({
                             </div>
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <Label htmlFor="tds_amount">Customer TDS</Label>
+                                    <Label htmlFor="tds_amount">
+                                        Customer TDS
+                                    </Label>
                                     <div className="flex items-center gap-1.5 text-xs">
                                         <button
                                             type="button"

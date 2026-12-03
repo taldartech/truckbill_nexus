@@ -342,7 +342,12 @@
     padding: 0.75rem 1rem;
     border-bottom: 1px solid #d8e9df;
     color: #0f172a !important;
-    background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 60%, #f8fafc 100%) !important;
+    background: linear-gradient(
+        135deg,
+        #e0f2fe 0%,
+        #f0fdf4 60%,
+        #f8fafc 100%
+    ) !important;
 }
 
 .trip-performance-card__title,

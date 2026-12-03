@@ -463,7 +463,8 @@ export default function LorryReceiptPrint({
                                                         ? '0.000 MT'
                                                         : `${formatKgAsMt(leg.actual_weight)} / ${formatKgAsMt(leg.charged_weight)}`}
                                                 </td>
-                                                {copy.show_amount && showFreight ? (
+                                                {copy.show_amount &&
+                                                showFreight ? (
                                                     <td className="py-1.5">
                                                         {formatAmount(
                                                             leg.freight_amount,

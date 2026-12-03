@@ -106,7 +106,8 @@ export default function PaymentReceiptPrint({
                                 Against Invoice
                             </p>
                             <p className="font-semibold text-slate-900">
-                                {invoice.invoice_number} ({invoice.source_label})
+                                {invoice.invoice_number} ({invoice.source_label}
+                                )
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 Invoice Date: {invoice.invoice_date ?? '—'}

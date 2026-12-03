@@ -2431,7 +2431,9 @@ export default function TripExpensesWorkspace({
                             </div>
                         )}
                         <div className="space-y-1 sm:col-span-2">
-                            <Label htmlFor="edit_expense_remarks">Remarks</Label>
+                            <Label htmlFor="edit_expense_remarks">
+                                Remarks
+                            </Label>
                             <input
                                 id="edit_expense_remarks"
                                 type="text"
