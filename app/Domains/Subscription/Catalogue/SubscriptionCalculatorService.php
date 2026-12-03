@@ -6,11 +6,13 @@ use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Models\Company;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
 
 /**
- * Internal Admin/CRM subscription calculator. Converts total requirements into catalogue
+ * Internal Admin/CRM subscription simulator. Converts total requirements into catalogue
  * add-on quantities (after included allowances) and prices them with the Owner checkout engine.
  * Never persists anything.
  */
@@ -28,6 +30,10 @@ final class SubscriptionCalculatorService
      *     plan_ids?: list<string>,
      *     addon_ids?: list<string>,
      *     tenure?: string|null,
+     *     mode?: string|null,
+     *     as_of_date?: string|null,
+     *     company_id?: string|null,
+     *     catalogue_version_id?: string|null,
      *     total_branches?: int|null,
      *     total_users?: int|null,
      *     broker_lr_credits?: int|null,
@@ -40,7 +46,10 @@ final class SubscriptionCalculatorService
      */
     public function calculate(array $requirements): array
     {
-        $catalogue = $this->catalogue->activeCatalogue();
+        $catalogue = ! empty($requirements['catalogue_version_id'])
+            ? SubscriptionCatalogueVersion::query()->find((string) $requirements['catalogue_version_id'])
+            : $this->catalogue->activeCatalogue();
+
         $planIds = array_map('strval', $requirements['plan_ids'] ?? []);
         $plans = $catalogue === null ? collect() : SubscriptionPlan::query()
             ->where('catalogue_version_id', $catalogue->id)
@@ -96,25 +105,42 @@ final class SubscriptionCalculatorService
             $selectedAddonModels->pluck('code')->map(static fn (mixed $c): string => (string) $c)->all(),
         )));
 
+        $requestedMode = (string) ($requirements['mode'] ?? 'initial');
+        $context = $requestedMode === 'renewal' ? 'renewal' : ($requestedMode === 'upgrade' ? 'upgrade' : 'initial');
+
         foreach ($selectedAddonModels as $addon) {
             $eligibility = $this->addonDependencies->resolveEligibility(
                 addon: $addon,
                 moduleCodes: $selectedModules,
                 addonCodes: $selectedAddonCodes,
-                context: 'initial',
+                context: $context,
             );
             if (! $eligibility['eligible']) {
                 throw new SubscriptionDomainException((string) $eligibility['reason']);
             }
         }
 
-        $quote = $this->purchase->quoteForProspect([
+        $quoteInput = [
             'plan_ids' => array_values($plans->map(fn (SubscriptionPlan $plan): string => (string) $plan->id)->all()),
             'addon_ids' => $addonIds,
             'addon_quantities' => $addonQuantities,
             'tenure' => $requirements['tenure'] ?? null,
+            'mode' => $context,
+            'as_of_date' => $requirements['as_of_date'] ?? null,
+            'catalogue_version_id' => $catalogue?->id,
             'promo_code' => $requirements['promo_code'] ?? null,
-        ], $requirements['state_id'] ?? null);
+            'skip_quote_persist' => true,
+        ];
+
+        $company = ! empty($requirements['company_id'])
+            ? Company::query()->find((string) $requirements['company_id'])
+            : null;
+
+        if ($company !== null) {
+            $quote = $this->purchase->quote($company, $quoteInput);
+        } else {
+            $quote = $this->purchase->quoteForProspect($quoteInput, $requirements['state_id'] ?? null);
+        }
 
         $additionalCharges = '0.00';
         foreach ($quote['line_items'] as $item) {

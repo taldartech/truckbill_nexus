@@ -7,10 +7,12 @@ use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAddonPeriodPrice;
 use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionDiscountRule;
 use App\Models\SubscriptionIncludedCapacityRule;
 use App\Models\SubscriptionLifecyclePolicy;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPlanPeriodPrice;
+use App\Models\SubscriptionPricingPolicy;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -475,6 +477,210 @@ final class CommercialCatalogueConfigService
             );
 
             return $policy;
+        }));
+    }
+
+    /**
+     * @param  array{
+     *     bundle_discount_enabled: bool,
+     *     period_discount_enabled: bool,
+     *     renewal_discount_enabled: bool,
+     *     mid_term_discount_enabled: bool,
+     *     promo_codes_enabled: bool,
+     *     proration_enabled: bool,
+     *     monetary_cap_enabled: bool,
+     *     monetary_cap_percent: string|int|float,
+     *     stacking_mode: string,
+     *     quote_expiry_minutes?: int
+     * }  $data
+     */
+    public function updatePricingPolicy(User $actor, array $data, string $remark): SubscriptionPricingPolicy
+    {
+        $trimmedRemark = $this->requireRemark($remark);
+        if (! in_array($data['stacking_mode'], [
+            SubscriptionPricingPolicy::STACKING_COMPOUND,
+            SubscriptionPricingPolicy::STACKING_ADDITIVE,
+            SubscriptionPricingPolicy::STACKING_HIGHEST_ONLY,
+        ], true)) {
+            throw ValidationException::withMessages(['stacking_mode' => 'Select a valid discount stacking mode.']);
+        }
+
+        return $this->tx->run(fn (): SubscriptionPricingPolicy => $this->withPlatformTenant(function () use ($actor, $data, $trimmedRemark): SubscriptionPricingPolicy {
+            $policy = SubscriptionPricingPolicy::query()->firstOrCreate(
+                ['code' => 'default'],
+                ['id' => (string) Str::uuid()],
+            );
+            $before = $policy->toArray();
+
+            $policy->fill([
+                'bundle_discount_enabled' => $data['bundle_discount_enabled'],
+                'period_discount_enabled' => $data['period_discount_enabled'],
+                'renewal_discount_enabled' => $data['renewal_discount_enabled'],
+                'mid_term_discount_enabled' => $data['mid_term_discount_enabled'],
+                'promo_codes_enabled' => $data['promo_codes_enabled'],
+                'proration_enabled' => $data['proration_enabled'],
+                'monetary_cap_enabled' => $data['monetary_cap_enabled'],
+                'monetary_cap_percent' => $this->percent($data['monetary_cap_percent']),
+                'stacking_mode' => $data['stacking_mode'],
+                'quote_expiry_minutes' => max(5, min(1440, (int) ($data['quote_expiry_minutes'] ?? $policy->quote_expiry_minutes))),
+                'updated_by_user_id' => $actor->id,
+            ]);
+            $policy->save();
+
+            $this->audit->write(
+                action: AuditAction::Updated,
+                subjectType: SubscriptionPricingPolicy::class,
+                subjectId: $policy->id,
+                remark: $trimmedRemark,
+                before: $before,
+                after: $policy->toArray(),
+            );
+
+            return $policy;
+        }));
+    }
+
+    /**
+     * @param  array{
+     *     name: string,
+     *     code?: string|null,
+     *     rule_type: string,
+     *     discount_method: string,
+     *     discount_value: string|int|float,
+     *     extra_months?: int,
+     *     stacking_policy: string,
+     *     priority?: int,
+     *     is_enabled: bool,
+     *     allow_initial: bool,
+     *     allow_upgrade: bool,
+     *     allow_renewal: bool,
+     *     min_modules?: int|null,
+     *     max_modules?: int|null,
+     *     billing_period_code?: string|null,
+     *     min_capacity_units?: int|null,
+     *     target_scope?: string,
+     *     target_modules?: list<string>|null,
+     *     effective_from?: string|null,
+     *     effective_until?: string|null
+     * }  $data
+     */
+    public function createDiscountRule(SubscriptionCatalogueVersion $catalogue, array $data, string $remark): SubscriptionDiscountRule
+    {
+        $trimmedRemark = $this->requireRemark($remark);
+        $name = trim($data['name']);
+        $code = isset($data['code']) && trim((string) $data['code']) !== ''
+            ? Str::slug(trim((string) $data['code']), '_')
+            : Str::slug($name, '_').'_'.substr((string) Str::uuid(), 0, 6);
+
+        return $this->tx->run(fn (): SubscriptionDiscountRule => $this->withPlatformTenant(function () use ($catalogue, $code, $name, $data, $trimmedRemark): SubscriptionDiscountRule {
+            $rule = SubscriptionDiscountRule::query()->create([
+                'catalogue_version_id' => $catalogue->id,
+                'code' => $code,
+                'name' => $name,
+                'rule_type' => $data['rule_type'],
+                'discount_method' => $data['discount_method'],
+                'discount_value' => $data['discount_method'] === SubscriptionDiscountRule::METHOD_PERCENTAGE
+                    ? $this->percent($data['discount_value'])
+                    : DecimalMath::of((string) $data['discount_value'], 2),
+                'extra_months' => max(0, (int) ($data['extra_months'] ?? 0)),
+                'stacking_policy' => $data['stacking_policy'],
+                'priority' => (int) ($data['priority'] ?? 100),
+                'is_enabled' => $data['is_enabled'],
+                'allow_initial' => $data['allow_initial'],
+                'allow_upgrade' => $data['allow_upgrade'],
+                'allow_renewal' => $data['allow_renewal'],
+                'min_modules' => $data['min_modules'] ?? null,
+                'max_modules' => $data['max_modules'] ?? null,
+                'billing_period_code' => isset($data['billing_period_code']) && $data['billing_period_code'] !== ''
+                    ? $data['billing_period_code']
+                    : null,
+                'min_capacity_units' => $data['min_capacity_units'] ?? null,
+                'target_scope' => $data['target_scope'] ?? 'all',
+                'target_modules' => $data['target_modules'] ?? null,
+                'effective_from' => $data['effective_from'] ?? null,
+                'effective_until' => $data['effective_until'] ?? null,
+            ]);
+
+            $this->audit->write(
+                action: AuditAction::Created,
+                subjectType: SubscriptionDiscountRule::class,
+                subjectId: $rule->id,
+                remark: $trimmedRemark,
+                before: null,
+                after: $rule->toArray(),
+            );
+
+            return $rule;
+        }));
+    }
+
+    /**
+     * @param  array{
+     *     name: string,
+     *     discount_method?: string,
+     *     discount_value: string|int|float,
+     *     extra_months?: int,
+     *     stacking_policy: string,
+     *     priority: int,
+     *     is_enabled: bool,
+     *     allow_initial: bool,
+     *     allow_upgrade: bool,
+     *     allow_renewal: bool,
+     *     min_modules?: int|null,
+     *     max_modules?: int|null,
+     *     billing_period_code?: string|null,
+     *     min_capacity_units?: int|null,
+     *     target_scope?: string,
+     *     target_modules?: list<string>|null,
+     *     effective_from?: string|null,
+     *     effective_until?: string|null
+     * }  $data
+     */
+    public function updateDiscountRule(SubscriptionDiscountRule $rule, array $data, string $remark): SubscriptionDiscountRule
+    {
+        $trimmedRemark = $this->requireRemark($remark);
+
+        return $this->tx->run(fn (): SubscriptionDiscountRule => $this->withPlatformTenant(function () use ($rule, $data, $trimmedRemark): SubscriptionDiscountRule {
+            $locked = SubscriptionDiscountRule::query()->whereKey($rule->id)->lockForUpdate()->firstOrFail();
+            $before = $locked->toArray();
+            $method = $data['discount_method'] ?? $locked->discount_method;
+
+            $locked->fill([
+                'name' => trim($data['name']),
+                'discount_method' => $method,
+                'discount_value' => $method === SubscriptionDiscountRule::METHOD_PERCENTAGE
+                    ? $this->percent($data['discount_value'])
+                    : DecimalMath::of((string) $data['discount_value'], 2),
+                'extra_months' => max(0, (int) ($data['extra_months'] ?? $locked->extra_months)),
+                'stacking_policy' => $data['stacking_policy'],
+                'priority' => (int) $data['priority'],
+                'is_enabled' => $data['is_enabled'],
+                'allow_initial' => $data['allow_initial'],
+                'allow_upgrade' => $data['allow_upgrade'],
+                'allow_renewal' => $data['allow_renewal'],
+                'min_modules' => array_key_exists('min_modules', $data) ? $data['min_modules'] : $locked->min_modules,
+                'max_modules' => array_key_exists('max_modules', $data) ? $data['max_modules'] : $locked->max_modules,
+                'billing_period_code' => array_key_exists('billing_period_code', $data)
+                    ? (($data['billing_period_code'] !== null && $data['billing_period_code'] !== '') ? $data['billing_period_code'] : null)
+                    : $locked->billing_period_code,
+                'min_capacity_units' => array_key_exists('min_capacity_units', $data) ? $data['min_capacity_units'] : $locked->min_capacity_units,
+                'target_scope' => $data['target_scope'] ?? $locked->target_scope,
+                'target_modules' => array_key_exists('target_modules', $data) ? $data['target_modules'] : $locked->target_modules,
+                'effective_from' => array_key_exists('effective_from', $data) ? $data['effective_from'] : $locked->effective_from,
+                'effective_until' => array_key_exists('effective_until', $data) ? $data['effective_until'] : $locked->effective_until,
+            ]);
+            $locked->save();
+
+            $this->audit->write(
+                action: AuditAction::Updated,
+                subjectType: SubscriptionDiscountRule::class,
+                subjectId: $locked->id,
+                remark: $trimmedRemark,
+                before: $before,
+                after: $locked->toArray(),
+            );
+
+            return $locked;
         }));
     }
 

@@ -9,18 +9,25 @@ use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
 use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\CommercialCatalogueConfigService;
+use App\Domains\Subscription\Catalogue\CommercialVersioningService;
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
+use App\Domains\Subscription\Pricing\CommercialPricingPolicyService;
 use App\Domains\Tax\GstRateService;
 use App\Http\Controllers\Controller;
 use App\Models\GstRate;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionBillingPeriod;
+use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionDiscountRule;
 use App\Models\SubscriptionIncludedCapacityRule;
 use App\Models\SubscriptionPlan;
+use App\Models\SubscriptionPricingPolicy;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,7 +36,7 @@ use Inertia\Response;
 
 /**
  * Internal Admin/CRM Subscription Catalogue: module plans, add-ons, billing periods,
- * included capacity rules, lifecycle policy, and the common subscription GST rate.
+ * included capacity rules, discount rules, pricing policy, versioning, lifecycle policy, and GST rate.
  */
 class SubscriptionCatalogueController extends Controller
 {
@@ -49,40 +56,88 @@ class SubscriptionCatalogueController extends Controller
         private readonly CommercialCatalogueConfigService $commercialConfig = new CommercialCatalogueConfigService,
         private readonly CommercialCapacityResolver $capacityResolver = new CommercialCapacityResolver,
         private readonly LifecyclePolicyService $lifecyclePolicy = new LifecyclePolicyService,
+        private readonly CommercialPricingPolicyService $pricingPolicy = new CommercialPricingPolicyService,
+        private readonly CommercialVersioningService $versioning = new CommercialVersioningService,
     ) {}
 
     public function index(Request $request): Response
     {
         $actor = $this->internalAuth->authorizeAnyOrAbort($request, self::VIEW_PERMISSIONS);
         $canManage = $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
-        $catalogue = $this->catalogue->activeCatalogue();
 
-        $plans = $catalogue === null ? collect() : SubscriptionPlan::query()
-            ->where('catalogue_version_id', $catalogue->id)
+        $activeCatalogue = $this->catalogue->activeCatalogue();
+        $requestedVersionId = is_string($request->query('catalogue_version_id')) ? $request->query('catalogue_version_id') : null;
+        $inspectedCatalogue = ($requestedVersionId !== null && $requestedVersionId !== '')
+            ? (SubscriptionCatalogueVersion::query()->find($requestedVersionId) ?? $activeCatalogue)
+            : $activeCatalogue;
+
+        $plans = $inspectedCatalogue === null ? collect() : SubscriptionPlan::query()
+            ->where('catalogue_version_id', $inspectedCatalogue->id)
             ->with('periodPrices')
             ->orderBy('module')
             ->orderBy('sort_order')
             ->get();
-        $addons = $catalogue === null ? collect() : SubscriptionAddon::query()
-            ->where('catalogue_version_id', $catalogue->id)
+        $addons = $inspectedCatalogue === null ? collect() : SubscriptionAddon::query()
+            ->where('catalogue_version_id', $inspectedCatalogue->id)
             ->with('periodPrices')
             ->orderBy('sort_order')
             ->get();
         $billingPeriods = $this->periods->listAll();
-        $capacityRules = $catalogue === null ? collect() : SubscriptionIncludedCapacityRule::query()
-            ->where('catalogue_version_id', $catalogue->id)
+        $capacityRules = $inspectedCatalogue === null ? collect() : SubscriptionIncludedCapacityRule::query()
+            ->where('catalogue_version_id', $inspectedCatalogue->id)
             ->orderBy('sort_order')
             ->get();
+        $discountRules = $inspectedCatalogue === null ? collect() : SubscriptionDiscountRule::query()
+            ->where('catalogue_version_id', $inspectedCatalogue->id)
+            ->orderBy('priority')
+            ->orderBy('name')
+            ->get();
+
         $policy = $this->lifecyclePolicy->current();
-        $resolvedIncluded = $this->capacityResolver->resolve($catalogue, collect());
+        $globalPricingPolicy = $this->pricingPolicy->currentPolicy();
+        $versions = $this->versioning->listVersions();
+        $activeDraft = $versions->firstWhere('status', SubscriptionCatalogueVersion::STATUS_DRAFT);
+        $resolvedIncluded = $this->capacityResolver->resolve($inspectedCatalogue, collect());
         $taxSetting = $this->billingProfiles->subscriptionTaxSetting();
 
         return Inertia::render('admin/subscription-catalogue', [
             'canManage' => $canManage,
-            'catalogue' => $catalogue === null ? null : [
-                'code' => $catalogue->code,
-                'name' => $catalogue->name,
-                'effective_from' => $catalogue->effective_from?->toDateString(),
+            'catalogue' => $inspectedCatalogue === null ? null : [
+                'id' => $inspectedCatalogue->id,
+                'code' => $inspectedCatalogue->code,
+                'name' => $inspectedCatalogue->name,
+                'status' => $inspectedCatalogue->status ?? ($inspectedCatalogue->is_active ? 'published' : 'archived'),
+                'is_active' => (bool) $inspectedCatalogue->is_active,
+                'effective_from' => $inspectedCatalogue->effective_from?->toDateString(),
+                'published_at' => $inspectedCatalogue->published_at?->toIso8601String(),
+                'publish_remark' => $inspectedCatalogue->publish_remark,
+            ],
+            'catalogueVersions' => $versions->map(fn (SubscriptionCatalogueVersion $v): array => [
+                'id' => $v->id,
+                'code' => $v->code,
+                'name' => $v->name,
+                'status' => $v->status ?? ($v->is_active ? 'published' : 'archived'),
+                'is_active' => (bool) $v->is_active,
+                'effective_from' => $v->effective_from?->toDateString(),
+                'published_at' => $v->published_at?->toIso8601String(),
+                'publish_remark' => $v->publish_remark,
+                'plans_count' => (int) ($v->plans_count ?? 0),
+                'addons_count' => (int) ($v->addons_count ?? 0),
+                'discount_rules_count' => (int) ($v->discount_rules_count ?? 0),
+                'inspect_url' => route('admin.subscription-catalogue', ['catalogue_version_id' => $v->id]),
+                'impact_url' => route('admin.subscription-catalogue.versions.impact', $v),
+                'publish_url' => $canManage && $v->status === SubscriptionCatalogueVersion::STATUS_DRAFT
+                    ? route('admin.subscription-catalogue.versions.publish', $v)
+                    : null,
+            ])->values()->all(),
+            'activeDraft' => $activeDraft === null ? null : [
+                'id' => $activeDraft->id,
+                'code' => $activeDraft->code,
+                'name' => $activeDraft->name,
+                'effective_from' => $activeDraft->effective_from?->toDateString(),
+                'inspect_url' => route('admin.subscription-catalogue', ['catalogue_version_id' => $activeDraft->id]),
+                'impact_url' => route('admin.subscription-catalogue.versions.impact', $activeDraft),
+                'publish_url' => $canManage ? route('admin.subscription-catalogue.versions.publish', $activeDraft) : null,
             ],
             'modules' => array_map(fn (SubscriptionModule $module): array => [
                 'value' => $module->value,
@@ -169,6 +224,68 @@ class SubscriptionCatalogueController extends Controller
                 'resource_types' => CommercialCatalogueConfigService::RESOURCE_TYPES,
                 'aggregation_strategies' => CommercialCatalogueConfigService::AGGREGATION_STRATEGIES,
             ],
+            'discountRules' => $discountRules->map(fn (SubscriptionDiscountRule $rule): array => [
+                'id' => $rule->id,
+                'code' => $rule->code,
+                'name' => $rule->name,
+                'rule_type' => $rule->rule_type,
+                'discount_method' => $rule->discount_method,
+                'discount_value' => $rule->formattedValue(),
+                'extra_months' => (int) $rule->extra_months,
+                'stacking_policy' => $rule->stacking_policy,
+                'priority' => (int) $rule->priority,
+                'is_enabled' => (bool) $rule->is_enabled,
+                'allow_initial' => (bool) $rule->allow_initial,
+                'allow_upgrade' => (bool) $rule->allow_upgrade,
+                'allow_renewal' => (bool) $rule->allow_renewal,
+                'min_modules' => $rule->min_modules !== null ? (int) $rule->min_modules : null,
+                'max_modules' => $rule->max_modules !== null ? (int) $rule->max_modules : null,
+                'billing_period_code' => $rule->billing_period_code,
+                'min_capacity_units' => $rule->min_capacity_units !== null ? (int) $rule->min_capacity_units : null,
+                'target_scope' => $rule->target_scope,
+                'target_modules' => $rule->target_modules ?? [],
+                'effective_from' => $rule->effective_from?->toDateString(),
+                'effective_until' => $rule->effective_until?->toDateString(),
+                'update_url' => $canManage ? route('admin.subscription-catalogue.discount-rules.update', $rule) : null,
+            ])->values()->all(),
+            'discountOptions' => [
+                'rule_types' => [
+                    SubscriptionDiscountRule::TYPE_BUNDLE_TIER,
+                    SubscriptionDiscountRule::TYPE_BILLING_PERIOD,
+                    SubscriptionDiscountRule::TYPE_RENEWAL,
+                    SubscriptionDiscountRule::TYPE_CAPACITY_TIER,
+                    SubscriptionDiscountRule::TYPE_MID_TERM_MODULE,
+                    SubscriptionDiscountRule::TYPE_CUSTOM_PROMOTIONAL,
+                ],
+                'discount_methods' => [
+                    SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                    SubscriptionDiscountRule::METHOD_FIXED_AMOUNT,
+                    SubscriptionDiscountRule::METHOD_EXTRA_MONTHS,
+                ],
+                'stacking_policies' => [
+                    SubscriptionDiscountRule::STACK_COMBINE,
+                    SubscriptionDiscountRule::STACK_MUTUALLY_EXCLUSIVE,
+                    SubscriptionDiscountRule::STACK_HIGHEST_ONLY,
+                ],
+                'stacking_modes' => [
+                    SubscriptionPricingPolicy::STACKING_COMPOUND,
+                    SubscriptionPricingPolicy::STACKING_ADDITIVE,
+                    SubscriptionPricingPolicy::STACKING_HIGHEST_ONLY,
+                ],
+            ],
+            'pricingPolicy' => [
+                'bundle_discount_enabled' => (bool) $globalPricingPolicy->bundle_discount_enabled,
+                'period_discount_enabled' => (bool) $globalPricingPolicy->period_discount_enabled,
+                'renewal_discount_enabled' => (bool) $globalPricingPolicy->renewal_discount_enabled,
+                'mid_term_discount_enabled' => (bool) $globalPricingPolicy->mid_term_discount_enabled,
+                'promo_codes_enabled' => (bool) $globalPricingPolicy->promo_codes_enabled,
+                'proration_enabled' => (bool) $globalPricingPolicy->proration_enabled,
+                'monetary_cap_enabled' => (bool) $globalPricingPolicy->monetary_cap_enabled,
+                'monetary_cap_percent' => (string) $globalPricingPolicy->monetary_cap_percent,
+                'stacking_mode' => (string) $globalPricingPolicy->stacking_mode,
+                'quote_expiry_minutes' => (int) $globalPricingPolicy->quote_expiry_minutes,
+                'update_url' => $canManage ? route('admin.subscription-catalogue.pricing-policy.update') : null,
+            ],
             'lifecyclePolicy' => [
                 'trial_days' => (int) $policy->trial_days,
                 'trial_enabled' => (bool) $policy->trial_enabled,
@@ -185,11 +302,17 @@ class SubscriptionCatalogueController extends Controller
                 'included_branches' => $resolvedIncluded['included_branches'],
                 'seats_per_included_branch' => $resolvedIncluded['seats_per_included_branch'],
                 'included_storage_gb' => $resolvedIncluded['included_storage_gb'],
-                'bundle_discounts' => [
-                    ['label' => '1 module', 'percent' => '0'],
-                    ['label' => '2 modules', 'percent' => '10'],
-                    ['label' => '3 modules', 'percent' => '15'],
-                ],
+                'bundle_discounts' => $discountRules
+                    ->where('rule_type', SubscriptionDiscountRule::TYPE_BUNDLE_TIER)
+                    ->where('is_enabled', true)
+                    ->map(fn (SubscriptionDiscountRule $r): array => [
+                        'label' => $r->name,
+                        'percent' => $r->formattedValue(),
+                    ])->values()->all() ?: [
+                        ['label' => '1 module', 'percent' => '0'],
+                        ['label' => '2 modules', 'percent' => '10'],
+                        ['label' => '3 modules', 'percent' => '15'],
+                    ],
                 'tenures' => $billingPeriods->where('is_active', true)->isNotEmpty()
                     ? $billingPeriods->where('is_active', true)->map(fn (SubscriptionBillingPeriod $period): array => [
                         'value' => $period->code,
@@ -214,10 +337,13 @@ class SubscriptionCatalogueController extends Controller
             ],
             'links' => [
                 'calculator' => route('admin.subscription-calculator'),
+                'live_catalogue' => route('admin.subscription-catalogue'),
                 'store_plan' => $canManage ? route('admin.subscription-catalogue.plans.store') : null,
                 'store_addon' => $canManage ? route('admin.subscription-catalogue.addons.store') : null,
                 'store_billing_period' => $canManage ? route('admin.subscription-catalogue.billing-periods.store') : null,
                 'store_capacity_rule' => $canManage ? route('admin.subscription-catalogue.capacity-rules.store') : null,
+                'store_discount_rule' => $canManage ? route('admin.subscription-catalogue.discount-rules.store') : null,
+                'create_draft_version' => $canManage ? route('admin.subscription-catalogue.versions.draft') : null,
                 'promo_codes' => $this->internalAuth->allowsAny($actor, SubscriptionPromoCodeController::VIEW_PERMISSIONS)
                     ? route('admin.subscription-promo-codes.index')
                     : null,
@@ -233,6 +359,7 @@ class SubscriptionCatalogueController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'annual_price' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'capacity_units' => ['required', 'integer', 'min:0', 'max:10000000'],
+            'catalogue_version_id' => ['nullable', 'uuid'],
         ]);
 
         return $this->respond(
@@ -262,6 +389,7 @@ class SubscriptionCatalogueController extends Controller
     {
         $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
         $validated = $request->validate([
+            'catalogue_version_id' => ['nullable', 'uuid'],
             'name' => ['required', 'string', 'max:120'],
             'code' => ['nullable', 'string', 'max:64'],
             'addon_type' => ['nullable', Rule::in(AddonDependencyResolver::ADDON_TYPES)],
@@ -416,12 +544,8 @@ class SubscriptionCatalogueController extends Controller
     public function storeCapacityRule(Request $request): RedirectResponse
     {
         $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
-        $catalogue = $this->catalogue->activeCatalogue();
-        if ($catalogue === null) {
-            return back()->withErrors(['catalogue' => 'No active catalogue configured.']);
-        }
-
         $validated = $request->validate([
+            'catalogue_version_id' => ['nullable', 'uuid'],
             'name' => ['required', 'string', 'max:120'],
             'resource_type' => ['required', Rule::in(CommercialCatalogueConfigService::RESOURCE_TYPES)],
             'scope_type' => ['required', Rule::in(['global', 'module'])],
@@ -434,6 +558,8 @@ class SubscriptionCatalogueController extends Controller
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'remark' => ['required', 'string', 'max:500'],
         ]);
+
+        $catalogue = $this->catalogue->resolveEditableCatalogue($validated['catalogue_version_id'] ?? null);
 
         return $this->respond(
             fn () => $this->commercialConfig->createCapacityRule($catalogue, $validated, $validated['remark']),
@@ -484,6 +610,181 @@ class SubscriptionCatalogueController extends Controller
             fn () => $this->commercialConfig->updateLifecyclePolicy($actor, $validated, $validated['remark']),
             'Trial, grace, and threshold lifecycle policy updated.',
         );
+    }
+
+    public function updatePricingPolicy(Request $request): RedirectResponse
+    {
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'bundle_discount_enabled' => ['required', 'boolean'],
+            'period_discount_enabled' => ['required', 'boolean'],
+            'renewal_discount_enabled' => ['required', 'boolean'],
+            'mid_term_discount_enabled' => ['required', 'boolean'],
+            'promo_codes_enabled' => ['required', 'boolean'],
+            'proration_enabled' => ['required', 'boolean'],
+            'monetary_cap_enabled' => ['required', 'boolean'],
+            'monetary_cap_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'stacking_mode' => ['required', Rule::in([
+                SubscriptionPricingPolicy::STACKING_COMPOUND,
+                SubscriptionPricingPolicy::STACKING_ADDITIVE,
+                SubscriptionPricingPolicy::STACKING_HIGHEST_ONLY,
+            ])],
+            'quote_expiry_minutes' => ['nullable', 'integer', 'min:5', 'max:1440'],
+            'remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        return $this->respond(
+            fn () => $this->commercialConfig->updatePricingPolicy($actor, $validated, $validated['remark']),
+            'Global pricing policy updated.',
+        );
+    }
+
+    public function storeDiscountRule(Request $request): RedirectResponse
+    {
+        $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'catalogue_version_id' => ['nullable', 'uuid'],
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['nullable', 'string', 'max:64'],
+            'rule_type' => ['required', Rule::in([
+                SubscriptionDiscountRule::TYPE_BUNDLE_TIER,
+                SubscriptionDiscountRule::TYPE_BILLING_PERIOD,
+                SubscriptionDiscountRule::TYPE_RENEWAL,
+                SubscriptionDiscountRule::TYPE_CAPACITY_TIER,
+                SubscriptionDiscountRule::TYPE_MID_TERM_MODULE,
+                SubscriptionDiscountRule::TYPE_CUSTOM_PROMOTIONAL,
+            ])],
+            'discount_method' => ['required', Rule::in([
+                SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                SubscriptionDiscountRule::METHOD_FIXED_AMOUNT,
+                SubscriptionDiscountRule::METHOD_EXTRA_MONTHS,
+            ])],
+            'discount_value' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'extra_months' => ['nullable', 'integer', 'min:0', 'max:36'],
+            'stacking_policy' => ['required', Rule::in([
+                SubscriptionDiscountRule::STACK_COMBINE,
+                SubscriptionDiscountRule::STACK_MUTUALLY_EXCLUSIVE,
+                SubscriptionDiscountRule::STACK_HIGHEST_ONLY,
+            ])],
+            'priority' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'is_enabled' => ['required', 'boolean'],
+            'allow_initial' => ['required', 'boolean'],
+            'allow_upgrade' => ['required', 'boolean'],
+            'allow_renewal' => ['required', 'boolean'],
+            'min_modules' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'max_modules' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'billing_period_code' => ['nullable', 'string', 'max:64'],
+            'min_capacity_units' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'target_scope' => ['nullable', 'string', 'max:40'],
+            'target_modules' => ['nullable', 'array'],
+            'target_modules.*' => ['string'],
+            'effective_from' => ['nullable', 'date'],
+            'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
+            'remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        $catalogue = $this->catalogue->resolveEditableCatalogue($validated['catalogue_version_id'] ?? null);
+
+        return $this->respond(
+            fn () => $this->commercialConfig->createDiscountRule($catalogue, $validated, $validated['remark']),
+            'Discount rule created.',
+        );
+    }
+
+    public function updateDiscountRule(Request $request, SubscriptionDiscountRule $rule): RedirectResponse
+    {
+        $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'discount_method' => ['nullable', Rule::in([
+                SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                SubscriptionDiscountRule::METHOD_FIXED_AMOUNT,
+                SubscriptionDiscountRule::METHOD_EXTRA_MONTHS,
+            ])],
+            'discount_value' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'extra_months' => ['nullable', 'integer', 'min:0', 'max:36'],
+            'stacking_policy' => ['required', Rule::in([
+                SubscriptionDiscountRule::STACK_COMBINE,
+                SubscriptionDiscountRule::STACK_MUTUALLY_EXCLUSIVE,
+                SubscriptionDiscountRule::STACK_HIGHEST_ONLY,
+            ])],
+            'priority' => ['required', 'integer', 'min:1', 'max:10000'],
+            'is_enabled' => ['required', 'boolean'],
+            'allow_initial' => ['required', 'boolean'],
+            'allow_upgrade' => ['required', 'boolean'],
+            'allow_renewal' => ['required', 'boolean'],
+            'min_modules' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'max_modules' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'billing_period_code' => ['nullable', 'string', 'max:64'],
+            'min_capacity_units' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'target_scope' => ['nullable', 'string', 'max:40'],
+            'target_modules' => ['nullable', 'array'],
+            'target_modules.*' => ['string'],
+            'effective_from' => ['nullable', 'date'],
+            'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
+            'remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        return $this->respond(
+            fn () => $this->commercialConfig->updateDiscountRule($rule, $validated, $validated['remark']),
+            'Discount rule updated.',
+        );
+    }
+
+    public function createDraftVersion(Request $request): RedirectResponse
+    {
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'effective_from' => ['nullable', 'date'],
+            'remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $draft = $this->versioning->createDraftFromActive(
+                actor: $actor,
+                name: $validated['name'],
+                effectiveFrom: ! empty($validated['effective_from']) ? CarbonImmutable::parse((string) $validated['effective_from']) : null,
+                remark: $validated['remark'],
+            );
+        } catch (SubscriptionDomainException $e) {
+            return back()->withErrors(['catalogue' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('admin.subscription-catalogue', ['catalogue_version_id' => $draft->id])
+            ->with('success', 'Draft catalogue created from active version. Edit safely before publishing.');
+    }
+
+    public function previewVersionImpact(Request $request, SubscriptionCatalogueVersion $version): JsonResponse
+    {
+        $this->internalAuth->authorizeAnyOrAbort($request, self::VIEW_PERMISSIONS);
+
+        return response()->json($this->versioning->previewImpact($version));
+    }
+
+    public function publishVersion(Request $request, SubscriptionCatalogueVersion $version): RedirectResponse
+    {
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
+        $validated = $request->validate([
+            'effective_from' => ['nullable', 'date'],
+            'remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $this->versioning->publish(
+                actor: $actor,
+                draft: $version,
+                effectiveFrom: ! empty($validated['effective_from']) ? CarbonImmutable::parse((string) $validated['effective_from']) : null,
+                remark: $validated['remark'],
+            );
+        } catch (SubscriptionDomainException $e) {
+            return back()->withErrors(['catalogue' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('admin.subscription-catalogue')
+            ->with('success', 'Catalogue version published. Existing active contracts keep their original pinned prices.');
     }
 
     public static function moduleLabel(string $module): string

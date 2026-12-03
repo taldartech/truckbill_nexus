@@ -4,8 +4,10 @@ namespace Database\Seeders;
 
 use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionDiscountRule;
 use App\Models\SubscriptionIncludedCapacityRule;
 use App\Models\SubscriptionLifecyclePolicy;
+use App\Models\SubscriptionPricingPolicy;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -41,6 +43,23 @@ class CommercialConfigurationSeeder extends Seeder
             ],
         );
 
+        SubscriptionPricingPolicy::query()->firstOrCreate(
+            ['code' => 'default'],
+            [
+                'id' => (string) Str::uuid(),
+                'bundle_discount_enabled' => true,
+                'period_discount_enabled' => true,
+                'renewal_discount_enabled' => true,
+                'mid_term_discount_enabled' => true,
+                'promo_codes_enabled' => true,
+                'proration_enabled' => true,
+                'monetary_cap_enabled' => true,
+                'monetary_cap_percent' => '30.00',
+                'stacking_mode' => SubscriptionPricingPolicy::STACKING_COMPOUND,
+                'quote_expiry_minutes' => 60,
+            ],
+        );
+
         $version = $catalogue ?? SubscriptionCatalogueVersion::query()
             ->where('is_active', true)
             ->orderByDesc('effective_from')
@@ -62,6 +81,141 @@ class CommercialConfigurationSeeder extends Seeder
                 ],
             );
         }
+
+        foreach ($this->defaultDiscountRules() as $discountRule) {
+            SubscriptionDiscountRule::query()->firstOrCreate(
+                [
+                    'catalogue_version_id' => $version->id,
+                    'code' => $discountRule['code'],
+                ],
+                [
+                    'id' => (string) Str::uuid(),
+                    ...$discountRule,
+                ],
+            );
+        }
+    }
+
+    /**
+     * @return list<array{
+     *     code: string,
+     *     name: string,
+     *     rule_type: string,
+     *     discount_method: string,
+     *     discount_value: string,
+     *     extra_months: int,
+     *     stacking_policy: string,
+     *     priority: int,
+     *     is_enabled: bool,
+     *     allow_initial: bool,
+     *     allow_upgrade: bool,
+     *     allow_renewal: bool,
+     *     min_modules: int|null,
+     *     max_modules: int|null,
+     *     billing_period_code: string|null,
+     *     min_capacity_units: int|null,
+     *     target_scope: string
+     * }>
+     */
+    private function defaultDiscountRules(): array
+    {
+        return [
+            [
+                'code' => 'bundle_2_modules',
+                'name' => '2-Module Bundle Discount',
+                'rule_type' => SubscriptionDiscountRule::TYPE_BUNDLE_TIER,
+                'discount_method' => SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                'discount_value' => '10.00',
+                'extra_months' => 0,
+                'stacking_policy' => SubscriptionDiscountRule::STACK_COMBINE,
+                'priority' => 10,
+                'is_enabled' => true,
+                'allow_initial' => true,
+                'allow_upgrade' => false,
+                'allow_renewal' => true,
+                'min_modules' => 2,
+                'max_modules' => 2,
+                'billing_period_code' => null,
+                'min_capacity_units' => null,
+                'target_scope' => 'all_plans',
+            ],
+            [
+                'code' => 'bundle_3_modules',
+                'name' => '3-Module Suite Bundle Discount',
+                'rule_type' => SubscriptionDiscountRule::TYPE_BUNDLE_TIER,
+                'discount_method' => SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                'discount_value' => '15.00',
+                'extra_months' => 0,
+                'stacking_policy' => SubscriptionDiscountRule::STACK_COMBINE,
+                'priority' => 20,
+                'is_enabled' => true,
+                'allow_initial' => true,
+                'allow_upgrade' => false,
+                'allow_renewal' => true,
+                'min_modules' => 3,
+                'max_modules' => null,
+                'billing_period_code' => null,
+                'min_capacity_units' => null,
+                'target_scope' => 'all_plans',
+            ],
+            [
+                'code' => 'renewal_loyalty',
+                'name' => 'Renewal Loyalty Discount',
+                'rule_type' => SubscriptionDiscountRule::TYPE_RENEWAL,
+                'discount_method' => SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                'discount_value' => '5.00',
+                'extra_months' => 0,
+                'stacking_policy' => SubscriptionDiscountRule::STACK_COMBINE,
+                'priority' => 30,
+                'is_enabled' => true,
+                'allow_initial' => false,
+                'allow_upgrade' => false,
+                'allow_renewal' => true,
+                'min_modules' => null,
+                'max_modules' => null,
+                'billing_period_code' => null,
+                'min_capacity_units' => null,
+                'target_scope' => 'all_plans',
+            ],
+            [
+                'code' => 'mid_term_2nd_module',
+                'name' => 'Mid-Term 2nd Module Discount',
+                'rule_type' => SubscriptionDiscountRule::TYPE_MID_TERM_MODULE,
+                'discount_method' => SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                'discount_value' => '10.00',
+                'extra_months' => 0,
+                'stacking_policy' => SubscriptionDiscountRule::STACK_COMBINE,
+                'priority' => 40,
+                'is_enabled' => true,
+                'allow_initial' => false,
+                'allow_upgrade' => true,
+                'allow_renewal' => false,
+                'min_modules' => 1,
+                'max_modules' => 1,
+                'billing_period_code' => null,
+                'min_capacity_units' => null,
+                'target_scope' => 'selected_modules',
+            ],
+            [
+                'code' => 'mid_term_3rd_module',
+                'name' => 'Mid-Term 3rd Module Discount',
+                'rule_type' => SubscriptionDiscountRule::TYPE_MID_TERM_MODULE,
+                'discount_method' => SubscriptionDiscountRule::METHOD_PERCENTAGE,
+                'discount_value' => '15.00',
+                'extra_months' => 0,
+                'stacking_policy' => SubscriptionDiscountRule::STACK_COMBINE,
+                'priority' => 50,
+                'is_enabled' => true,
+                'allow_initial' => false,
+                'allow_upgrade' => true,
+                'allow_renewal' => false,
+                'min_modules' => 2,
+                'max_modules' => null,
+                'billing_period_code' => null,
+                'min_capacity_units' => null,
+                'target_scope' => 'selected_modules',
+            ],
+        ];
     }
 
     /**

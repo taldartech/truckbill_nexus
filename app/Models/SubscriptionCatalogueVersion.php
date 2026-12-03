@@ -11,11 +11,18 @@ use Illuminate\Support\Str;
 
 /**
  * @property CarbonInterface|null $effective_from
+ * @property CarbonInterface|null $published_at
  */
 class SubscriptionCatalogueVersion extends Model
 {
     /** @use HasFactory<SubscriptionCatalogueVersionFactory> */
     use HasFactory;
+
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_PUBLISHED = 'published';
+
+    public const STATUS_ARCHIVED = 'archived';
 
     public $incrementing = false;
 
@@ -27,6 +34,11 @@ class SubscriptionCatalogueVersion extends Model
         'name',
         'effective_from',
         'is_active',
+        'status',
+        'parent_version_id',
+        'published_at',
+        'published_by_user_id',
+        'publish_remark',
     ];
 
     protected function casts(): array
@@ -34,6 +46,7 @@ class SubscriptionCatalogueVersion extends Model
         return [
             'effective_from' => 'datetime',
             'is_active' => 'boolean',
+            'published_at' => 'datetime',
         ];
     }
 
@@ -68,5 +81,13 @@ class SubscriptionCatalogueVersion extends Model
     public function includedCapacityRules(): HasMany
     {
         return $this->hasMany(SubscriptionIncludedCapacityRule::class, 'catalogue_version_id');
+    }
+
+    /**
+     * @return HasMany<SubscriptionDiscountRule, $this>
+     */
+    public function discountRules(): HasMany
+    {
+        return $this->hasMany(SubscriptionDiscountRule::class, 'catalogue_version_id');
     }
 }

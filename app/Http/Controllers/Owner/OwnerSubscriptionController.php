@@ -168,6 +168,7 @@ class OwnerSubscriptionController extends Controller
             'tenure' => ['nullable', 'string', 'max:64'],
             'mode' => ['nullable', Rule::in(['initial', 'upgrade', 'renewal'])],
             'promo_code' => ['nullable', 'string', 'max:64'],
+            'quote_token' => ['nullable', 'string', 'max:120'],
         ]);
 
         try {

@@ -1064,6 +1064,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.subscription-catalogue.capacity-rules.update');
     Route::put('/admin/subscription-catalogue/lifecycle-policy', [SubscriptionCatalogueController::class, 'updateLifecyclePolicy'])
         ->name('admin.subscription-catalogue.lifecycle-policy.update');
+    Route::put('/admin/subscription-catalogue/pricing-policy', [SubscriptionCatalogueController::class, 'updatePricingPolicy'])
+        ->name('admin.subscription-catalogue.pricing-policy.update');
+    Route::post('/admin/subscription-catalogue/discount-rules', [SubscriptionCatalogueController::class, 'storeDiscountRule'])
+        ->name('admin.subscription-catalogue.discount-rules.store');
+    Route::put('/admin/subscription-catalogue/discount-rules/{rule}', [SubscriptionCatalogueController::class, 'updateDiscountRule'])
+        ->name('admin.subscription-catalogue.discount-rules.update');
+    Route::post('/admin/subscription-catalogue/versions/draft', [SubscriptionCatalogueController::class, 'createDraftVersion'])
+        ->name('admin.subscription-catalogue.versions.draft');
+    Route::get('/admin/subscription-catalogue/versions/{version}/impact', [SubscriptionCatalogueController::class, 'previewVersionImpact'])
+        ->name('admin.subscription-catalogue.versions.impact');
+    Route::post('/admin/subscription-catalogue/versions/{version}/publish', [SubscriptionCatalogueController::class, 'publishVersion'])
+        ->name('admin.subscription-catalogue.versions.publish');
     Route::put('/admin/subscription-catalogue/gst', [SubscriptionCatalogueController::class, 'updateGst'])
         ->name('admin.subscription-catalogue.gst.update');
     Route::get('/admin/subscription-calculator', [SubscriptionCalculatorController::class, 'index'])

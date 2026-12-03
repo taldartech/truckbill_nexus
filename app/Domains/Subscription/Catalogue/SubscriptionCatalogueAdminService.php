@@ -36,16 +36,35 @@ final class SubscriptionCatalogueAdminService
     {
         return SubscriptionCatalogueVersion::query()
             ->where('is_active', true)
+            ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
+            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
             ->orderByDesc('effective_from')
             ->first();
     }
 
+    public function resolveEditableCatalogue(?string $catalogueVersionId = null): SubscriptionCatalogueVersion
+    {
+        if ($catalogueVersionId !== null && trim($catalogueVersionId) !== '') {
+            $requested = SubscriptionCatalogueVersion::query()->find($catalogueVersionId);
+            if ($requested === null) {
+                throw new SubscriptionDomainException('Requested catalogue version does not exist.');
+            }
+            if ($requested->status === SubscriptionCatalogueVersion::STATUS_ARCHIVED) {
+                throw new SubscriptionDomainException('Archived catalogue versions are immutable.');
+            }
+
+            return $requested;
+        }
+
+        return $this->activeCatalogueOrFail();
+    }
+
     /**
-     * @param  array{module: string, name: string, annual_price: string|int|float, capacity_units: int}  $data
+     * @param  array{module: string, name: string, annual_price: string|int|float, capacity_units: int, catalogue_version_id?: string|null}  $data
      */
     public function createPlan(array $data): SubscriptionPlan
     {
-        $catalogue = $this->activeCatalogueOrFail();
+        $catalogue = $this->resolveEditableCatalogue($data['catalogue_version_id'] ?? null);
         $module = SubscriptionModule::tryFrom($data['module']);
         if ($module === null) {
             throw ValidationException::withMessages(['module' => 'Select a valid transport module.']);
@@ -95,7 +114,7 @@ final class SubscriptionCatalogueAdminService
      */
     public function updatePlan(SubscriptionPlan $plan, array $data, string $remark): SubscriptionPlan
     {
-        $this->assertInActiveCatalogue((string) $plan->catalogue_version_id);
+        $this->assertEditableCatalogue((string) $plan->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
 
         return $this->tx->run(fn (): SubscriptionPlan => $this->withPlatformTenant(function () use ($plan, $data, $trimmedRemark): SubscriptionPlan {
@@ -127,6 +146,7 @@ final class SubscriptionCatalogueAdminService
      * @param  array{
      *     name: string,
      *     code?: string|null,
+     *     catalogue_version_id?: string|null,
      *     addon_type?: string,
      *     parent_mode?: string,
      *     required_parent_modules?: list<string>,
@@ -148,7 +168,7 @@ final class SubscriptionCatalogueAdminService
      */
     public function createAddon(array $data, string $remark = ''): SubscriptionAddon
     {
-        $catalogue = $this->activeCatalogueOrFail();
+        $catalogue = $this->resolveEditableCatalogue($data['catalogue_version_id'] ?? null);
         $name = trim($data['name']);
         $code = isset($data['code']) && trim((string) $data['code']) !== ''
             ? Str::slug(trim((string) $data['code']), '_')
@@ -274,9 +294,9 @@ final class SubscriptionCatalogueAdminService
      */
     public function updateAddon(SubscriptionAddon $addon, array $data, string $remark): SubscriptionAddon
     {
-        $this->assertInActiveCatalogue((string) $addon->catalogue_version_id);
+        $this->assertEditableCatalogue((string) $addon->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
-        $catalogue = $this->activeCatalogueOrFail();
+        $catalogue = $this->resolveEditableCatalogue((string) $addon->catalogue_version_id);
 
         $parentMode = array_key_exists('parent_mode', $data)
             ? (string) $data['parent_mode']
@@ -390,11 +410,17 @@ final class SubscriptionCatalogueAdminService
             ?? throw new SubscriptionDomainException('No active subscription catalogue is configured.');
     }
 
-    private function assertInActiveCatalogue(string $catalogueVersionId): void
+    private function assertEditableCatalogue(string $catalogueVersionId): void
     {
-        if ($this->activeCatalogueOrFail()->id !== $catalogueVersionId) {
-            throw new SubscriptionDomainException('Only items in the active subscription catalogue can be edited.');
+        $target = SubscriptionCatalogueVersion::query()->find($catalogueVersionId);
+        if ($target === null) {
+            throw new SubscriptionDomainException('Catalogue version not found.');
         }
+        if ($target->is_active || $target->status === SubscriptionCatalogueVersion::STATUS_DRAFT) {
+            return;
+        }
+
+        throw new SubscriptionDomainException('Only active or draft subscription catalogues can be edited.');
     }
 
     private function requireRemark(string $remark): string

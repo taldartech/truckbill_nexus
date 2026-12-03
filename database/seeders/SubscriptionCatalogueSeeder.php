@@ -16,7 +16,7 @@ class SubscriptionCatalogueSeeder extends Seeder
 {
     public function run(): void
     {
-        $now = now();
+        $now = now()->subSecond();
         $version = SubscriptionCatalogueVersion::query()->firstOrCreate(
             ['code' => 'v2026-initial'],
             [
@@ -24,6 +24,7 @@ class SubscriptionCatalogueSeeder extends Seeder
                 'name' => 'Initial Phase 3 catalogue',
                 'effective_from' => $now,
                 'is_active' => true,
+                'status' => SubscriptionCatalogueVersion::STATUS_PUBLISHED,
             ],
         );
 
