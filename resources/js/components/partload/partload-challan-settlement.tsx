@@ -14,27 +14,27 @@ import type { FinancialRole } from '@/components/form-confirmation/financial-rol
  * previews and the server stores (To Pay + Crossing − deductions + Cash Paid − Cash Received).
  */
 export type ChallanSettlementReview = {
-    toPay: number;
-    paid: number;
-    crossingFreight: number;
-    truckFreight: number;
-    labourCharge: number;
-    kat: number;
-    homeDeliveryCharge: number;
+    toPay: number | null;
+    paid: number | null;
+    crossingFreight: number | null;
+    truckFreight: number | null;
+    labourCharge: number | null;
+    kat: number | null;
+    homeDeliveryCharge: number | null;
     /** Main Challan only. */
     otherCharge: number | null;
-    cashPaid: number;
-    cashReceived: number;
-    cartageDalaliPf: number;
-    gstAmount: number;
-    netTotal: number;
+    cashPaid: number | null;
+    cashReceived: number | null;
+    cartageDalaliPf: number | null;
+    gstAmount: number | null;
+    netTotal: number | null;
     settlementParty: string | null;
 };
 
 type SettlementRow = {
     label: string;
     effect: '+' | '−' | 'Recorded';
-    amount: number;
+    amount: number | null;
     role: FinancialRole;
 };
 
@@ -160,12 +160,14 @@ export function challanSettlementSummary(
     review: ChallanSettlementReview,
 ): ConfirmationSummaryItem[] {
     const deductions =
-        review.truckFreight +
-        review.labourCharge +
-        review.kat +
-        review.homeDeliveryCharge +
-        (review.otherCharge ?? 0) +
-        review.cashReceived;
+        review.netTotal === null
+            ? null
+            : (review.truckFreight ?? 0) +
+              (review.labourCharge ?? 0) +
+              (review.kat ?? 0) +
+              (review.homeDeliveryCharge ?? 0) +
+              (review.otherCharge ?? 0) +
+              (review.cashReceived ?? 0);
 
     return [
         {
@@ -184,7 +186,10 @@ export function challanSettlementSummary(
         {
             label: 'Challan TOTAL',
             value: review.netTotal,
-            role: review.netTotal < 0 ? 'signed' : 'total',
+            role:
+                review.netTotal !== null && review.netTotal < 0
+                    ? 'signed'
+                    : 'total',
         },
     ];
 }

@@ -6,8 +6,8 @@ import {
 } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { formatInr } from '@/lib/money';
 import {
+    formatAmount,
     formatKgAsMt,
     formatQuantity,
     formatWeightMt,
@@ -25,7 +25,7 @@ type InTransitRow = {
     line_count: number;
     total_packages: string;
     total_weight_mt: string;
-    total_amount: string;
+    total_amount: string | null;
     show_url: string;
     create_inward_url?: string;
 };
@@ -35,12 +35,15 @@ type Props = {
         from_station_id: string | null;
         to_station_id: string | null;
     };
+    permissions?: {
+        can_view_freight?: boolean;
+    };
     rows: InTransitRow[];
     totals: {
         count: number;
         packages: string;
         weight_kg: string;
-        amount: string;
+        amount: string | null;
     };
     stationOptions: Array<{ id: string; name: string }>;
     urls: {
@@ -152,7 +155,8 @@ export default function PartloadInTransitIndex({
                             <strong>{formatKgAsMt(totals.weight_kg)}</strong>
                         </span>
                         <span>
-                            Amount: <strong>{formatInr(totals.amount)}</strong>
+                            Amount:{' '}
+                            <strong>{formatAmount(totals.amount)}</strong>
                         </span>
                     </div>
 
@@ -234,7 +238,7 @@ export default function PartloadInTransitIndex({
                                                 )}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatInr(row.total_amount)}
+                                                {formatAmount(row.total_amount)}
                                             </td>
                                             <td className="px-3 py-2 text-right">
                                                 <div className="flex justify-end gap-1.5">

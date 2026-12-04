@@ -6,8 +6,8 @@ import {
 } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { formatInr } from '@/lib/money';
 import {
+    formatAmount,
     formatKgAsMt,
     formatQuantity,
     formatWeightMt,
@@ -24,7 +24,7 @@ type PendingRow = {
     to_station_name: string | null;
     packages: string;
     weight_mt: string;
-    freight_total: string;
+    freight_total: string | null;
     freight_payment_term_label: string | null;
 };
 
@@ -36,13 +36,14 @@ type Props = {
     permissions: {
         can_view: boolean;
         can_create_challan: boolean;
+        can_view_freight?: boolean;
     };
     rows: PendingRow[];
     totals: {
         count: number;
         packages: string;
         weight_kg: string;
-        freight_total: string;
+        freight_total: string | null;
     };
     stationOptions: Array<{ id: string; name: string }>;
     urls: {
@@ -180,7 +181,9 @@ export default function PartloadPendingLoadingIndex({
                         </span>
                         <span>
                             Freight:{' '}
-                            <strong>{formatInr(totals.freight_total)}</strong>
+                            <strong>
+                                {formatAmount(totals.freight_total)}
+                            </strong>
                         </span>
                     </div>
 
@@ -256,7 +259,9 @@ export default function PartloadPendingLoadingIndex({
                                                     '—'}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatInr(row.freight_total)}
+                                                {formatAmount(
+                                                    row.freight_total,
+                                                )}
                                             </td>
                                         </tr>
                                     ))

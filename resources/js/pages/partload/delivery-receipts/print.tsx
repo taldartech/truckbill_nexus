@@ -34,17 +34,17 @@ type Props = {
         haste: string | null;
         payment_mode_label: string;
         due_from_name: string | null;
-        freight: string;
-        handling_charge: string;
-        delivery_charge: string;
-        stationery_charge: string;
-        demurrage: string;
-        cartage_charge: string;
-        other_charge: string;
-        gst_amount: string;
+        freight: string | null;
+        handling_charge: string | null;
+        delivery_charge: string | null;
+        stationery_charge: string | null;
+        demurrage: string | null;
+        cartage_charge: string | null;
+        other_charge: string | null;
+        gst_amount: string | null;
         gst_pay_by: string;
-        less_amount: string;
-        final_amount: string;
+        less_amount: string | null;
+        final_amount: string | null;
         lr: {
             lr_number: string;
             consignor_name: string | null;
@@ -55,6 +55,9 @@ type Props = {
             packages: number | null;
         } | null;
     };
+    permissions?: {
+        can_view_freight?: boolean;
+    };
     urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
@@ -63,16 +66,21 @@ export default function PartloadDeliveryReceiptPrint({
     company,
     branch,
     deliveryReceipt,
+    permissions,
     urls,
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
     const isSignatureLayout = printTemplate?.layout_variant === 'signature';
-    const ancillaryTotal =
-        Number(deliveryReceipt.stationery_charge) +
-        Number(deliveryReceipt.demurrage) +
-        Number(deliveryReceipt.cartage_charge) +
-        Number(deliveryReceipt.other_charge);
+    const mayViewFreight =
+        permissions?.can_view_freight !== false &&
+        deliveryReceipt.final_amount !== null;
+    const ancillaryTotal = mayViewFreight
+        ? Number(deliveryReceipt.stationery_charge ?? 0) +
+          Number(deliveryReceipt.demurrage ?? 0) +
+          Number(deliveryReceipt.cartage_charge ?? 0) +
+          Number(deliveryReceipt.other_charge ?? 0)
+        : null;
     const amountWords = formatAmountInWords(deliveryReceipt.final_amount);
 
     return (

@@ -19,7 +19,7 @@ type DrRow = {
     due_from_name: string | null;
     haste: string | null;
     payment_mode_label: string;
-    final_amount: string;
+    final_amount: string | null;
     urls: { show: string; edit: string; print: string };
 };
 
@@ -33,7 +33,11 @@ type Props = {
     filterOptions: {
         consignees: Array<{ id: string; name: string }>;
     };
-    permissions: { can_create: boolean; can_edit: boolean };
+    permissions: {
+        can_create: boolean;
+        can_edit: boolean;
+        can_view_freight?: boolean;
+    };
     deliveryReceipts: {
         data: DrRow[];
         meta: {

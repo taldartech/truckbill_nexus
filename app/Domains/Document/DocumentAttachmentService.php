@@ -3,12 +3,16 @@
 namespace App\Domains\Document;
 
 use App\Domains\Broker\Enums\BrokerDeliveryStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Document\Exceptions\DocumentDomainException;
 use App\Domains\Master\Support\MasterAccess;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
 use App\Models\BrokerDelivery;
 use App\Models\Company;
 use App\Models\DocumentAttachment;
+use App\Models\LorryReceipt;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -215,18 +219,25 @@ final class DocumentAttachmentService
         });
     }
 
-    public function download(User $actor, DocumentAttachment $attachment): StreamedResponse
+    public function download(User $actor, DocumentAttachment $attachment, ?Branch $branchContext = null): StreamedResponse
     {
         $company = $attachment->company()->firstOrFail();
         $branch = $attachment->branch_id !== null
             ? Branch::query()->where('company_id', $company->id)->whereKey($attachment->branch_id)->first()
-            : $this->access->resolveActorBranch($actor, $company);
+            : ($branchContext ?? $this->access->resolveActorBranch($actor, $company));
 
-        if ($branch === null) {
+        if ($branch === null || $branch->company_id !== $company->id) {
             throw new DocumentDomainException('Branch context is required to download documents.');
         }
 
+        if ($branchContext !== null
+            && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
+            && $branch->id !== $branchContext->id) {
+            throw new DocumentDomainException('Document does not belong to the active branch.');
+        }
+
         $this->parentAccess->assertCanView($actor, $company, $branch, $attachment->parent_type);
+        $this->assertParentAuthorized($company, $branch, $attachment->parent_type, $attachment->parent_id, forMutation: false);
 
         $file = $attachment->storedFile()->firstOrFail();
         if ($file->company_id !== $company->id) {
@@ -241,15 +252,23 @@ final class DocumentAttachmentService
     /**
      * Soft-delete attachment metadata; retained soft-deleted parents keep storage accounting.
      */
-    public function softDelete(User $actor, DocumentAttachment $attachment, string $remark, bool $retainStorageCount = true): void
+    public function softDelete(User $actor, DocumentAttachment $attachment, string $remark, bool $retainStorageCount = true, ?Branch $branchContext = null): void
     {
         $company = $attachment->company()->firstOrFail();
         $branch = $attachment->branch_id !== null
             ? Branch::query()->where('company_id', $company->id)->whereKey($attachment->branch_id)->first()
-            : null;
+            : $branchContext;
+
+        if ($branchContext !== null
+            && $branch !== null
+            && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
+            && $branch->id !== $branchContext->id) {
+            throw new DocumentDomainException('Document does not belong to the active branch.');
+        }
 
         $this->assertParentNotRetired($attachment->parent_type);
         $this->parentAccess->assertCanDelete($actor, $company, $branch, $attachment->parent_type);
+        $this->assertParentAuthorized($company, $branch, $attachment->parent_type, $attachment->parent_id, forMutation: true);
 
         $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attachment, $remark, $retainStorageCount): void {
             $this->access->withTenant($actor, $company, $branch, function () use ($attachment, $remark, $retainStorageCount): void {
@@ -279,7 +298,7 @@ final class DocumentAttachmentService
     public function listForParent(User $actor, Company $company, Branch $branch, string $parentType, string $parentId, bool $currentOnly = true): Collection
     {
         $this->parentAccess->assertCanView($actor, $company, $branch, $parentType);
-        $this->assertParentAuthorized($company, $branch, $parentType, $parentId);
+        $this->assertParentAuthorized($company, $branch, $parentType, $parentId, forMutation: false);
 
         $builder = DocumentAttachment::query()
             ->where('company_id', $company->id)
@@ -413,10 +432,38 @@ final class DocumentAttachmentService
     /**
      * Parent must resolve within company (and branch, when operational) scope.
      */
-    private function assertParentAuthorized(Company $company, ?Branch $branch, string $parentType, string $parentId): void
+    private function assertParentAuthorized(Company $company, ?Branch $branch, string $parentType, string $parentId, bool $forMutation = true): void
     {
         if (! DocumentParentTypes::isSupported($parentType)) {
             throw new DocumentDomainException('Unsupported document parent type.');
+        }
+
+        if ($parentType === DocumentParentTypes::LORRY_RECEIPT) {
+            $lrQuery = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->whereKey($parentId)
+                ->whereNull('deleted_at');
+            if ($branch !== null) {
+                $lrQuery->where('branch_id', $branch->id);
+            }
+            $lr = $lrQuery->first();
+            if ($lr === null) {
+                throw new DocumentDomainException('Parent record not found in company scope.');
+            }
+            $capability = match ($lr->workflow_context) {
+                LrWorkflowContext::OwnFleet => CompanyCapabilities::OWNFLEET_LR,
+                LrWorkflowContext::Partload => CompanyCapabilities::PARTLOAD_LR,
+                default => CompanyCapabilities::BROKER_LR,
+            };
+            $resolver = app(CompanyCapabilityResolver::class);
+            $allowed = $forMutation
+                ? $resolver->allowsMutate($company, $capability)
+                : $resolver->allowsRead($company, $capability);
+            if (! $allowed) {
+                throw new DocumentDomainException($resolver->denyMessage($company, $capability));
+            }
+
+            return;
         }
 
         $exists = match ($parentType) {
@@ -428,7 +475,6 @@ final class DocumentAttachmentService
                 ->where('id', $parentId)
                 ->whereNull('deleted_at')
                 ->exists(),
-            DocumentParentTypes::LORRY_RECEIPT => $this->operationalParentExists('lorry_receipts', $company, $branch, $parentId),
             DocumentParentTypes::TRIP => $this->operationalParentExists('trips', $company, $branch, $parentId),
             DocumentParentTypes::BROKER_DELIVERY => $this->operationalParentExists('broker_deliveries', $company, $branch, $parentId),
             DocumentParentTypes::COMPANY_RECORD => $parentId === $company->id,

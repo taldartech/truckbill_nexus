@@ -14,6 +14,8 @@ use App\Models\Company;
 use App\Models\Party;
 use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Export\SpreadsheetFormulaSanitizer;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -159,20 +161,20 @@ final class VoucherPayoutExportService
         }
 
         return [
-            $voucher->voucher_number,
-            $voucher->voucher_date?->format('Y-m-d') ?? '',
-            $debitAcct,
-            $debitBank,
-            $transporter !== null ? (string) $transporter->name : 'Vendor',
-            $beneficiaryId,
+            SpreadsheetFormulaSanitizer::neutralize((string) $voucher->voucher_number, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($voucher->voucher_date?->format('Y-m-d') ?? '', preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($debitAcct, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($debitBank, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($transporter !== null ? (string) $transporter->name : 'Vendor', preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($beneficiaryId, preserveNumeric: false),
             $amount,
-            strtoupper($mode),
-            $lrNo,
-            $truckNo,
-            $transporter !== null ? (string) ($transporter->pan ?? '') : '',
-            (string) ($voucher->cash_reference ?? ''),
-            $voucher->status->value,
-            $narration,
+            SpreadsheetFormulaSanitizer::neutralize(strtoupper($mode), preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($lrNo, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($truckNo, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($transporter !== null ? (string) ($transporter->pan ?? '') : '', preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize((string) ($voucher->cash_reference ?? ''), preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($voucher->status->value, preserveNumeric: false),
+            SpreadsheetFormulaSanitizer::neutralize($narration, preserveNumeric: false),
         ];
     }
 
@@ -201,6 +203,10 @@ final class VoucherPayoutExportService
 
         if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_VIEW, $company, $branch)) {
             throw new BrokerAuthorizationException('Not authorized to export voucher payouts.');
+        }
+
+        if (! (new FreightAmountPresentation($this->authorizer))->viewerMaySeeFreight($actor, $company, $branch)) {
+            throw new BrokerAuthorizationException('Not authorized to export monetary payout files under No-Freight restrictions.');
         }
     }
 }

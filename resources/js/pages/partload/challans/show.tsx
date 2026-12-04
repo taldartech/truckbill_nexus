@@ -23,6 +23,7 @@ type Props = {
         can_dispatch: boolean;
         can_cancel: boolean;
         can_create_inward: boolean;
+        can_view_freight?: boolean;
     };
     challan: {
         id: string;
@@ -36,20 +37,20 @@ type Props = {
         to_account_party_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
-        truck_freight: string;
-        labour_charge: string;
-        kat: string;
-        home_delivery_charge: string;
-        cash_received: string;
-        cash_payment: string;
-        crossing_freight: string;
-        cartage_dalali_pf: string;
-        gst_amount: string;
-        to_pay_amount: string;
-        paid_amount: string;
+        truck_freight: string | null;
+        labour_charge: string | null;
+        kat: string | null;
+        home_delivery_charge: string | null;
+        cash_received: string | null;
+        cash_payment: string | null;
+        crossing_freight: string | null;
+        cartage_dalali_pf: string | null;
+        gst_amount: string | null;
+        to_pay_amount: string | null;
+        paid_amount: string | null;
         total_packages: string;
         total_weight_kg: string;
-        total_amount: string;
+        total_amount: string | null;
         remark: string | null;
         inward_id: string | null;
         to_station_id: string | null;
@@ -61,7 +62,7 @@ type Props = {
             to_station_name: string | null;
             packages: string;
             weight_kg: string;
-            freight_amount: string;
+            freight_amount: string | null;
             freight_payment_term: string | null;
             freight_payment_term_label: string | null;
         }>;
@@ -108,7 +109,8 @@ export default function PartloadChallanShow({
         freight: line.freight_amount,
         term: line.freight_payment_term,
     }));
-    const amount = (value: string) => Number(value || 0);
+    const amount = (value: string | null) =>
+        value === null ? null : Number(value || 0);
 
     const show = (dialog: 'dispatch' | 'cancel' | 'inward') => {
         setDialogErrors([]);

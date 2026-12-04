@@ -30,6 +30,7 @@ use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -80,7 +81,17 @@ final class DocumentCommunicationController extends Controller
             ]);
         }
 
-        $this->assertSubjectAuthorized($actor, $company, $branch, $validated['subject_type']);
+        $this->assertSubjectAuthorized($actor, $company, $branch, $validated['subject_type'], forMutation: true);
+        $this->assertSubjectInTenantScope($company, $branch, $validated['subject_type'], $validated['subject_id']);
+
+        if (filled($validated['consent_subject_type'] ?? null) && filled($validated['consent_subject_id'] ?? null)) {
+            $consentType = (string) $validated['consent_subject_type'];
+            $consentId = (string) $validated['consent_subject_id'];
+            if ($consentType !== $validated['subject_type'] || $consentId !== $validated['subject_id']) {
+                $this->assertSubjectAuthorized($actor, $company, $branch, $consentType, forMutation: false, allowParty: true);
+                $this->assertSubjectInTenantScope($company, $branch, $consentType, $consentId);
+            }
+        }
 
         $channel = CommunicationChannel::from($validated['channel']);
         if ($channel === CommunicationChannel::Email && ! filled($validated['to_email'] ?? null)) {
@@ -201,13 +212,22 @@ final class DocumentCommunicationController extends Controller
 
     public function recordConsent(Request $request, Company $company, Branch $branch): RedirectResponse
     {
-        $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
 
         $validated = $request->validate([
             'subject_type' => ['required', 'string', 'max:64'],
             'subject_id' => ['required', 'string', 'max:36'],
             'channel' => ['required', 'string', Rule::in(['email', 'sms', 'whatsapp'])],
         ]);
+
+        if (in_array($validated['subject_type'], self::CONFIDENTIAL_SUBJECTS, true)) {
+            throw ValidationException::withMessages([
+                'subject_type' => 'Confidential internal records cannot receive external communication consent.',
+            ]);
+        }
+
+        $this->assertSubjectAuthorized($actor, $company, $branch, $validated['subject_type'], forMutation: true, allowParty: true);
+        $this->assertSubjectInTenantScope($company, $branch, $validated['subject_type'], $validated['subject_id']);
 
         CommunicationConsent::query()->updateOrCreate(
             [
@@ -238,7 +258,7 @@ final class DocumentCommunicationController extends Controller
         }
 
         if (filled($deliveryRequest->subject_type)) {
-            $this->assertSubjectAuthorized($actor, $company, $branch, (string) $deliveryRequest->subject_type);
+            $this->assertSubjectAuthorized($actor, $company, $branch, (string) $deliveryRequest->subject_type, forMutation: true);
         }
 
         $isManager = (int) $actor->id === (int) $company->owner_user_id
@@ -261,8 +281,14 @@ final class DocumentCommunicationController extends Controller
         return back()->with('success', 'Delivery re-queued cleanly.');
     }
 
-    private function assertSubjectAuthorized(User $actor, Company $company, Branch $branch, string $subjectType): void
-    {
+    private function assertSubjectAuthorized(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        string $subjectType,
+        bool $forMutation = true,
+        bool $allowParty = false,
+    ): void {
         $policy = match ($subjectType) {
             'enquiry' => [CompanyCapabilities::ENQUIRIES, PermissionCodes::ENQUIRY_VIEW],
             'lorry_receipt' => [CompanyCapabilities::LR_UNIFIED, PermissionCodes::LR_VIEW],
@@ -275,17 +301,62 @@ final class DocumentCommunicationController extends Controller
             'partload_main_challan' => [CompanyCapabilities::PARTLOAD_MAIN_CHALLANS, PermissionCodes::PARTLOAD_CHALLAN_VIEW],
             'partload_delivery_receipt' => [CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS, PermissionCodes::PARTLOAD_DR_VIEW],
             'partload_invoice' => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_VIEW],
-            default => [null, null],
+            'party' => $allowParty ? [CompanyCapabilities::MASTERS_PARTIES, PermissionCodes::PLATFORM_VIEW] : null,
+            default => null,
         };
 
+        if ($policy === null) {
+            abort(403, 'Unsupported communication document subject.');
+        }
+
         [$capability, $permission] = $policy;
-        if ($capability !== null && ! $this->capabilities->allowsRead($company, $capability)) {
+        $capAllowed = $forMutation
+            ? $this->capabilities->allowsMutate($company, $capability)
+            : $this->capabilities->allowsRead($company, $capability);
+
+        if (! $capAllowed) {
             abort(403, 'Your subscription does not include this module capability.');
         }
 
-        if ($permission !== null && (int) $actor->id !== (int) $company->owner_user_id
+        if ((int) $actor->id !== (int) $company->owner_user_id
             && ! $this->authorizer->allowsCustomer($actor, $permission, $company, $branch)) {
             abort(403, 'You are not authorized to share this document.');
+        }
+    }
+
+    private function assertSubjectInTenantScope(Company $company, Branch $branch, string $subjectType, string $subjectId): void
+    {
+        $table = match ($subjectType) {
+            'party' => 'parties',
+            'enquiry' => 'enquiries',
+            'lorry_receipt', 'partload_bilty' => 'lorry_receipts',
+            'lorry_hire' => 'lorry_hires',
+            'memo_pod' => 'broker_deliveries',
+            'transporter_voucher' => 'transporter_vouchers',
+            'broker_invoice' => 'broker_invoices',
+            'trip_invoice' => 'trip_invoices',
+            'partload_challan' => 'partload_challans',
+            'partload_main_challan' => 'partload_main_challans',
+            'partload_delivery_receipt' => 'partload_delivery_receipts',
+            'partload_invoice' => 'partload_invoices',
+            default => null,
+        };
+
+        if ($table === null) {
+            abort(404);
+        }
+
+        $query = DB::table($table)
+            ->where('company_id', $company->id)
+            ->where('id', $subjectId)
+            ->whereNull('deleted_at');
+
+        if ($table !== 'parties') {
+            $query->where('branch_id', $branch->id);
+        }
+
+        if (! $query->exists()) {
+            abort(404);
         }
     }
 }

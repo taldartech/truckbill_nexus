@@ -27,7 +27,7 @@ type Props = {
         }>;
         stations: Array<{ id: string; name: string }>;
     };
-    permissions: { can_create: boolean };
+    permissions: { can_create: boolean; can_view_freight?: boolean };
     statusOptions: Array<{ value: string; label: string }>;
     mainChallans: {
         data: Array<{
@@ -39,7 +39,7 @@ type Props = {
             to_station_name: string | null;
             vehicle_registration: string | null;
             challan_count: number;
-            total_amount: string;
+            total_amount: string | null;
             urls: { show: string; edit?: string | null; print?: string | null };
         }>;
         meta: {

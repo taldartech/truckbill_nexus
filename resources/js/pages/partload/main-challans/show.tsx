@@ -14,7 +14,11 @@ import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
 
 type Props = {
-    permissions: { can_dispatch: boolean; can_cancel: boolean };
+    permissions: {
+        can_dispatch: boolean;
+        can_cancel: boolean;
+        can_view_freight?: boolean;
+    };
     mainChallan: {
         main_challan_number: string;
         main_challan_date: string | null;
@@ -24,21 +28,21 @@ type Props = {
         vehicle_registration: string | null;
         driver_name: string | null;
         to_account_party_name: string | null;
-        truck_freight: string;
-        labour_charge: string;
-        kat: string;
-        home_delivery_charge: string;
-        other_charge: string;
-        cash_received: string;
-        cash_paid: string;
-        crossing_freight: string;
-        cartage_dalali_pf: string;
-        gst_amount: string;
-        paid_amount: string;
+        truck_freight: string | null;
+        labour_charge: string | null;
+        kat: string | null;
+        home_delivery_charge: string | null;
+        other_charge: string | null;
+        cash_received: string | null;
+        cash_paid: string | null;
+        crossing_freight: string | null;
+        cartage_dalali_pf: string | null;
+        gst_amount: string | null;
+        paid_amount: string | null;
         total_packages: string;
         total_weight_kg: string;
-        to_pay_amount: string;
-        total_amount: string;
+        to_pay_amount: string | null;
+        total_amount: string | null;
         remark: string | null;
         lines: Array<{
             id: string;
@@ -51,8 +55,8 @@ type Props = {
             vehicle_registration: string | null;
             total_packages: string;
             total_weight_kg: string;
-            to_pay_amount: string;
-            paid_amount: string;
+            to_pay_amount: string | null;
+            paid_amount: string | null;
             urls: { show: string | null };
         }>;
     };
@@ -100,7 +104,8 @@ export default function PartloadMainChallanShow({
             paid: line.paid_amount,
         }),
     );
-    const amount = (value: string) => Number(value || 0);
+    const amount = (value: string | null) =>
+        value === null ? null : Number(value || 0);
 
     const show = (dialog: 'dispatch' | 'cancel') => {
         setDialogErrors([]);

@@ -35,17 +35,17 @@ type Props = {
         to_station_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
-        truck_freight: string;
-        labour_charge: string;
-        kat: string;
-        home_delivery_charge: string;
-        cash_received: string;
-        cash_payment: string;
-        to_pay_amount: string;
-        paid_amount: string;
+        truck_freight: string | null;
+        labour_charge: string | null;
+        kat: string | null;
+        home_delivery_charge: string | null;
+        cash_received: string | null;
+        cash_payment: string | null;
+        to_pay_amount: string | null;
+        paid_amount: string | null;
         total_packages: string;
         total_weight_kg: string;
-        total_amount: string;
+        total_amount: string | null;
         remark: string | null;
         lines: Array<{
             id: string;
@@ -54,9 +54,12 @@ type Props = {
             to_station_name: string | null;
             packages: string;
             weight_kg: string;
-            freight_amount: string;
+            freight_amount: string | null;
             freight_payment_term: string | null;
         }>;
+    };
+    permissions?: {
+        can_view_freight?: boolean;
     };
     urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;

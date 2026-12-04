@@ -36,14 +36,14 @@ type GrSource = {
     partload_inward_line_id: string | null;
     lr_number: string;
     consignee_name: string | null;
-    freight: string;
+    freight: string | null;
 };
 
 type Props = {
     lorryReceipt: {
         id: string;
         lr_number: string | null;
-        freight_total: string;
+        freight_total: string | null;
         consignee_name: string | null;
         billing_customer_name?: string | null;
     } | null;
@@ -57,6 +57,7 @@ type Props = {
     permissions?: {
         can_create_bank_cash?: boolean;
         can_create_party?: boolean;
+        can_view_freight?: boolean;
     };
     urls: {
         index?: string;
@@ -199,7 +200,7 @@ export default function PartloadDeliveryReceiptCreate({
         if (matched) {
             setSelectedLrId(matched.lorry_receipt_id);
             setInwardLineId(matched.partload_inward_line_id ?? '');
-            setFreight(matched.freight);
+            setFreight(matched.freight ?? '0.00');
         }
         if (urls.gr_lookup) {
             try {

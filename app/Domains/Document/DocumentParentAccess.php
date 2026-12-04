@@ -8,6 +8,8 @@ use App\Domains\Master\Exceptions\MasterDomainException;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
@@ -25,10 +27,13 @@ final class DocumentParentAccess
         private readonly MasterAccess $masters = new MasterAccess,
         private readonly CompanyAccessService $companyAccess = new CompanyAccessService,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+        private readonly ?CompanyCapabilityResolver $capabilities = null,
     ) {}
 
     public function assertCanView(User $actor, Company $company, Branch $branch, string $parentType): void
     {
+        $this->assertParentCapability($company, $parentType, forMutation: false);
+
         if (DocumentParentTypes::isMasterParent($parentType)) {
             $this->masters->assertCanView($actor, $company, $branch);
 
@@ -44,6 +49,8 @@ final class DocumentParentAccess
 
     public function assertCanMutate(User $actor, Company $company, ?Branch $branch, string $parentType): void
     {
+        $this->assertParentCapability($company, $parentType, forMutation: true);
+
         if (DocumentParentTypes::isMasterParent($parentType)) {
             $this->masters->assertCanMutate($actor, $company, $branch);
 
@@ -159,5 +166,43 @@ final class DocumentParentAccess
             DocumentParentTypes::BROKER_DELIVERY => PermissionCodes::BROKER_DELIVERY_MANAGE,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
+    }
+
+    private function assertParentCapability(Company $company, string $parentType, bool $forMutation): void
+    {
+        $resolver = $this->capabilities ?? app(CompanyCapabilityResolver::class);
+
+        if ($parentType === DocumentParentTypes::LORRY_RECEIPT) {
+            $lrCapabilities = [CompanyCapabilities::LR_UNIFIED, CompanyCapabilities::PARTLOAD_LR];
+            foreach ($lrCapabilities as $cap) {
+                $allowed = $forMutation
+                    ? $resolver->allowsMutate($company, $cap)
+                    : $resolver->allowsRead($company, $cap);
+                if ($allowed) {
+                    return;
+                }
+            }
+
+            throw new DocumentDomainException($resolver->denyMessage($company, CompanyCapabilities::LR_UNIFIED));
+        }
+
+        $capability = match ($parentType) {
+            DocumentParentTypes::PARTY => CompanyCapabilities::MASTERS_PARTIES,
+            DocumentParentTypes::VEHICLE => CompanyCapabilities::MASTERS_VEHICLES,
+            DocumentParentTypes::BANK_CASH_ACCOUNT => CompanyCapabilities::MASTERS_BANK_CASH,
+            DocumentParentTypes::STATION => CompanyCapabilities::MASTERS_STATIONS,
+            DocumentParentTypes::TRIP => CompanyCapabilities::OWNFLEET_TRIPS,
+            DocumentParentTypes::BROKER_DELIVERY => CompanyCapabilities::BROKER_DELIVERIES,
+            DocumentParentTypes::COMPANY_RECORD => CompanyCapabilities::DOCUMENTS,
+            default => throw new DocumentDomainException('Unsupported document parent type.'),
+        };
+
+        $allowed = $forMutation
+            ? $resolver->allowsMutate($company, $capability)
+            : $resolver->allowsRead($company, $capability);
+
+        if (! $allowed) {
+            throw new DocumentDomainException($resolver->denyMessage($company, $capability));
+        }
     }
 }

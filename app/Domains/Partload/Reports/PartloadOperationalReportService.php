@@ -9,6 +9,7 @@ use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInvoice;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Export\SpreadsheetFormulaSanitizer;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -91,7 +92,10 @@ final class PartloadOperationalReportService
                 return;
             }
 
-            fputcsv($out, array_map(static fn (array $col): string => $col['label'], $dataset['columns']));
+            fputcsv($out, array_map(
+                static fn (array $col): string => SpreadsheetFormulaSanitizer::neutralize($col['label'], preserveNumeric: false),
+                $dataset['columns'],
+            ));
             foreach ($dataset['rows'] as $row) {
                 $line = [];
                 foreach ($dataset['columns'] as $col) {
@@ -428,11 +432,6 @@ final class PartloadOperationalReportService
             return $format === 'amount' || $format === 'weight_mt' ? '' : '-';
         }
 
-        $string = (string) $value;
-        if (! is_numeric($string) && preg_match('/^[=+\-@\t\r]/', $string) === 1) {
-            return "'".$string;
-        }
-
-        return $string;
+        return SpreadsheetFormulaSanitizer::neutralize((string) $value, preserveNumeric: true);
     }
 }

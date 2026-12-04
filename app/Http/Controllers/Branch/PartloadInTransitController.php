@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Station;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,6 +26,7 @@ class PartloadInTransitController extends Controller
         private readonly CompanyAccessService $access,
         private readonly PermissionAuthorizer $authorizer,
         private readonly PartloadInTransitService $inTransit,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response
@@ -51,6 +53,9 @@ class PartloadInTransitController extends Controller
             'filters' => [
                 'from_station_id' => $fromStationId,
                 'to_station_id' => $toStationId,
+            ],
+            'permissions' => [
+                'can_view_freight' => $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch),
             ],
             'rows' => $snapshot['rows'],
             'totals' => $snapshot['totals'],

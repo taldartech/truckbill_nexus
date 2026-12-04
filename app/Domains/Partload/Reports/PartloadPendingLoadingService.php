@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 
@@ -25,12 +26,13 @@ final class PartloadPendingLoadingService
         private readonly PartloadChallanService $challans = new PartloadChallanService,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
         private readonly ?CompanyCapabilityResolver $capabilities = null,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     /**
      * @return array{
      *     rows: list<array<string, mixed>>,
-     *     totals: array{count: int, packages: numeric-string, weight_kg: numeric-string, freight_total: numeric-string},
+     *     totals: array{count: int, packages: numeric-string, weight_kg: numeric-string, freight_total: ?numeric-string},
      * }
      */
     public function snapshot(
@@ -44,10 +46,12 @@ final class PartloadPendingLoadingService
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
         $this->ensureTenantMatches($company, $branch);
 
-        return $this->withTenant($company, $branch, function () use ($company, $branch, $fromStationId, $toStationId): array {
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+
+        return $this->withTenant($company, $branch, function () use ($company, $branch, $fromStationId, $toStationId, $maySeeFreight): array {
             $bilties = $this->challans->eligibleBilties($company, $branch, $fromStationId, $toStationId);
 
-            $rows = array_values($bilties->map(fn (LorryReceipt $lr): array => $this->row($lr))->all());
+            $rows = array_values($bilties->map(fn (LorryReceipt $lr): array => $this->row($lr, $maySeeFreight))->all());
 
             $packages = '0';
             $weightKg = '0.000';
@@ -59,7 +63,9 @@ final class PartloadPendingLoadingService
                 $rowWeight = $this->quantity($quantities['weight_kg'], 3);
                 $packages = bcadd($packages, $rowPackages, 0);
                 $weightKg = bcadd($weightKg, $rowWeight, 3);
-                $freight = bcadd($freight, $this->money($lr->freight_total), 2);
+                if ($maySeeFreight) {
+                    $freight = bcadd($freight, $this->money($lr->freight_total), 2);
+                }
             }
 
             return [
@@ -68,7 +74,7 @@ final class PartloadPendingLoadingService
                     'count' => count($rows),
                     'packages' => $packages,
                     'weight_kg' => $weightKg,
-                    'freight_total' => $freight,
+                    'freight_total' => $maySeeFreight ? $freight : null,
                 ],
             ];
         });
@@ -77,7 +83,7 @@ final class PartloadPendingLoadingService
     /**
      * @return array<string, mixed>
      */
-    private function row(LorryReceipt $lr): array
+    private function row(LorryReceipt $lr, bool $maySeeFreight): array
     {
         $quantities = $this->challans->effectiveLoadingQuantities($lr);
         $packages = $this->quantity($quantities['packages'], 0);
@@ -97,7 +103,7 @@ final class PartloadPendingLoadingService
             'packages' => $packages,
             'weight_kg' => $weightKg,
             'weight_mt' => bcdiv($weightKg, '1000', 3),
-            'freight_total' => (string) ($lr->freight_total ?? '0'),
+            'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total ?? '0', $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
             'is_transshipment' => $quantities['is_transshipment'],

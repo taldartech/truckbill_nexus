@@ -82,11 +82,7 @@ final class OwnerGlobalPanelService
         }
 
         if ($search !== '') {
-            $query->where(function (Builder $builder) use ($search): void {
-                $builder->where('name', 'ilike', '%'.$search.'%')
-                    ->orWhere('pan', 'ilike', '%'.$search.'%')
-                    ->orWhere('gstin', 'ilike', '%'.$search.'%');
-            });
+            CaseInsensitiveLike::whereAnyContains($query, ['name', 'pan', 'gstin'], $search);
         }
 
         if ($companyId !== null && $companyId !== '') {
@@ -257,8 +253,7 @@ final class OwnerGlobalPanelService
 
         if ($search !== '') {
             $query->whereHas('user', function (Builder $builder) use ($search): void {
-                $builder->where('name', 'ilike', '%'.$search.'%')
-                    ->orWhere('email', 'ilike', '%'.$search.'%');
+                CaseInsensitiveLike::whereAnyContains($builder, ['name', 'email'], $search);
             });
         }
 
@@ -485,7 +480,7 @@ final class OwnerGlobalPanelService
         }
 
         if ($search !== '') {
-            $query->where('name', 'ilike', '%'.$search.'%');
+            CaseInsensitiveLike::whereContains($query, 'name', $search);
         }
 
         $direction = strtolower($direction) === 'desc' ? 'desc' : 'asc';

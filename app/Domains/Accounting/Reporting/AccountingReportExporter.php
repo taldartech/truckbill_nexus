@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Accounting\Reporting;
 
+use App\Support\Export\SpreadsheetFormulaSanitizer;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -109,19 +110,20 @@ final class AccountingReportExporter
             }
 
             fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, [$payload['title']]);
-            fputcsv($handle, [$payload['company']]);
-            fputcsv($handle, [$payload['period']]);
+            fputcsv($handle, [SpreadsheetFormulaSanitizer::neutralize($payload['title'], preserveNumeric: false)]);
+            fputcsv($handle, [SpreadsheetFormulaSanitizer::neutralize($payload['company'], preserveNumeric: false)]);
+            fputcsv($handle, [SpreadsheetFormulaSanitizer::neutralize($payload['period'], preserveNumeric: false)]);
             fwrite($handle, "\n");
             fputcsv($handle, array_map(
-                static fn (array $column): string => $column['label'],
+                static fn (array $column): string => SpreadsheetFormulaSanitizer::neutralize($column['label'], preserveNumeric: false),
                 $payload['columns'],
             ));
 
             foreach ($payload['rows'] as $row) {
                 $line = [];
                 foreach ($payload['columns'] as $column) {
-                    $line[] = $row[$column['key']] ?? '';
+                    $raw = (string) ($row[$column['key']] ?? '');
+                    $line[] = SpreadsheetFormulaSanitizer::neutralize($raw, preserveNumeric: $column['numeric']);
                 }
                 fputcsv($handle, $line);
             }
@@ -214,12 +216,13 @@ final class AccountingReportExporter
         $line = [];
         foreach ($columns as $index => $column) {
             if ($index === 0 && ! $column['numeric']) {
-                $line[] = $total['label'];
+                $line[] = SpreadsheetFormulaSanitizer::neutralize($total['label'], preserveNumeric: false);
 
                 continue;
             }
 
-            $line[] = $total['values'][$column['key']] ?? '';
+            $raw = (string) ($total['values'][$column['key']] ?? '');
+            $line[] = SpreadsheetFormulaSanitizer::neutralize($raw, preserveNumeric: $column['numeric']);
         }
 
         return $line;
@@ -244,7 +247,7 @@ final class AccountingReportExporter
      */
     private function stringCell(string $value): array
     {
-        return ['type' => 'String', 'value' => $value];
+        return ['type' => 'String', 'value' => SpreadsheetFormulaSanitizer::neutralize($value, preserveNumeric: false)];
     }
 
     /**

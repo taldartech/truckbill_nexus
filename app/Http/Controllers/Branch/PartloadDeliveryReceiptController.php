@@ -26,6 +26,7 @@ use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,12 +46,14 @@ class PartloadDeliveryReceiptController extends Controller
         private readonly PartloadDeliveryReceiptService $deliveryReceipts,
         private readonly PartyOptionQuery $partyOptions = new PartyOptionQuery,
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $search = $request->string('search')->toString() ?: null;
         $fromDate = $request->string('from_date')->toString() ?: null;
@@ -77,9 +80,9 @@ class PartloadDeliveryReceiptController extends Controller
             'filterOptions' => [
                 'consignees' => $this->partyOptions->forRoles($company, $branch, [PartyRoleType::Consignee, PartyRoleType::Customer]),
             ],
-            'permissions' => $this->permissions($actor, $company, $branch),
+            'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
             'deliveryReceipts' => [
-                'data' => collect($page->items())->map(fn (PartloadDeliveryReceipt $dr): array => $this->listRow($dr))->values()->all(),
+                'data' => collect($page->items())->map(fn (PartloadDeliveryReceipt $dr): array => $this->listRow($dr, $maySeeFreight))->values()->all(),
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
@@ -98,6 +101,7 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_CREATE);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $key = $request->string('key')->toString();
         if ($key === '') {
@@ -105,7 +109,7 @@ class PartloadDeliveryReceiptController extends Controller
         }
 
         return response()->json([
-            'data' => $this->deliveryReceipts->grLookup($company, $branch, $key),
+            'data' => $this->deliveryReceipts->grLookup($company, $branch, $key, $maySeeFreight),
         ]);
     }
 
@@ -113,6 +117,7 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_CREATE);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $lrId = $request->string('lorry_receipt_id')->toString();
         $lr = null;
@@ -134,12 +139,12 @@ class PartloadDeliveryReceiptController extends Controller
             'lorryReceipt' => $lr === null ? null : [
                 'id' => $lr->id,
                 'lr_number' => $lr->lr_number,
-                'freight_total' => (string) $lr->freight_total,
+                'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
                 'consignee_name' => $lr->consignee?->name,
                 'billing_customer_name' => $lr->billingCustomer?->name,
             ],
             'partload_inward_line_id' => $request->string('partload_inward_line_id')->toString() ?: null,
-            'gr_sources' => $this->deliveryReceipts->grSources($company, $branch),
+            'gr_sources' => $this->deliveryReceipts->grSources($company, $branch, $maySeeFreight),
             'gst_rate' => $gstRate,
             'gst_exemption_limit' => (float) $effectiveGst->gstExemptionLimit,
             'paymentModeOptions' => collect(PartloadDeliveryPaymentMode::cases())->map(fn (PartloadDeliveryPaymentMode $mode): array => [
@@ -155,6 +160,7 @@ class PartloadDeliveryReceiptController extends Controller
             'permissions' => [
                 'can_create_bank_cash' => $masterPermissions['can_create'],
                 'can_create_party' => $masterPermissions['can_create'],
+                'can_view_freight' => $maySeeFreight,
             ],
             'urls' => [
                 'index' => route('branch.partload.delivery-receipts.index', absolute: false),
@@ -211,13 +217,14 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
         $dr->loadMissing(['consignee', 'dueFromParty']);
 
         return Inertia::render('partload/delivery-receipts/show', [
-            'permissions' => $this->permissions($actor, $company, $branch),
-            'deliveryReceipt' => $this->detailPayload($company, $dr),
+            'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
+            'deliveryReceipt' => $this->detailPayload($company, $dr, $maySeeFreight),
             'urls' => [
                 'index' => route('branch.partload.delivery-receipts.index', absolute: false),
                 'edit' => route('branch.partload.delivery-receipts.edit', $dr, absolute: false),
@@ -244,12 +251,14 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_EDIT);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
 
         return Inertia::render('partload/delivery-receipts/edit', [
-            'deliveryReceipt' => $this->detailPayload($company, $dr),
+            'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
+            'deliveryReceipt' => $this->detailPayload($company, $dr, $maySeeFreight),
             'gst_rate' => (float) ($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0),
             'gst_exemption_limit' => (float) $effectiveGst->gstExemptionLimit,
             'paymentModeOptions' => collect(PartloadDeliveryPaymentMode::cases())->map(fn (PartloadDeliveryPaymentMode $mode): array => [
@@ -337,6 +346,7 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
 
@@ -365,7 +375,10 @@ class PartloadDeliveryReceiptController extends Controller
                     'address' => $branch->address,
                     'contact_number' => $branch->contact_number,
                 ],
-                'deliveryReceipt' => $this->detailPayload($company, $dr),
+                'permissions' => [
+                    'can_view_freight' => $maySeeFreight,
+                ],
+                'deliveryReceipt' => $this->detailPayload($company, $dr, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.partload.delivery-receipts.show', $dr, absolute: false),
                     'pdf' => route('branch.documents.pdf', ['partload_delivery_receipt', $dr->id], absolute: false),
@@ -405,7 +418,7 @@ class PartloadDeliveryReceiptController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function listRow(PartloadDeliveryReceipt $dr): array
+    private function listRow(PartloadDeliveryReceipt $dr, bool $maySeeFreight): array
     {
         return [
             'id' => $dr->id,
@@ -417,7 +430,7 @@ class PartloadDeliveryReceiptController extends Controller
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
-            'final_amount' => (string) $dr->final_amount,
+            'final_amount' => $this->freightPresentation->presentAmount($dr->final_amount, $maySeeFreight),
             'urls' => [
                 'show' => route('branch.partload.delivery-receipts.show', $dr, absolute: false),
                 'edit' => route('branch.partload.delivery-receipts.edit', $dr, absolute: false),
@@ -429,7 +442,7 @@ class PartloadDeliveryReceiptController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function detailPayload(Company $company, PartloadDeliveryReceipt $dr): array
+    private function detailPayload(Company $company, PartloadDeliveryReceipt $dr, bool $maySeeFreight): array
     {
         $voucher = null;
         $link = AccountingPostingLink::query()
@@ -448,7 +461,7 @@ class PartloadDeliveryReceiptController extends Controller
                     'voucher_number' => $v->voucher_number,
                     'voucher_type' => $v->voucher_type->value,
                     'voucher_date' => $v->voucher_date->toDateString(),
-                    'total_debit' => (string) $v->total_debit,
+                    'total_debit' => $this->freightPresentation->presentAmount($v->total_debit, $maySeeFreight),
                     'show_url' => route('branch.accounting.vouchers.show', $v, absolute: false),
                 ];
             }
@@ -474,19 +487,19 @@ class PartloadDeliveryReceiptController extends Controller
             'payment_due_from_party_id' => $dr->payment_due_from_party_id,
             'due_from_name' => $dr->dueFromParty?->name,
             'bank_cash_account_id' => $dr->bank_cash_account_id,
-            'freight' => (string) $dr->freight,
-            'handling_charge' => (string) $dr->handling_charge,
-            'delivery_charge' => (string) $dr->delivery_charge,
-            'stationery_charge' => (string) $dr->stationery_charge,
-            'demurrage' => (string) $dr->demurrage,
-            'cartage_charge' => (string) $dr->cartage_charge,
-            'other_charge' => (string) $dr->other_charge,
+            'freight' => $this->freightPresentation->presentAmount($dr->freight, $maySeeFreight),
+            'handling_charge' => $this->freightPresentation->presentAmount($dr->handling_charge, $maySeeFreight),
+            'delivery_charge' => $this->freightPresentation->presentAmount($dr->delivery_charge, $maySeeFreight),
+            'stationery_charge' => $this->freightPresentation->presentAmount($dr->stationery_charge, $maySeeFreight),
+            'demurrage' => $this->freightPresentation->presentAmount($dr->demurrage, $maySeeFreight),
+            'cartage_charge' => $this->freightPresentation->presentAmount($dr->cartage_charge, $maySeeFreight),
+            'other_charge' => $this->freightPresentation->presentAmount($dr->other_charge, $maySeeFreight),
             'gst_on' => $dr->gst_on,
             'gst_rate' => (string) $dr->gst_rate,
-            'gst_amount' => (string) $dr->gst_amount,
+            'gst_amount' => $this->freightPresentation->presentAmount($dr->gst_amount, $maySeeFreight),
             'gst_pay_by' => $dr->gst_pay_by,
-            'less_amount' => (string) $dr->less_amount,
-            'final_amount' => (string) $dr->final_amount,
+            'less_amount' => $this->freightPresentation->presentAmount($dr->less_amount, $maySeeFreight),
+            'final_amount' => $this->freightPresentation->presentAmount($dr->final_amount, $maySeeFreight),
             'status' => $dr->status,
             'remark' => $dr->remark,
             'edit_remark' => $dr->edit_remark,
@@ -507,9 +520,9 @@ class PartloadDeliveryReceiptController extends Controller
     }
 
     /**
-     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_delete: bool}
+     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_delete: bool, can_view_freight: bool}
      */
-    private function permissions(User $actor, Company $company, Branch $branch): array
+    private function permissions(User $actor, Company $company, Branch $branch, bool $maySeeFreight): array
     {
         $isOwner = (int) $actor->id === (int) $company->owner_user_id;
 
@@ -518,6 +531,7 @@ class PartloadDeliveryReceiptController extends Controller
             'can_create' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_DR_CREATE, $company, $branch),
             'can_edit' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_DR_EDIT, $company, $branch),
             'can_delete' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_DR_DELETE, $company, $branch),
+            'can_view_freight' => $maySeeFreight,
         ];
     }
 

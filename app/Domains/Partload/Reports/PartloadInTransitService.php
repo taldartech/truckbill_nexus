@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\PartloadChallan;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 
@@ -24,12 +25,13 @@ final class PartloadInTransitService
     public function __construct(
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
         private readonly ?CompanyCapabilityResolver $capabilities = null,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     /**
      * @return array{
      *     rows: list<array<string, mixed>>,
-     *     totals: array{count: int, packages: numeric-string, weight_kg: numeric-string, amount: numeric-string},
+     *     totals: array{count: int, packages: numeric-string, weight_kg: numeric-string, amount: ?numeric-string},
      * }
      */
     public function snapshot(
@@ -43,7 +45,9 @@ final class PartloadInTransitService
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
         $this->ensureTenantMatches($company, $branch);
 
-        return $this->withTenant($company, $branch, function () use ($company, $branch, $fromStationId, $toStationId): array {
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+
+        return $this->withTenant($company, $branch, function () use ($company, $branch, $fromStationId, $toStationId, $maySeeFreight): array {
             $builder = PartloadChallan::query()
                 ->where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
@@ -76,7 +80,7 @@ final class PartloadInTransitService
                 'total_packages' => (string) $challan->total_packages,
                 'total_weight_kg' => (string) $challan->total_weight_kg,
                 'total_weight_mt' => bcdiv((string) $challan->total_weight_kg, '1000', 3),
-                'total_amount' => (string) $challan->total_amount,
+                'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
                 'show_url' => route('branch.partload.challans.show', $challan, absolute: false),
                 'create_inward_url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),
             ])->values()->all();
@@ -87,7 +91,9 @@ final class PartloadInTransitService
             foreach ($challans as $challan) {
                 $packages = bcadd($packages, $this->quantity($challan->total_packages, 0), 0);
                 $weightKg = bcadd($weightKg, $this->quantity($challan->total_weight_kg, 3), 3);
-                $amount = bcadd($amount, $this->money($challan->total_amount), 2);
+                if ($maySeeFreight) {
+                    $amount = bcadd($amount, $this->money($challan->total_amount), 2);
+                }
             }
 
             return [
@@ -96,7 +102,7 @@ final class PartloadInTransitService
                     'count' => count($rows),
                     'packages' => $packages,
                     'weight_kg' => $weightKg,
-                    'amount' => $amount,
+                    'amount' => $maySeeFreight ? $amount : null,
                 ],
             ];
         });

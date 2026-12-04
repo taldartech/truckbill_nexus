@@ -4,21 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domains\Accounting\Tally;
 
+use App\Support\Export\SpreadsheetFormulaSanitizer;
+
 final class TallySpreadsheetSanitizer
 {
     public static function cellString(string $value): string
     {
-        $trimmed = trim($value);
-        if ($trimmed === '') {
-            return '';
-        }
-
-        $first = $trimmed[0];
-        if (in_array($first, ['=', '+', '-', '@'], true)) {
-            return "'".$trimmed;
-        }
-
-        return $trimmed;
+        return SpreadsheetFormulaSanitizer::neutralize($value, trim: true, preserveNumeric: false);
     }
 
     public static function money(?string $amount): float

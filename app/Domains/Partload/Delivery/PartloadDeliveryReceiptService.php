@@ -36,6 +36,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
@@ -60,6 +61,7 @@ final class PartloadDeliveryReceiptService
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
         private readonly AccountingPeriodService $periods = new AccountingPeriodService,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     /**
@@ -143,10 +145,10 @@ final class PartloadDeliveryReceiptService
      *     partload_inward_line_id: ?string,
      *     lr_number: string,
      *     consignee_name: ?string,
-     *     freight: string
+     *     freight: ?string
      * }>
      */
-    public function grSources(Company $company, Branch $branch): array
+    public function grSources(Company $company, Branch $branch, bool $maySeeFreight = true): array
     {
         $this->ensureTenantMatches($company, $branch);
 
@@ -181,7 +183,7 @@ final class PartloadDeliveryReceiptService
                 'partload_inward_line_id' => $line->id,
                 'lr_number' => $lr->lr_number,
                 'consignee_name' => $lr->consignee?->name,
-                'freight' => number_format((float) $lr->freight_total, 2, '.', ''),
+                'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
             ];
         }
 
@@ -210,7 +212,7 @@ final class PartloadDeliveryReceiptService
                 'partload_inward_line_id' => null,
                 'lr_number' => $lr->lr_number,
                 'consignee_name' => $lr->consignee?->name,
-                'freight' => number_format((float) $lr->freight_total, 2, '.', ''),
+                'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
             ];
         }
 
@@ -220,7 +222,7 @@ final class PartloadDeliveryReceiptService
     /**
      * @return array<string, mixed>
      */
-    public function grLookup(Company $company, Branch $branch, string $key): array
+    public function grLookup(Company $company, Branch $branch, string $key, bool $maySeeFreight = true): array
     {
         $this->ensureTenantMatches($company, $branch);
 
@@ -279,13 +281,13 @@ final class PartloadDeliveryReceiptService
             'consignor_name' => $lr->consignor?->name,
             'from_station_name' => $lr->fromStation?->name,
             'to_station_name' => $lr->toStation?->name,
-            'freight' => number_format((float) $lr->freight_total, 2, '.', ''),
-            'handling_charge' => '0.00',
-            'delivery_charge' => '0.00',
-            'stationery_charge' => '0.00',
-            'demurrage' => '0.00',
-            'cartage_charge' => '0.00',
-            'other_charge' => '0.00',
+            'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
+            'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'delivery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'demurrage' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'cartage_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'other_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'gst_on' => 'total_charge',
             'gst_pay_by' => 'Consignee',
         ];

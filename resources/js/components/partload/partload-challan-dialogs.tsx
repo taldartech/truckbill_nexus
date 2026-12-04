@@ -34,7 +34,7 @@ export type ChallanBiltyReview = {
     to: string | null;
     packages: string;
     weightKg: string;
-    freight: string;
+    freight: string | null;
     term: string | null;
 };
 
@@ -71,7 +71,7 @@ const DISPATCH_CONSEQUENCES = [
 
 function sum(
     rows: ChallanBiltyReview[],
-    pick: (row: ChallanBiltyReview) => string,
+    pick: (row: ChallanBiltyReview) => string | null,
 ) {
     return rows.reduce((total, row) => total + Number(pick(row) || 0), 0);
 }
@@ -168,7 +168,12 @@ export function ChallanBiltyTable({
                     <td />
                     <td className="px-2.5 py-1.5 text-right tabular-nums">
                         <FinancialValue
-                            value={sum(bilties, (row) => row.freight)}
+                            value={
+                                bilties.length > 0 &&
+                                bilties.every((row) => row.freight === null)
+                                    ? null
+                                    : sum(bilties, (row) => row.freight)
+                            }
                             role="customerFreight"
                         />
                     </td>
@@ -402,8 +407,8 @@ export function PartloadChallanCancelDialog({
     statusLabel: string;
     isDispatched: boolean;
     biltyCount: number;
-    toPay: string;
-    total: string;
+    toPay: string | null;
+    total: string | null;
     onConfirm: (remark: string) => void;
 }) {
     const consequences = [

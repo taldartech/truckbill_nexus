@@ -26,6 +26,7 @@ use App\Models\PartloadChallan;
 use App\Models\PartloadChallanLine;
 use App\Models\Station;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -43,12 +44,14 @@ class PartloadChallanController extends Controller
         private readonly PartloadChallanService $challans,
         private readonly PartyOptionQuery $partyOptions = new PartyOptionQuery,
         private readonly VehicleOptionQuery $vehicleOptions = new VehicleOptionQuery,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $search = $request->string('search')->toString() ?: null;
         $fromDate = $request->string('from_date')->toString() ?: null;
@@ -101,13 +104,13 @@ class PartloadChallanController extends Controller
                     ->values()
                     ->all(),
             ],
-            'permissions' => $this->permissions($actor, $company, $branch),
+            'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
             'statusOptions' => collect(PartloadChallanStatus::cases())->map(fn (PartloadChallanStatus $status): array => [
                 'value' => $status->value,
                 'label' => $status->label(),
             ])->values()->all(),
             'challans' => [
-                'data' => collect($page->items())->map(fn (PartloadChallan $challan): array => $this->listRow($challan))->values()->all(),
+                'data' => collect($page->items())->map(fn (PartloadChallan $challan): array => $this->listRow($challan, $maySeeFreight))->values()->all(),
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
@@ -126,6 +129,7 @@ class PartloadChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $fromStationId = $request->string('from_station_id')->toString() ?: null;
         $toStationId = $request->string('to_station_id')->toString() ?: null;
@@ -135,7 +139,7 @@ class PartloadChallanController extends Controller
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/challans/create', [
-            'eligibleBilties' => $eligible->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr))->values()->all(),
+            'eligibleBilties' => $eligible->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr, null, $maySeeFreight))->values()->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
                 ->where('is_active', true)
@@ -160,7 +164,7 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
             ]),
-            'permissions' => array_merge($this->permissions($actor, $company, $branch), [
+            'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
                     $company,
@@ -235,6 +239,7 @@ class PartloadChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
         if ($challan->status !== PartloadChallanStatus::Draft) {
@@ -248,11 +253,12 @@ class PartloadChallanController extends Controller
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/challans/edit', [
-            'challan' => $this->detailPayload($challan),
+            'challan' => $this->detailPayload($challan, $maySeeFreight),
             'selectedBiltyIds' => $challan->lines->pluck('lorry_receipt_id')->values()->all(),
             'eligibleBilties' => $mergedBilties->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow(
                 $lr,
                 $loadedLines->get($lr->id),
+                $maySeeFreight,
             ))->values()->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
@@ -278,7 +284,7 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
             ]),
-            'permissions' => array_merge($this->permissions($actor, $company, $branch), [
+            'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
                     $company,
@@ -351,13 +357,14 @@ class PartloadChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
         $challan->loadMissing(['driver', 'toAccountParty']);
 
         return Inertia::render('partload/challans/show', [
-            'permissions' => $this->permissions($actor, $company, $branch),
-            'challan' => $this->detailPayload($challan),
+            'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
+            'challan' => $this->detailPayload($challan, $maySeeFreight),
             'urls' => [
                 'index' => route('branch.partload.challans.index', absolute: false),
                 'edit' => $challan->status === PartloadChallanStatus::Draft
@@ -398,6 +405,7 @@ class PartloadChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
 
@@ -426,7 +434,10 @@ class PartloadChallanController extends Controller
                     'address' => $branch->address,
                     'contact_number' => $branch->contact_number,
                 ],
-                'challan' => $this->detailPayload($challan),
+                'permissions' => [
+                    'can_view_freight' => $maySeeFreight,
+                ],
+                'challan' => $this->detailPayload($challan, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.partload.challans.show', $challan, absolute: false),
                     'pdf' => route('branch.documents.pdf', ['partload_challan', $challan->id], absolute: false),
@@ -483,7 +494,7 @@ class PartloadChallanController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function eligibleBiltyRow(LorryReceipt $lr, ?PartloadChallanLine $loadedLine = null): array
+    private function eligibleBiltyRow(LorryReceipt $lr, ?PartloadChallanLine $loadedLine = null, bool $maySeeFreight = true): array
     {
         $quantities = $loadedLine !== null
             ? ['packages' => (string) $loadedLine->packages, 'weight_kg' => (string) $loadedLine->weight_kg]
@@ -498,7 +509,7 @@ class PartloadChallanController extends Controller
             'to_station_name' => $lr->toStation?->name,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
-            'freight_total' => (string) $lr->freight_total,
+            'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
         ];
@@ -507,7 +518,7 @@ class PartloadChallanController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function listRow(PartloadChallan $challan): array
+    private function listRow(PartloadChallan $challan, bool $maySeeFreight): array
     {
         return [
             'id' => $challan->id,
@@ -521,7 +532,7 @@ class PartloadChallanController extends Controller
             'driver_name' => $challan->driver?->name,
             'line_count' => $challan->lines->count(),
             'total_packages' => (string) $challan->total_packages,
-            'total_amount' => (string) $challan->total_amount,
+            'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
             'urls' => [
                 'show' => route('branch.partload.challans.show', $challan, absolute: false),
                 'edit' => $challan->status === PartloadChallanStatus::Draft
@@ -535,7 +546,7 @@ class PartloadChallanController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function detailPayload(PartloadChallan $challan): array
+    private function detailPayload(PartloadChallan $challan, bool $maySeeFreight): array
     {
         return [
             'id' => $challan->id,
@@ -554,20 +565,20 @@ class PartloadChallanController extends Controller
             'to_station_name' => $challan->toStation?->name,
             'vehicle_registration' => $challan->vehicle?->registration_number,
             'driver_name' => $challan->driver?->name,
-            'truck_freight' => (string) $challan->truck_freight,
-            'labour_charge' => (string) $challan->labour_charge,
-            'kat' => (string) $challan->kat,
-            'home_delivery_charge' => (string) $challan->home_delivery_charge,
-            'cash_received' => (string) $challan->cash_received,
-            'cash_payment' => (string) $challan->cash_payment,
-            'crossing_freight' => (string) $challan->crossing_freight,
-            'cartage_dalali_pf' => (string) $challan->cartage_dalali_pf,
-            'gst_amount' => (string) $challan->gst_amount,
-            'to_pay_amount' => (string) $challan->to_pay_amount,
-            'paid_amount' => (string) $challan->paid_amount,
+            'truck_freight' => $this->freightPresentation->presentAmount($challan->truck_freight, $maySeeFreight),
+            'labour_charge' => $this->freightPresentation->presentAmount($challan->labour_charge, $maySeeFreight),
+            'kat' => $this->freightPresentation->presentAmount($challan->kat, $maySeeFreight),
+            'home_delivery_charge' => $this->freightPresentation->presentAmount($challan->home_delivery_charge, $maySeeFreight),
+            'cash_received' => $this->freightPresentation->presentAmount($challan->cash_received, $maySeeFreight),
+            'cash_payment' => $this->freightPresentation->presentAmount($challan->cash_payment, $maySeeFreight),
+            'crossing_freight' => $this->freightPresentation->presentAmount($challan->crossing_freight, $maySeeFreight),
+            'cartage_dalali_pf' => $this->freightPresentation->presentAmount($challan->cartage_dalali_pf, $maySeeFreight),
+            'gst_amount' => $this->freightPresentation->presentAmount($challan->gst_amount, $maySeeFreight),
+            'to_pay_amount' => $this->freightPresentation->presentAmount($challan->to_pay_amount, $maySeeFreight),
+            'paid_amount' => $this->freightPresentation->presentAmount($challan->paid_amount, $maySeeFreight),
             'total_packages' => (string) $challan->total_packages,
             'total_weight_kg' => (string) $challan->total_weight_kg,
-            'total_amount' => (string) $challan->total_amount,
+            'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
             'remark' => $challan->remark,
             'lines' => $challan->lines->map(fn ($line): array => [
                 'id' => $line->id,
@@ -579,7 +590,7 @@ class PartloadChallanController extends Controller
                 'to_station_name' => $line->toStation?->name,
                 'packages' => (string) $line->packages,
                 'weight_kg' => (string) $line->weight_kg,
-                'freight_amount' => (string) $line->freight_amount,
+                'freight_amount' => $this->freightPresentation->presentAmount($line->freight_amount, $maySeeFreight),
                 'freight_payment_term' => $line->freight_payment_term?->value,
                 'freight_payment_term_label' => $line->freight_payment_term?->label(),
             ])->values()->all(),
@@ -588,9 +599,9 @@ class PartloadChallanController extends Controller
     }
 
     /**
-     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_dispatch: bool, can_cancel: bool, can_create_inward: bool}
+     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_dispatch: bool, can_cancel: bool, can_create_inward: bool, can_view_freight: bool}
      */
-    private function permissions(User $actor, Company $company, Branch $branch): array
+    private function permissions(User $actor, Company $company, Branch $branch, bool $maySeeFreight): array
     {
         $isOwner = (int) $actor->id === (int) $company->owner_user_id;
 
@@ -601,6 +612,7 @@ class PartloadChallanController extends Controller
             'can_dispatch' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_DISPATCH, $company, $branch),
             'can_cancel' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_CANCEL, $company, $branch),
             'can_create_inward' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_INWARD_CREATE, $company, $branch),
+            'can_view_freight' => $maySeeFreight,
         ];
     }
 

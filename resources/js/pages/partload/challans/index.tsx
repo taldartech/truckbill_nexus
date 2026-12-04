@@ -22,7 +22,7 @@ type ChallanRow = {
     driver_name: string | null;
     line_count: number;
     total_packages: string;
-    total_amount: string;
+    total_amount: string | null;
     urls: { show: string; edit?: string | null; print?: string | null };
 };
 
@@ -43,7 +43,11 @@ type Props = {
         }>;
         stations: Array<{ id: string; name: string }>;
     };
-    permissions: { can_view: boolean; can_create: boolean };
+    permissions: {
+        can_view: boolean;
+        can_create: boolean;
+        can_view_freight?: boolean;
+    };
     statusOptions: Array<{ value: string; label: string }>;
     challans: {
         data: ChallanRow[];

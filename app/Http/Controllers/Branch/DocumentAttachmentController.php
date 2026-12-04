@@ -151,7 +151,7 @@ class DocumentAttachmentController extends Controller
     public function replace(Request $request, DocumentAttachment $attachment, Company $company, Branch $branch): RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $this->assertAttachment($company, $attachment);
+        $this->assertAttachment($company, $branch, $attachment);
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'max:2048', 'mimes:pdf,jpg,jpeg,png,webp'],
@@ -175,10 +175,10 @@ class DocumentAttachmentController extends Controller
     public function download(Request $request, DocumentAttachment $attachment, Company $company, Branch $branch): StreamedResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $this->assertAttachment($company, $attachment);
+        $this->assertAttachment($company, $branch, $attachment);
 
         try {
-            return $this->documents->download($actor, $attachment);
+            return $this->documents->download($actor, $attachment, $branch);
         } catch (MasterDomainException|DocumentDomainException|FileNotAvailableException $e) {
             abort(403, $e->getMessage());
         }
@@ -187,7 +187,7 @@ class DocumentAttachmentController extends Controller
     public function destroy(Request $request, DocumentAttachment $attachment, Company $company, Branch $branch): RedirectResponse
     {
         $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $this->assertAttachment($company, $attachment);
+        $this->assertAttachment($company, $branch, $attachment);
 
         /** @var User $actor */
         $actor = $request->user();
@@ -197,7 +197,7 @@ class DocumentAttachmentController extends Controller
         ]);
 
         try {
-            $this->documents->softDelete($actor, $attachment, $validated['remark']);
+            $this->documents->softDelete($actor, $attachment, $validated['remark'], branchContext: $branch);
         } catch (MasterDomainException|DocumentDomainException $e) {
             abort(403, $e->getMessage());
         }
@@ -212,9 +212,15 @@ class DocumentAttachmentController extends Controller
         }
     }
 
-    private function assertAttachment(Company $company, DocumentAttachment $attachment): void
+    private function assertAttachment(Company $company, Branch $branch, DocumentAttachment $attachment): void
     {
         if ($attachment->company_id !== $company->id) {
+            abort(404);
+        }
+
+        if (! DocumentParentTypes::isMasterParent($attachment->parent_type)
+            && $attachment->branch_id !== null
+            && $attachment->branch_id !== $branch->id) {
             abort(404);
         }
     }

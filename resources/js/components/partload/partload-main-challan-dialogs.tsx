@@ -38,8 +38,8 @@ export type MainChallanChallanReview = {
     vehicle: string | null;
     packages: string;
     weightKg: string;
-    toPay: string;
-    paid: string;
+    toPay: string | null;
+    paid: string | null;
 };
 
 export type PartloadMainChallanFormReview = ChallanHeaderReview & {
@@ -64,7 +64,7 @@ const DISPATCH_CONSEQUENCES = [
 
 function sum(
     rows: MainChallanChallanReview[],
-    pick: (row: MainChallanChallanReview) => string,
+    pick: (row: MainChallanChallanReview) => string | null,
 ) {
     return rows.reduce((total, row) => total + Number(pick(row) || 0), 0);
 }
@@ -145,13 +145,23 @@ export function MainChallanChallanTable({
                     </td>
                     <td className="px-2.5 py-1.5 text-right">
                         <FinancialValue
-                            value={sum(challans, (row) => row.toPay)}
+                            value={
+                                challans.length > 0 &&
+                                challans.every((row) => row.toPay === null)
+                                    ? null
+                                    : sum(challans, (row) => row.toPay)
+                            }
                             role="outstanding"
                         />
                     </td>
                     <td className="px-2.5 py-1.5 text-right">
                         <FinancialValue
-                            value={sum(challans, (row) => row.paid)}
+                            value={
+                                challans.length > 0 &&
+                                challans.every((row) => row.paid === null)
+                                    ? null
+                                    : sum(challans, (row) => row.paid)
+                            }
                             role="payment"
                         />
                     </td>
@@ -336,7 +346,7 @@ export function PartloadMainChallanCancelDialog({
     header: ChallanHeaderReview;
     statusLabel: string;
     challanCount: number;
-    total: string;
+    total: string | null;
     onConfirm: (remark: string) => void;
 }) {
     return (

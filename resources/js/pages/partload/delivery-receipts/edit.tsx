@@ -20,6 +20,9 @@ import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
 
 type Props = {
+    permissions?: {
+        can_view_freight?: boolean;
+    };
     deliveryReceipt: {
         id: string;
         dr_number: string;
@@ -28,17 +31,17 @@ type Props = {
         payment_mode: string;
         payment_due_from_party_id: string | null;
         bank_cash_account_id: string | null;
-        freight: string;
-        handling_charge: string;
-        delivery_charge: string;
-        stationery_charge: string;
-        demurrage: string;
-        cartage_charge: string;
-        other_charge: string;
+        freight: string | null;
+        handling_charge: string | null;
+        delivery_charge: string | null;
+        stationery_charge: string | null;
+        demurrage: string | null;
+        cartage_charge: string | null;
+        other_charge: string | null;
         gst_on: string;
         gst_pay_by: string;
-        less_amount: string;
-        final_amount: string;
+        less_amount: string | null;
+        final_amount: string | null;
         remark: string | null;
         consignee_name: string | null;
         lr: { lr_number: string | null } | null;
@@ -113,14 +116,14 @@ export default function PartloadDeliveryReceiptEdit({
         deliveryReceipt.payment_due_from_party_id ?? '',
     );
     const [amounts, setAmounts] = useState<Record<ChargeKey, string>>({
-        freight: deliveryReceipt.freight,
-        handling_charge: deliveryReceipt.handling_charge,
-        delivery_charge: deliveryReceipt.delivery_charge,
-        stationery_charge: deliveryReceipt.stationery_charge,
-        demurrage: deliveryReceipt.demurrage,
-        cartage_charge: deliveryReceipt.cartage_charge,
-        other_charge: deliveryReceipt.other_charge,
-        less_amount: deliveryReceipt.less_amount,
+        freight: deliveryReceipt.freight ?? '0',
+        handling_charge: deliveryReceipt.handling_charge ?? '0',
+        delivery_charge: deliveryReceipt.delivery_charge ?? '0',
+        stationery_charge: deliveryReceipt.stationery_charge ?? '0',
+        demurrage: deliveryReceipt.demurrage ?? '0',
+        cartage_charge: deliveryReceipt.cartage_charge ?? '0',
+        other_charge: deliveryReceipt.other_charge ?? '0',
+        less_amount: deliveryReceipt.less_amount ?? '0',
     });
     const [gstOn, setGstOn] = useState(deliveryReceipt.gst_on);
     const [gstPayBy, setGstPayBy] = useState(deliveryReceipt.gst_pay_by);
@@ -206,7 +209,10 @@ export default function PartloadDeliveryReceiptEdit({
                 counterparty: collectionParty,
             },
             computed,
-            previousFinalAmount: Number(deliveryReceipt.final_amount),
+            previousFinalAmount:
+                deliveryReceipt.final_amount === null
+                    ? null
+                    : Number(deliveryReceipt.final_amount),
             changes: diffScalarFields(
                 originalComparable,
                 comparableValues(),

@@ -11,6 +11,7 @@ type Props = {
     permissions: {
         can_edit: boolean;
         can_delete: boolean;
+        can_view_freight?: boolean;
     };
     deliveryReceipt: {
         id: string;
@@ -20,19 +21,19 @@ type Props = {
         haste: string | null;
         payment_mode_label: string;
         due_from_name: string | null;
-        freight: string;
-        handling_charge: string;
-        delivery_charge: string;
-        stationery_charge: string;
-        demurrage: string;
-        cartage_charge: string;
-        other_charge: string;
+        freight: string | null;
+        handling_charge: string | null;
+        delivery_charge: string | null;
+        stationery_charge: string | null;
+        demurrage: string | null;
+        cartage_charge: string | null;
+        other_charge: string | null;
         gst_on: string;
         gst_rate: string;
-        gst_amount: string;
+        gst_amount: string | null;
         gst_pay_by: string;
-        less_amount: string;
-        final_amount: string;
+        less_amount: string | null;
+        final_amount: string | null;
         remark: string | null;
         edit_remark: string | null;
         lr: {
@@ -50,7 +51,7 @@ type Props = {
             voucher_number: string;
             voucher_type: string;
             voucher_date: string | null;
-            total_debit: string;
+            total_debit: string | null;
             show_url: string;
         } | null;
     };

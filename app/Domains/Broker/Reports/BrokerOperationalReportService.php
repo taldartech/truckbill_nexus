@@ -23,6 +23,7 @@ use App\Models\LorryReceipt;
 use App\Models\Party;
 use App\Models\TransporterVoucher;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Export\SpreadsheetFormulaSanitizer;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -114,7 +115,7 @@ final class BrokerOperationalReportService
 
             fwrite($handle, "\xEF\xBB\xBF");
             fputcsv($handle, array_map(
-                fn (array $col): string => $col['label'],
+                fn (array $col): string => SpreadsheetFormulaSanitizer::neutralize($col['label'], preserveNumeric: false),
                 $dataset['columns'],
             ));
 
@@ -1054,11 +1055,6 @@ final class BrokerOperationalReportService
             return $format === 'amount' || $format === 'weight_mt' ? '' : '-';
         }
 
-        $string = (string) $value;
-        if (! is_numeric($string) && preg_match('/^[=+\-@\t\r]/', $string) === 1) {
-            return "'".$string;
-        }
-
-        return $string;
+        return SpreadsheetFormulaSanitizer::neutralize((string) $value, preserveNumeric: true);
     }
 }

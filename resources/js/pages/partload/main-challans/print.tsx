@@ -17,14 +17,14 @@ type ChildLine = {
     id: string;
     challan_number: string | null;
     to_station_name: string | null;
-    paid_amount: string;
-    to_pay_amount: string;
-    labour_charge: string;
-    kat: string;
-    home_delivery_charge: string;
-    crossing_freight: string;
-    truck_freight: string;
-    total_amount: string;
+    paid_amount: string | null;
+    to_pay_amount: string | null;
+    labour_charge: string | null;
+    kat: string | null;
+    home_delivery_charge: string | null;
+    crossing_freight: string | null;
+    truck_freight: string | null;
+    total_amount: string | null;
 };
 
 type Props = {
@@ -41,6 +41,9 @@ type Props = {
         address?: string | null;
         contact_number?: string | null;
     };
+    permissions?: {
+        can_view_freight?: boolean;
+    };
     mainChallan: {
         main_challan_number: string;
         main_challan_date: string | null;
@@ -49,18 +52,18 @@ type Props = {
         to_station_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
-        truck_freight: string;
-        labour_charge: string;
-        kat: string;
-        home_delivery_charge: string;
-        other_charge: string;
-        cash_received: string;
-        cash_paid: string;
-        to_pay_amount: string;
-        paid_amount: string;
+        truck_freight: string | null;
+        labour_charge: string | null;
+        kat: string | null;
+        home_delivery_charge: string | null;
+        other_charge: string | null;
+        cash_received: string | null;
+        cash_paid: string | null;
+        to_pay_amount: string | null;
+        paid_amount: string | null;
         total_packages: string;
         total_weight_kg: string;
-        total_amount: string;
+        total_amount: string | null;
         to_account_party_name?: string | null;
         dr_cr_label?: string | null;
         net_settlement_amount?: string | null;
@@ -142,14 +145,23 @@ export default function PartloadMainChallanPrint({
                     <tbody>
                         {mainChallan.lines.map((line) => {
                             const labCro =
-                                Number(line.labour_charge) +
-                                Number(line.crossing_freight);
+                                line.labour_charge === null &&
+                                line.crossing_freight === null
+                                    ? null
+                                    : Number(line.labour_charge ?? 0) +
+                                      Number(line.crossing_freight ?? 0);
                             const katHd =
-                                Number(line.kat) +
-                                Number(line.home_delivery_charge);
+                                line.kat === null &&
+                                line.home_delivery_charge === null
+                                    ? null
+                                    : Number(line.kat ?? 0) +
+                                      Number(line.home_delivery_charge ?? 0);
                             const totalBooking =
-                                Number(line.paid_amount) +
-                                Number(line.to_pay_amount);
+                                line.paid_amount === null &&
+                                line.to_pay_amount === null
+                                    ? null
+                                    : Number(line.paid_amount ?? 0) +
+                                      Number(line.to_pay_amount ?? 0);
 
                             return (
                                 <tr key={line.id}>

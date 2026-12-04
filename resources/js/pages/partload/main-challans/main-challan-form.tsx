@@ -51,9 +51,9 @@ type EligibleChallan = {
     vehicle_registration: string | null;
     total_packages?: string;
     total_weight_kg?: string;
-    to_pay_amount: string;
-    paid_amount?: string;
-    total_amount?: string;
+    to_pay_amount: string | null;
+    paid_amount?: string | null;
+    total_amount?: string | null;
 };
 
 export type MainChallanDetailForEdit = {
@@ -65,16 +65,16 @@ export type MainChallanDetailForEdit = {
     vehicle_id: string | null;
     driver_party_id: string | null;
     to_account_party_id: string | null;
-    truck_freight: string;
-    labour_charge: string;
-    kat: string;
-    home_delivery_charge: string;
-    other_charge: string;
-    cash_received: string;
-    cash_paid: string;
-    crossing_freight: string;
-    cartage_dalali_pf: string;
-    gst_amount: string;
+    truck_freight: string | null;
+    labour_charge: string | null;
+    kat: string | null;
+    home_delivery_charge: string | null;
+    other_charge: string | null;
+    cash_received: string | null;
+    cash_paid: string | null;
+    crossing_freight: string | null;
+    cartage_dalali_pf: string | null;
+    gst_amount: string | null;
     remark: string | null;
 };
 
@@ -90,6 +90,7 @@ export type PartloadMainChallanFormProps = {
     permissions?: {
         can_create_masters?: boolean;
         can_quick_create_stations?: boolean;
+        can_view_freight?: boolean;
         allowed_vehicle_ownerships?: string[];
     };
     urls: {
@@ -105,7 +106,7 @@ export type PartloadMainChallanFormProps = {
     };
 };
 
-function numVal(raw: string | undefined): number {
+function numVal(raw: string | null | undefined): number {
     const parsed = Number.parseFloat(raw ?? '0');
     return Number.isFinite(parsed) ? parsed : 0;
 }

@@ -45,8 +45,9 @@ final class EnforceWebSessionPolicy
         try {
             if (! $this->webSessions->isSessionVersionValid($user)) {
                 // Testing-only: actingAs without Fortify login has no stamp yet.
-                // Never bootstrap when a stamp already exists (stale after revocation).
-                if (config('auth.customer_session_test_claim')
+                // Never bootstrap outside testing or when a stamp already exists (stale after revocation).
+                if (app()->environment('testing')
+                    && config('auth.customer_session_test_claim')
                     && ! $request->session()->has(WebSessionService::SESSION_VERSION_KEY)) {
                     $this->webSessions->stampSessionVersion($user);
                 } else {
@@ -65,7 +66,8 @@ final class EnforceWebSessionPolicy
                     return $next($request);
                 }
 
-                if (config('auth.customer_session_test_claim')
+                if (app()->environment('testing')
+                    && config('auth.customer_session_test_claim')
                     && $this->webSessions->claimMissingCustomerSession($user, $sessionId)) {
                     return $next($request);
                 }

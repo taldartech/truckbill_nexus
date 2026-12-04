@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
@@ -217,13 +219,23 @@ class PartloadLoadingReportController extends Controller
             } elseif (filled($detail['lorry_receipt_id'] ?? null)) {
                 $lr = LorryReceipt::query()
                     ->where('company_id', $company->id)
+                    ->where('workflow_context', LrWorkflowContext::Partload->value)
+                    ->where('status', '!=', LrStatus::Cancelled->value)
+                    ->where(function ($scope) use ($branch): void {
+                        $scope->where('branch_id', $branch->id)
+                            ->orWhereHas('partloadInwardLines', function ($inward) use ($branch): void {
+                                $inward->whereNull('deleted_at')
+                                    ->where('disposition', PartloadInwardDisposition::Forward->value)
+                                    ->whereHas('inwardRegister', fn ($reg) => $reg->where('branch_id', $branch->id)->whereNull('deleted_at'));
+                            });
+                    })
                     ->whereKey((string) $detail['lorry_receipt_id'])
                     ->whereNull('deleted_at')
                     ->with(['consignee', 'toStation', 'goodsRows.goodsType', 'partloadInwardLines.inwardRegister'])
                     ->first();
 
                 if ($lr === null) {
-                    throw ValidationException::withMessages(['details' => 'Selected Bilty was not found.']);
+                    throw ValidationException::withMessages(['details' => 'Selected Bilty was not found in this branch.']);
                 }
 
                 $qty = $this->challans->effectiveLoadingQuantities($lr);

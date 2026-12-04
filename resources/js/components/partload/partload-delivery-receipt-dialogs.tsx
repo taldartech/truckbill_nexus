@@ -52,7 +52,7 @@ export type DeliveryReceiptEditReview = {
     consignee: string | null;
     collection: CollectionReview;
     computed: DeliveryChargesResult;
-    previousFinalAmount: number;
+    previousFinalAmount: number | null;
     changes: ChangeReview[];
     editRemark: string;
 };
@@ -348,8 +348,10 @@ function EditContent({ review }: { review: DeliveryReceiptEditReview }) {
                     {
                         label: 'Difference',
                         value:
-                            review.computed.finalAmount -
-                            review.previousFinalAmount,
+                            review.previousFinalAmount === null
+                                ? null
+                                : review.computed.finalAmount -
+                                  review.previousFinalAmount,
                         role: 'signed',
                         format: 'signedAmount',
                     },
@@ -370,7 +372,7 @@ export type DeliveryReceiptDeleteTarget = {
     biltyNumber: string | null;
     consignee: string | null;
     paymentModeLabel: string;
-    finalAmount: string;
+    finalAmount: string | null;
     hasAccountingVoucher: boolean;
 };
 
