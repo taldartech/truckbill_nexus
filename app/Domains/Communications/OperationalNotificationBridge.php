@@ -545,6 +545,133 @@ final class OperationalNotificationBridge
         );
     }
 
+    public function fleetDocumentExpiring(
+        Company $company,
+        ?Branch $branch,
+        string $documentId,
+        string $vehicleNumber,
+        string $documentType,
+        string $expiryDate,
+        int $leadDays,
+        bool $expired = false,
+        ?User $actor = null,
+    ): void {
+        $this->emitOperational(
+            company: $company,
+            branch: $branch,
+            actor: $actor,
+            requiredPermissions: [PermissionCodes::FLEET_DOCUMENT_VIEW],
+            eventCode: $expired ? 'fleet.document.expired' : 'fleet.document.expiring',
+            category: 'ownfleet',
+            title: $expired
+                ? sprintf('%s document expired on %s', $vehicleNumber, $expiryDate)
+                : sprintf('%s document expiring in %d day(s)', $vehicleNumber, $leadDays),
+            bodyForViewer: fn (): string => sprintf(
+                '%s · %s · expiry %s.',
+                $vehicleNumber,
+                $documentType,
+                $expiryDate,
+            ),
+            routeName: $branch !== null ? 'branch.fleet.documents.index' : null,
+            routeParams: [],
+            dedupeKey: ($expired ? 'fleet.document.expired:' : 'fleet.document.expiring:').$documentId.':'.$leadDays.':'.$expiryDate,
+            sourceType: 'vehicle_document',
+            sourceId: $documentId,
+        );
+    }
+
+    public function fleetServiceReminder(
+        Company $company,
+        Branch $branch,
+        string $scheduleId,
+        string $vehicleNumber,
+        string $scheduleTitle,
+        string $severity,
+        ?string $nextDueDate,
+        ?string $nextDueOdometer,
+        ?User $actor = null,
+    ): void {
+        $eventCode = match ($severity) {
+            'overdue' => 'fleet.service.overdue',
+            'due' => 'fleet.service.due',
+            default => 'fleet.service.upcoming',
+        };
+
+        $this->emitOperational(
+            company: $company,
+            branch: $branch,
+            actor: $actor,
+            requiredPermissions: [PermissionCodes::FLEET_MAINTENANCE_VIEW],
+            eventCode: $eventCode,
+            category: 'ownfleet',
+            title: sprintf('%s service %s', $vehicleNumber, $severity),
+            bodyForViewer: fn (): string => sprintf(
+                '%s · %s%s%s.',
+                $vehicleNumber,
+                $scheduleTitle,
+                $nextDueDate !== null ? ' · due '.$nextDueDate : '',
+                $nextDueOdometer !== null ? ' / '.$nextDueOdometer.' km' : '',
+            ),
+            routeName: 'branch.fleet.service-schedules.index',
+            routeParams: [],
+            dedupeKey: 'fleet.service.'.$severity.':'.$scheduleId.':'.($nextDueDate ?? '').':'.($nextDueOdometer ?? ''),
+            sourceType: 'vehicle_service_schedule',
+            sourceId: $scheduleId,
+        );
+    }
+
+    public function fleetJobCardCompleted(
+        Company $company,
+        Branch $branch,
+        string $jobCardId,
+        string $jobCardNumber,
+        string $vehicleNumber,
+        ?User $actor = null,
+    ): void {
+        $this->emitOperational(
+            company: $company,
+            branch: $branch,
+            actor: $actor,
+            requiredPermissions: [PermissionCodes::FLEET_JOB_CARD_MANAGE, PermissionCodes::FLEET_MAINTENANCE_VIEW],
+            eventCode: 'fleet.job_card.completed',
+            category: 'ownfleet',
+            title: sprintf('Job Card %s completed', $jobCardNumber),
+            bodyForViewer: fn (): string => sprintf('Job Card %s completed for %s.', $jobCardNumber, $vehicleNumber),
+            routeName: 'branch.fleet.job-cards.show',
+            routeParams: ['jobCard' => $jobCardId],
+            dedupeKey: 'fleet.job_card.completed:'.$jobCardId,
+            sourceType: 'job_card',
+            sourceId: $jobCardId,
+        );
+    }
+
+    public function fleetStockLow(
+        Company $company,
+        Branch $branch,
+        string $balanceId,
+        string $partCode,
+        string $partName,
+        string $storeName,
+        string $quantity,
+        ?User $actor = null,
+    ): void {
+        $this->emitOperational(
+            company: $company,
+            branch: $branch,
+            actor: $actor,
+            requiredPermissions: [PermissionCodes::FLEET_INVENTORY_VIEW],
+            eventCode: 'fleet.stock.low',
+            category: 'ownfleet',
+            title: sprintf('Low stock: %s', $partCode),
+            bodyForViewer: fn (): string => sprintf('%s at %s is below reorder (%s on hand).', $partName, $storeName, $quantity),
+            routeName: 'branch.fleet.stock-register.index',
+            routeParams: [],
+            dedupeKey: 'fleet.stock.low:'.$balanceId.':'.$quantity,
+            sourceType: 'store_stock_balance',
+            sourceId: $balanceId,
+        );
+    }
+
     public function ownFleetInvoicePaymentReceived(Company $company, Branch $branch, TripInvoice $invoice, string $paymentId, string $amount, ?User $actor = null): void
     {
         $this->emitOperational(

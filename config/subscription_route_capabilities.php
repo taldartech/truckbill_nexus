@@ -57,6 +57,8 @@ return [
         'branch.fleet.job-cards.show' => 'ownfleet.workshop_job_cards',
         'branch.fleet.job-cards.print' => 'ownfleet.workshop_job_cards',
         'branch.fleet.asset-history.index' => 'ownfleet.lr',
+        'branch.fleet.reports.index' => 'ownfleet.lr',
+        'branch.fleet.reports.export' => 'ownfleet.lr',
         'branch.fleet.stores.index' => 'ownfleet.inventory',
         'branch.fleet.spare-parts.index' => 'ownfleet.inventory',
         'branch.fleet.stock-register.index' => 'ownfleet.inventory',

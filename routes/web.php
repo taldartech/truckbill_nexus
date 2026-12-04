@@ -68,6 +68,7 @@ use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
 use App\Http\Controllers\Branch\OwnFleetAssets\BatteryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
+use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetReportController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
 use App\Http\Controllers\Branch\OwnFleetAssets\JobCardController;
@@ -951,6 +952,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:ownfleet.lr')->group(function () {
             Route::get('/fleet/asset-history', [FleetAssetHistoryController::class, 'index'])->name('branch.fleet.asset-history.index');
+            Route::get('/fleet/reports', [FleetAssetReportController::class, 'index'])->name('branch.fleet.reports.index');
+            Route::get('/fleet/reports/export', [FleetAssetReportController::class, 'export'])->name('branch.fleet.reports.export');
         });
 
         Route::middleware('company.capability:ownfleet.inventory')->group(function () {
