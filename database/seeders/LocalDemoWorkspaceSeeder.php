@@ -60,6 +60,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
@@ -92,7 +93,6 @@ use App\Models\RolePermission;
 use App\Models\State;
 use App\Models\Station;
 use App\Models\SubscriptionAddon;
-use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPromoCode;
@@ -1908,7 +1908,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             return;
         }
 
-        $catalogue = SubscriptionCatalogueVersion::query()->where('is_active', true)->first();
+        $catalogue = app(EffectiveCatalogueResolver::class)->resolveLive();
         if ($catalogue === null) {
             return;
         }

@@ -7,6 +7,7 @@ use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
@@ -14,7 +15,6 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionItem;
 use App\Models\GstRate;
-use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -205,7 +205,7 @@ class E2eSeedCompanyCreateCommand extends Command
             return;
         }
 
-        $catalogue = SubscriptionCatalogueVersion::query()->where('is_active', true)->first();
+        $catalogue = app(EffectiveCatalogueResolver::class)->resolveLive();
         if ($catalogue === null) {
             throw new RuntimeException('Subscription catalogue missing for E2E active subscription fixture.');
         }

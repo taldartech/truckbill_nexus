@@ -8,6 +8,7 @@ use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
 use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Catalogue\BillingPeriodService;
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -42,12 +43,14 @@ use Illuminate\Support\Str;
  */
 final class SubscriptionPurchaseService
 {
+    private readonly SubscriptionClock $clock;
+
     public function __construct(
         private readonly SubscriptionPricingCalculator $pricing = new SubscriptionPricingCalculator,
         private readonly CompanySubscriptionContractService $contracts = new CompanySubscriptionContractService,
         private readonly PlatformBillingProfileService $billingProfiles = new PlatformBillingProfileService,
         private readonly CompanyCapacityService $capacity = new CompanyCapacityService,
-        private readonly SubscriptionClock $clock = new SubscriptionClock,
+        ?SubscriptionClock $clock = null,
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly SubscriptionPromoCodeService $promoCodes = new SubscriptionPromoCodeService,
@@ -55,7 +58,9 @@ final class SubscriptionPurchaseService
         private readonly BillingPeriodService $periods = new BillingPeriodService,
         private readonly CommercialCapacityResolver $capacityResolver = new CommercialCapacityResolver,
         private readonly CommercialPricingPolicyService $pricingPolicy = new CommercialPricingPolicyService,
-    ) {}
+    ) {
+        $this->clock = $clock ?? app(SubscriptionClock::class);
+    }
 
     /**
      * Build authoritative live purchase/upgrade/renewal quote for a Company.
@@ -70,6 +75,7 @@ final class SubscriptionPurchaseService
      *     promo_code?: string|null,
      *     as_of_date?: string|null,
      *     catalogue_version_id?: string|null,
+     *     _allow_non_live_catalogue?: bool,
      *     skip_quote_persist?: bool,
      *     quote_token?: string|null
      * }  $input
@@ -77,7 +83,7 @@ final class SubscriptionPurchaseService
      */
     public function quote(Company $company, array $input): array
     {
-        $catalogue = (! $company->exists && ! empty($input['catalogue_version_id']))
+        $catalogue = (! $company->exists && ! empty($input['catalogue_version_id']) && ! empty($input['_allow_non_live_catalogue']))
             ? (SubscriptionCatalogueVersion::query()->find((string) $input['catalogue_version_id'])
                 ?? throw new SubscriptionDomainException('Requested catalogue version was not found.'))
             : $this->activeCatalogueOrFail();
@@ -256,7 +262,8 @@ final class SubscriptionPurchaseService
      *     mode?: string|null,
      *     promo_code?: string|null,
      *     as_of_date?: string|null,
-     *     catalogue_version_id?: string|null
+     *     catalogue_version_id?: string|null,
+     *     _allow_non_live_catalogue?: bool
      * }  $input
      * @return array<string, mixed>
      */
@@ -1742,12 +1749,7 @@ final class SubscriptionPurchaseService
 
     private function activeCatalogueOrNull(): ?SubscriptionCatalogueVersion
     {
-        return SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
-            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
-            ->orderByDesc('effective_from')
-            ->first();
+        return (new EffectiveCatalogueResolver($this->clock))->resolveLive();
     }
 
     private function activeCatalogueOrFail(): SubscriptionCatalogueVersion

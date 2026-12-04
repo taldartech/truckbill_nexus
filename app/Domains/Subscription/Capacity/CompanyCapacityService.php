@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Capacity;
 
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Subscription\Support\SubscriptionClock;
@@ -22,11 +23,19 @@ use Illuminate\Support\Collection;
  */
 final class CompanyCapacityService
 {
+    private readonly EffectiveCatalogueResolver $catalogueResolver;
+
+    private readonly SubscriptionClock $clock;
+
     public function __construct(
         private readonly CommercialCapacityResolver $capacityResolver = new CommercialCapacityResolver,
         private readonly LifecyclePolicyService $policies = new LifecyclePolicyService,
-        private readonly SubscriptionClock $clock = new SubscriptionClock,
-    ) {}
+        ?SubscriptionClock $clock = null,
+        ?EffectiveCatalogueResolver $catalogueResolver = null,
+    ) {
+        $this->clock = $clock ?? app(SubscriptionClock::class);
+        $this->catalogueResolver = $catalogueResolver ?? new EffectiveCatalogueResolver($this->clock);
+    }
 
     /**
      * Evaluate active capacity including paid extra branches, seats, vehicles, and storage.
@@ -246,17 +255,10 @@ final class CompanyCapacityService
 
     private function resolveCatalogueForSubscription(?CompanySubscription $subscription): ?SubscriptionCatalogueVersion
     {
-        if ($subscription !== null && $subscription->catalogue_version_id !== '') {
-            $subCatalogue = SubscriptionCatalogueVersion::query()->find($subscription->catalogue_version_id);
-            if ($subCatalogue !== null) {
-                return $subCatalogue;
-            }
-        }
-
-        return SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->orderByDesc('effective_from')
-            ->first();
+        return $this->catalogueResolver->resolveForCompanyContract(
+            $subscription,
+            CarbonImmutable::instance($this->clock->now()),
+        );
     }
 
     /**

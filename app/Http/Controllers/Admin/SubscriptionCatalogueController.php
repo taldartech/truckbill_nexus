@@ -10,6 +10,7 @@ use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\CommercialCatalogueConfigService;
 use App\Domains\Subscription\Catalogue\CommercialVersioningService;
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -65,7 +66,8 @@ class SubscriptionCatalogueController extends Controller
         $actor = $this->internalAuth->authorizeAnyOrAbort($request, self::VIEW_PERMISSIONS);
         $canManage = $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE);
 
-        $activeCatalogue = $this->catalogue->activeCatalogue();
+        $effectiveResolver = app(EffectiveCatalogueResolver::class);
+        $activeCatalogue = $effectiveResolver->resolveLive();
         $requestedVersionId = is_string($request->query('catalogue_version_id')) ? $request->query('catalogue_version_id') : null;
         $inspectedCatalogue = ($requestedVersionId !== null && $requestedVersionId !== '')
             ? (SubscriptionCatalogueVersion::query()->find($requestedVersionId) ?? $activeCatalogue)
@@ -119,10 +121,7 @@ class SubscriptionCatalogueController extends Controller
                 'status' => $v->status ?? ($v->is_active ? 'published' : 'archived'),
                 'is_active' => (bool) $v->is_active,
                 'is_live' => $activeCatalogue !== null && $v->id === $activeCatalogue->id,
-                'is_scheduled' => (bool) $v->is_active
-                    && $v->status === SubscriptionCatalogueVersion::STATUS_PUBLISHED
-                    && $v->effective_from !== null
-                    && $v->effective_from->isFuture()
+                'is_scheduled' => $effectiveResolver->isScheduled($v)
                     && ($activeCatalogue === null || $v->id !== $activeCatalogue->id),
                 'effective_from' => $v->effective_from?->toDateString(),
                 'published_at' => $v->published_at?->toIso8601String(),

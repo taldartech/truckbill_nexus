@@ -129,6 +129,7 @@ final class SubscriptionCalculatorService
             'mode' => $context,
             'as_of_date' => $requirements['as_of_date'] ?? null,
             'catalogue_version_id' => $catalogue?->id,
+            '_allow_non_live_catalogue' => ! empty($requirements['catalogue_version_id']),
             'promo_code' => $requirements['promo_code'] ?? null,
             'skip_quote_persist' => true,
         ];

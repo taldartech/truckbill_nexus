@@ -7,6 +7,7 @@ use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
 use App\Domains\Subscription\Catalogue\BillingPeriodService;
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -1061,10 +1062,7 @@ class OwnerSubscriptionController extends Controller
 
     private function activeCatalogue(): ?SubscriptionCatalogueVersion
     {
-        return SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->orderByDesc('effective_from')
-            ->first();
+        return app(EffectiveCatalogueResolver::class)->resolveLive();
     }
 
     /**

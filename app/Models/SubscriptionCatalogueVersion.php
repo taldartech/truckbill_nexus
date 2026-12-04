@@ -35,6 +35,7 @@ class SubscriptionCatalogueVersion extends Model
         'effective_from',
         'is_active',
         'status',
+        'draft_lock_slot',
         'parent_version_id',
         'published_at',
         'published_by_user_id',
@@ -55,6 +56,16 @@ class SubscriptionCatalogueVersion extends Model
         static::creating(function (self $model): void {
             if (! filled($model->getAttribute('id'))) {
                 $model->setAttribute('id', (string) Str::uuid());
+            }
+        });
+
+        static::saving(function (self $model): void {
+            if ($model->status === self::STATUS_DRAFT) {
+                if (! filled($model->getAttribute('draft_lock_slot'))) {
+                    $model->setAttribute('draft_lock_slot', 'active_draft');
+                }
+            } else {
+                $model->setAttribute('draft_lock_slot', null);
             }
         });
     }

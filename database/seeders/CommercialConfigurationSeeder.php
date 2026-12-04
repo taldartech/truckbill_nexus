@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionDiscountRule;
@@ -60,10 +61,7 @@ class CommercialConfigurationSeeder extends Seeder
             ],
         );
 
-        $version = $catalogue ?? SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->orderByDesc('effective_from')
-            ->first();
+        $version = $catalogue ?? app(EffectiveCatalogueResolver::class)->resolveLive();
 
         if ($version === null) {
             return;

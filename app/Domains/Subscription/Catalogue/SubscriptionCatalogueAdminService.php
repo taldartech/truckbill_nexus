@@ -30,16 +30,12 @@ final class SubscriptionCatalogueAdminService
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
+        private readonly EffectiveCatalogueResolver $effectiveResolver = new EffectiveCatalogueResolver,
     ) {}
 
     public function activeCatalogue(): ?SubscriptionCatalogueVersion
     {
-        return SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
-            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
-            ->orderByDesc('effective_from')
-            ->first();
+        return $this->effectiveResolver->resolveLive();
     }
 
     public function resolveEditableCatalogue(?string $catalogueVersionId = null): SubscriptionCatalogueVersion

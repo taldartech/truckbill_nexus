@@ -6,6 +6,7 @@ use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\CompanySubscription;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAddonPeriodPrice;
@@ -21,6 +22,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,10 +33,19 @@ use Illuminate\Validation\ValidationException;
  */
 final class CommercialVersioningService
 {
+    private readonly EffectiveCatalogueResolver $resolver;
+
+    private readonly SubscriptionClock $clock;
+
     public function __construct(
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
-    ) {}
+        ?EffectiveCatalogueResolver $resolver = null,
+        ?SubscriptionClock $clock = null,
+    ) {
+        $this->clock = $clock ?? app(SubscriptionClock::class);
+        $this->resolver = $resolver ?? new EffectiveCatalogueResolver($this->clock);
+    }
 
     /**
      * @return Collection<int, SubscriptionCatalogueVersion>
@@ -58,168 +69,174 @@ final class CommercialVersioningService
             throw ValidationException::withMessages(['remark' => 'A remark is required to create a draft version.']);
         }
 
-        $source = SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
-            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
-            ->orderByDesc('effective_from')
-            ->firstOrFail();
+        try {
+            return $this->tx->run(fn (): SubscriptionCatalogueVersion => $this->withPlatformTenant(function () use ($actor, $name, $effectiveFrom, $trimmedRemark): SubscriptionCatalogueVersion {
+                $existingDraft = SubscriptionCatalogueVersion::query()
+                    ->where('status', SubscriptionCatalogueVersion::STATUS_DRAFT)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existingDraft !== null) {
+                    throw new SubscriptionDomainException("Draft catalogue \"{$existingDraft->name}\" is already open. Edit, preview, or publish it first.");
+                }
 
-        $existingDraft = SubscriptionCatalogueVersion::query()
-            ->where('status', SubscriptionCatalogueVersion::STATUS_DRAFT)
-            ->first();
-        if ($existingDraft !== null) {
-            throw new SubscriptionDomainException("Draft catalogue \"{$existingDraft->name}\" is already open. Edit, preview, or publish it first.");
+                $source = $this->resolver->resolveLiveOrFail();
+
+                $code = 'v_'.now()->format('Ymd_His').'_'.Str::lower(Str::random(4));
+                $draft = SubscriptionCatalogueVersion::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'code' => $code,
+                    'name' => trim($name) !== '' ? trim($name) : $source->name.' Draft',
+                    'effective_from' => $effectiveFrom ?? $this->clock->now()->addDay()->startOfDay(),
+                    'is_active' => false,
+                    'status' => SubscriptionCatalogueVersion::STATUS_DRAFT,
+                    'draft_lock_slot' => 'active_draft',
+                    'parent_version_id' => $source->id,
+                ]);
+
+                $planMap = [];
+                $sourcePlans = SubscriptionPlan::query()
+                    ->where('catalogue_version_id', $source->id)
+                    ->with('periodPrices')
+                    ->get();
+                foreach ($sourcePlans as $plan) {
+                    $clonedPlan = SubscriptionPlan::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'catalogue_version_id' => $draft->id,
+                        'module' => $plan->module,
+                        'code' => $plan->code,
+                        'name' => $plan->name,
+                        'annual_price' => $plan->annual_price,
+                        'capacity_units' => $plan->capacity_units,
+                        'sort_order' => $plan->sort_order,
+                        'is_active' => $plan->is_active,
+                    ]);
+                    $planMap[$plan->id] = $clonedPlan->id;
+
+                    foreach ($plan->periodPrices as $pp) {
+                        SubscriptionPlanPeriodPrice::query()->create([
+                            'id' => (string) Str::uuid(),
+                            'subscription_plan_id' => $clonedPlan->id,
+                            'billing_period_code' => $pp->billing_period_code,
+                            'price' => $pp->price,
+                            'is_active' => $pp->is_active,
+                        ]);
+                    }
+                }
+
+                $sourceAddons = SubscriptionAddon::query()
+                    ->where('catalogue_version_id', $source->id)
+                    ->with('periodPrices')
+                    ->get();
+                foreach ($sourceAddons as $addon) {
+                    $clonedAddon = SubscriptionAddon::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'catalogue_version_id' => $draft->id,
+                        'code' => $addon->code,
+                        'addon_type' => $addon->addon_type,
+                        'parent_mode' => $addon->parent_mode,
+                        'required_parent_modules' => $addon->required_parent_modules,
+                        'required_parent_addon_codes' => $addon->required_parent_addon_codes,
+                        'charge_type' => $addon->charge_type,
+                        'name' => $addon->name,
+                        'description' => $addon->description,
+                        'annual_price' => $addon->annual_price,
+                        'unit_label' => $addon->unit_label,
+                        'is_quantifiable' => $addon->is_quantifiable,
+                        'min_quantity' => $addon->min_quantity,
+                        'max_quantity' => $addon->max_quantity,
+                        'quantity_increment' => $addon->quantity_increment,
+                        'available_on_new_purchase' => $addon->available_on_new_purchase,
+                        'available_on_renewal' => $addon->available_on_renewal,
+                        'credit_units_per_unit' => $addon->credit_units_per_unit,
+                        'storage_bytes_per_unit' => $addon->storage_bytes_per_unit,
+                        'sort_order' => $addon->sort_order,
+                        'is_active' => $addon->is_active,
+                    ]);
+
+                    foreach ($addon->periodPrices as $pp) {
+                        SubscriptionAddonPeriodPrice::query()->create([
+                            'id' => (string) Str::uuid(),
+                            'subscription_addon_id' => $clonedAddon->id,
+                            'billing_period_code' => $pp->billing_period_code,
+                            'price' => $pp->price,
+                            'is_active' => $pp->is_active,
+                        ]);
+                    }
+                }
+
+                $sourceCapRules = SubscriptionIncludedCapacityRule::query()
+                    ->where('catalogue_version_id', $source->id)
+                    ->get();
+                foreach ($sourceCapRules as $rule) {
+                    SubscriptionIncludedCapacityRule::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'catalogue_version_id' => $draft->id,
+                        'code' => $rule->code,
+                        'name' => $rule->name,
+                        'resource_type' => $rule->resource_type,
+                        'scope_type' => $rule->scope_type,
+                        'module' => $rule->module,
+                        'plan_id' => $rule->plan_id !== null ? ($planMap[$rule->plan_id] ?? null) : null,
+                        'aggregation_strategy' => $rule->aggregation_strategy,
+                        'is_enabled' => $rule->is_enabled,
+                        'is_unlimited' => $rule->is_unlimited,
+                        'included_quantity' => $rule->included_quantity,
+                        'effective_from' => $rule->effective_from,
+                        'effective_until' => $rule->effective_until,
+                        'is_active' => $rule->is_active,
+                        'sort_order' => $rule->sort_order,
+                    ]);
+                }
+
+                $sourceDiscountRules = SubscriptionDiscountRule::query()
+                    ->where('catalogue_version_id', $source->id)
+                    ->get();
+                foreach ($sourceDiscountRules as $dRule) {
+                    SubscriptionDiscountRule::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'catalogue_version_id' => $draft->id,
+                        'code' => $dRule->code,
+                        'name' => $dRule->name,
+                        'rule_type' => $dRule->rule_type,
+                        'discount_method' => $dRule->discount_method,
+                        'discount_value' => $dRule->discount_value,
+                        'extra_months' => $dRule->extra_months,
+                        'stacking_policy' => $dRule->stacking_policy,
+                        'priority' => $dRule->priority,
+                        'is_enabled' => $dRule->is_enabled,
+                        'allow_initial' => $dRule->allow_initial,
+                        'allow_upgrade' => $dRule->allow_upgrade,
+                        'allow_renewal' => $dRule->allow_renewal,
+                        'min_modules' => $dRule->min_modules,
+                        'max_modules' => $dRule->max_modules,
+                        'billing_period_code' => $dRule->billing_period_code,
+                        'min_capacity_units' => $dRule->min_capacity_units,
+                        'target_scope' => $dRule->target_scope,
+                        'target_modules' => $dRule->target_modules,
+                        'effective_from' => $dRule->effective_from,
+                        'effective_until' => $dRule->effective_until,
+                    ]);
+                }
+
+                $this->audit->write(
+                    action: AuditAction::Created,
+                    subjectType: SubscriptionCatalogueVersion::class,
+                    subjectId: $draft->id,
+                    remark: $trimmedRemark.' (by user #'.$actor->id.')',
+                    before: ['source_catalogue_id' => $source->id],
+                    after: $draft->toArray(),
+                );
+
+                return $draft;
+            }));
+        } catch (QueryException $exception) {
+            $openDraft = $this->resolver->resolveDraft();
+            if ($openDraft !== null) {
+                throw new SubscriptionDomainException("Draft catalogue \"{$openDraft->name}\" is already open. Edit, preview, or publish it first.");
+            }
+
+            throw $exception;
         }
-
-        return $this->tx->run(fn (): SubscriptionCatalogueVersion => $this->withPlatformTenant(function () use ($actor, $source, $name, $effectiveFrom, $trimmedRemark): SubscriptionCatalogueVersion {
-            $code = 'v_'.now()->format('Ymd_His').'_'.Str::lower(Str::random(4));
-            $draft = SubscriptionCatalogueVersion::query()->create([
-                'id' => (string) Str::uuid(),
-                'code' => $code,
-                'name' => trim($name) !== '' ? trim($name) : $source->name.' Draft',
-                'effective_from' => $effectiveFrom ?? CarbonImmutable::now()->addDay()->startOfDay(),
-                'is_active' => false,
-                'status' => SubscriptionCatalogueVersion::STATUS_DRAFT,
-                'parent_version_id' => $source->id,
-            ]);
-
-            $planMap = [];
-            $sourcePlans = SubscriptionPlan::query()
-                ->where('catalogue_version_id', $source->id)
-                ->with('periodPrices')
-                ->get();
-            foreach ($sourcePlans as $plan) {
-                $clonedPlan = SubscriptionPlan::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'catalogue_version_id' => $draft->id,
-                    'module' => $plan->module,
-                    'code' => $plan->code,
-                    'name' => $plan->name,
-                    'annual_price' => $plan->annual_price,
-                    'capacity_units' => $plan->capacity_units,
-                    'sort_order' => $plan->sort_order,
-                    'is_active' => $plan->is_active,
-                ]);
-                $planMap[$plan->id] = $clonedPlan->id;
-
-                foreach ($plan->periodPrices as $pp) {
-                    SubscriptionPlanPeriodPrice::query()->create([
-                        'id' => (string) Str::uuid(),
-                        'subscription_plan_id' => $clonedPlan->id,
-                        'billing_period_code' => $pp->billing_period_code,
-                        'price' => $pp->price,
-                        'is_active' => $pp->is_active,
-                    ]);
-                }
-            }
-
-            $sourceAddons = SubscriptionAddon::query()
-                ->where('catalogue_version_id', $source->id)
-                ->with('periodPrices')
-                ->get();
-            foreach ($sourceAddons as $addon) {
-                $clonedAddon = SubscriptionAddon::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'catalogue_version_id' => $draft->id,
-                    'code' => $addon->code,
-                    'addon_type' => $addon->addon_type,
-                    'parent_mode' => $addon->parent_mode,
-                    'required_parent_modules' => $addon->required_parent_modules,
-                    'required_parent_addon_codes' => $addon->required_parent_addon_codes,
-                    'charge_type' => $addon->charge_type,
-                    'name' => $addon->name,
-                    'description' => $addon->description,
-                    'annual_price' => $addon->annual_price,
-                    'unit_label' => $addon->unit_label,
-                    'is_quantifiable' => $addon->is_quantifiable,
-                    'min_quantity' => $addon->min_quantity,
-                    'max_quantity' => $addon->max_quantity,
-                    'quantity_increment' => $addon->quantity_increment,
-                    'available_on_new_purchase' => $addon->available_on_new_purchase,
-                    'available_on_renewal' => $addon->available_on_renewal,
-                    'credit_units_per_unit' => $addon->credit_units_per_unit,
-                    'storage_bytes_per_unit' => $addon->storage_bytes_per_unit,
-                    'sort_order' => $addon->sort_order,
-                    'is_active' => $addon->is_active,
-                ]);
-
-                foreach ($addon->periodPrices as $pp) {
-                    SubscriptionAddonPeriodPrice::query()->create([
-                        'id' => (string) Str::uuid(),
-                        'subscription_addon_id' => $clonedAddon->id,
-                        'billing_period_code' => $pp->billing_period_code,
-                        'price' => $pp->price,
-                        'is_active' => $pp->is_active,
-                    ]);
-                }
-            }
-
-            $sourceCapRules = SubscriptionIncludedCapacityRule::query()
-                ->where('catalogue_version_id', $source->id)
-                ->get();
-            foreach ($sourceCapRules as $rule) {
-                SubscriptionIncludedCapacityRule::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'catalogue_version_id' => $draft->id,
-                    'code' => $rule->code,
-                    'name' => $rule->name,
-                    'resource_type' => $rule->resource_type,
-                    'scope_type' => $rule->scope_type,
-                    'module' => $rule->module,
-                    'plan_id' => $rule->plan_id !== null ? ($planMap[$rule->plan_id] ?? null) : null,
-                    'aggregation_strategy' => $rule->aggregation_strategy,
-                    'is_enabled' => $rule->is_enabled,
-                    'is_unlimited' => $rule->is_unlimited,
-                    'included_quantity' => $rule->included_quantity,
-                    'effective_from' => $rule->effective_from,
-                    'effective_until' => $rule->effective_until,
-                    'is_active' => $rule->is_active,
-                    'sort_order' => $rule->sort_order,
-                ]);
-            }
-
-            $sourceDiscountRules = SubscriptionDiscountRule::query()
-                ->where('catalogue_version_id', $source->id)
-                ->get();
-            foreach ($sourceDiscountRules as $dRule) {
-                SubscriptionDiscountRule::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'catalogue_version_id' => $draft->id,
-                    'code' => $dRule->code,
-                    'name' => $dRule->name,
-                    'rule_type' => $dRule->rule_type,
-                    'discount_method' => $dRule->discount_method,
-                    'discount_value' => $dRule->discount_value,
-                    'extra_months' => $dRule->extra_months,
-                    'stacking_policy' => $dRule->stacking_policy,
-                    'priority' => $dRule->priority,
-                    'is_enabled' => $dRule->is_enabled,
-                    'allow_initial' => $dRule->allow_initial,
-                    'allow_upgrade' => $dRule->allow_upgrade,
-                    'allow_renewal' => $dRule->allow_renewal,
-                    'min_modules' => $dRule->min_modules,
-                    'max_modules' => $dRule->max_modules,
-                    'billing_period_code' => $dRule->billing_period_code,
-                    'min_capacity_units' => $dRule->min_capacity_units,
-                    'target_scope' => $dRule->target_scope,
-                    'target_modules' => $dRule->target_modules,
-                    'effective_from' => $dRule->effective_from,
-                    'effective_until' => $dRule->effective_until,
-                ]);
-            }
-
-            $this->audit->write(
-                action: AuditAction::Created,
-                subjectType: SubscriptionCatalogueVersion::class,
-                subjectId: $draft->id,
-                remark: $trimmedRemark.' (by user #'.$actor->id.')',
-                before: ['source_catalogue_id' => $source->id],
-                after: $draft->toArray(),
-            );
-
-            return $draft;
-        }));
     }
 
     /**
@@ -238,12 +255,7 @@ final class CommercialVersioningService
      */
     public function previewImpact(SubscriptionCatalogueVersion $draft): array
     {
-        $live = SubscriptionCatalogueVersion::query()
-            ->where('is_active', true)
-            ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
-            ->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()))
-            ->orderByDesc('effective_from')
-            ->first();
+        $live = $this->resolver->resolveLive();
 
         $draftPlans = SubscriptionPlan::query()->where('catalogue_version_id', $draft->id)->get()->keyBy(fn (SubscriptionPlan $p): string => $p->module.':'.$p->code);
         $livePlans = $live === null ? collect() : SubscriptionPlan::query()->where('catalogue_version_id', $live->id)->get()->keyBy(fn (SubscriptionPlan $p): string => $p->module.':'.$p->code);
@@ -321,6 +333,7 @@ final class CommercialVersioningService
                     'plan_ids' => $draftIds,
                     'tenure' => SubscriptionTenure::Yearly->value,
                     'catalogue_version_id' => $draft->id,
+                    '_allow_non_live_catalogue' => true,
                 ])['total_payable']
                 : '0.00';
 
@@ -329,6 +342,7 @@ final class CommercialVersioningService
                     'plan_ids' => $liveIds,
                     'tenure' => SubscriptionTenure::Yearly->value,
                     'catalogue_version_id' => $live?->id,
+                    '_allow_non_live_catalogue' => true,
                 ])['total_payable']
                 : '0.00';
 
@@ -372,34 +386,52 @@ final class CommercialVersioningService
         if ($trimmedRemark === '') {
             throw ValidationException::withMessages(['remark' => 'A publish remark is required.']);
         }
-        if ($draft->status !== SubscriptionCatalogueVersion::STATUS_DRAFT) {
-            throw new SubscriptionDomainException('Only draft catalogue versions can be published.');
-        }
 
         return $this->tx->run(fn (): SubscriptionCatalogueVersion => $this->withPlatformTenant(function () use ($actor, $draft, $effectiveFrom, $trimmedRemark): SubscriptionCatalogueVersion {
-            $lockedDraft = SubscriptionCatalogueVersion::query()->whereKey($draft->id)->lockForUpdate()->firstOrFail();
-            $effectiveAt = $effectiveFrom ?? CarbonImmutable::now()->subSecond();
-            $isImmediate = $effectiveAt->lessThanOrEqualTo(CarbonImmutable::now());
+            $lockedDraft = SubscriptionCatalogueVersion::query()
+                ->whereKey($draft->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            $previouslyPublished = $isImmediate
+            if ($lockedDraft->status !== SubscriptionCatalogueVersion::STATUS_DRAFT) {
+                throw new SubscriptionDomainException('Only draft catalogue versions can be published.');
+            }
+
+            $now = $this->clock->now();
+            $effectiveAt = $effectiveFrom !== null
+                ? $effectiveFrom->timezone(config('subscription.timezone', 'UTC'))
+                : $now->subSecond();
+            $isImmediate = $effectiveAt->lessThanOrEqualTo($now);
+
+            // Immediate publication archives previously effective catalogues, NEVER silently cancelling
+            // already-scheduled future configurations (effective_from > $now).
+            $previouslyEffective = $isImmediate
                 ? SubscriptionCatalogueVersion::query()
+                    ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
                     ->where('is_active', true)
                     ->where('id', '!=', $lockedDraft->id)
+                    ->where(function ($query) use ($now): void {
+                        $query->whereNull('effective_from')
+                            ->orWhere('effective_from', '<=', $now);
+                    })
+                    ->lockForUpdate()
                     ->get()
                 : collect();
 
-            foreach ($previouslyPublished as $prev) {
+            foreach ($previouslyEffective as $prev) {
                 $prev->forceFill([
                     'is_active' => false,
                     'status' => SubscriptionCatalogueVersion::STATUS_ARCHIVED,
+                    'draft_lock_slot' => null,
                 ])->save();
             }
 
             $lockedDraft->forceFill([
                 'status' => SubscriptionCatalogueVersion::STATUS_PUBLISHED,
+                'draft_lock_slot' => null,
                 'is_active' => true,
                 'effective_from' => $effectiveAt,
-                'published_at' => CarbonImmutable::now(),
+                'published_at' => $now,
                 'published_by_user_id' => $actor->id,
                 'publish_remark' => $trimmedRemark,
             ])->save();
@@ -409,12 +441,47 @@ final class CommercialVersioningService
                 subjectType: SubscriptionCatalogueVersion::class,
                 subjectId: $lockedDraft->id,
                 remark: $trimmedRemark,
-                before: ['archived_versions' => $previouslyPublished->pluck('id')->all()],
+                before: ['archived_versions' => $previouslyEffective->pluck('id')->all()],
                 after: $lockedDraft->fresh()?->toArray(),
             );
 
             return $lockedDraft;
         }));
+    }
+
+    /**
+     * Archives published versions superseded by a newly due scheduled catalogue.
+     */
+    public function archiveSupersededEffectiveVersions(?CarbonImmutable $asOf = null): int
+    {
+        return $this->tx->run(function () use ($asOf): int {
+            $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'UTC'));
+            $live = $this->resolver->resolveLive($now);
+            if ($live === null) {
+                return 0;
+            }
+
+            $superseded = SubscriptionCatalogueVersion::query()
+                ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
+                ->where('is_active', true)
+                ->where('id', '!=', $live->id)
+                ->where(function ($query) use ($now): void {
+                    $query->whereNull('effective_from')
+                        ->orWhere('effective_from', '<=', $now);
+                })
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($superseded as $old) {
+                $old->forceFill([
+                    'is_active' => false,
+                    'status' => SubscriptionCatalogueVersion::STATUS_ARCHIVED,
+                    'draft_lock_slot' => null,
+                ])->save();
+            }
+
+            return $superseded->count();
+        });
     }
 
     /**
