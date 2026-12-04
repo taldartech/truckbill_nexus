@@ -119,3 +119,9 @@ Parent register: `docs/governing/Requirements-Traceability-Starter.md` (TB-ENQ-0
 ## Batch B implementation note (23 November 2026)
 
 Backend intake for TB-ENQ website webhook + manual create/edit certified under `PHASE_4_BATCH_B_CERTIFICATION_REPORT.md` and `WEBSITE_ENQUIRY_WEBHOOK_V1_API.md`. Product UI rows remain Pending (PO-P4-DESIGN-FORMAL).
+
+## Enquiry Module Reconstruction & Combined Broker Conversion (4 December 2026 — ADR-016)
+
+- **TB-ENQ-001 / TB-ENQ-008 / TB-ENQ-009 / TB-ENQ-011:** Simplified customer-facing lifecycle (`New → Quotation Requested → Quotations Received → Transporter Finalized → Booking Details Pending → Converted`), compact 11-column register, and single-workspace Enquiry Detail UI delivered under `ENQUIRY_WORKFLOW_RECONSTRUCTION.md`.
+- **TB-QT-001…009:** Active `Transporter`-role explicit selection, Phase 9 `CommunicationDispatchService` tracking (`EnquiryCommunicationLink`), manual quotation entry with or without prior request, audited revisions (`EnquiryQuotationRevision`), lowest-comparable analysis (`EnquiryQuotationComparisonService`), negotiated agreed freight, and transporter change reset implemented and certified.
+- **TB-CNV-001…006 (`ADR-016`):** `ADR-014` Bilty-only restriction **superseded for Broker workflow** — finalized Broker enquiry conversion atomically creates both **Bilty** (`LorryReceipt`) and **Lorry Hire** (`LorryHire`) with Agency Payee inheritance, readiness checks (`EnquiryBookingDetailsService`), freight separation, idempotency, and rollback. OwnFleet and Partload workflows retain their respective approved conversion boundaries. Accepted tests: `EnquiryBookingWorkflowTest`, `EnquiryReconstructionTest`, `EnquiryNoFreightViewTest`, `OperationalGapClosureTest`, `tests/e2e/enquiry/enquiry-to-booking.spec.ts`.

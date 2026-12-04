@@ -1,13 +1,15 @@
 # ADR-014: Enquiry Conversion Creates Unified LR Only
 
-| Field           | Value                                      |
-| --------------- | ------------------------------------------ |
-| ADR ID          | ADR-014                                    |
-| Title           | Enquiry Conversion Creates Unified LR Only |
-| Status          | Accepted                                   |
-| Date            | 2026-11-23                                 |
-| Accepted by     | Product Owner (PO-P4-CONVERT Option A)     |
-| Acceptance date | 23 November 2026                           |
+| Field           | Value                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| ADR ID          | ADR-014                                                                                                    |
+| Title           | Enquiry Conversion Creates Unified LR Only                                                                 |
+| Status          | **Partially Superseded (Broker workflow) by ADR-016 (4 December 2026)**; preserved for OwnFleet & Partload |
+| Date            | 2026-11-23                                                                                                 |
+| Accepted by     | Product Owner (PO-P4-CONVERT Option A)                                                                     |
+| Acceptance date | 23 November 2026                                                                                           |
+
+> **Amendment (4 December 2026 — ADR-016):** For **Broker** enquiries, the Product Owner superseded the Bilty-only conversion restriction (`ADR-016`): finalized Broker enquiry conversion atomically creates both the **Bilty** (`LorryReceipt`) and **Lorry Hire** (`LorryHire`). OwnFleet (no Lorry Hire) and Partload workflows remain governed by their respective approved conversion rules, and unrelated conversion rules (whole-enquiry conversion, idempotency, locking, tenant isolation, multi-vehicle cardinality) are preserved.
 
 ## Context
 

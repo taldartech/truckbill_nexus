@@ -55,7 +55,8 @@ Self-service email change and self-service account deletion must not appear in p
 
 ## 5. Enquiry screens
 
-List columns: source, status, customer, route, goods/weight, vehicle requirement, expected loading date, branch and assignee. Company-level unassigned external queue. Detail tabs for goods, follow-ups, assignment history, quotations, attachments and conversion. Market-Hired quotation comparison view with rate basis, total charges, advance, payment terms, delivery estimate and validity.
+- **Compact Register (`/branch/enquiries`):** 11 operational columns (`Enquiry #`, `Received Date`, `Customer`, `From`, `To`, `Vehicle`, `Weight`, `Quotes`, `Transporter`, `Status`, `Action`), contextual single CTA per status (`Request Quotations`, `Record Quotation`, `Finalize Transporter`, `Complete Booking Details`, `View Booking`), remote Customer selector, date/status/station/source/assignee filters, and server pagination.
+- **Single Operational Booking Workspace (`/branch/enquiries/{enquiry}`):** Compact header (`Enquiry #`, received date, source, status, single primary CTA), two-column **Enquiry Details** with audited edit dialog, **Transporter Quotations** (requested history + delivery status + resend/record + comparison highlighting **Lowest Comparable** without auto-select + Finalize Transporter with negotiated freight), progressive **Booking Details** panel shown only after transporter finalization (prefilled defaults, readiness indicators, confidential-safe `Request Pending Details` dialog, freight-separated live Financial Summary masked for No-Freight Viewers, combined confirmation dialog), post-conversion **Linked Operational Booking** panel (`View Bilty` & `View Lorry Hire`), and collapsible secondary **Activity & Communication History** accordion. Sidebar IA retains `Operations — FTL → Enquiry` within the two-level standard.
 
 ## 6. Unified LR (Bilty) and operational screens
 
