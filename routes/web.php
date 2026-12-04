@@ -66,6 +66,11 @@ use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
 use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
+use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
+use App\Http\Controllers\Branch\OwnFleetAssets\SparePartController;
+use App\Http\Controllers\Branch\OwnFleetAssets\StockAdjustmentController;
+use App\Http\Controllers\Branch\OwnFleetAssets\StockRegisterController;
+use App\Http\Controllers\Branch\OwnFleetAssets\StockTransferController;
 use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
@@ -862,6 +867,33 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/fleet/document-types', [VehicleDocumentController::class, 'storeType'])->name('branch.fleet.document-types.store');
             Route::patch('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'updateType'])->name('branch.fleet.document-types.update');
             Route::delete('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'destroyType'])->name('branch.fleet.document-types.destroy');
+        });
+
+        Route::middleware('company.capability:ownfleet.inventory')->group(function () {
+            Route::get('/fleet/stores', [FleetStoreController::class, 'index'])->name('branch.fleet.stores.index');
+            Route::post('/fleet/stores', [FleetStoreController::class, 'store'])->name('branch.fleet.stores.store');
+            Route::patch('/fleet/stores/{store}', [FleetStoreController::class, 'update'])->name('branch.fleet.stores.update');
+            Route::delete('/fleet/stores/{store}', [FleetStoreController::class, 'destroy'])->name('branch.fleet.stores.destroy');
+
+            Route::get('/fleet/spare-parts', [SparePartController::class, 'index'])->name('branch.fleet.spare-parts.index');
+            Route::get('/fleet/spare-parts/options', [SparePartController::class, 'options'])->name('branch.fleet.spare-parts.options');
+            Route::post('/fleet/spare-parts', [SparePartController::class, 'store'])->name('branch.fleet.spare-parts.store');
+            Route::patch('/fleet/spare-parts/{sparePart}', [SparePartController::class, 'update'])->name('branch.fleet.spare-parts.update');
+            Route::delete('/fleet/spare-parts/{sparePart}', [SparePartController::class, 'destroy'])->name('branch.fleet.spare-parts.destroy');
+
+            Route::get('/fleet/stock-register', [StockRegisterController::class, 'index'])->name('branch.fleet.stock-register.index');
+            Route::post('/fleet/stock-register/opening-stock', [StockRegisterController::class, 'storeOpeningStock'])->name('branch.fleet.stock-register.opening-stock');
+            Route::get('/fleet/stock-register/reconcile', [StockRegisterController::class, 'reconcile'])->name('branch.fleet.stock-register.reconcile');
+            Route::get('/fleet/stock-register/export', [StockRegisterController::class, 'export'])->name('branch.fleet.stock-register.export');
+
+            Route::get('/fleet/stock-transfers', [StockTransferController::class, 'index'])->name('branch.fleet.stock-transfers.index');
+            Route::post('/fleet/stock-transfers', [StockTransferController::class, 'store'])->name('branch.fleet.stock-transfers.store');
+            Route::post('/fleet/stock-transfers/{transfer}/receive', [StockTransferController::class, 'receive'])->name('branch.fleet.stock-transfers.receive');
+            Route::post('/fleet/stock-transfers/{transfer}/cancel', [StockTransferController::class, 'cancel'])->name('branch.fleet.stock-transfers.cancel');
+
+            Route::get('/fleet/stock-adjustments', [StockAdjustmentController::class, 'index'])->name('branch.fleet.stock-adjustments.index');
+            Route::post('/fleet/stock-adjustments', [StockAdjustmentController::class, 'store'])->name('branch.fleet.stock-adjustments.store');
+            Route::post('/fleet/stock-adjustments/{adjustment}/reverse', [StockAdjustmentController::class, 'reverse'])->name('branch.fleet.stock-adjustments.reverse');
         });
 
         Route::middleware('company.capability:documents')->group(function () {

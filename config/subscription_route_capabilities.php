@@ -48,6 +48,11 @@ return [
         'branch.vehicle-drivers.index' => 'ownfleet.vehicle_drivers',
         'branch.trips.expenses' => 'ownfleet.trip_expenses',
         'branch.fleet.documents.index' => 'ownfleet.vehicle_documents',
+        'branch.fleet.stores.index' => 'ownfleet.inventory',
+        'branch.fleet.spare-parts.index' => 'ownfleet.inventory',
+        'branch.fleet.stock-register.index' => 'ownfleet.inventory',
+        'branch.fleet.stock-transfers.index' => 'ownfleet.inventory',
+        'branch.fleet.stock-adjustments.index' => 'ownfleet.inventory',
 
         // Partload
         'branch.partload.bilties.index' => 'partload.lr',

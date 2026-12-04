@@ -187,6 +187,29 @@ export function buildBranchNavigation(
             }),
     ]);
 
+    const storesInventory = filterItems([
+        nav.fleet_spare_parts &&
+            item('Spare Parts', '/fleet/spare-parts', Package, {
+                match: ['/fleet/spare-parts'],
+            }),
+        nav.fleet_stores &&
+            item('Stores', '/fleet/stores', Landmark, {
+                match: ['/fleet/stores'],
+            }),
+        nav.fleet_stock_register &&
+            item('Stock Register', '/fleet/stock-register', ClipboardList, {
+                match: ['/fleet/stock-register'],
+            }),
+        nav.fleet_stock_transfers &&
+            item('Stock Transfers', '/fleet/stock-transfers', Truck, {
+                match: ['/fleet/stock-transfers'],
+            }),
+        nav.fleet_stock_adjustments &&
+            item('Stock Adjustments', '/fleet/stock-adjustments', Sheet, {
+                match: ['/fleet/stock-adjustments'],
+            }),
+    ]);
+
     const accountingItems = nav.accounting
         ? filterItems([
               item('Accounting Dashboard', '/accounting', LayoutDashboard),
@@ -414,6 +437,15 @@ export function buildBranchNavigation(
             label: 'Fleet Assets',
             icon: FileText,
             items: fleetAssets,
+        });
+    }
+
+    if (storesInventory.length > 0) {
+        categories.push({
+            id: 'stores-inventory',
+            label: 'Stores & Inventory',
+            icon: Package,
+            items: storesInventory,
         });
     }
 

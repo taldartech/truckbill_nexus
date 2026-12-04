@@ -53,6 +53,10 @@ use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
+use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
+use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
+use App\Domains\OwnFleetAssets\Inventory\SparePartService;
+use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
@@ -86,6 +90,7 @@ use App\Models\Crm\Lead;
 use App\Models\Crm\SupportTicket;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
+use App\Models\FleetStore;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
 use App\Models\LinkedBiltyGroup;
@@ -99,6 +104,7 @@ use App\Models\Permission;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
 use App\Models\RolePermission;
+use App\Models\SparePart;
 use App\Models\State;
 use App\Models\Station;
 use App\Models\SubscriptionAddon;
@@ -934,6 +940,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $head,
                 $owner,
                 $vehicleHead,
+            );
+            $this->ensurePhase10InventoryFixtures(
+                $company,
+                $head,
+                $second,
+                $owner,
             );
         }
         TenantContextHolder::clear();
@@ -4219,6 +4231,75 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'remarks' => 'Demo expiring soon policy',
             ]);
         }
+    }
+
+    private function ensurePhase10InventoryFixtures(
+        Company $company,
+        Branch $head,
+        Branch $second,
+        User $owner,
+    ): void {
+        if (FleetStore::query()->where('company_id', $company->id)->exists()) {
+            return;
+        }
+
+        $storeService = app(FleetStoreService::class);
+        $partService = app(SparePartService::class);
+        $ledgerService = app(StockLedgerService::class);
+
+        $mainStore = $storeService->create($owner, $company, $head, [
+            'store_code' => 'STR-MAIN',
+            'name' => 'Central Workshop Store',
+            'branch_id' => $head->id,
+            'location' => 'Pune Central Yard Bay 1',
+            'responsible_user_id' => $owner->id,
+        ]);
+
+        $storeService->create($owner, $company, $head, [
+            'store_code' => 'STR-YARD2',
+            'name' => 'Secondary Branch Store',
+            'branch_id' => $second->id,
+            'location' => 'Mumbai Yard Depot',
+            'responsible_user_id' => $owner->id,
+        ]);
+
+        $oil = SparePart::query()->where('company_id', $company->id)->where('part_code', 'ENG-OIL-15W40')->first()
+            ?? $partService->create($owner, $company, $head, [
+                'part_code' => 'ENG-OIL-15W40',
+                'name' => '15W-40 Diesel Engine Oil',
+                'category_name' => 'Lubricants',
+                'part_classification' => SparePartClassification::Consumable->value,
+                'manufacturer' => 'Castrol',
+                'manufacturer_part_number' => 'CRB-15W40',
+                'unit_of_measurement' => 'litre',
+                'allows_fractional_qty' => true,
+                'hsn_code' => '27101980',
+                'gst_rate_percent' => '18',
+                'reorder_level' => '20',
+                'minimum_stock' => '10',
+                'storage_location' => 'Bay-A1',
+            ]);
+
+        $filter = SparePart::query()->where('company_id', $company->id)->where('part_code', 'FLT-OIL-01')->first()
+            ?? $partService->create($owner, $company, $head, [
+                'part_code' => 'FLT-OIL-01',
+                'name' => 'Heavy Truck Oil Filter',
+                'category_name' => 'Filters',
+                'part_classification' => SparePartClassification::Consumable->value,
+                'manufacturer' => 'Fleetguard',
+                'manufacturer_part_number' => 'LF-3349',
+                'unit_of_measurement' => 'piece',
+                'allows_fractional_qty' => false,
+                'hsn_code' => '84212300',
+                'gst_rate_percent' => '18',
+                'reorder_level' => '5',
+                'minimum_stock' => '2',
+                'storage_location' => 'Rack-B2',
+            ]);
+
+        $today = CompanyBusinessClock::today($company);
+        $ledgerService->recordOpeningStock($owner, $company, $head, $mainStore, $oil, '100', '280.00', $today, 'OPEN-OIL-01', 'Seeded engine oil opening balance');
+        $ledgerService->recordOpeningStock($owner, $company, $head, $mainStore, $filter, '12', '450.00', $today, 'OPEN-FLT-01', 'Seeded oil filter opening balance');
     }
 
     private function slugCompany(string $name): string
