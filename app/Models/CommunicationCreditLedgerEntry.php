@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $reference_type
  * @property string|null $reference_id
  * @property string|null $remark
+ * @property string|null $settlement_key
  * @property int|null $actor_user_id
  */
 class CommunicationCreditLedgerEntry extends Model
@@ -34,6 +35,7 @@ class CommunicationCreditLedgerEntry extends Model
         'reference_type',
         'reference_id',
         'remark',
+        'settlement_key',
         'actor_user_id',
     ];
 

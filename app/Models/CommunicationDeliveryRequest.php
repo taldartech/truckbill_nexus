@@ -15,8 +15,20 @@ use Illuminate\Support\Carbon;
  * @property string $company_id
  * @property string $event_code
  * @property string $channel
+ * @property string|null $provider_key
+ * @property string|null $provider_account_ref
  * @property string|null $template_id
  * @property string $status
+ * @property string|null $execution_token
+ * @property Carbon|null $processing_started_at
+ * @property int $attempt_count
+ * @property int $max_attempts
+ * @property Carbon|null $next_retry_at
+ * @property string|null $last_error_code
+ * @property string|null $last_error_message
+ * @property bool $is_transient_failure
+ * @property int $credit_micros
+ * @property string $credit_state
  * @property string|null $dedupe_key
  * @property array<string, mixed>|null $payload
  * @property array<string, mixed>|null $recipient_snapshot
@@ -31,6 +43,7 @@ class CommunicationDeliveryRequest extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'id',
         'company_id',
         'event_code',
         'channel',
@@ -38,6 +51,16 @@ class CommunicationDeliveryRequest extends Model
         'provider_account_ref',
         'template_id',
         'status',
+        'execution_token',
+        'processing_started_at',
+        'attempt_count',
+        'max_attempts',
+        'next_retry_at',
+        'last_error_code',
+        'last_error_message',
+        'is_transient_failure',
+        'credit_micros',
+        'credit_state',
         'dedupe_key',
         'payload',
         'recipient_snapshot',
@@ -53,7 +76,13 @@ class CommunicationDeliveryRequest extends Model
         return [
             'payload' => 'array',
             'recipient_snapshot' => 'array',
+            'attempt_count' => 'int',
+            'max_attempts' => 'int',
+            'is_transient_failure' => 'bool',
+            'credit_micros' => 'int',
             'queued_at' => 'immutable_datetime',
+            'processing_started_at' => 'immutable_datetime',
+            'next_retry_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
         ];
     }

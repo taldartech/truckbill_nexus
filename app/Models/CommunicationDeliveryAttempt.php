@@ -14,8 +14,13 @@ use Illuminate\Support\Carbon;
  * @property string $delivery_request_id
  * @property int $attempt_number
  * @property string $status
+ * @property string|null $provider_key
+ * @property string|null $provider_account_ref
  * @property string|null $provider_reference
  * @property string|null $provider_response
+ * @property string|null $error_code
+ * @property bool $is_transient
+ * @property string|null $idempotency_key
  * @property Carbon $attempted_at
  */
 class CommunicationDeliveryAttempt extends Model
@@ -33,6 +38,9 @@ class CommunicationDeliveryAttempt extends Model
         'provider_account_ref',
         'provider_reference',
         'provider_response',
+        'error_code',
+        'is_transient',
+        'idempotency_key',
         'attempted_at',
     ];
 
@@ -43,6 +51,7 @@ class CommunicationDeliveryAttempt extends Model
     {
         return [
             'attempt_number' => 'int',
+            'is_transient' => 'bool',
             'attempted_at' => 'immutable_datetime',
         ];
     }

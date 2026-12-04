@@ -35,6 +35,7 @@ final class CommunicationCreditService
         ?string $referenceId = null,
         ?string $remark = null,
         ?User $actor = null,
+        ?string $settlementKey = null,
     ): CommunicationCreditLedgerEntry {
         return CommunicationCreditLedgerEntry::query()->create([
             'company_id' => $company->id,
@@ -44,6 +45,7 @@ final class CommunicationCreditService
             'reference_type' => $referenceType,
             'reference_id' => $referenceId,
             'remark' => $remark,
+            'settlement_key' => $settlementKey,
             'actor_user_id' => $actor?->id,
         ]);
     }
@@ -63,7 +65,35 @@ final class CommunicationCreditService
             return ['reservation_id' => Str::uuid()->toString(), 'reserved_micros' => 0];
         }
 
-        return DB::transaction(function () use ($company, $channel, $requiredMicros, $referenceType, $referenceId, $actor): array {
+        $settlementKey = $this->settlementKey('reserve', $referenceType, $referenceId);
+
+        return DB::transaction(function () use (
+            $company,
+            $channel,
+            $requiredMicros,
+            $referenceType,
+            $referenceId,
+            $actor,
+            $settlementKey,
+        ): array {
+            // Serialize per-company ledger mutations so concurrent workers cannot overspend.
+            Company::query()->whereKey($company->id)->lockForUpdate()->first();
+
+            $existing = CommunicationCreditLedgerEntry::query()
+                ->where('settlement_key', $settlementKey)
+                ->first();
+
+            if ($existing !== null) {
+                $existingId = str_starts_with((string) $existing->remark, 'credit_reservation:')
+                    ? substr((string) $existing->remark, strlen('credit_reservation:'))
+                    : $existing->id;
+
+                return [
+                    'reservation_id' => $existingId,
+                    'reserved_micros' => abs((int) $existing->amount_micros),
+                ];
+            }
+
             $available = $this->availableMicros($company, $channel);
 
             if ($available < $requiredMicros) {
@@ -82,6 +112,7 @@ final class CommunicationCreditService
                     $referenceId,
                     'credit_reservation:'.$reservationId,
                     $actor,
+                    settlementKey: $settlementKey,
                 );
             } catch (QueryException) {
                 throw new CommunicationCreditException('Unable to reserve communication credits.');
@@ -98,16 +129,44 @@ final class CommunicationCreditService
         string $referenceId,
         ?User $actor = null,
     ): void {
-        $this->record(
+        $consumeKey = $this->settlementKey('consume', $referenceType, $referenceId);
+        $releaseKey = $this->settlementKey('release', $referenceType, $referenceId);
+
+        DB::transaction(function () use (
             $company,
             $channel,
-            CommunicationCreditEntryType::Consumed,
-            0,
             $referenceType,
             $referenceId,
-            'reservation_consumed',
             $actor,
-        );
+            $consumeKey,
+            $releaseKey,
+        ): void {
+            Company::query()->whereKey($company->id)->lockForUpdate()->first();
+
+            $alreadySettled = CommunicationCreditLedgerEntry::query()
+                ->whereIn('settlement_key', [$consumeKey, $releaseKey])
+                ->exists();
+
+            if ($alreadySettled) {
+                return;
+            }
+
+            try {
+                $this->record(
+                    $company,
+                    $channel,
+                    CommunicationCreditEntryType::Consumed,
+                    0,
+                    $referenceType,
+                    $referenceId,
+                    'reservation_consumed',
+                    $actor,
+                    settlementKey: $consumeKey,
+                );
+            } catch (QueryException) {
+                // Concurrent settlement already recorded this exact key.
+            }
+        });
     }
 
     public function releaseReservation(
@@ -122,15 +181,59 @@ final class CommunicationCreditService
             return;
         }
 
-        $this->record(
+        $consumeKey = $this->settlementKey('consume', $referenceType, $referenceId);
+        $releaseKey = $this->settlementKey('release', $referenceType, $referenceId);
+        $reserveKey = $this->settlementKey('reserve', $referenceType, $referenceId);
+
+        DB::transaction(function () use (
             $company,
             $channel,
-            CommunicationCreditEntryType::Released,
             $reservedMicros,
             $referenceType,
             $referenceId,
-            'reservation_released',
             $actor,
-        );
+            $consumeKey,
+            $releaseKey,
+            $reserveKey,
+        ): void {
+            Company::query()->whereKey($company->id)->lockForUpdate()->first();
+
+            $alreadySettled = CommunicationCreditLedgerEntry::query()
+                ->whereIn('settlement_key', [$consumeKey, $releaseKey])
+                ->exists();
+
+            if ($alreadySettled) {
+                return;
+            }
+
+            $reservedEntry = CommunicationCreditLedgerEntry::query()
+                ->where('settlement_key', $reserveKey)
+                ->first();
+
+            $refundMicros = $reservedEntry !== null
+                ? abs((int) $reservedEntry->amount_micros)
+                : $reservedMicros;
+
+            try {
+                $this->record(
+                    $company,
+                    $channel,
+                    CommunicationCreditEntryType::Released,
+                    $refundMicros,
+                    $referenceType,
+                    $referenceId,
+                    'reservation_released',
+                    $actor,
+                    settlementKey: $releaseKey,
+                );
+            } catch (QueryException) {
+                // Concurrent settlement already recorded this exact key.
+            }
+        });
+    }
+
+    private function settlementKey(string $phase, string $referenceType, string $referenceId): string
+    {
+        return substr($phase.':'.$referenceType.':'.$referenceId, 0, 128);
     }
 }

@@ -112,7 +112,19 @@ final class HttpSmsCommunicationProvider implements CommunicationProvider
         }
 
         $status = $response->status();
-        if ($status >= 500 || $status === 429) {
+        if ($status === 429) {
+            return new CommunicationProviderResult(
+                CommunicationDeliveryStatus::Failed,
+                response: 'SMS provider rate limited HTTP 429',
+                providerKey: 'http_sms',
+                providerAccountRef: $this->accountRef,
+                errorCode: 'http_429',
+                transientFailure: true,
+                ambiguousOutcome: false,
+            );
+        }
+
+        if ($status >= 500) {
             return new CommunicationProviderResult(
                 CommunicationDeliveryStatus::ReconciliationRequired,
                 response: 'SMS provider transient HTTP '.$status,
@@ -120,7 +132,7 @@ final class HttpSmsCommunicationProvider implements CommunicationProvider
                 providerAccountRef: $this->accountRef,
                 errorCode: 'http_'.$status,
                 transientFailure: true,
-                ambiguousOutcome: $status >= 500,
+                ambiguousOutcome: true,
             );
         }
 

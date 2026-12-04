@@ -223,8 +223,27 @@ final class CommunicationCallbackProcessor
                     ];
                 }
 
+                $nextCreditState = $delivery->credit_state;
+                $creditMicros = $delivery->credit_micros > 0
+                    ? $delivery->credit_micros
+                    : (int) (($delivery->payload ?? [])['_credit_micros'] ?? 0);
+
+                if ($creditMicros > 0) {
+                    if (in_array($event['status'], [CommunicationDeliveryStatus::Failed, CommunicationDeliveryStatus::Cancelled], true)) {
+                        $nextCreditState = 'released';
+                    } elseif (in_array($event['status'], [
+                        CommunicationDeliveryStatus::Sent,
+                        CommunicationDeliveryStatus::Delivered,
+                        CommunicationDeliveryStatus::Read,
+                    ], true)) {
+                        $nextCreditState = 'consumed';
+                    }
+                }
+
                 $delivery->update([
                     'status' => $event['status']->value,
+                    'execution_token' => null,
+                    'credit_state' => $nextCreditState,
                     'completed_at' => $event['status']->isTerminal()
                         ? ($delivery->completed_at ?? $event['event_timestamp'])
                         : $delivery->completed_at,
@@ -343,7 +362,9 @@ final class CommunicationCallbackProcessor
     private function reconcileCredits(CommunicationDeliveryRequest $delivery, CommunicationDeliveryStatus $status): void
     {
         $payload = is_array($delivery->payload) ? $delivery->payload : [];
-        $creditMicros = (int) ($payload['_credit_micros'] ?? 0);
+        $creditMicros = $delivery->credit_micros > 0
+            ? $delivery->credit_micros
+            : (int) ($payload['_credit_micros'] ?? 0);
         if ($creditMicros <= 0 || $delivery->company === null) {
             return;
         }

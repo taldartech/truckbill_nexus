@@ -166,7 +166,19 @@ final class MetaWhatsAppCommunicationProvider implements CommunicationProvider
         }
 
         $status = $response->status();
-        if ($status >= 500 || $status === 429) {
+        if ($status === 429) {
+            return new CommunicationProviderResult(
+                CommunicationDeliveryStatus::Failed,
+                response: 'Meta WhatsApp rate limited HTTP 429',
+                providerKey: 'meta_whatsapp',
+                providerAccountRef: $this->phoneNumberId,
+                errorCode: 'http_429',
+                transientFailure: true,
+                ambiguousOutcome: false,
+            );
+        }
+
+        if ($status >= 500) {
             return new CommunicationProviderResult(
                 CommunicationDeliveryStatus::ReconciliationRequired,
                 response: 'Meta WhatsApp transient HTTP '.$status,
@@ -174,7 +186,7 @@ final class MetaWhatsAppCommunicationProvider implements CommunicationProvider
                 providerAccountRef: $this->phoneNumberId,
                 errorCode: 'http_'.$status,
                 transientFailure: true,
-                ambiguousOutcome: $status >= 500,
+                ambiguousOutcome: true,
             );
         }
 

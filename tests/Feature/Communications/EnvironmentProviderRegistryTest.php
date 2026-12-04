@@ -19,6 +19,7 @@ use App\Models\CommunicationConsent;
 use App\Models\CommunicationDeliveryRequest;
 use App\Models\CommunicationProviderConfig;
 use App\Models\Company;
+use App\Models\CompanySubscriptionTrial;
 use App\Models\User;
 use App\Support\Audit\AuditEntry;
 use Database\Seeders\CommunicationFoundationSeeder;
@@ -30,6 +31,16 @@ use Illuminate\Support\Facades\Mail;
 
 function makeGrantedConsent(Company $company, string $subjectId, string $channel): void
 {
+    CompanySubscriptionTrial::query()->firstOrCreate(
+        ['company_id' => $company->id],
+        [
+            'owner_user_id' => $company->owner_user_id,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(13),
+            'modules_json' => ['broker'],
+        ],
+    );
+
     CommunicationConsent::query()->create([
         'company_id' => $company->id,
         'subject_type' => 'party',
