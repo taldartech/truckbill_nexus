@@ -38,11 +38,27 @@ Classification: **Implemented and Verified** | **Implemented but Unverified** | 
 
 ## Engineering / CI
 
-| Requirement                                | Classification               | Notes                                                                                                                                                |
-| ------------------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `composer ci:preflight` on final tree      | **Implemented and Verified** | Verified locally (`pint`, `phpstan`, `wayfinder`, `vp check`, `tsc`, `vp build`, 119/119 preflight tests)                                            |
-| Parallel & concurrency suites              | **Implemented and Verified** | `--group=concurrency` 6/6; Subscription, Seeder, Print & Nav 100% green; `test:parallel` 1,824/1,843 (13 pre-existing baseline issues outside scope) |
-| MySQL 8.4 compatibility (`127.0.0.1:3307`) | **Implemented and Verified** | **164 / 164 tests (1,381 assertions)** green after shortening `sub_cap_rule_cat_ver_fk` identifier limit                                             |
+| Requirement                                | Classification                       | Notes                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `composer ci:preflight` on final tree      | **Implemented and Verified**         | Verified locally (`pint`, `phpstan`, `wayfinder`, `vp check`, `tsc`, `vp build`, 119/119 preflight tests)                                                                                                                                                                                  |
+| Parallel & concurrency suites              | **Implemented and Verified (local)** | Local PostgreSQL `test:parallel` (8 workers): **1,844 tests, 1,841 passed, 3 skipped, 0 failed, 18,623 assertions**; `--group=concurrency` 6/6. All 11 GitHub Actions #192 PostgreSQL failures corrected (see below). Remote certification **Pending** until a pushed HEAD passes Actions. |
+| MySQL 8.4 compatibility (`127.0.0.1:3307`) | **Implemented and Verified**         | **164 / 164 tests (1,381 assertions)** green after shortening `sub_cap_rule_cat_ver_fk` identifier limit                                                                                                                                                                                   |
+
+## CI #192 regression stabilization (baseline `e9ce1d66`)
+
+GitHub Actions #192: MySQL passed; PostgreSQL failed 11 tests. All 11 were regressions in tests/fixtures (no product defect) and are corrected; none is classified as an accepted baseline issue.
+
+| #    | Failure                                                         | Root cause                                                                                                                                               | Corrective commit |
+| ---- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 1    | `OperationalAccountingReconciliationStage7Test` STAGE7-ACCT-004 | Undefined `$ctx`; business dates used UTC `now()` instead of the company-timezone helper                                                                 | `8863ced0`        |
+| 2    | `UnifiedBiltyReconstructionTest` atomic trip planning           | Hard-coded bilty dates made the expected end precede the trip start; validation correctly rejected the request and the test masked it                    | `5b26dba5`        |
+| 3-11 | Nine Owner tests in seven files                                 | Asserted session-dependent legacy `/management/company/*` and `/management/subscription*` URLs; Owner Panel is sessionless (explicit `{company}` routes) | `26275847`        |
+
+Browser journeys (`tests/e2e/owner/*`) carried the same obsolete expectations plus stale fixtures (capacity, entitlement, CSRF, confirmation dialogs); corrected in `b5a17839`. The nine regression files are now registered in `phpunit.certification-focused.xml` (`7efa3c08`).
+
+Legitimate skips on PostgreSQL (not failures): MySQL-only legacy index repair (`BrokerAdjustmentActiveUniquenessMigrationTest`) and the two complementary Fortify two-factor security-page tests (`SecurityTest`), which skip depending on whether the feature is enabled.
+
+Known unverified journey: `tests/e2e/company/create-company.spec.ts` still expects the removed company switcher and a pre-confirmation create flow; it is not part of CI (CI runs `auth/login.smoke.spec.ts`) and was not exercised as certification evidence.
 
 ## Remaining external dependencies
 
