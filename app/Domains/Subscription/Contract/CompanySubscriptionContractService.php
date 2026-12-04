@@ -13,6 +13,7 @@ use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionItem;
 use App\Models\CompanySubscriptionSnapshot;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionCreditEntry;
 use App\Models\SubscriptionCreditLedger;
@@ -50,7 +51,7 @@ final class CompanySubscriptionContractService
         Company $company,
         SubscriptionCatalogueVersion $catalogue,
         array $planIds,
-        SubscriptionTenure $tenure,
+        SubscriptionTenure|SubscriptionBillingPeriod $tenure,
         CarbonInterface $commonRenewalDate,
         bool $renewalEligible = false,
         array $addonIds = [],
@@ -120,11 +121,34 @@ final class CompanySubscriptionContractService
                 /** @var list<string> $corePrices */
                 $corePrices = array_values($plans->pluck('annual_price')->map(fn ($p) => (string) $p)->all());
 
-                $breakdown = $this->pricing->calculate(
-                    coreModuleAnnualPrices: $corePrices,
-                    tenure: $tenure,
-                    renewalEligible: $renewalEligible,
-                );
+                $period = $tenure instanceof SubscriptionBillingPeriod
+                    ? $tenure
+                    : $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
+                $tenureCode = $tenure instanceof SubscriptionBillingPeriod ? $tenure->code : $tenure->value;
+
+                if ($tenure instanceof SubscriptionBillingPeriod) {
+                    $baseAnnual = '0.00';
+                    foreach ($corePrices as $price) {
+                        $baseAnnual = DecimalMath::add($baseAnnual, $price, 2);
+                    }
+                    $bundlePercent = $this->pricing->bundleDiscountPercent($plans->count());
+                    $afterBundle = DecimalMath::applyPercentDiscount($baseAnnual, $bundlePercent, 2);
+                    $periodBeforeTenure = $this->periods->scaleAnnualPrice($afterBundle, $period);
+                    $breakdown = $this->pricing->calculateFromPeriodAmount(
+                        baseAnnual: $baseAnnual,
+                        afterBundle: $afterBundle,
+                        bundlePercent: $bundlePercent,
+                        periodBeforeTenure: $periodBeforeTenure,
+                        tenurePercent: $period->formattedDiscountPercent(),
+                        renewalEligible: $renewalEligible,
+                    );
+                } else {
+                    $breakdown = $this->pricing->calculate(
+                        coreModuleAnnualPrices: $corePrices,
+                        tenure: $tenure,
+                        renewalEligible: $renewalEligible,
+                    );
+                }
 
                 $subscription = new CompanySubscription([
                     'id' => (string) Str::uuid(),
@@ -132,7 +156,7 @@ final class CompanySubscriptionContractService
                     'catalogue_version_id' => $catalogue->id,
                     'status' => 'draft',
                     'common_renewal_date' => $commonRenewalDate->toDateString(),
-                    'tenure' => $tenure->value,
+                    'tenure' => $tenureCode,
                     'renewal_eligible' => $renewalEligible,
                     'core_module_count' => $plans->count(),
                     'list_annual_total' => $breakdown['base_annual'],
@@ -140,8 +164,6 @@ final class CompanySubscriptionContractService
                     'pricing_breakdown' => $breakdown,
                 ]);
                 $subscription->save();
-
-                $period = $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
 
                 foreach ($plans as $plan) {
                     $periodPrice = $this->periods->resolvePlanPeriodPrice($plan, $period)['amount'];
@@ -222,7 +244,7 @@ final class CompanySubscriptionContractService
         User $actor,
         CompanySubscription $subscription,
         array $planIds,
-        SubscriptionTenure $tenure,
+        SubscriptionTenure|SubscriptionBillingPeriod $tenure,
         CarbonInterface $commonRenewalDate,
         bool $renewalEligible = false,
         array $addonIds = [],
@@ -328,14 +350,37 @@ final class CompanySubscriptionContractService
                 /** @var list<string> $corePrices */
                 $corePrices = array_values($plans->pluck('annual_price')->map(fn ($p) => (string) $p)->all());
 
-                $breakdown = $this->pricing->calculate(
-                    coreModuleAnnualPrices: $corePrices,
-                    tenure: $tenure,
-                    renewalEligible: $renewalEligible,
-                );
+                $period = $tenure instanceof SubscriptionBillingPeriod
+                    ? $tenure
+                    : $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
+                $tenureCode = $tenure instanceof SubscriptionBillingPeriod ? $tenure->code : $tenure->value;
+
+                if ($tenure instanceof SubscriptionBillingPeriod) {
+                    $baseAnnual = '0.00';
+                    foreach ($corePrices as $price) {
+                        $baseAnnual = DecimalMath::add($baseAnnual, $price, 2);
+                    }
+                    $bundlePercent = $this->pricing->bundleDiscountPercent($plans->count());
+                    $afterBundle = DecimalMath::applyPercentDiscount($baseAnnual, $bundlePercent, 2);
+                    $periodBeforeTenure = $this->periods->scaleAnnualPrice($afterBundle, $period);
+                    $breakdown = $this->pricing->calculateFromPeriodAmount(
+                        baseAnnual: $baseAnnual,
+                        afterBundle: $afterBundle,
+                        bundlePercent: $bundlePercent,
+                        periodBeforeTenure: $periodBeforeTenure,
+                        tenurePercent: $period->formattedDiscountPercent(),
+                        renewalEligible: $renewalEligible,
+                    );
+                } else {
+                    $breakdown = $this->pricing->calculate(
+                        coreModuleAnnualPrices: $corePrices,
+                        tenure: $tenure,
+                        renewalEligible: $renewalEligible,
+                    );
+                }
 
                 $locked->fill([
-                    'tenure' => $tenure->value,
+                    'tenure' => $tenureCode,
                     'renewal_eligible' => $renewalEligible,
                     'common_renewal_date' => $commonRenewalDate->toDateString(),
                     'core_module_count' => $plans->count(),
@@ -349,8 +394,6 @@ final class CompanySubscriptionContractService
                 CompanySubscriptionItem::query()
                     ->where('company_subscription_id', $locked->id)
                     ->delete();
-
-                $period = $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
 
                 foreach ($plans as $plan) {
                     $periodPrice = $this->periods->resolvePlanPeriodPrice($plan, $period)['amount'];

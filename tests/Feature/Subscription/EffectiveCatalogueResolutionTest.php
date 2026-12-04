@@ -65,15 +65,19 @@ test('effective catalogue resolver enforces boundary timestamps, scheduled versi
         ->where('code', 'included_branches')
         ->update(['included_quantity' => 5]);
 
-    // Draft must NOT affect company without paid subscription or live quotes (even if client injects catalogue_version_id)
+    // Draft must NOT affect company without paid subscription or live quotes (explicit injection rejected; normal quote uses live)
     expect($resolver->resolveLiveOrFail()->id)->toBe($baseLive->id);
     expect($capacity->evaluateForCompany($companyNoPaid)['included_branches'])->toBe(2);
-    $clientDraftAttempt = $purchase->quoteForProspect([
+    expect(fn () => $purchase->quoteForProspect([
         'plan_ids' => [$baseBroker->id],
         'tenure' => 'yearly',
         'catalogue_version_id' => $draft1->id,
+    ]))->toThrow(SubscriptionDomainException::class, 'currently published subscription catalogue');
+    $liveQuoteCheck = $purchase->quoteForProspect([
+        'plan_ids' => [$baseBroker->id],
+        'tenure' => 'yearly',
     ]);
-    expect($clientDraftAttempt['taxable_amount'])->toBe('4250.00'); // 5000 - 15%
+    expect($liveQuoteCheck['taxable_amount'])->toBe('4250.00'); // 5000 - 15%
 
     // 2. Publish T+5 as future scheduled -> is_active is true in DB, yet MUST NOT activate before T+5!
     $scheduledT5 = $versioning->publish($admin, $draft1, $t0->addDays(5), 'Publish scheduled T+5');

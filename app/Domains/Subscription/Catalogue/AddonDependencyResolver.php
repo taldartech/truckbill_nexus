@@ -169,15 +169,22 @@ final class AddonDependencyResolver
      *
      * @param  Collection<int, SubscriptionAddon>  $addons
      * @param  list<string>  $moduleCodes
+     * @param  list<string>  $seedAddonCodes  Already-eligible active parent add-on codes
      * @return list<string> Eligible add-on codes
      */
     public function filterTransitivelyEligibleCodes(
         Collection $addons,
         array $moduleCodes,
         string $context = 'purchase',
+        array $seedAddonCodes = [],
     ): array {
         $byCode = $addons->keyBy('code');
         $included = [];
+        foreach ($seedAddonCodes as $seedCode) {
+            if ($seedCode !== '') {
+                $included[$seedCode] = true;
+            }
+        }
         $changed = true;
 
         while ($changed) {

@@ -97,6 +97,9 @@ final class CheckoutVerificationService
             $meta = is_array($locked->meta) ? $locked->meta : [];
             $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
             if ($quote !== null) {
+                if (! empty($quote['company_id']) && (string) $quote['company_id'] !== (string) $locked->company_id) {
+                    throw new SubscriptionDomainException('Payment quote company mismatch.');
+                }
                 if (isset($quote['total_payable']) && DecimalMath::compare((string) $quote['total_payable'], (string) $locked->amount, 2) !== 0) {
                     throw new SubscriptionDomainException('Payment intent amount no longer matches the quoted payable.');
                 }

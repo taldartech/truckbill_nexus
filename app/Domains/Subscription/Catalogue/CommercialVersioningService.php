@@ -506,9 +506,7 @@ final class CommercialVersioningService
                     'plan_ids' => $draftIds,
                     'tenure' => $scenario['tenure'],
                     'mode' => $scenario['mode'],
-                    'catalogue_version_id' => $draft->id,
-                    '_allow_non_live_catalogue' => true,
-                ])
+                ], $draft)
                 : '0.00';
 
             $liveTotal = $liveIds !== []
@@ -516,9 +514,7 @@ final class CommercialVersioningService
                     'plan_ids' => $liveIds,
                     'tenure' => $scenario['tenure'],
                     'mode' => $scenario['mode'],
-                    'catalogue_version_id' => $live?->id,
-                    '_allow_non_live_catalogue' => true,
-                ])
+                ], $live)
                 : '0.00';
 
             $sampleQuotes[] = [
@@ -719,10 +715,13 @@ final class CommercialVersioningService
     /**
      * @param  array<string, mixed>  $input
      */
-    private function safeProspectQuoteTotal(SubscriptionPurchaseService $purchase, array $input): string
-    {
+    private function safeProspectQuoteTotal(
+        SubscriptionPurchaseService $purchase,
+        array $input,
+        ?SubscriptionCatalogueVersion $catalogue = null,
+    ): string {
         try {
-            return (string) ($purchase->quoteForProspect($input)['total_payable'] ?? '0.00');
+            return (string) ($purchase->simulateForAdmin(null, $input, $catalogue)['total_payable'] ?? '0.00');
         } catch (SubscriptionDomainException) {
             return '0.00';
         }

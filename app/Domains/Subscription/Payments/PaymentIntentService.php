@@ -67,8 +67,13 @@ final class PaymentIntentService
         $idempotencyKey = $this->gatewayScopedIdempotencyKey($idempotencyKey);
         $existing = $this->findReusableIntent($idempotencyKey);
 
-        if ($existing !== null && $existing->gateway_order_id !== null) {
-            return $existing;
+        if ($existing !== null) {
+            if ($existing->company_id !== $company->id || $existing->purpose !== $purpose || DecimalMath::compare((string) $existing->amount, $amount, 2) !== 0) {
+                throw new SubscriptionDomainException('Idempotency key conflict: payment intent does not match company, purpose, or quoted amount.');
+            }
+            if ($existing->gateway_order_id !== null) {
+                return $existing;
+            }
         }
 
         // Persist intent without holding a DB lock across outbound HTTP.

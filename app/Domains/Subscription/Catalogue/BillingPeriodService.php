@@ -82,9 +82,9 @@ final class BillingPeriodService
         throw new SubscriptionDomainException("Selected billing period [{$normalized}] does not exist or is unavailable.");
     }
 
-    public function toEnumOrDefault(SubscriptionBillingPeriod $period): SubscriptionTenure
+    public function tryToEnum(SubscriptionBillingPeriod $period): ?SubscriptionTenure
     {
-        return SubscriptionTenure::tryFrom($period->code) ?? SubscriptionTenure::Yearly;
+        return SubscriptionTenure::tryFrom($period->code);
     }
 
     /**
@@ -171,6 +171,10 @@ final class BillingPeriodService
 
     public function effectiveMonths(SubscriptionBillingPeriod $period): int
     {
+        if ($period->duration_unit === 'day' && (int) ($period->duration_days ?? 0) > 0) {
+            return 0;
+        }
+
         if ($period->billing_months > 0) {
             return $period->billing_months;
         }

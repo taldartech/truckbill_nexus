@@ -178,8 +178,13 @@ final class PaymentEventProcessor
 
             $meta = is_array($intent->meta) ? $intent->meta : [];
             $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
-            if ($quote !== null && isset($quote['total_payable']) && DecimalMath::compare((string) $quote['total_payable'], (string) $intent->amount, 2) !== 0) {
-                return $this->quarantine($event, 'Stored intent amount differs from quoted payable.');
+            if ($quote !== null) {
+                if (! empty($quote['company_id']) && (string) $quote['company_id'] !== (string) $intent->company_id) {
+                    return $this->quarantine($event, 'Stored quote company differs from payment intent company.');
+                }
+                if (isset($quote['total_payable']) && DecimalMath::compare((string) $quote['total_payable'], (string) $intent->amount, 2) !== 0) {
+                    return $this->quarantine($event, 'Stored intent amount differs from quoted payable.');
+                }
             }
 
             if (DecimalMath::compare($amount, (string) $intent->amount, 2) !== 0 || strtoupper($currency) !== strtoupper($intent->currency)) {

@@ -128,8 +128,6 @@ final class SubscriptionCalculatorService
             'tenure' => $requirements['tenure'] ?? null,
             'mode' => $context,
             'as_of_date' => $requirements['as_of_date'] ?? null,
-            'catalogue_version_id' => $catalogue?->id,
-            '_allow_non_live_catalogue' => ! empty($requirements['catalogue_version_id']),
             'promo_code' => $requirements['promo_code'] ?? null,
             'skip_quote_persist' => true,
         ];
@@ -139,11 +137,12 @@ final class SubscriptionCalculatorService
             ? Company::query()->find((string) $companyId)
             : null;
 
-        if ($company !== null) {
-            $quote = $this->purchase->quote($company, $quoteInput);
-        } else {
-            $quote = $this->purchase->quoteForProspect($quoteInput, $requirements['state_id'] ?? null);
-        }
+        $quote = $this->purchase->simulateForAdmin(
+            company: $company,
+            input: $quoteInput,
+            catalogue: $catalogue,
+            customerStateId: $requirements['state_id'] ?? null,
+        );
 
         $additionalCharges = '0.00';
         foreach ($quote['line_items'] as $item) {

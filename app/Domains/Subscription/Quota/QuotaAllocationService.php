@@ -29,13 +29,22 @@ final class QuotaAllocationService
     public function prorateIncludedUnits(string $annualIncludedUnits, SubscriptionTenure|SubscriptionBillingPeriod $tenure, int $couponExtraMonths = 0): string
     {
         if ($tenure instanceof SubscriptionBillingPeriod) {
-            $months = $this->periods->effectiveMonths($tenure);
-            $annualCycleMonths = $months >= 12 ? 12 : $months;
-            $base = DecimalMath::mul(
-                $annualIncludedUnits,
-                DecimalMath::div((string) $annualCycleMonths, '12', 8),
-                8,
-            );
+            if ($tenure->duration_unit === 'day' && (int) ($tenure->duration_days ?? 0) > 0) {
+                $days = min(365, (int) $tenure->duration_days);
+                $base = DecimalMath::mul(
+                    $annualIncludedUnits,
+                    DecimalMath::div((string) $days, '365', 8),
+                    8,
+                );
+            } else {
+                $months = $this->periods->effectiveMonths($tenure);
+                $annualCycleMonths = $months >= 12 ? 12 : $months;
+                $base = DecimalMath::mul(
+                    $annualIncludedUnits,
+                    DecimalMath::div((string) $annualCycleMonths, '12', 8),
+                    8,
+                );
+            }
         } else {
             $base = match ($tenure) {
                 SubscriptionTenure::Monthly => DecimalMath::mul($annualIncludedUnits, DecimalMath::div('1', '12', 8), 8),
