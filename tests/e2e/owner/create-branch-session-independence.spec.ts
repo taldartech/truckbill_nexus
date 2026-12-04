@@ -4,6 +4,7 @@ import { e2eEmails, e2ePassword } from '../fixtures/company-create';
 import {
     companyContextUrl,
     loadOwnerGlobalPanelFixture,
+    postWorkspaceContext,
 } from '../fixtures/owner-global-panel';
 
 /**
@@ -26,9 +27,11 @@ test.describe('Owner Create Branch session independence', () => {
 
         // Establish a company session for Shared, then leave to Owner home
         // (clears operational session) and create a branch via global form.
-        await page.request.post(companyContextUrl(fixture.shared.company_id), {
-            form: { redirect: '/management' },
-        });
+        await postWorkspaceContext(
+            page,
+            companyContextUrl(fixture.shared.company_id),
+            '/management',
+        );
 
         await page.goto('/management/branches');
         await expect(
@@ -56,18 +59,13 @@ test.describe('Owner Create Branch session independence', () => {
 
         const branchName = `E2E Depot ${Date.now()}`;
         await page.locator('#branch-name').fill(branchName);
-        await page
-            .locator('#remark')
-            .fill('Playwright session-independence create');
         await page.getByRole('button', { name: /^Create branch$/i }).click();
 
-        // Confirmation dialog
         const confirm = page.getByRole('dialog');
-        if (await confirm.isVisible().catch(() => false)) {
-            await confirm
-                .getByRole('button', { name: /Confirm create|Confirm/i })
-                .click();
-        }
+        await expect(
+            confirm.getByRole('heading', { name: /Confirm New Branch/i }),
+        ).toBeVisible();
+        await confirm.getByTestId('confirmation-confirm').click();
 
         await expect(page).toHaveURL(/\/management\/branches/);
         await expect(page.getByText(branchName).first()).toBeVisible();

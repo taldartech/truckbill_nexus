@@ -8,7 +8,7 @@ export async function confirmBranchEntryDialog(page: Page): Promise<void> {
     await expect(
         dialog.getByRole('heading', { name: /Enter this branch/i }),
     ).toBeVisible({ timeout: 10_000 });
-    await dialog.getByRole('button', { name: /^Enter branch$/i }).click();
+    await dialog.getByTestId('confirmation-confirm').click();
 }
 
 /**

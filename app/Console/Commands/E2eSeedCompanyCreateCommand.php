@@ -7,11 +7,15 @@ use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanySubscription;
+use App\Models\CompanySubscriptionItem;
 use App\Models\GstRate;
 use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -40,6 +44,8 @@ class E2eSeedCompanyCreateCommand extends Command
     public const SHARED_COMPANY_NAME = 'E2E Shared Visibility Co';
 
     public const RESTRICTED_COMPANY_NAME = 'E2E Restricted Visibility Co';
+
+    private const FIXTURE_BRANCH_HEADROOM = 2;
 
     public function handle(CompanyWorkspaceService $workspace): int
     {
@@ -190,9 +196,12 @@ class E2eSeedCompanyCreateCommand extends Command
             ->where('status', 'active')
             ->whereNull('deleted_at')
             ->whereDate('paid_through_date', '>=', now()->toDateString())
-            ->exists();
+            ->first();
 
-        if ($active) {
+        if ($active !== null) {
+            $this->ensureFixtureBranchCapacity($company, $active);
+            $this->ensureFixtureModuleEntitlement($company, $active);
+
             return;
         }
 
@@ -203,7 +212,7 @@ class E2eSeedCompanyCreateCommand extends Command
 
         $paidThrough = CarbonImmutable::now()->addYear()->toDateString();
 
-        CompanySubscription::query()->create([
+        $subscription = CompanySubscription::query()->create([
             'id' => (string) Str::uuid(),
             'company_id' => $company->id,
             'catalogue_version_id' => $catalogue->id,
@@ -219,6 +228,71 @@ class E2eSeedCompanyCreateCommand extends Command
             'paid_through_date' => $paidThrough,
             'grace_ends_on' => CarbonImmutable::parse($paidThrough)->addDays(7)->toDateString(),
         ]);
+
+        $this->ensureFixtureBranchCapacity($company, $subscription);
+        $this->ensureFixtureModuleEntitlement($company, $subscription);
+    }
+
+    /**
+     * Branch Panel masters (parties, vehicles) require an entitled core module, so the
+     * fixture subscription carries one Broker plan item like a purchased subscription.
+     */
+    private function ensureFixtureModuleEntitlement(Company $company, CompanySubscription $subscription): void
+    {
+        $breakdown = (array) $subscription->pricing_breakdown;
+        if (($breakdown['e2e_fixture'] ?? false) !== true) {
+            return;
+        }
+
+        $plan = SubscriptionPlan::query()
+            ->where('catalogue_version_id', $subscription->catalogue_version_id)
+            ->where('module', SubscriptionModule::Broker->value)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->first();
+        if ($plan === null) {
+            throw new RuntimeException('Broker plan missing for E2E module entitlement fixture.');
+        }
+
+        CompanySubscriptionItem::query()->firstOrCreate(
+            [
+                'company_subscription_id' => $subscription->id,
+                'item_type' => 'plan',
+                'plan_id' => $plan->id,
+            ],
+            [
+                'id' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'module' => $plan->module,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'annual_price_snapshot' => $plan->annual_price,
+                'capacity_units_snapshot' => $plan->capacity_units,
+                'quantity' => 1,
+            ],
+        );
+
+        CompanyCapabilityResolver::invalidate($company);
+    }
+
+    /**
+     * Create Branch journeys add a branch per run, so every seeding re-grants purchased
+     * capacity for the branches already held plus headroom (a real limit, not a bypass).
+     */
+    private function ensureFixtureBranchCapacity(Company $company, CompanySubscription $subscription): void
+    {
+        $breakdown = (array) $subscription->pricing_breakdown;
+
+        if (($breakdown['e2e_fixture'] ?? false) !== true) {
+            return;
+        }
+
+        $included = (int) config('subscription.capacity.included_branches', 2);
+        $activeBranches = $company->branches()->whereNull('deactivated_at')->count();
+        $purchased = max(0, $activeBranches - $included) + self::FIXTURE_BRANCH_HEADROOM;
+
+        $breakdown['purchased_branches'] = max((int) ($breakdown['purchased_branches'] ?? 0), $purchased);
+        $subscription->forceFill(['pricing_breakdown' => $breakdown])->save();
     }
 
     /**

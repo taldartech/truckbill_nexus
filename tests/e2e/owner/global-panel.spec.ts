@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { loginAs } from '../fixtures/auth';
+import { confirmBranchEntryDialog } from '../fixtures/branch-entry';
 import { e2eEmails, e2ePassword } from '../fixtures/company-create';
 import {
     branchContextUrl,
+    createCustomerPartyViaForm,
     companyContextUrl,
     loadOwnerGlobalPanelFixture,
     partiesIndexUrl,
     partyCreateUrl,
+    postWorkspaceContext,
 } from '../fixtures/owner-global-panel';
 
 test.describe('Owner global panel', () => {
@@ -41,7 +44,9 @@ test.describe('Owner global panel', () => {
             .getByRole('button', { name: 'Edit company' })
             .first()
             .click();
-        await expect(page).toHaveURL(/\/management\/company\/settings\/?$/);
+        await expect(page).toHaveURL(
+            /\/management\/companies\/[0-9a-f-]{36}\/settings\/?$/,
+        );
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
         await page.goto('/management/companies');
         await expect(page).toHaveURL(/\/management\/companies\/?$/);
@@ -54,21 +59,24 @@ test.describe('Owner global panel', () => {
         ).toBeVisible();
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await page.waitForURL(/company=/);
+        await page.waitForLoadState('networkidle');
         await expect(page.getByText('Shared HO').first()).toBeVisible();
 
         await page
             .getByRole('button', { name: 'Enter Branch Panel' })
             .first()
             .click();
+        await confirmBranchEntryDialog(page);
         await expect(page).toHaveURL(/\/operations\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(
             /Companies|Management/i,
         );
         await expect(
-            page.getByRole('link', { name: /Return to Owner Portal/i }),
+            page.getByRole('button', { name: /Return to Owner Portal/i }),
         ).toBeVisible();
         await page
-            .getByRole('link', { name: /Return to Owner Portal/i })
+            .getByRole('button', { name: /Return to Owner Portal/i })
             .click();
         await expect(page).toHaveURL(/\/management\/?$/);
 
@@ -80,66 +88,66 @@ test.describe('Owner global panel', () => {
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
         await page
             .getByRole('button', {
-                name: /Manage subscription|Open subscription/i,
+                name: /Overview|Manage subscription|Open subscription/i,
             })
             .first()
             .click();
-        await expect(page).toHaveURL(/\/management\/subscription\/?$/);
+        await expect(page).toHaveURL(
+            /\/management\/companies\/[0-9a-f-]{36}\/subscription\/?$/,
+        );
         await page.goto('/management/subscriptions');
         await expect(page).toHaveURL(/\/management\/subscriptions\/?$/);
 
         // D — Shared party via session branch context
-        await page.request.post(branchContextUrl(fixture.shared, 'a'), {
-            form: { redirect: '/parties/create' },
-        });
+        await postWorkspaceContext(
+            page,
+            branchContextUrl(fixture.shared, 'a'),
+            '/parties/create',
+        );
         const sharedParty = `Shared Party ${Date.now()}`;
         await page.goto(partyCreateUrl());
-        await expect(
-            page.getByRole('heading', { name: /Create party/i }),
-        ).toBeVisible();
-        await expect(
-            page.getByText(/Shared across company branches/i),
-        ).toBeVisible();
         await expect(page.locator('select[name="scope"]')).toHaveCount(0);
-        await page.locator('#name').fill(sharedParty);
-        await page.getByRole('button', { name: /save|Create party/i }).click();
-        await expect(page).toHaveURL(/\/parties\/.+/);
+        await createCustomerPartyViaForm(page, sharedParty);
 
-        await page.request.post(branchContextUrl(fixture.shared, 'b'), {
-            form: { redirect: '/parties' },
-        });
+        await postWorkspaceContext(
+            page,
+            branchContextUrl(fixture.shared, 'b'),
+            '/parties',
+        );
         await page.goto(partiesIndexUrl());
         await expect(page.getByText(sharedParty).first()).toBeVisible();
 
         // E — Restricted party stays on creating branch
-        await page.request.post(branchContextUrl(fixture.restricted, 'a'), {
-            form: { redirect: '/parties/create' },
-        });
+        await postWorkspaceContext(
+            page,
+            branchContextUrl(fixture.restricted, 'a'),
+            '/parties/create',
+        );
         const restrictedParty = `Restricted Party ${Date.now()}`;
-        await page.goto(partyCreateUrl());
-        await expect(
-            page.getByText(/Restricted to this branch/i),
-        ).toBeVisible();
-        await page.locator('#name').fill(restrictedParty);
-        await page.getByRole('button', { name: /save|Create party/i }).click();
-        await expect(page).toHaveURL(/\/parties\/.+/);
+        await createCustomerPartyViaForm(page, restrictedParty);
 
-        await page.request.post(branchContextUrl(fixture.restricted, 'a'), {
-            form: { redirect: '/parties' },
-        });
+        await postWorkspaceContext(
+            page,
+            branchContextUrl(fixture.restricted, 'a'),
+            '/parties',
+        );
         await page.goto(partiesIndexUrl());
         await expect(page.getByText(restrictedParty).first()).toBeVisible();
 
-        await page.request.post(branchContextUrl(fixture.restricted, 'b'), {
-            form: { redirect: '/parties' },
-        });
+        await postWorkspaceContext(
+            page,
+            branchContextUrl(fixture.restricted, 'b'),
+            '/parties',
+        );
         await page.goto(partiesIndexUrl());
         await expect(page.getByText(restrictedParty)).toHaveCount(0);
 
         // Responsive companies table — no horizontal overflow at mobile
-        await page.request.post(companyContextUrl(fixture.shared.company_id), {
-            form: { redirect: '/management/companies' },
-        });
+        await postWorkspaceContext(
+            page,
+            companyContextUrl(fixture.shared.company_id),
+            '/management/companies',
+        );
         await page.goto('/management/companies');
         await page.setViewportSize({ width: 390, height: 844 });
         const overflow = await page.locator('table').evaluate((table) => {

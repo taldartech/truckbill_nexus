@@ -31,6 +31,8 @@ test.describe('Enter Branch Panel', () => {
         ).toBeVisible();
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await page.waitForURL(/company=/);
+        await page.waitForLoadState('networkidle');
 
         const enterButtons = page.getByRole('button', {
             name: 'Enter Branch Panel',
@@ -51,30 +53,34 @@ test.describe('Enter Branch Panel', () => {
         );
         await expect(page.getByText(/^Owner Panel$/i)).toHaveCount(0);
         await expect(
-            page.getByRole('link', { name: 'Return to Owner Portal' }),
+            page.getByRole('button', { name: 'Return to Owner Portal' }),
         ).toHaveCount(1);
         await expect(
-            page.getByRole('link', { name: 'Return to Owner Portal' }),
+            page.getByRole('button', { name: 'Return to Owner Portal' }),
         ).toBeVisible();
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
         await expect(page.getByTestId('branch-context-readonly')).toHaveCount(
             0,
         );
+        await page.getByRole('button', { name: 'Masters' }).click();
         await expect(
             page.getByRole('link', { name: 'Party Master' }),
         ).toBeVisible();
 
         // Return and enter the other shared branch.
         await page
-            .getByRole('link', { name: 'Return to Owner Portal' })
+            .getByRole('button', { name: 'Return to Owner Portal' })
             .click();
         await expect(page).toHaveURL(/\/management\/?$/);
 
         await page.goto('/management/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await page.waitForURL(/company=/);
+        await page.waitForLoadState('networkidle');
         await expect(enterButtons.nth(1)).toBeVisible();
         await enterButtons.nth(1).click();
+        await confirmBranchEntryDialog(page);
         await expect(page).toHaveURL(/\/operations\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(
             'Dashboard',
@@ -86,6 +92,8 @@ test.describe('Enter Branch Panel', () => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await page.waitForURL(/company=/);
+        await page.waitForLoadState('networkidle');
         await expect(
             page.getByRole('button', { name: 'Enter Branch Panel' }).first(),
         ).toBeVisible();
