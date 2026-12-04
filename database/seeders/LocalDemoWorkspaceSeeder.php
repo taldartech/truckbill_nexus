@@ -59,6 +59,9 @@ use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
 use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
 use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
+use App\Domains\OwnFleetAssets\Maintenance\MaintenanceMasterService;
+use App\Domains\OwnFleetAssets\Maintenance\ServiceScheduleService;
+use App\Domains\OwnFleetAssets\Maintenance\VehicleMaintenanceService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\OwnFleetAssets\Tyres\TyreService;
 use App\Domains\Partload\Challan\PartloadChallanService;
@@ -101,6 +104,7 @@ use App\Models\InventoryPurchase;
 use App\Models\LinkedBiltyGroup;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
+use App\Models\MaintenanceTaskMaster;
 use App\Models\OwnerCatalogueItem;
 use App\Models\OwnerTyreLayout;
 use App\Models\Party;
@@ -124,6 +128,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
+use App\Models\VehicleMaintenanceRecord;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -4483,6 +4488,66 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'warranty_expiry_date' => now()->addMonths(24)->toDateString(),
                 'expected_life_months' => 30,
             ]);
+        }
+
+        if (! VehicleMaintenanceRecord::query()->where('company_id', $company->id)->exists()) {
+            $maintMaster = app(MaintenanceMasterService::class);
+            $maintMaster->ensureDefaultsSeeded($company, $owner);
+
+            $periodicCat = $maintMaster->categories($company, true)->firstWhere('code', 'PERIODIC_SERVICE');
+            $brakeCat = $maintMaster->categories($company, true)->firstWhere('code', 'BRAKES');
+
+            $task = MaintenanceTaskMaster::query()->where('company_id', $company->id)->where('code', 'STD_OIL_SERVICE')->first()
+                ?? $maintMaster->createTask($owner, $company, $head, [
+                    'code' => 'STD_OIL_SERVICE',
+                    'name' => 'Engine Oil & Filter Service',
+                    'maintenance_category_id' => $periodicCat?->id,
+                    'standard_instructions' => 'Drain oil, replace oil filter, top up 15W40 and inspect belts.',
+                    'expected_labour_amount' => '1200.00',
+                    'recommended_interval_days' => 90,
+                    'recommended_interval_km' => '10000',
+                ]);
+
+            $ownVehicle = Vehicle::query()
+                ->where('company_id', $company->id)
+                ->where('ownership', VehicleOwnership::Own->value)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->orderBy('registration_number')
+                ->first();
+
+            if ($ownVehicle !== null) {
+                app(VehicleMaintenanceService::class)->recordMaintenance($owner, $company, $head, [
+                    'vehicle_id' => $ownVehicle->id,
+                    'workflow_mode' => 'quick',
+                    'complete_immediately' => true,
+                    'maintenance_category_id' => $periodicCat?->id,
+                    'maintenance_task_id' => $task->id,
+                    'maintenance_date' => $today,
+                    'odometer_km' => '120000',
+                    'work_description' => '120,000 km scheduled engine oil & filter preventive service',
+                    'labour_charges' => '1200.00',
+                    'other_charges' => '250.00',
+                    'schedule_next_service' => true,
+                    'next_service' => [
+                        'schedule_title' => 'Engine Oil & Filter Service',
+                        'schedule_basis' => 'first_of',
+                        'interval_days' => 90,
+                        'interval_km' => '10000',
+                    ],
+                ]);
+
+                app(ServiceScheduleService::class)->create($owner, $company, $head, [
+                    'vehicle_id' => $ownVehicle->id,
+                    'maintenance_category_id' => $brakeCat?->id,
+                    'schedule_title' => 'Brake Shoe & Drum Inspection',
+                    'schedule_basis' => 'first_of',
+                    'interval_days' => 60,
+                    'interval_km' => '15000',
+                    'last_service_date' => $today,
+                    'last_service_odometer_km' => '120000',
+                ]);
+            }
         }
     }
 

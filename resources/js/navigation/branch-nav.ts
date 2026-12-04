@@ -1,6 +1,7 @@
 import {
     BatteryCharging,
     BookOpen,
+    CalendarClock,
     ClipboardList,
     CreditCard,
     Disc,
@@ -21,6 +22,7 @@ import {
     UserCog,
     Users,
     Wallet,
+    Wrench,
 } from 'lucide-react';
 import type { NavCategory, NavLink } from '@/navigation/types';
 import type { WorkspaceNavigation } from '@/types/workspace';
@@ -200,6 +202,22 @@ export function buildBranchNavigation(
             item('Asset History', '/fleet/asset-history', History, {
                 match: ['/fleet/asset-history'],
             }),
+    ]);
+
+    const maintenanceItems = filterItems([
+        nav.fleet_maintenance &&
+            item('Maintenance Register', '/fleet/maintenance', Wrench, {
+                match: ['/fleet/maintenance'],
+            }),
+        nav.fleet_service_schedules &&
+            item(
+                'Service Schedules',
+                '/fleet/service-schedules',
+                CalendarClock,
+                {
+                    match: ['/fleet/service-schedules'],
+                },
+            ),
     ]);
 
     const storesInventory = filterItems([
@@ -456,6 +474,15 @@ export function buildBranchNavigation(
             label: 'Fleet Assets',
             icon: FileText,
             items: fleetAssets,
+        });
+    }
+
+    if (maintenanceItems.length > 0) {
+        categories.push({
+            id: 'fleet-maintenance',
+            label: 'Maintenance',
+            icon: Wrench,
+            items: maintenanceItems,
         });
     }
 

@@ -22,6 +22,7 @@ use App\Models\PaymentMode;
 use App\Models\Trip;
 use App\Models\TripExpense;
 use App\Models\User;
+use App\Models\VehicleMaintenanceRecord;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
@@ -29,6 +30,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -188,6 +190,7 @@ final class TripExpenseService
      *     additional_charges: string,
      *     diesel_cost: string,
      *     other_expenses: string,
+     *     maintenance_expenses: string,
      *     total_expenses: string,
      *     trip_profit: string,
      *     trip_mileage: string|null,
@@ -288,7 +291,18 @@ final class TripExpenseService
         }
         $hasPlannedDiesel = $hasExpensePlannedDiesel || $hasTripPlannedDiesel;
 
-        $totalExpenses = bcadd($diesel, $other, 2);
+        $maintenanceCost = '0.00';
+        if (Schema::hasTable('vehicle_maintenance_records')) {
+            $maintSum = VehicleMaintenanceRecord::query()
+                ->where('company_id', $trip->company_id)
+                ->where('trip_id', $trip->id)
+                ->where('status', '!=', 'cancelled')
+                ->whereNull('deleted_at')
+                ->sum('total_cost');
+            $maintenanceCost = $this->storedDecimal((string) $maintSum, 2);
+        }
+
+        $totalExpenses = bcadd(bcadd($diesel, $other, 2), $maintenanceCost, 2);
         $revenue = bcadd($agreed, $charges, 2);
         $profit = bcsub($revenue, $totalExpenses, 2);
 
@@ -341,6 +355,7 @@ final class TripExpenseService
             'additional_charges' => $charges,
             'diesel_cost' => $diesel,
             'other_expenses' => $other,
+            'maintenance_expenses' => $maintenanceCost,
             'total_expenses' => $totalExpenses,
             'trip_profit' => $profit,
             'trip_mileage' => $mileage,

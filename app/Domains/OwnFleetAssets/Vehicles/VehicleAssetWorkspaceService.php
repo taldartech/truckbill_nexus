@@ -8,7 +8,10 @@ use App\Domains\OwnFleetAssets\Batteries\BatteryService;
 use App\Domains\OwnFleetAssets\Catalogues\FleetAssetCatalogueService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
 use App\Domains\OwnFleetAssets\Enums\BatteryStatus;
+use App\Domains\OwnFleetAssets\Enums\MaintenanceStatus;
+use App\Domains\OwnFleetAssets\Enums\ServiceScheduleStatus;
 use App\Domains\OwnFleetAssets\Enums\TyreStatus;
+use App\Domains\OwnFleetAssets\Maintenance\ServiceScheduleService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
@@ -30,7 +33,9 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
+use App\Models\VehicleMaintenanceRecord;
 use App\Models\VehicleOdometerLog;
+use App\Models\VehicleServiceSchedule;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
@@ -45,6 +50,7 @@ final class VehicleAssetWorkspaceService
         private readonly VehicleDocumentComplianceService $docCompliance = new VehicleDocumentComplianceService,
         private readonly TyreService $tyres = new TyreService,
         private readonly BatteryService $batteries = new BatteryService,
+        private readonly ServiceScheduleService $schedules = new ServiceScheduleService,
         private readonly FleetAssetCatalogueService $catalogues = new FleetAssetCatalogueService,
         private readonly FleetAssetAccess $fleetAccess = new FleetAssetAccess,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
@@ -77,6 +83,10 @@ final class VehicleAssetWorkspaceService
             && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_BATTERY_VIEW);
         $canManageBatteries = $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_BATTERIES)
             && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_BATTERY_MANAGE);
+        $canViewMaintenance = $this->capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_MAINTENANCE)
+            && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_MAINTENANCE_VIEW);
+        $canScheduleMaintenance = $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_MAINTENANCE)
+            && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_MAINTENANCE_SCHEDULE);
 
         $todayCarbon = CarbonImmutable::parse($today);
         $currentOdo = $this->odometer->currentOdometer($vehicle);
@@ -289,8 +299,43 @@ final class VehicleAssetWorkspaceService
 
         $batteryCatalogues = $canManageBatteries ? $this->catalogues->groupedForDomain($company, 'battery', true) : [];
 
+        // Maintenance & Service Schedules (§12–§13, §44–§56)
+        $maintRecords = $canViewMaintenance
+            ? VehicleMaintenanceRecord::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->whereNull('deleted_at')
+                ->with(['category', 'task', 'vendor'])
+                ->orderByDesc('reported_date')
+                ->orderByDesc('created_at')
+                ->limit(40)
+                ->get()
+            : collect();
+
+        $lastCompletedService = $maintRecords->firstWhere('status', MaintenanceStatus::Completed);
+        $maintenanceExpenseTotal = '0.00';
+        foreach ($maintRecords as $mr) {
+            if ($mr->status !== MaintenanceStatus::Cancelled) {
+                $maintenanceExpenseTotal = bcadd($maintenanceExpenseTotal, FleetDecimal::scale((string) $mr->total_cost, 2), 2);
+            }
+        }
+
+        $serviceSchedules = $canViewMaintenance
+            ? VehicleServiceSchedule::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->whereIn('status', [ServiceScheduleStatus::Upcoming->value, ServiceScheduleStatus::Due->value, ServiceScheduleStatus::Overdue->value])
+                ->whereNull('deleted_at')
+                ->with(['category', 'task'])
+                ->orderBy('next_due_date')
+                ->get()
+                ->map(fn (VehicleServiceSchedule $s): VehicleServiceSchedule => $this->schedules->syncDerivedStatus($s, $today))
+            : collect();
+
+        $nextService = $serviceSchedules->first();
+
         // Chronological Asset Timeline (§14)
-        $timeline = $this->vehicleTimeline($company, $vehicle, $canViewDocs, $canViewTyres, $canViewBatteries, $maySeeAmounts);
+        $timeline = $this->vehicleTimeline($company, $vehicle, $canViewDocs, $canViewTyres, $canViewBatteries, $canViewMaintenance, $maySeeAmounts);
 
         return [
             'overview' => [
@@ -316,9 +361,20 @@ final class VehicleAssetWorkspaceService
                     'vacant_count' => count($batterySlots) - $batInstalledCount,
                 ],
                 'open_job_cards_count' => 0,
-                'last_service' => null,
-                'next_service' => null,
-                'maintenance_expense_total' => $this->freightPresentation->presentAmount('0.00', $maySeeAmounts),
+                'last_service' => $lastCompletedService !== null ? [
+                    'record_number' => $lastCompletedService->record_number,
+                    'date' => ($lastCompletedService->completed_date ?? $lastCompletedService->maintenance_date)?->toDateString(),
+                    'odometer_km' => (string) ($lastCompletedService->closing_odometer_km ?? $lastCompletedService->odometer_km),
+                    'description' => $lastCompletedService->work_description,
+                ] : null,
+                'next_service' => $nextService !== null ? [
+                    'title' => $nextService->schedule_title,
+                    'due_date' => $nextService->next_due_date?->toDateString(),
+                    'due_odometer_km' => $nextService->next_due_odometer_km !== null ? (string) $nextService->next_due_odometer_km : null,
+                    'status' => $nextService->status->value,
+                    'status_label' => $nextService->status->label(),
+                ] : null,
+                'maintenance_expense_total' => $this->freightPresentation->presentAmount($maintenanceExpenseTotal, $maySeeAmounts),
                 'tyre_lifecycle_total' => $this->freightPresentation->presentAmount($totalTyreInvestment, $maySeeAmounts),
                 'battery_lifecycle_total' => $this->freightPresentation->presentAmount($totalBatteryInvestment, $maySeeAmounts),
             ],
@@ -370,6 +426,34 @@ final class VehicleAssetWorkspaceService
                     'slot_config' => $canManageBatteries ? route('branch.fleet.batteries.vehicle-slots', [$vehicle], absolute: false) : null,
                 ],
             ],
+            'maintenance' => [
+                'enabled' => $canViewMaintenance,
+                'can_manage' => $canScheduleMaintenance,
+                'records' => $maintRecords->map(fn (VehicleMaintenanceRecord $r): array => [
+                    'id' => $r->id,
+                    'record_number' => $r->record_number,
+                    'workflow_mode' => $r->workflow_mode->label(),
+                    'status' => $r->status->value,
+                    'status_label' => $r->status->label(),
+                    'date' => ($r->maintenance_date ?? $r->reported_date)->toDateString(),
+                    'odometer_km' => (string) $r->odometer_km,
+                    'category_name' => $r->category?->name,
+                    'work_description' => $r->work_description,
+                    'vendor_name' => $r->vendor?->name,
+                    'total_cost' => $this->freightPresentation->presentAmount($r->total_cost, $maySeeAmounts),
+                ])->values()->all(),
+                'schedules' => $serviceSchedules->map(static fn (VehicleServiceSchedule $s): array => [
+                    'id' => $s->id,
+                    'schedule_title' => $s->schedule_title,
+                    'schedule_basis' => $s->schedule_basis,
+                    'next_due_date' => $s->next_due_date?->toDateString(),
+                    'next_due_odometer_km' => $s->next_due_odometer_km !== null ? (string) $s->next_due_odometer_km : null,
+                    'status' => $s->status->value,
+                    'status_label' => $s->status->label(),
+                ])->values()->all(),
+                'manage_url' => $canViewMaintenance ? route('branch.fleet.maintenance.index', ['vehicle_id' => $vehicle->id], absolute: false) : null,
+                'schedules_url' => $canViewMaintenance ? route('branch.fleet.service-schedules.index', ['vehicle_id' => $vehicle->id], absolute: false) : null,
+            ],
             'timeline' => $timeline,
             'today' => $today,
             'may_see_amounts' => $maySeeAmounts,
@@ -399,6 +483,7 @@ final class VehicleAssetWorkspaceService
         bool $includeDocs = true,
         bool $includeTyres = true,
         bool $includeBatteries = true,
+        bool $includeMaintenance = true,
         bool $maySeeAmounts = true,
     ): array {
         $entries = [];
@@ -472,6 +557,29 @@ final class VehicleAssetWorkspaceService
                     'odometer_km' => $ev->odometer_km !== null ? (string) $ev->odometer_km : null,
                     'amount' => $ev->amount !== null ? $this->freightPresentation->presentAmount($ev->amount, $maySeeAmounts) : null,
                     'url' => route('branch.fleet.batteries.index', ['vehicle_id' => $vehicle->id], absolute: false),
+                ];
+            }
+        }
+
+        if ($includeMaintenance) {
+            $maintEvents = VehicleMaintenanceRecord::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->whereNull('deleted_at')
+                ->orderByDesc('reported_date')
+                ->limit(60)
+                ->get();
+
+            foreach ($maintEvents as $mr) {
+                $entries[] = [
+                    'id' => 'mnt-'.$mr->id,
+                    'category' => $mr->workflow_mode->value === 'breakdown' ? 'Breakdown' : 'Maintenance',
+                    'title' => "{$mr->record_number} · {$mr->workflow_mode->label()} ({$mr->status->label()})",
+                    'description' => $mr->work_description,
+                    'event_date' => ($mr->completed_date ?? $mr->maintenance_date ?? $mr->reported_date)->toDateString(),
+                    'odometer_km' => (string) ($mr->closing_odometer_km ?? $mr->odometer_km),
+                    'amount' => $this->freightPresentation->presentAmount($mr->total_cost, $maySeeAmounts),
+                    'url' => route('branch.fleet.maintenance.index', ['vehicle_id' => $vehicle->id], absolute: false),
                 ];
             }
         }

@@ -70,6 +70,8 @@ use App\Http\Controllers\Branch\OwnFleetAssets\BatteryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
+use App\Http\Controllers\Branch\OwnFleetAssets\MaintenanceController;
+use App\Http\Controllers\Branch\OwnFleetAssets\ServiceScheduleController;
 use App\Http\Controllers\Branch\OwnFleetAssets\SparePartController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockAdjustmentController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockRegisterController;
@@ -907,6 +909,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('/fleet/batteries/vehicles/{vehicle}/slots', [BatteryController::class, 'updateVehicleSlots'])->name('branch.fleet.batteries.vehicle-slots');
             Route::post('/fleet/batteries/catalogues', [BatteryController::class, 'storeCatalogue'])->name('branch.fleet.batteries.catalogues.store');
             Route::patch('/fleet/batteries/catalogues/{catalogue}', [BatteryController::class, 'toggleCatalogue'])->name('branch.fleet.batteries.catalogues.toggle');
+        });
+
+        Route::middleware('company.capability:ownfleet.maintenance')->group(function () {
+            Route::get('/fleet/maintenance', [MaintenanceController::class, 'index'])->name('branch.fleet.maintenance.index');
+            Route::post('/fleet/maintenance', [MaintenanceController::class, 'store'])->name('branch.fleet.maintenance.store');
+            Route::post('/fleet/maintenance/{record}/complete', [MaintenanceController::class, 'complete'])->name('branch.fleet.maintenance.complete');
+            Route::post('/fleet/maintenance/{record}/cancel', [MaintenanceController::class, 'cancel'])->name('branch.fleet.maintenance.cancel');
+            Route::post('/fleet/maintenance/categories', [MaintenanceController::class, 'storeCategory'])->name('branch.fleet.maintenance.categories.store');
+            Route::patch('/fleet/maintenance/categories/{category}', [MaintenanceController::class, 'toggleCategory'])->name('branch.fleet.maintenance.categories.toggle');
+            Route::post('/fleet/maintenance/tasks', [MaintenanceController::class, 'storeTask'])->name('branch.fleet.maintenance.tasks.store');
+            Route::patch('/fleet/maintenance/tasks/{task}', [MaintenanceController::class, 'toggleTask'])->name('branch.fleet.maintenance.tasks.toggle');
+
+            Route::get('/fleet/service-schedules', [ServiceScheduleController::class, 'index'])->name('branch.fleet.service-schedules.index');
+            Route::post('/fleet/service-schedules', [ServiceScheduleController::class, 'store'])->name('branch.fleet.service-schedules.store');
+            Route::post('/fleet/service-schedules/{schedule}/cancel', [ServiceScheduleController::class, 'cancel'])->name('branch.fleet.service-schedules.cancel');
         });
 
         Route::middleware('company.capability:ownfleet.lr')->group(function () {

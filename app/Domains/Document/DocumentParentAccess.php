@@ -158,6 +158,7 @@ final class DocumentParentAccess
             DocumentParentTypes::INVENTORY_PURCHASE => PermissionCodes::FLEET_INVENTORY_VIEW,
             DocumentParentTypes::TYRE_ASSET => PermissionCodes::FLEET_TYRE_VIEW,
             DocumentParentTypes::BATTERY_ASSET => PermissionCodes::FLEET_BATTERY_VIEW,
+            DocumentParentTypes::VEHICLE_MAINTENANCE => PermissionCodes::FLEET_MAINTENANCE_VIEW,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
     }
@@ -172,6 +173,7 @@ final class DocumentParentAccess
             DocumentParentTypes::INVENTORY_PURCHASE => PermissionCodes::FLEET_INVENTORY_PURCHASE,
             DocumentParentTypes::TYRE_ASSET => PermissionCodes::FLEET_TYRE_MANAGE,
             DocumentParentTypes::BATTERY_ASSET => PermissionCodes::FLEET_BATTERY_MANAGE,
+            DocumentParentTypes::VEHICLE_MAINTENANCE => PermissionCodes::FLEET_MAINTENANCE_SCHEDULE,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
     }
@@ -206,6 +208,7 @@ final class DocumentParentAccess
             DocumentParentTypes::INVENTORY_PURCHASE => CompanyCapabilities::OWNFLEET_INVENTORY,
             DocumentParentTypes::TYRE_ASSET => CompanyCapabilities::OWNFLEET_TYRES,
             DocumentParentTypes::BATTERY_ASSET => CompanyCapabilities::OWNFLEET_BATTERIES,
+            DocumentParentTypes::VEHICLE_MAINTENANCE => CompanyCapabilities::OWNFLEET_MAINTENANCE,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
 

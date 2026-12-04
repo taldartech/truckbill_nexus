@@ -9,6 +9,7 @@ import {
     RefreshCw,
     UserMinus,
     UserPlus,
+    Wrench,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
@@ -127,6 +128,19 @@ type AssetWorkspace = {
             vacant_count?: number;
         };
         open_job_cards_count: number;
+        last_service: {
+            record_number: string;
+            date: string | null;
+            odometer_km: string;
+            description: string;
+        } | null;
+        next_service: {
+            title: string;
+            due_date: string | null;
+            due_odometer_km: string | null;
+            status: string;
+            status_label: string;
+        } | null;
         maintenance_expense_total: string | null;
         tyre_lifecycle_total: string | null;
         battery_lifecycle_total?: string | null;
@@ -181,6 +195,34 @@ type AssetWorkspace = {
             slot_config: string | null;
         };
     };
+    maintenance?: {
+        enabled: boolean;
+        can_manage: boolean;
+        records: Array<{
+            id: string;
+            record_number: string;
+            workflow_mode: string;
+            status: string;
+            status_label: string;
+            date: string;
+            odometer_km: string;
+            category_name: string | null;
+            work_description: string;
+            vendor_name: string | null;
+            total_cost: string | null;
+        }>;
+        schedules: Array<{
+            id: string;
+            schedule_title: string;
+            schedule_basis: string;
+            next_due_date: string | null;
+            next_due_odometer_km: string | null;
+            status: string;
+            status_label: string;
+        }>;
+        manage_url: string | null;
+        schedules_url: string | null;
+    };
     timeline: Array<{
         id: string;
         category: string;
@@ -226,6 +268,7 @@ type WorkspaceTab =
     | 'documents'
     | 'tyres'
     | 'batteries'
+    | 'maintenance'
     | 'timeline';
 
 function humanizeVehicleType(value: string | null): string {
@@ -379,6 +422,22 @@ export default function VehicleShow({
                                 )
                             </Button>
                         ) : null}
+                        {assetWorkspace.maintenance?.enabled ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    activeTab === 'maintenance'
+                                        ? 'primary'
+                                        : 'ghost'
+                                }
+                                onClick={() => setActiveTab('maintenance')}
+                            >
+                                <Wrench className="mr-1.5 size-3.5" />
+                                Maintenance (
+                                {assetWorkspace.maintenance.records.length})
+                            </Button>
+                        ) : null}
                         <Button
                             type="button"
                             size="sm"
@@ -500,6 +559,21 @@ export default function VehicleShow({
                                             ? `${assetWorkspace.overview.upcoming_document.type_name} (${assetWorkspace.overview.upcoming_document.expiry_date ?? 'No expiry'})`
                                             : 'All up to date'}
                                     </p>
+                                    {assetWorkspace.overview.next_service ? (
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            Next Service:{' '}
+                                            {
+                                                assetWorkspace.overview
+                                                    .next_service.title
+                                            }{' '}
+                                            (
+                                            {
+                                                assetWorkspace.overview
+                                                    .next_service.status_label
+                                            }
+                                            )
+                                        </p>
+                                    ) : null}
                                 </div>
                             </div>
                         ) : null}
@@ -945,6 +1019,146 @@ export default function VehicleShow({
                         catalogues={assetWorkspace.batteries.catalogues}
                         routes={assetWorkspace.batteries.routes}
                     />
+                ) : null}
+
+                {activeTab === 'maintenance' &&
+                assetWorkspace?.maintenance?.enabled ? (
+                    <div className="space-y-4">
+                        <FbCompactTable
+                            title={`Service Schedules — ${vehicle.registration_number}`}
+                            count={assetWorkspace.maintenance.schedules.length}
+                            headers={[
+                                'Schedule',
+                                'Basis',
+                                'Due Date',
+                                'Due Odometer',
+                                'Status',
+                            ]}
+                            empty="No active service schedules configured."
+                        >
+                            {assetWorkspace.maintenance.schedules.map((s) => (
+                                <tr
+                                    key={s.id}
+                                    className="border-t border-slate-100"
+                                >
+                                    <td className="px-3 py-2 font-medium">
+                                        {s.schedule_title}
+                                    </td>
+                                    <td className="px-3 py-2 uppercase">
+                                        {s.schedule_basis.replace('_', ' ')}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        {s.next_due_date
+                                            ? formatDisplayDate(s.next_due_date)
+                                            : '—'}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        {s.next_due_odometer_km
+                                            ? `${s.next_due_odometer_km} km`
+                                            : '—'}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        <Badge variant="outline">
+                                            {s.status_label}
+                                        </Badge>
+                                    </td>
+                                </tr>
+                            ))}
+                        </FbCompactTable>
+
+                        <FbDetailCard
+                            title={`Maintenance History — ${vehicle.registration_number}`}
+                            actions={
+                                assetWorkspace.maintenance.manage_url ? (
+                                    <Button asChild size="sm" variant="primary">
+                                        <Link
+                                            href={
+                                                assetWorkspace.maintenance
+                                                    .manage_url
+                                            }
+                                        >
+                                            Record / Manage Maintenance
+                                        </Link>
+                                    </Button>
+                                ) : null
+                            }
+                        >
+                            <div className="overflow-x-auto">
+                                <table className="w-full border-collapse text-left text-xs">
+                                    <thead className="bg-muted/40 text-muted-foreground uppercase">
+                                        <tr>
+                                            <th className="px-3 py-2">
+                                                Record
+                                            </th>
+                                            <th className="px-3 py-2">Date</th>
+                                            <th className="px-3 py-2">
+                                                Odometer
+                                            </th>
+                                            <th className="px-3 py-2">Work</th>
+                                            <th className="px-3 py-2">
+                                                Status
+                                            </th>
+                                            {assetWorkspace.may_see_amounts ? (
+                                                <th className="px-3 py-2 text-right">
+                                                    Cost
+                                                </th>
+                                            ) : null}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {assetWorkspace.maintenance.records
+                                            .length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={6}
+                                                    className="px-3 py-6 text-center text-muted-foreground"
+                                                >
+                                                    No maintenance records yet.
+                                                </td>
+                                            </tr>
+                                        ) : null}
+                                        {assetWorkspace.maintenance.records.map(
+                                            (r) => (
+                                                <tr
+                                                    key={r.id}
+                                                    className="border-t border-border/60"
+                                                >
+                                                    <td className="px-3 py-2 font-semibold">
+                                                        {r.record_number}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {formatDisplayDate(
+                                                            r.date,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {r.odometer_km} km
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {r.work_description}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <Badge variant="outline">
+                                                            {r.status_label}
+                                                        </Badge>
+                                                    </td>
+                                                    {assetWorkspace.may_see_amounts ? (
+                                                        <td className="px-3 py-2 text-right font-semibold">
+                                                            {r.total_cost
+                                                                ? formatAmount(
+                                                                      r.total_cost,
+                                                                  )
+                                                                : '—'}
+                                                        </td>
+                                                    ) : null}
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </FbDetailCard>
+                    </div>
                 ) : null}
 
                 {activeTab === 'timeline' && assetWorkspace ? (

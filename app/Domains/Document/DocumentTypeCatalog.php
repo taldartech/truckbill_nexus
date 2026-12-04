@@ -171,6 +171,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'battery_asset', 'title' => 'Battery Warranty & Disposal Evidence', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::VEHICLE_MAINTENANCE => new DocumentContext(
+                title: 'Maintenance Invoices & Fault Photos',
+                allowedTypes: null,
+                sections: [['key' => 'vehicle_maintenance', 'title' => 'Vendor Invoices, Inspection & Breakdown Evidence', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

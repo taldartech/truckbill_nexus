@@ -80,4 +80,10 @@ class VendorExpensePayment extends Model
     {
         return $this->belongsTo(InventoryPurchase::class, 'inventory_purchase_id');
     }
+
+    /** @return BelongsTo<VehicleMaintenanceRecord, $this> */
+    public function maintenanceRecord(): BelongsTo
+    {
+        return $this->belongsTo(VehicleMaintenanceRecord::class, 'maintenance_record_id');
+    }
 }

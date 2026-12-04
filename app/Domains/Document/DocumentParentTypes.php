@@ -34,6 +34,8 @@ final class DocumentParentTypes
 
     public const BATTERY_ASSET = 'battery_asset';
 
+    public const VEHICLE_MAINTENANCE = 'vehicle_maintenance';
+
     /**
      * @return list<string>
      */
@@ -52,6 +54,7 @@ final class DocumentParentTypes
             self::INVENTORY_PURCHASE,
             self::TYRE_ASSET,
             self::BATTERY_ASSET,
+            self::VEHICLE_MAINTENANCE,
         ];
     }
 
