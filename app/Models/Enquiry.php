@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domains\Enquiry\Enums\EnquirySource;
 use App\Domains\Enquiry\Enums\EnquiryStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\EnquiryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +20,10 @@ use Illuminate\Support\Str;
  * @property EnquiryStatus $status
  * @property Carbon|null $enquiry_date
  * @property Carbon|null $expected_loading_date
- * @property Carbon|null $converted_at
+ * @property CarbonImmutable|null $pending_details_requested_at
+ * @property CarbonImmutable|null $converted_at
+ * @property array<string, mixed>|null $pending_master_resolution
+ * @property array<string, mixed>|null $booking_details
  */
 class Enquiry extends Model
 {
@@ -59,7 +63,10 @@ class Enquiry extends Model
         'vehicle_quantity',
         'expected_loading_date',
         'instructions',
+        'special_requirements',
         'pending_master_resolution',
+        'booking_details',
+        'pending_details_requested_at',
         'assigned_user_id',
         'status',
         'created_by_user_id',
@@ -79,7 +86,9 @@ class Enquiry extends Model
             'expected_loading_date' => 'date',
             'vehicle_quantity' => 'integer',
             'converted_at' => 'immutable_datetime',
+            'pending_details_requested_at' => 'immutable_datetime',
             'pending_master_resolution' => 'array',
+            'booking_details' => 'array',
         ];
     }
 
@@ -92,25 +101,19 @@ class Enquiry extends Model
         });
     }
 
-    /**
-     * @return BelongsTo<Company, $this>
-     */
+    /** @return BelongsTo<Company, $this> */
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
     }
 
-    /**
-     * @return BelongsTo<Branch, $this>
-     */
+    /** @return BelongsTo<Branch, $this> */
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
     }
 
-    /**
-     * @return BelongsTo<Party, $this>
-     */
+    /** @return BelongsTo<Party, $this> */
     public function customerParty(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'customer_party_id');
@@ -152,73 +155,79 @@ class Enquiry extends Model
         return $this->belongsTo(City::class, 'to_city_id');
     }
 
-    /**
-     * @return BelongsTo<OwnerCatalogueItem, $this>
-     */
+    /** @return BelongsTo<OwnerCatalogueItem, $this> */
     public function vehicleType(): BelongsTo
     {
         return $this->belongsTo(OwnerCatalogueItem::class, 'vehicle_type_id');
     }
 
-    /**
-     * @return BelongsTo<User, $this>
-     */
+    /** @return BelongsTo<User, $this> */
     public function assignedUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_user_id');
     }
 
-    /**
-     * @return HasMany<EnquiryGoodsRow, $this>
-     */
+    /** @return BelongsTo<User, $this> */
+    public function createdByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /** @return HasMany<EnquiryGoodsRow, $this> */
     public function goodsRows(): HasMany
     {
         return $this->hasMany(EnquiryGoodsRow::class)->orderBy('position');
     }
 
-    /**
-     * @return HasMany<EnquiryAssignmentHistory, $this>
-     */
+    /** @return HasMany<EnquiryAssignmentHistory, $this> */
     public function assignmentHistories(): HasMany
     {
         return $this->hasMany(EnquiryAssignmentHistory::class);
     }
 
-    /**
-     * @return HasMany<EnquiryFollowUp, $this>
-     */
+    /** @return HasMany<EnquiryFollowUp, $this> */
     public function followUps(): HasMany
     {
         return $this->hasMany(EnquiryFollowUp::class);
     }
 
-    /**
-     * @return HasMany<EnquiryStatusHistory, $this>
-     */
+    /** @return HasMany<EnquiryStatusHistory, $this> */
     public function statusHistories(): HasMany
     {
         return $this->hasMany(EnquiryStatusHistory::class);
     }
 
-    /**
-     * @return HasMany<EnquiryQuotation, $this>
-     */
+    /** @return HasMany<EnquiryQuotation, $this> */
     public function quotations(): HasMany
     {
         return $this->hasMany(EnquiryQuotation::class);
     }
 
-    /**
-     * @return HasMany<EnquiryQuotationBroadcastRequest, $this>
-     */
+    /** @return HasMany<EnquiryQuotationRevision, $this> */
+    public function quotationRevisions(): HasMany
+    {
+        return $this->hasMany(EnquiryQuotationRevision::class);
+    }
+
+    /** @return HasMany<EnquiryQuotationSelectionHistory, $this> */
+    public function selectionHistories(): HasMany
+    {
+        return $this->hasMany(EnquiryQuotationSelectionHistory::class);
+    }
+
+    /** @return HasMany<EnquiryQuotationBroadcastRequest, $this> */
     public function broadcastRequests(): HasMany
     {
         return $this->hasMany(EnquiryQuotationBroadcastRequest::class);
     }
 
-    /**
-     * @return HasOne<EnquiryConversion, $this>
-     */
+    /** @return HasMany<EnquiryCommunicationLink, $this> */
+    public function communicationLinks(): HasMany
+    {
+        return $this->hasMany(EnquiryCommunicationLink::class);
+    }
+
+    /** @return HasOne<EnquiryConversion, $this> */
     public function conversion(): HasOne
     {
         return $this->hasOne(EnquiryConversion::class);

@@ -97,7 +97,7 @@ final class EnquiryService
 
         $this->ensureTenantMatches($company, $branch);
 
-        $normalized = $this->normalizeWebsitePayload($company, $payload);
+        $normalized = $this->normalizeWebsitePayload($company, $payload, $branch);
         $externalReference = $normalized['external_reference'];
         $fingerprint = EnquiryPayloadFingerprint::hash($normalized);
 
@@ -211,27 +211,100 @@ final class EnquiryService
 
         $enquiry->loadMissing('goodsRows');
 
-        $normalized = $this->normalizeManualPayload($company, array_merge([
-            'party_name' => $enquiry->party_name,
-            'customer_party_id' => $enquiry->customer_party_id,
-            'consignor_party_id' => $enquiry->consignor_party_id,
-            'consignee_party_id' => $enquiry->consignee_party_id,
-            'from_state_id' => $enquiry->from_state_id,
-            'from_city_id' => $enquiry->from_city_id,
-            'to_state_id' => $enquiry->to_state_id,
-            'to_city_id' => $enquiry->to_city_id,
-            'pickup_location' => $enquiry->pickup_location,
-            'delivery_location' => $enquiry->delivery_location,
-            'vehicle_type_id' => $enquiry->vehicle_type_id,
-            'vehicle_quantity' => $enquiry->vehicle_quantity,
-            'expected_loading_date' => $this->dateToString($enquiry->expected_loading_date),
-            'instructions' => $enquiry->instructions,
-            'enquiry_date' => $this->dateToString($enquiry->enquiry_date),
-            'goods_type_id' => $enquiry->goodsRows->first()?->goods_type_id,
-            'weight_mt' => $enquiry->goodsRows->first()?->actual_weight !== null
-                ? OperationalWeight::kgToMt((string) $enquiry->goodsRows->first()->actual_weight)
-                : null,
-        ], $payload));
+        $fromState = $payload['from_state_id'] ?? $enquiry->from_state_id;
+        $fromCity = $payload['from_city_id'] ?? $enquiry->from_city_id;
+        $toState = $payload['to_state_id'] ?? $enquiry->to_state_id;
+        $toCity = $payload['to_city_id'] ?? $enquiry->to_city_id;
+
+        if (($fromState === null || $fromCity === null || $toState === null || $toCity === null)
+            && filled($enquiry->pickup_location)
+            && filled($enquiry->delivery_location)
+            && ! array_key_exists('from_state_id', $payload)
+            && ! array_key_exists('to_state_id', $payload)) {
+            $routePayload = [
+                'party_name' => $payload['party_name'] ?? $enquiry->party_name,
+                'customer_party_id' => $payload['customer_party_id'] ?? $enquiry->customer_party_id,
+                'consignor_party_id' => $payload['consignor_party_id'] ?? $enquiry->consignor_party_id,
+                'consignee_party_id' => $payload['consignee_party_id'] ?? $enquiry->consignee_party_id,
+                'from_state_id' => $fromState,
+                'from_city_id' => $fromCity,
+                'to_state_id' => $toState,
+                'to_city_id' => $toCity,
+                'pickup_location' => $enquiry->pickup_location,
+                'delivery_location' => $enquiry->delivery_location,
+                'from_state' => $enquiry->pickup_location,
+                'to_state' => $enquiry->delivery_location,
+            ];
+            $route = $this->intake->resolveWebsiteRoute($company, $routePayload);
+            $customerId = isset($routePayload['customer_party_id']) && filled($routePayload['customer_party_id'])
+                ? $this->intake->assertCustomerParty($company, (string) $routePayload['customer_party_id'])->id
+                : null;
+            $vehicle = $this->intake->resolveVehicleType($company, [
+                'vehicle_type_id' => $payload['vehicle_type_id'] ?? $enquiry->vehicle_type_id,
+            ], required: $enquiry->vehicle_type_id !== null);
+            $goodsInput = array_key_exists('weight_mt', $payload) || array_key_exists('goods_type_id', $payload) || array_key_exists('goods', $payload)
+                ? $this->intake->normalizeManualGoods($company, array_merge([
+                    'goods_type_id' => $enquiry->goodsRows->first()?->goods_type_id,
+                    'weight_mt' => $enquiry->goodsRows->first()?->actual_weight !== null
+                        ? OperationalWeight::kgToMt((string) $enquiry->goodsRows->first()->actual_weight)
+                        : null,
+                ], $payload))
+                : $enquiry->goodsRows->map(fn (EnquiryGoodsRow $row): array => [
+                    'goods_type_id' => $row->goods_type_id,
+                    'package_type_id' => $row->package_type_id,
+                    'goods_description' => $row->goods_description,
+                    'package_count' => $row->package_count,
+                    'actual_weight' => $row->actual_weight,
+                    'charged_weight' => $row->charged_weight,
+                ])->all();
+            $normalized = [
+                'enquiry_date' => $this->normalizeDate($payload['enquiry_date'] ?? $this->dateToString($enquiry->enquiry_date), 'enquiry_date')
+                    ?? CompanyBusinessClock::today($company),
+                'party_name' => $routePayload['party_name'] ?? null,
+                'customer_party_id' => $customerId,
+                'consignor_party_id' => $enquiry->consignor_party_id,
+                'consignee_party_id' => $enquiry->consignee_party_id,
+                'from_state_id' => $route['from_state_id'],
+                'from_city_id' => $route['from_city_id'],
+                'to_state_id' => $route['to_state_id'],
+                'to_city_id' => $route['to_city_id'],
+                'pickup_location' => $route['pickup_location'],
+                'delivery_location' => $route['delivery_location'],
+                'vehicle_type_id' => $vehicle['vehicle_type_id'],
+                'vehicle_quantity' => $this->normalizeVehicleQuantity($payload, defaultWhenMissing: $enquiry->vehicle_quantity),
+                'expected_loading_date' => $this->normalizeDate(
+                    $payload['pickup_date'] ?? $payload['expected_loading_date'] ?? $this->dateToString($enquiry->expected_loading_date),
+                    'expected_loading_date',
+                ),
+                'instructions' => $this->optionalString($payload['remarks'] ?? $payload['notes'] ?? $payload['instructions'] ?? $enquiry->instructions),
+                'special_requirements' => $this->optionalString($payload['special_requirements'] ?? $enquiry->special_requirements),
+                'pending_master_resolution' => $enquiry->pending_master_resolution,
+                'goods' => $goodsInput,
+            ];
+        } else {
+            $normalized = $this->normalizeManualPayload($company, array_merge([
+                'party_name' => $enquiry->party_name,
+                'customer_party_id' => $enquiry->customer_party_id,
+                'consignor_party_id' => $enquiry->consignor_party_id,
+                'consignee_party_id' => $enquiry->consignee_party_id,
+                'from_state_id' => $enquiry->from_state_id,
+                'from_city_id' => $enquiry->from_city_id,
+                'to_state_id' => $enquiry->to_state_id,
+                'to_city_id' => $enquiry->to_city_id,
+                'pickup_location' => $enquiry->pickup_location,
+                'delivery_location' => $enquiry->delivery_location,
+                'vehicle_type_id' => $enquiry->vehicle_type_id,
+                'vehicle_quantity' => $enquiry->vehicle_quantity,
+                'expected_loading_date' => $this->dateToString($enquiry->expected_loading_date),
+                'instructions' => $enquiry->instructions,
+                'special_requirements' => $enquiry->special_requirements,
+                'enquiry_date' => $this->dateToString($enquiry->enquiry_date),
+                'goods_type_id' => $enquiry->goodsRows->first()?->goods_type_id,
+                'weight_mt' => $enquiry->goodsRows->first()?->actual_weight !== null
+                    ? OperationalWeight::kgToMt((string) $enquiry->goodsRows->first()->actual_weight)
+                    : null,
+            ], $payload));
+        }
 
         return $this->auditedTransaction->run(function () use ($company, $branch, $enquiry, $normalized, $remark): Enquiry {
             return $this->withTenant($company, $branch, function () use ($enquiry, $normalized, $remark): Enquiry {
@@ -253,6 +326,7 @@ final class EnquiryService
                     'vehicle_quantity' => $normalized['vehicle_quantity'],
                     'expected_loading_date' => $normalized['expected_loading_date'],
                     'instructions' => $normalized['instructions'],
+                    'special_requirements' => $normalized['special_requirements'],
                     'pending_master_resolution' => $normalized['pending_master_resolution'],
                 ])->save();
 
@@ -279,6 +353,184 @@ final class EnquiryService
                 return $fresh;
             });
         });
+    }
+
+    public function linkCustomer(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        string $customerPartyId,
+        ?string $remark = null,
+    ): Enquiry {
+        if ($enquiry->company_id !== $company->id) {
+            throw new EnquiryAuthorizationException('Enquiry does not belong to this company.');
+        }
+
+        if ($enquiry->branch_id !== null && $enquiry->branch_id !== $branch->id) {
+            throw new EnquiryAuthorizationException('Enquiry does not belong to this branch.');
+        }
+
+        $this->ensureTenantMatches($company, $branch);
+
+        if ($enquiry->status->isClosed()) {
+            throw new EnquiryDomainException('Closed enquiries cannot link a customer.');
+        }
+
+        $customer = $this->intake->assertCustomerParty($company, $customerPartyId, 'customer_party_id');
+
+        return $this->auditedTransaction->run(function () use ($company, $branch, $enquiry, $actor, $customer, $remark): Enquiry {
+            return $this->withTenant($company, $branch, function () use ($enquiry, $actor, $customer, $remark): Enquiry {
+                $before = $enquiry->toArray();
+
+                $bookingDetails = is_array($enquiry->booking_details) ? $enquiry->booking_details : [];
+                $bookingDetails['billing_customer_party_id'] = $customer->id;
+
+                $enquiry->forceFill([
+                    'customer_party_id' => $customer->id,
+                    'booking_details' => $bookingDetails,
+                ])->save();
+
+                $fresh = $enquiry->fresh(['goodsRows', 'customerParty']);
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    Enquiry::class,
+                    $enquiry->id,
+                    remark: trim((string) ($remark ?? 'Customer Master linked to enquiry')) ?: 'Customer Master linked to enquiry',
+                    before: $before,
+                    after: ['customer_party_id' => $customer->id, 'actor_user_id' => $actor->id],
+                );
+
+                return $fresh;
+            });
+        });
+    }
+
+    public function changeStatus(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        EnquiryStatus $targetStatus,
+        string $remark,
+    ): Enquiry {
+        if ($enquiry->company_id !== $company->id) {
+            throw new EnquiryAuthorizationException('Enquiry does not belong to this company.');
+        }
+
+        if ($enquiry->branch_id !== null && $enquiry->branch_id !== $branch->id) {
+            throw new EnquiryAuthorizationException('Enquiry does not belong to this branch.');
+        }
+
+        $this->ensureTenantMatches($company, $branch);
+
+        $remark = trim($remark);
+        if ($remark === '') {
+            throw ValidationException::withMessages(['remark' => 'A remark is required for status changes.']);
+        }
+
+        if ($enquiry->status === EnquiryStatus::Converted) {
+            throw new EnquiryDomainException('Converted enquiries cannot change status.');
+        }
+
+        $allowedTargets = [
+            EnquiryStatus::OnHold,
+            EnquiryStatus::Cancelled,
+            EnquiryStatus::Rejected,
+            EnquiryStatus::New, // Reopen from OnHold -> auto-resolved lifecycle status
+        ];
+
+        if (! in_array($targetStatus, $allowedTargets, true)) {
+            throw ValidationException::withMessages(['status' => 'Status cannot be manually forced to '.$targetStatus->label().'.']);
+        }
+
+        if ($targetStatus === EnquiryStatus::New && $enquiry->status !== EnquiryStatus::OnHold) {
+            throw ValidationException::withMessages(['status' => 'Only On Hold enquiries can be reopened.']);
+        }
+
+        if ($enquiry->status->isClosed()) {
+            throw new EnquiryDomainException('Closed enquiries cannot be updated.');
+        }
+
+        return $this->auditedTransaction->run(function () use ($company, $branch, $enquiry, $actor, $targetStatus, $remark): Enquiry {
+            return $this->withTenant($company, $branch, function () use ($company, $branch, $enquiry, $actor, $targetStatus, $remark): Enquiry {
+                /** @var Enquiry $locked */
+                $locked = Enquiry::query()
+                    ->whereKey($enquiry->id)
+                    ->with(['quotations', 'communicationLinks', 'conversion'])
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $fromStatus = $locked->status;
+                $resolvedTarget = $targetStatus === EnquiryStatus::New
+                    ? $this->resolveAutomaticLifecycleStatus($locked)
+                    : $targetStatus;
+
+                $locked->forceFill(['status' => $resolvedTarget])->save();
+
+                EnquiryStatusHistory::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_id' => $locked->id,
+                    'from_status' => $fromStatus,
+                    'to_status' => $resolvedTarget,
+                    'actor_user_id' => $actor->id,
+                    'remark' => $remark,
+                    'changed_at' => now(),
+                ]);
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    Enquiry::class,
+                    $locked->id,
+                    remark: $remark,
+                    before: ['status' => $fromStatus->value],
+                    after: ['status' => $resolvedTarget->value],
+                );
+
+                if (in_array($resolvedTarget, [EnquiryStatus::Cancelled, EnquiryStatus::Rejected], true)) {
+                    app(OperationalNotificationBridge::class)->enquiryClosed(
+                        $company,
+                        $branch,
+                        $locked,
+                        $resolvedTarget->label(),
+                        $actor,
+                    );
+                }
+
+                return $locked->fresh(['statusHistories', 'goodsRows']) ?? $locked;
+            });
+        });
+    }
+
+    public function resolveAutomaticLifecycleStatus(Enquiry $enquiry): EnquiryStatus
+    {
+        $enquiry->loadMissing(['conversion', 'quotations', 'communicationLinks']);
+
+        if ($enquiry->conversion !== null || $enquiry->converted_at !== null) {
+            return EnquiryStatus::Converted;
+        }
+
+        $hasFinalized = $enquiry->quotations->contains(
+            fn ($q): bool => $q->deleted_at === null && $q->selection_status->value === 'preferred',
+        );
+
+        if ($hasFinalized) {
+            return $enquiry->pending_details_requested_at !== null
+                ? EnquiryStatus::BookingDetailsPending
+                : EnquiryStatus::Selected;
+        }
+
+        if ($enquiry->quotations->whereNull('deleted_at')->isNotEmpty()) {
+            return EnquiryStatus::QuotationsReceived;
+        }
+
+        if ($enquiry->communicationLinks->where('request_kind', 'quotation_request')->isNotEmpty()) {
+            return EnquiryStatus::QuotationRequested;
+        }
+
+        return EnquiryStatus::New;
     }
 
     /**
@@ -348,6 +600,7 @@ final class EnquiryService
                     'vehicle_quantity' => $normalized['vehicle_quantity'],
                     'expected_loading_date' => $normalized['expected_loading_date'],
                     'instructions' => $normalized['instructions'],
+                    'special_requirements' => $normalized['special_requirements'] ?? null,
                     'pending_master_resolution' => $normalized['pending_master_resolution'] ?? null,
                     'assigned_user_id' => null,
                     'status' => EnquiryStatus::New,
@@ -483,7 +736,8 @@ final class EnquiryService
             'vehicle_type_id' => $vehicle['vehicle_type_id'],
             'vehicle_quantity' => $this->normalizeVehicleQuantity($payload, defaultWhenMissing: 1),
             'expected_loading_date' => $pickupDate,
-            'instructions' => $this->optionalString($payload['notes'] ?? $payload['instructions'] ?? null),
+            'instructions' => $this->optionalString($payload['remarks'] ?? $payload['notes'] ?? $payload['instructions'] ?? null),
+            'special_requirements' => $this->optionalString($payload['special_requirements'] ?? null),
             'pending_master_resolution' => $vehicle['pending'] === [] ? null : $vehicle['pending'],
             'goods' => $goods,
         ];
@@ -493,7 +747,7 @@ final class EnquiryService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function normalizeWebsitePayload(Company $company, array $payload): array
+    private function normalizeWebsitePayload(Company $company, array $payload, ?Branch $branch = null): array
     {
         $externalReference = trim((string) ($payload['external_reference'] ?? ''));
         if ($externalReference === '') {
@@ -517,11 +771,21 @@ final class EnquiryService
             throw ValidationException::withMessages(['business_name' => 'Business or customer name is required.']);
         }
 
+        $mobile = $this->optionalMobile($payload['contact_number'] ?? $payload['customer_phone'] ?? null);
+        $email = $this->optionalEmail($payload['email'] ?? $payload['customer_email'] ?? null);
+        $resolvedCustomerId = $this->intake->resolveExistingCustomerMaster(
+            $company,
+            $branch,
+            $mobile,
+            $email,
+            $businessName,
+        );
+
         return [
             'external_reference' => $externalReference,
             'enquiry_date' => CompanyBusinessClock::today($company),
             'party_name' => null,
-            'customer_party_id' => null,
+            'customer_party_id' => $resolvedCustomerId,
             'consignor_party_id' => null,
             'consignee_party_id' => null,
             'from_state_id' => $route['from_state_id'],
@@ -529,8 +793,8 @@ final class EnquiryService
             'to_state_id' => $route['to_state_id'],
             'to_city_id' => $route['to_city_id'],
             'external_customer_name' => $businessName,
-            'external_customer_phone' => $this->optionalMobile($payload['contact_number'] ?? $payload['customer_phone'] ?? null),
-            'external_customer_email' => $this->optionalEmail($payload['email'] ?? $payload['customer_email'] ?? null),
+            'external_customer_phone' => $mobile,
+            'external_customer_email' => $email,
             'external_business_name' => $this->optionalString($payload['business_name'] ?? null) ?? $businessName,
             'external_contact_person_name' => $this->optionalString($payload['contact_person_name'] ?? null),
             'pickup_location' => $route['pickup_location'] ?? '',
@@ -541,7 +805,8 @@ final class EnquiryService
                 $payload['pickup_date'] ?? $payload['expected_loading_date'] ?? null,
                 'expected_loading_date',
             ),
-            'instructions' => $this->optionalString($payload['notes'] ?? $payload['instructions'] ?? null),
+            'instructions' => $this->optionalString($payload['remarks'] ?? $payload['notes'] ?? $payload['instructions'] ?? null),
+            'special_requirements' => $this->optionalString($payload['special_requirements'] ?? null),
             'pending_master_resolution' => $pending,
             'goods' => $goodsPayload['goods'],
         ];

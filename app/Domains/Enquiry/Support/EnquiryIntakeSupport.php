@@ -5,6 +5,7 @@ namespace App\Domains\Enquiry\Support;
 use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
+use App\Models\Branch;
 use App\Models\City;
 use App\Models\Company;
 use App\Models\OwnerCatalogueItem;
@@ -12,6 +13,7 @@ use App\Models\Party;
 use App\Models\PartyRole;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Weight\OperationalWeight;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -517,6 +519,61 @@ final class EnquiryIntakeSupport
         $parts = array_values(array_filter([$city, $state], fn (?string $value): bool => filled($value)));
 
         return implode(', ', $parts);
+    }
+
+    public function resolveExistingCustomerMaster(
+        Company $company,
+        ?Branch $branch,
+        ?string $mobile,
+        ?string $email,
+        ?string $businessName,
+    ): ?string {
+        $baseQuery = fn (): Builder => Party::query()
+            ->when(
+                $branch !== null,
+                fn (Builder $q): Builder => $q->visibleInBranch($company->id, $branch->id),
+                fn (Builder $q): Builder => $q->forCompany($company->id)->whereNull('branch_id'),
+            )
+            ->whereNull('deleted_at')
+            ->whereHas('roles', function (Builder $roles): void {
+                $roles->where('role', PartyRoleType::Customer->value)
+                    ->whereNull('deactivated_at')
+                    ->whereNull('deleted_at');
+            });
+
+        if ($mobile !== null && trim($mobile) !== '') {
+            $matches = $baseQuery()->where('contact_number', trim($mobile))->limit(2)->pluck('id');
+            if ($matches->count() === 1) {
+                return (string) $matches->first();
+            }
+        }
+
+        if ($email !== null && trim($email) !== '') {
+            $matches = $baseQuery()
+                ->whereRaw('LOWER(email) = ?', [mb_strtolower(trim($email))])
+                ->limit(2)
+                ->pluck('id');
+            if ($matches->count() === 1) {
+                return (string) $matches->first();
+            }
+        }
+
+        if ($businessName !== null && trim($businessName) !== '') {
+            $matches = $baseQuery()
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($businessName))])
+                ->limit(2)
+                ->pluck('id');
+            if ($matches->count() === 1) {
+                return (string) $matches->first();
+            }
+        }
+
+        return null;
+    }
+
+    public function assertCustomerParty(Company $company, string $partyId, string $field = 'customer_party_id'): Party
+    {
+        return $this->assertPartyRole($company, $partyId, PartyRoleType::Customer, $field);
     }
 
     private function assertPartyRole(Company $company, string $partyId, PartyRoleType $role, string $field): Party

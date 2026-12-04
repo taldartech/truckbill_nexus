@@ -88,10 +88,13 @@ final class EnquiryWebhookController extends Controller
             'source' => $enquiry->source->value,
             'status' => $enquiry->status->value,
             'branch_id' => $enquiry->branch_id,
+            'customer_party_id' => $enquiry->customer_party_id,
             'external_reference' => $enquiry->external_reference,
             'pickup_location' => $enquiry->pickup_location,
             'delivery_location' => $enquiry->delivery_location,
             'vehicle_quantity' => $enquiry->vehicle_quantity,
+            'special_requirements' => $enquiry->special_requirements,
+            'received_at' => $enquiry->created_at?->toIso8601String(),
             'goods' => $enquiry->goodsRows->map(fn ($row): array => [
                 'position' => $row->position,
                 'goods_description' => $row->goods_description,

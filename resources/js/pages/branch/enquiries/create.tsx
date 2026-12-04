@@ -328,7 +328,7 @@ export default function BranchEnquiryCreate({
                                     <SearchablePartySelect
                                         id="customer_party_id"
                                         name="customer_party_id"
-                                        label="Customer (optional)"
+                                        label="Customer"
                                         options={customers}
                                         searchUrl={urls.parties_options}
                                         role="customer"
@@ -343,7 +343,7 @@ export default function BranchEnquiryCreate({
                                     <SearchablePartySelect
                                         id="consignor_party_id"
                                         name="consignor_party_id"
-                                        label="Consignor (optional)"
+                                        label="Consignor"
                                         options={consignors}
                                         searchUrl={urls.parties_options}
                                         role="consignor"
@@ -358,7 +358,7 @@ export default function BranchEnquiryCreate({
                                     <SearchablePartySelect
                                         id="consignee_party_id"
                                         name="consignee_party_id"
-                                        label="Consignee (optional)"
+                                        label="Consignee"
                                         options={consignees}
                                         searchUrl={urls.parties_options}
                                         role="consignee"
@@ -416,13 +416,14 @@ export default function BranchEnquiryCreate({
                                 </div>
                             </FormSection>
 
-                            <FormSection title="Notes" compact columns={1}>
+                            <FormSection
+                                title="Notes & Special Requirements"
+                                compact
+                                columns={2}
+                            >
                                 <div className="space-y-1.5">
-                                    <Label
-                                        htmlFor="instructions"
-                                        className="sr-only"
-                                    >
-                                        Notes
+                                    <Label htmlFor="instructions">
+                                        Notes / Instructions
                                     </Label>
                                     <textarea
                                         id="instructions"
@@ -433,6 +434,21 @@ export default function BranchEnquiryCreate({
                                     />
                                     <InputError
                                         message={errors?.instructions}
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="special_requirements">
+                                        Special Requirements
+                                    </Label>
+                                    <textarea
+                                        id="special_requirements"
+                                        name="special_requirements"
+                                        rows={2}
+                                        placeholder="Tarpaulin, side loading, escort, etc.…"
+                                        className="min-h-14 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    />
+                                    <InputError
+                                        message={errors?.special_requirements}
                                     />
                                 </div>
                             </FormSection>

@@ -21,6 +21,7 @@ const toneFor = (
             'delivered',
             'approved',
             'selected',
+            'transporter finalized',
         ].some((token) => normalized.includes(token))
     ) {
         return {
@@ -41,6 +42,8 @@ const toneFor = (
             'onboarding',
             'quoted',
             'under review',
+            'quotation requested',
+            'on hold',
             'open',
         ].some((token) => normalized.includes(token))
     ) {
@@ -72,8 +75,8 @@ const toneFor = (
     }
 
     if (
-        ['new', 'info', 'quoted', 'quotations received'].some((token) =>
-            normalized.includes(token),
+        ['new', 'info', 'sent', 'accepted', 'quotations received'].some(
+            (token) => normalized.includes(token),
         )
     ) {
         return {
