@@ -9,6 +9,8 @@ export const e2eEmails = {
     internal: 'e2e.internal@truckbill.test',
 } as const;
 
+let sequenceCounter = 0;
+
 async function selectGeography(
     page: Page,
     fieldId: string,
@@ -16,7 +18,7 @@ async function selectGeography(
     optionLabel: RegExp,
 ): Promise<void> {
     await page.locator(`#${fieldId}-trigger`).click();
-    const searchBox = page.getByPlaceholder(new RegExp(`Search`, 'i')).last();
+    const searchBox = page.getByPlaceholder(new RegExp('Search', 'i')).last();
     await searchBox.fill(search);
     const option = page
         .getByRole('listbox')
@@ -29,7 +31,13 @@ async function selectGeography(
 
 export async function fillCompanyCreateForm(
     page: Page,
-    opts: { name: string; pan: string; gstin: string },
+    opts: {
+        name: string;
+        pan: string;
+        gstin: string;
+        createInitialBranch?: boolean;
+        initialBranchName?: string;
+    },
 ): Promise<void> {
     await page.locator('#name').fill(opts.name);
     await page.locator('#pan').fill(opts.pan);
@@ -44,22 +52,37 @@ export async function fillCompanyCreateForm(
 
     const createBranch = page.locator('input[name="create_initial_branch"]');
     if ((await createBranch.count()) > 0) {
-        await createBranch.check({ force: true });
+        if (opts.createInitialBranch === false) {
+            await createBranch.uncheck({ force: true });
+        } else {
+            await createBranch.check({ force: true });
+            if (opts.initialBranchName) {
+                await page
+                    .locator('#initial_branch_name')
+                    .fill(opts.initialBranchName);
+            }
+        }
     }
 
     await page.getByRole('button', { name: /^create company$/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(
+        dialog.getByRole('heading', { name: /Confirm New Company/i }),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(dialog).toContainText(opts.name);
+    await expect(dialog).toContainText(opts.pan);
+    await dialog.getByTestId('confirmation-confirm').click();
 }
 
-export async function expectOwnerDashboard(page: Page): Promise<void> {
-    await expect(page).toHaveURL(
-        /\/(management|owner)\/companies\/(?!create)[^/]+\/?$/,
-        {
-            timeout: 20_000,
-        },
-    );
+export async function expectOwnerHome(page: Page): Promise<void> {
+    await expect(page).toHaveURL(/\/management\/?$/, {
+        timeout: 20_000,
+    });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({
         timeout: 15_000,
     });
+    await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 }
 
 export function uniqueCompanyIds(prefix: string): {
@@ -67,18 +90,19 @@ export function uniqueCompanyIds(prefix: string): {
     pan: string;
     gstin: string;
 } {
-    const stamp = Date.now().toString().slice(-4).padStart(4, '0');
-    // PAN must be AAAAA9999A (five letters — no digits in the letter block).
-    const pan = `ABCDE${stamp}F`;
+    sequenceCounter += 1;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const letter = alphabet[(Date.now() + sequenceCounter) % alphabet.length];
+    const stamp = ((Date.now() + sequenceCounter) % 10_000)
+        .toString()
+        .padStart(4, '0');
+    // PAN must be AAAAA9999A (five letters, four digits, one letter).
+    const pan = `A${letter}CDE${stamp}F`;
     const gstin = `27${pan}1Z5`;
 
     return {
-        name: `${prefix} ${stamp}`,
+        name: `${prefix} ${letter}${stamp}`,
         pan,
         gstin,
     };
-}
-
-export function companySwitcherTrigger(page: Page) {
-    return page.getByRole('button', { name: /open company menu/i }).first();
 }

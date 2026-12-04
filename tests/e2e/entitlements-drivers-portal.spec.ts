@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { loginAs } from './fixtures/auth';
+import { confirmBranchEntryDialog } from './fixtures/branch-entry';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
@@ -421,6 +422,7 @@ async function enterCompanyBranch(
         .first();
     await expect(targetRow).toBeVisible({ timeout: 20_000 });
     await targetRow.getByRole('button', { name: 'Enter Branch Panel' }).click();
+    await confirmBranchEntryDialog(page);
     await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
 }
 
@@ -733,22 +735,17 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
         ).toBeVisible();
         await expect(page.getByText('E2E Driver Gamma').first()).toBeVisible();
 
-        // OwnFleet Bilty: select MH12OF0001 -> auto-displays E2E Driver Gamma, toggle substitute -> creates Trip with E2E Driver Sub while keeping permanent driver intact
+        // OwnFleet Bilty: select MH12OF0001 -> auto-displays E2E Driver Gamma as Primary Driver, switch to E2E Driver Sub -> marks Substitute while keeping permanent driver intact
         await page.goto('/lorry-receipts/create', { waitUntil: 'networkidle' });
         await selectComboboxItem(page, 'vehicle_id', 'MH12OF0001');
+        await expect(page.getByTestId('driver-primary-badge')).toContainText(
+            'Primary Driver',
+        );
         await expect(page.getByText('E2E Driver Gamma').first()).toBeVisible();
 
-        const subToggle = page.getByLabel(
-            /Use substitute driver for this Trip/i,
-        );
-        await subToggle.check();
-        await expect(
-            page.locator('label[for="substitute_driver_party_id"]'),
-        ).toHaveAttribute('data-required', 'true');
-        await selectComboboxItem(
-            page,
-            'substitute_driver_party_id',
-            'E2E Driver Sub',
+        await selectComboboxItem(page, 'driver_party_id', 'E2E Driver Sub');
+        await expect(page.getByTestId('driver-substitute-badge')).toContainText(
+            'Substitute for this Trip',
         );
 
         await selectComboboxItem(
@@ -756,86 +753,52 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
             'billing_customer_party_id',
             'E2E Billing Customer',
         );
-        if (
-            await page
-                .locator('#consignor_party_id-trigger')
-                .isVisible()
-                .catch(() => false)
-        ) {
-            await selectComboboxItem(
-                page,
-                'consignor_party_id',
-                'E2E Billing Customer',
-            );
-        }
-        if (
-            await page
-                .locator('#consignee_party_id-trigger')
-                .isVisible()
-                .catch(() => false)
-        ) {
-            await selectComboboxItem(
-                page,
-                'consignee_party_id',
-                'E2E Billing Customer',
-            );
-        }
-        const fromVal = await page
-            .locator('#from_station_id option[value]:not([value=""])')
-            .first()
-            .getAttribute('value');
-        const toVal = await page
-            .locator('#to_station_id option[value]:not([value=""])')
-            .nth(1)
-            .getAttribute('value');
-        await page.locator('#from_station_id').selectOption(fromVal!);
-        await page.locator('#to_station_id').selectOption(toVal!);
         await page
             .locator('#lr_date')
             .fill(new Date().toISOString().slice(0, 10));
 
+        const fromVal = await page
+            .locator('#leg_0_from_station option[value]:not([value=""])')
+            .first()
+            .getAttribute('value');
+        const toVal = await page
+            .locator('#leg_0_to_station option[value]:not([value=""])')
+            .nth(1)
+            .getAttribute('value');
+        await page.locator('#leg_0_from_station').selectOption(fromVal!);
+        await page.locator('#leg_0_to_station').selectOption(toVal!);
+
         const goodsVal = await page
             .locator(
-                'select[name="goods[0][goods_type_id]"] option[value]:not([value=""])',
-            )
-            .first()
-            .getAttribute('value');
-        const pkgVal = await page
-            .locator(
-                'select[name="goods[0][package_type_id]"] option[value]:not([value=""])',
+                'select[name="route_legs[0][goods_type_id]"] option[value]:not([value=""])',
             )
             .first()
             .getAttribute('value');
         await page
-            .locator('select[name="goods[0][goods_type_id]"]')
+            .locator('select[name="route_legs[0][goods_type_id]"]')
             .selectOption(goodsVal!);
-        await page
-            .locator('select[name="goods[0][package_type_id]"]')
-            .selectOption(pkgVal!);
-        await page
-            .locator('input[name="goods[0][goods_description]"]')
-            .fill('E2E Driver Substitute Freight');
-        await page.locator('input[name="goods[0][package_count]"]').fill('1');
-        await page.getByLabel('Actual weight MT row 1').fill('1');
-        await page.getByLabel('Charged weight MT row 1').fill('1');
-        await page
-            .locator('input[name="goods[0][freight_rate]"]')
-            .fill('10000');
+        await page.locator('#leg_0_actual_weight').fill('1');
+        await page.locator('#leg_0_rate').fill('10000');
 
-        await page
-            .getByRole('button', { name: 'Save Bilty', exact: true })
-            .click();
-        const confirmBtn = page
-            .getByRole('dialog')
-            .getByRole('button', { name: 'Confirm & Create', exact: true });
-        await expect(confirmBtn).toBeVisible({ timeout: 10_000 });
-        await confirmBtn.click();
+        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        const confirmSubmit = page.getByTestId('ownfleet-confirm-submit');
+        if (
+            await confirmSubmit
+                .waitFor({ state: 'visible', timeout: 3_000 })
+                .then(() => true)
+                .catch(() => false)
+        ) {
+            await confirmSubmit.click();
+        } else {
+            await page
+                .getByRole('dialog')
+                .getByRole('button', { name: 'Yes, Save Bilty' })
+                .click();
+        }
         await expect(page).toHaveURL(/\/lorry-receipts\/[0-9a-f-]+$/, {
             timeout: 30_000,
         });
-        await expect(
-            page.getByText(/E2E Driver Sub.*Substitute/i).first(),
-        ).toBeVisible();
+        await expect(page.getByText(/E2E Driver Sub/i).first()).toBeVisible();
 
         // Confirm permanent Primary Driver on MH12OF0001 stayed E2E Driver Gamma
         await page.goto('/vehicle-drivers', { waitUntil: 'networkidle' });
@@ -870,7 +833,7 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
                 page.getByRole('heading', { name: 'Bilty Register' }),
             ).toBeVisible();
             await expect(
-                page.getByText(`${companyName} Cust`).first(),
+                page.locator('table').getByText(`${companyName} Cust`).first(),
             ).toBeVisible();
             await page
                 .getByRole('link', { name: /View Bilty/i })

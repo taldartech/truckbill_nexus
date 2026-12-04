@@ -51,7 +51,7 @@ export default function OwnerDashboard({
                 title={company.name}
                 description="Company settings, branches, users, and subscription."
                 breadcrumbs={[
-                    { label: 'Companies', href: '/owner/companies' },
+                    { label: 'Companies', href: '/management/companies' },
                     { label: company.name },
                 ]}
                 badges={<WorkspaceStatusBadge status={company.status} />}

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { loginAs } from './fixtures/auth';
+import { confirmBranchEntryDialog } from './fixtures/branch-entry';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
@@ -210,14 +211,24 @@ $transporter = $parties->create(
         'pan' => 'AAACT2345B',
         'is_gst_applicable' => false,
     ],
-    roles: [[
-        'role' => PartyRoleType::Transporter->value,
-        'attributes' => [
-            'pan_status' => 'active',
-            'declaration' => true,
-            'goods_vehicles_count' => 2,
+    roles: [
+        [
+            'role' => PartyRoleType::Transporter->value,
+            'attributes' => [
+                'pan_status' => 'active',
+                'declaration' => true,
+                'goods_vehicles_count' => 2,
+            ],
         ],
-    ]],
+        [
+            'role' => PartyRoleType::TruckOwner->value,
+            'attributes' => [
+                'pan_status' => 'active',
+                'declaration' => true,
+                'goods_vehicles_count' => 2,
+            ],
+        ],
+    ],
     remark: 'E2E Transporter',
 );
 
@@ -239,6 +250,15 @@ BankCashAccount::query()->create([
     'name' => 'E2E Operating Bank',
     'account_kind' => 'bank',
     'bank_name' => 'HDFC Bank',
+    'is_active' => true,
+]);
+
+BankCashAccount::query()->create([
+    'id' => (string) Str::uuid(),
+    'company_id' => $brokerCo->id,
+    'branch_id' => $brokerBr->id,
+    'name' => 'E2E Petty Cash',
+    'account_kind' => 'cash',
     'is_active' => true,
 ]);
 
@@ -365,6 +385,7 @@ async function enterCompanyBranch(
         .first();
     await expect(targetRow).toBeVisible({ timeout: 20_000 });
     await targetRow.getByRole('button', { name: 'Enter Branch Panel' }).click();
+    await confirmBranchEntryDialog(page);
     await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
 }
 
@@ -506,6 +527,18 @@ test.describe
         });
         if (await truckOwnerBtn.isVisible().catch(() => false)) {
             await truckOwnerBtn.click();
+            const confirmPayee = page.getByRole('button', {
+                name: 'Confirm Payee',
+            });
+            if (
+                await confirmPayee
+                    .waitFor({ state: 'visible', timeout: 2_000 })
+                    .then(() => true)
+                    .catch(() => false)
+            ) {
+                await confirmPayee.click();
+                await expect(confirmPayee).toBeHidden({ timeout: 5_000 });
+            }
         }
         await selectComboboxItem(
             page,
@@ -617,11 +650,15 @@ test.describe
             .locator('#voucher_payment_mode')
             .selectOption('cash');
         await paymentDialog
+            .locator('#voucher_bank_cash_account_id-trigger')
+            .click();
+        await page.getByRole('listbox').getByRole('option').first().click();
+        await paymentDialog
             .getByLabel(/Payment amount for/)
             .first()
             .fill('5000');
         await paymentDialog
-            .getByRole('button', { name: 'Review payment' })
+            .getByRole('button', { name: 'Submit Payment' })
             .click();
         await page
             .getByTestId('confirmation-dialog')
@@ -806,7 +843,9 @@ test.describe
                 .filter({ hasText: companyName })
                 .first();
             await expect(row).toBeVisible({ timeout: 15_000 });
-            await expect(row.getByText(/active/i)).toBeVisible();
+            await expect(
+                row.getByRole('cell', { name: 'active', exact: true }),
+            ).toBeVisible();
         }
     });
 });

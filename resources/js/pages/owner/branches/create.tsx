@@ -332,7 +332,7 @@ export default function OwnerBranchesCreate({
                                     contextUrl={links.subscription}
                                     redirect={
                                         links.subscription_redirect ??
-                                        '/management/subscription'
+                                        '/management/subscriptions'
                                     }
                                     icon={CreditCard}
                                     label="Open subscription"

@@ -551,7 +551,7 @@ class OwnerBranchesController extends Controller
                 'subscription' => route('workspace.context.company', [
                     'company' => $company,
                 ]),
-                'subscription_redirect' => route('owner.subscription', absolute: false),
+                'subscription_redirect' => route('owner.companies.subscription.purchase', ['company' => $company], false),
             ],
         ]);
     }

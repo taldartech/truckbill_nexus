@@ -11,14 +11,22 @@ use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
+use App\Models\City;
 use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionItem;
 use App\Models\GstRate;
+use App\Models\State;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Database\Seeders\CommunicationFoundationSeeder;
+use Database\Seeders\GstRateSeeder;
+use Database\Seeders\IndiaGeographySeeder;
+use Database\Seeders\PaymentModeSeeder;
+use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
+use Database\Seeders\TdsReferenceRulesSeeder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -60,6 +68,14 @@ class E2eSeedCompanyCreateCommand extends Command
             throw new RuntimeException('Provide --password or set LOCAL_DEMO_PASSWORD for e2e seeding.');
         }
 
+        $this->callSilent(RbacSeeder::class);
+        $this->callSilent(IndiaGeographySeeder::class);
+        $this->callSilent(PaymentModeSeeder::class);
+        $this->callSilent(GstRateSeeder::class);
+        $this->callSilent(TdsReferenceRulesSeeder::class);
+        $this->callSilent(SubscriptionCatalogueSeeder::class);
+        $this->callSilent(CommunicationFoundationSeeder::class);
+
         $rate = GstRate::query()->firstOrCreate(
             [
                 'rate_percent' => '18.000',
@@ -73,7 +89,21 @@ class E2eSeedCompanyCreateCommand extends Command
             ],
         );
 
-        $this->callSilent(SubscriptionCatalogueSeeder::class);
+        $maharashtra = State::query()
+            ->where('gst_code', '27')
+            ->where('is_active', true)
+            ->firstOrFail();
+        $mumbai = City::query()
+            ->where('state_id', $maharashtra->id)
+            ->where('is_active', true)
+            ->where('name_normalized', 'like', 'mumbai%')
+            ->orderBy('name')
+            ->first()
+            ?? City::query()
+                ->where('state_id', $maharashtra->id)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->firstOrFail();
 
         $owner = $this->ensureUser(self::OWNER_EMAIL, 'E2E Owner', $password, IdentityType::Customer);
         $ownsCompany = Company::query()->where('owner_user_id', $owner->id)->exists();
@@ -85,6 +115,8 @@ class E2eSeedCompanyCreateCommand extends Command
             $workspace,
             $owner,
             $rate->id,
+            $maharashtra,
+            $mumbai,
             self::SHARED_COMPANY_NAME,
             DataVisibility::SharedData,
             'Shared HO',
@@ -95,6 +127,8 @@ class E2eSeedCompanyCreateCommand extends Command
             $workspace,
             $owner,
             $rate->id,
+            $maharashtra,
+            $mumbai,
             self::RESTRICTED_COMPANY_NAME,
             DataVisibility::BranchWiseRestricted,
             'Restricted HO',
@@ -126,6 +160,8 @@ class E2eSeedCompanyCreateCommand extends Command
         CompanyWorkspaceService $workspace,
         User $owner,
         string $gstRateId,
+        State $state,
+        City $city,
         string $name,
         DataVisibility $visibility,
         string $headOffice,
@@ -145,8 +181,10 @@ class E2eSeedCompanyCreateCommand extends Command
                 [
                     'pan' => $pan,
                     'registered_address' => '12 E2E Park',
-                    'state' => 'Maharashtra',
-                    'city' => 'Mumbai',
+                    'state_id' => $state->id,
+                    'city_id' => $city->id,
+                    'state' => $state->name,
+                    'city' => $city->name,
                     'pin' => '400001',
                     'contact_person' => $owner->name,
                     'mobile' => '9876543210',
@@ -382,5 +420,9 @@ class E2eSeedCompanyCreateCommand extends Command
                 'deactivated_at' => now(),
                 'updated_at' => now(),
             ]);
+
+        DB::table('company_subscription_trials')
+            ->where('owner_user_id', $user->id)
+            ->delete();
     }
 }

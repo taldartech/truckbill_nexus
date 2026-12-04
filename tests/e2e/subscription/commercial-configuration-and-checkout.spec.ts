@@ -39,6 +39,7 @@ function runPhp(code: string): string {
 }
 
 let freshCompanyId = '';
+let customPeriodCompanyId = '';
 
 function seedFixtures(): void {
     artisan(['migrate:fresh', '--force', '--no-interaction']);
@@ -71,7 +72,31 @@ function seedFixtures(): void {
             'pan' => 'AABCE9988K',
         ])->save();
 
-        echo json_encode(['company_id' => $co->id]);
+        $co2 = app(App\\Domains\\Company\\CompanyWorkspaceService::class)->createCompany($owner, 'E2E Custom Period Logistics Pvt Ltd');
+        $co2->forceFill([
+            'state_id' => $state->id,
+            'gstin' => '27AABCE9989K1Z4',
+            'pan' => 'AABCE9989K',
+        ])->save();
+
+        App\\Models\\SubscriptionBillingPeriod::query()->firstOrCreate(
+            ['code' => 'sprint_45'],
+            [
+                'name' => '45-Day Sprint',
+                'duration_value' => 45,
+                'duration_unit' => 'day',
+                'billing_months' => 0,
+                'duration_days' => 45,
+                'instalment_count' => 1,
+                'discount_percent' => '0.00',
+                'is_active' => true,
+                'allow_new_purchase' => true,
+                'allow_renewal' => true,
+                'sort_order' => 99,
+            ],
+        );
+
+        echo json_encode(['company_id' => $co->id, 'custom_company_id' => $co2->id]);
     `);
 
     const line =
@@ -80,8 +105,12 @@ function seedFixtures(): void {
             .split('\n')
             .reverse()
             .find((l) => l.trim().startsWith('{')) ?? '{}';
-    const parsed = JSON.parse(line) as { company_id?: string };
+    const parsed = JSON.parse(line) as {
+        company_id?: string;
+        custom_company_id?: string;
+    };
     freshCompanyId = parsed.company_id ?? '';
+    customPeriodCompanyId = parsed.custom_company_id ?? '';
 }
 
 async function sessionPage(browser: Browser, email: string): Promise<Page> {
@@ -289,6 +318,63 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
+
+        await page.context().close();
+    });
+
+    test('owner purchases subscription using custom 45-day billing period', async ({
+        browser,
+    }) => {
+        expect(customPeriodCompanyId).not.toBe('');
+        const page = await sessionPage(browser, OWNER);
+        await page.goto(
+            `/management/companies/${customPeriodCompanyId}/subscription/purchase`,
+            { waitUntil: 'networkidle' },
+        );
+
+        await page
+            .locator('button')
+            .filter({ hasText: /Broker/i })
+            .first()
+            .click();
+
+        const customPeriodBtn = page
+            .locator('button')
+            .filter({ hasText: '45-Day Sprint' })
+            .first();
+        await expect(customPeriodBtn).toBeVisible({ timeout: 15_000 });
+        await customPeriodBtn.click();
+
+        await expect(
+            page.locator('aside').getByText('45-Day Sprint (45 days)', {
+                exact: true,
+            }),
+        ).toBeVisible({
+            timeout: 15_000,
+        });
+
+        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
+        await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        await reviewPay.click();
+
+        await expect(page).toHaveURL(/\/subscription\/checkout\//, {
+            timeout: 20_000,
+        });
+        await page
+            .getByRole('button', { name: /Simulate Verified Capture/i })
+            .click();
+
+        await expect(page).toHaveURL(/\/subscription\/purchase/, {
+            timeout: 20_000,
+        });
+        await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
+            timeout: 15_000,
+        });
+
+        const persistedTenure = runPhp(
+            `echo App\\Models\\CompanySubscription::query()->where('company_id', '${customPeriodCompanyId}')->where('status', 'active')->value('tenure') ?? '';`,
+        );
+        expect(persistedTenure).toContain('sprint_45');
 
         await page.context().close();
     });

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { loginAs } from '../fixtures/auth';
+import { confirmBranchEntryDialog } from '../fixtures/branch-entry';
 import { e2eEmails, e2ePassword } from '../fixtures/company-create';
 import {
     branchContextUrl,
@@ -28,10 +29,12 @@ test.describe('LR context resolution and Party Master', () => {
         await page.goto('/management/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await expect(page).toHaveURL(new RegExp(fixture.shared.company_id));
         await page
             .getByRole('button', { name: 'Enter Branch Panel' })
             .first()
             .click();
+        await confirmBranchEntryDialog(page);
         await expect(page).toHaveURL(/\/operations\/?$/);
 
         await page.goto('/lorry-receipts');
@@ -81,10 +84,12 @@ test.describe('LR context resolution and Party Master', () => {
         await page.goto('/management/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
+        await expect(page).toHaveURL(new RegExp(fixture.shared.company_id));
         await page
             .getByRole('button', { name: 'Enter Branch Panel' })
             .first()
             .click();
+        await confirmBranchEntryDialog(page);
         await expect(page).toHaveURL(/\/operations\/?$/);
 
         await page.goto(partyCreateUrl());
@@ -92,7 +97,9 @@ test.describe('LR context resolution and Party Master', () => {
             'Create party',
         );
         await expect(page.getByText(/shared data/i)).toHaveCount(0);
-        await expect(page.getByLabel(/^Name$/i)).toBeVisible();
-        await expect(page.getByText(/Party roles/i)).toBeVisible();
+        await expect(page.getByLabel(/^Party Name/i)).toBeVisible();
+        await expect(
+            page.getByRole('group', { name: /Party roles/i }),
+        ).toBeVisible();
     });
 });

@@ -193,6 +193,11 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
                             <Link
+                                key={
+                                    !resolved.inBranchPanel || !ownsAnyCompany
+                                        ? 'brand-prefetch'
+                                        : 'brand-no-prefetch'
+                                }
                                 href={
                                     isCustomer
                                         ? resolved.inBranchPanel

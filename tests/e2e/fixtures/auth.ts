@@ -35,9 +35,49 @@ export async function loginAs(
                 Date.now() - cached.savedAt < 25 * 60 * 1000
             ) {
                 await page.context().addCookies(cached.cookies);
-                await page.goto('/dashboard', { waitUntil: 'networkidle' });
-                if (!/\/login(?:\?|$)/.test(page.url())) {
+                const res = await page.goto('/dashboard', {
+                    waitUntil: 'networkidle',
+                });
+                const html = res ? await res.text().catch(() => '') : '';
+                const expectedSnippet = `"email":${JSON.stringify(email.toLowerCase())}`;
+                const matchedInDom = await page
+                    .evaluate((expectedEmail: string) => {
+                        const raw =
+                            document.querySelector('script[data-page]')
+                                ?.textContent ??
+                            document
+                                .getElementById('app')
+                                ?.getAttribute('data-page');
+                        if (!raw) {
+                            return false;
+                        }
+                        try {
+                            const parsed = JSON.parse(raw) as {
+                                props?: {
+                                    auth?: { user?: { email?: string } };
+                                };
+                            };
+                            return (
+                                parsed.props?.auth?.user?.email?.toLowerCase() ===
+                                expectedEmail.toLowerCase()
+                            );
+                        } catch {
+                            return false;
+                        }
+                    }, email)
+                    .catch(() => false);
+
+                if (
+                    !/\/login(?:\?|$)/.test(page.url()) &&
+                    (matchedInDom ||
+                        html.toLowerCase().includes(expectedSnippet))
+                ) {
                     return;
+                }
+                try {
+                    fs.unlinkSync(cacheFile);
+                } catch {
+                    // Best-effort cleanup of stale session cache.
                 }
                 await page.context().clearCookies();
             }
