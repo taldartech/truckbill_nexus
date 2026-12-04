@@ -10,6 +10,7 @@ use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Batteries\BatteryService;
 use App\Domains\OwnFleetAssets\Enums\JobCardStatus;
 use App\Domains\OwnFleetAssets\Enums\JobCardTaskStatus;
@@ -77,6 +78,7 @@ final class JobCardService
         private readonly BatteryService $batteries = new BatteryService,
         private readonly DriverAdvanceService $driverAdvances = new DriverAdvanceService,
         private readonly DocumentAttachmentService $attachments = new DocumentAttachmentService,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -422,6 +424,16 @@ final class JobCardService
                         reservationId: $reservation->id,
                     );
 
+                    $trip = $jobCard->trip_id !== null
+                        ? Trip::query()->where('company_id', $company->id)->whereKey($jobCard->trip_id)->first()
+                        : null;
+                    $this->accounting->postStockConsumption(
+                        movement: $movement,
+                        actor: $actor,
+                        vehicleId: $jobCard->vehicle_id,
+                        trip: $trip,
+                    );
+
                     $item->forceFill([
                         'issued_qty' => $qty,
                         'consumed_qty' => $qty,
@@ -485,6 +497,16 @@ final class JobCardService
                     sourceId: $jobCard->id,
                     sourceDocumentNumber: $jobCard->job_card_number,
                     remarks: filled($payload['remarks'] ?? null) ? trim((string) $payload['remarks']) : "Returned from {$jobCard->job_card_number}",
+                );
+
+                $trip = $jobCard->trip_id !== null
+                    ? Trip::query()->where('company_id', $company->id)->whereKey($jobCard->trip_id)->first()
+                    : null;
+                $this->accounting->postStockReturn(
+                    movement: $movement,
+                    actor: $actor,
+                    vehicleId: $jobCard->vehicle_id,
+                    trip: $trip,
                 );
 
                 $newReturned = bcadd(FleetDecimal::scale((string) $item->returned_qty, 3), $qty, 3);
@@ -919,6 +941,7 @@ final class JobCardService
                 }
 
                 $before = $jobCard->toArray();
+                $this->accounting->reverseJobCard($jobCard, $actor, "Cancelled Job Card: {$reason}");
                 $jobCard->forceFill([
                     'status' => JobCardStatus::Cancelled->value,
                     'cancelled_reason' => trim($reason),
@@ -1162,6 +1185,7 @@ final class JobCardService
                 'payment_mode' => 'adjustment',
                 'reference' => $jobCard->job_card_number,
                 'remark' => "Driver-paid Job Card {$jobCard->job_card_number}",
+                'skip_accounting' => true,
             ]);
             $jobCard->forceFill([
                 'driver_advance_entry_id' => $entry->id,
@@ -1169,8 +1193,12 @@ final class JobCardService
                 'paid_amount' => FleetDecimal::scale($payable, 2),
             ])->save();
 
+            $this->accounting->postJobCardExternalCharges($jobCard->fresh() ?? $jobCard, $actor);
+
             return;
         }
+
+        $this->accounting->postJobCardExternalCharges($jobCard, $actor);
 
         $workshop = $jobCard->workshop()->firstOrFail();
         $vendorId = $workshop->vendor_party_id;
@@ -1186,7 +1214,7 @@ final class JobCardService
                 }
             }
 
-            VendorExpensePayment::query()->create([
+            $payment = VendorExpensePayment::query()->create([
                 'id' => (string) Str::uuid(),
                 'company_id' => $company->id,
                 'branch_id' => $branch->id,
@@ -1200,6 +1228,7 @@ final class JobCardService
                 'remark' => "Payment for Job Card {$jobCard->job_card_number}",
                 'created_by_user_id' => (int) $actor->id,
             ]);
+            $this->accounting->postVendorPayment($payment, $actor);
 
             $jobCard->forceFill([
                 'paid_amount' => $paidInput,

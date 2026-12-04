@@ -36,6 +36,7 @@ use Illuminate\Support\Str;
  * @property string|null $supplier_party_id
  * @property string|null $inventory_purchase_id
  * @property string $purchase_cost
+ * @property bool $initial_cost_recognized
  * @property string $retread_cost_total
  * @property string $repair_cost_total
  * @property string $disposal_recovery
@@ -87,6 +88,7 @@ class Tyre extends Model
         'supplier_party_id',
         'inventory_purchase_id',
         'purchase_cost',
+        'initial_cost_recognized',
         'retread_cost_total',
         'repair_cost_total',
         'disposal_recovery',
@@ -119,6 +121,7 @@ class Tyre extends Model
             'status' => TyreStatus::class,
             'disposal_type' => TyreDisposalType::class,
             'purchase_cost' => 'decimal:2',
+            'initial_cost_recognized' => 'boolean',
             'retread_cost_total' => 'decimal:2',
             'repair_cost_total' => 'decimal:2',
             'disposal_recovery' => 'decimal:2',

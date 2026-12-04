@@ -164,6 +164,7 @@ final class DriverAdvanceService
      *     bank_cash_account_id?: string|null,
      *     reference?: string|null,
      *     remark?: string|null,
+     *     skip_accounting?: bool|null,
      * }  $payload
      */
     public function record(Company $company, Branch $branch, User $actor, array $payload): DriverAdvanceEntry
@@ -290,7 +291,9 @@ final class DriverAdvanceService
                 );
 
                 $fresh = $entry->fresh(['driver', 'trip']) ?? $entry;
-                $this->accounting->postDriverAdvanceEntry($fresh, $actor);
+                if (! filter_var($payload['skip_accounting'] ?? false, FILTER_VALIDATE_BOOL)) {
+                    $this->accounting->postDriverAdvanceEntry($fresh, $actor);
+                }
 
                 $trip = $fresh->trip_id !== null ? Trip::query()->find($fresh->trip_id) : null;
                 app(OperationalNotificationBridge::class)->ownFleetDriverSettlement(

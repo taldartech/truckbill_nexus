@@ -9,6 +9,7 @@ use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Numbering\Enums\DocumentNumberType;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Enums\PurchaseGstType;
 use App\Domains\OwnFleetAssets\Enums\PurchasePaymentStatus;
 use App\Domains\OwnFleetAssets\Enums\PurchaseReturnSettlementType;
@@ -58,6 +59,7 @@ final class InventoryPurchaseService
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -513,8 +515,9 @@ final class InventoryPurchaseService
                     ]);
                 }
 
+                $immediatePayment = null;
                 if ($account !== null && bccomp($paidAmount, '0.00', 2) === 1) {
-                    VendorExpensePayment::query()->create([
+                    $immediatePayment = VendorExpensePayment::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
                         'branch_id' => $paymentBranchId,
@@ -545,6 +548,11 @@ final class InventoryPurchaseService
                 }
 
                 $fresh = $purchase->fresh(['store', 'supplier', 'items.sparePart', 'payments']) ?? $purchase;
+
+                $this->accounting->postInventoryPurchaseReceived($fresh, $actor);
+                if ($immediatePayment !== null) {
+                    $this->accounting->postVendorPayment($immediatePayment, $actor);
+                }
 
                 $this->audit->write(
                     action: AuditAction::Created,
@@ -647,6 +655,8 @@ final class InventoryPurchaseService
                     'paid_amount' => $newPaid,
                     'payment_status' => $newStatus,
                 ])->save();
+
+                $this->accounting->postVendorPayment($payment, $actor);
 
                 $this->audit->write(
                     action: AuditAction::Created,
@@ -865,6 +875,7 @@ final class InventoryPurchaseService
                 $lockedPurchase->save();
 
                 $fresh = $returnDoc->fresh(['items.sparePart', 'purchase']) ?? $returnDoc;
+                $this->accounting->postInventoryPurchaseReturn($fresh, $lockedPurchase, $actor);
 
                 $this->audit->write(
                     action: AuditAction::Created,
@@ -972,6 +983,7 @@ final class InventoryPurchaseService
                 ])->save();
 
                 $fresh = $locked->fresh() ?? $locked;
+                $this->accounting->reverseInventoryPurchase($fresh, $actor, $trimmedRemark);
 
                 $this->audit->write(
                     action: AuditAction::Cancelled,

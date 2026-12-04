@@ -123,6 +123,12 @@ final class ChartOfAccountsBootstrapService
                 'ledgers' => ['Customer Receivables'],
             ],
             [
+                'name' => 'Stock-in-Hand',
+                'nature' => AccountNature::Asset,
+                'sort_order' => 35,
+                'ledgers' => ['Spare Parts Inventory'],
+            ],
+            [
                 'name' => 'Loans and Advances (Asset)',
                 'nature' => AccountNature::Asset,
                 'sort_order' => 40,
@@ -153,6 +159,12 @@ final class ChartOfAccountsBootstrapService
                 'ledgers' => ['Freight Income'],
             ],
             [
+                'name' => 'Indirect Incomes',
+                'nature' => AccountNature::Income,
+                'sort_order' => 85,
+                'ledgers' => ['Asset Disposal & Scrap Recovery'],
+            ],
+            [
                 'name' => 'Direct Expenses',
                 'nature' => AccountNature::Expense,
                 'sort_order' => 90,
@@ -163,6 +175,8 @@ final class ChartOfAccountsBootstrapService
                     'Toll and FASTag Expenses',
                     'Loading and Unloading Expenses',
                     'Vehicle Expenses',
+                    'Vehicle Maintenance Expense',
+                    'Stock Adjustment & Write-off',
                 ],
             ],
             [

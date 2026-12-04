@@ -6,6 +6,7 @@ namespace App\Domains\OwnFleetAssets\Inventory;
 
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Numbering\Enums\DocumentNumberType;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
@@ -37,6 +38,7 @@ final class StockAdjustmentService
         private readonly FleetDocumentNumberGenerator $numbers = new FleetDocumentNumberGenerator,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -184,6 +186,7 @@ final class StockAdjustmentService
                             sourceDocumentNumber: $adjNumber,
                             remarks: "Stock count increase ({$reason})",
                         );
+                        $this->accounting->postStockAdjustmentIncrease($movement, $actor);
 
                         $varValue = (string) $movement->total_value;
                         $unitSnap = (string) $movement->unit_cost;
@@ -203,6 +206,7 @@ final class StockAdjustmentService
                             sourceDocumentNumber: $adjNumber,
                             remarks: "Stock count decrease ({$reason})",
                         );
+                        $this->accounting->postStockConsumption($movement, $actor);
 
                         $varValue = '-'.(string) $movement->total_value;
                         $unitSnap = (string) $movement->unit_cost;

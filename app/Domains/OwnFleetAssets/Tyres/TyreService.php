@@ -10,6 +10,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\Enums\DocumentNumberType;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\OwnFleetAssets\Enums\TyreDisposalType;
 use App\Domains\OwnFleetAssets\Enums\TyreStatus;
@@ -62,6 +63,7 @@ final class TyreService
         private readonly DocumentAttachmentService $attachments = new DocumentAttachmentService,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -441,7 +443,7 @@ final class TyreService
                     $store = FleetStore::query()->where('company_id', $company->id)->find($lockedTyre->store_id);
                     $part = SparePart::query()->where('company_id', $company->id)->find($lockedTyre->spare_part_id);
                     if ($store !== null && $part !== null) {
-                        $this->stockLedger->postOutbound(
+                        $movement = $this->stockLedger->postOutbound(
                             actor: $actor,
                             company: $company,
                             branch: $resolvedBranch,
@@ -455,6 +457,12 @@ final class TyreService
                             sourceDocumentNumber: $lockedTyre->internal_number,
                             remarks: "Issued tyre {$lockedTyre->serial_number} to {$vehicle->registration_number} ({$position['position_key']})",
                             explicitUnitCost: FleetDecimal::scale((string) $lockedTyre->purchase_cost, 6),
+                        );
+                        $this->accounting->recognizeSerializedAssetInstall(
+                            movement: $movement,
+                            actor: $actor,
+                            asset: $lockedTyre,
+                            vehicleId: $vehicle->id,
                         );
                     }
                 }
@@ -1244,6 +1252,8 @@ final class TyreService
                     'retread_cost_total' => bcadd(FleetDecimal::scale((string) $tyre->retread_cost_total, 2), $cost, 2),
                 ])->save();
 
+                $this->accounting->postTyreRetreadExpense($lockedRetread->fresh() ?? $lockedRetread, $actor);
+
                 $this->logEvent(
                     company: $company,
                     branch: $resolvedBranch,
@@ -1337,6 +1347,8 @@ final class TyreService
                     $locked->store_id = $returnStore->id;
                 }
                 $locked->save();
+
+                $this->accounting->postTyreRepairExpense($repair, $actor);
 
                 $this->logEvent(
                     company: $company,
@@ -1625,6 +1637,18 @@ final class TyreService
                         remark: trim((string) $payload['disposal_reason']),
                     );
                 }
+
+                $this->accounting->postAssetDisposalRecovery(
+                    company: $company,
+                    branch: $resolvedBranch,
+                    actor: $actor,
+                    sourceType: Tyre::class,
+                    sourceId: $locked->id,
+                    recoveryAmount: $recovery,
+                    bankCashAccountId: null,
+                    voucherDate: $disposalDate,
+                    narration: "Tyre disposal {$locked->internal_number}",
+                );
 
                 $this->logEvent(
                     company: $company,

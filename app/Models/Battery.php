@@ -37,6 +37,7 @@ use Illuminate\Support\Str;
  * @property string|null $supplier_party_id
  * @property string|null $inventory_purchase_id
  * @property string $purchase_cost
+ * @property bool $initial_cost_recognized
  * @property string $repair_cost_total
  * @property string $disposal_recovery
  * @property CarbonImmutable|null $warranty_start_date
@@ -101,6 +102,7 @@ class Battery extends Model
         'supplier_party_id',
         'inventory_purchase_id',
         'purchase_cost',
+        'initial_cost_recognized',
         'repair_cost_total',
         'disposal_recovery',
         'warranty_start_date',
@@ -137,6 +139,7 @@ class Battery extends Model
             'next_inspection_date' => 'immutable_date',
             'disposed_at' => 'immutable_date',
             'purchase_cost' => 'decimal:2',
+            'initial_cost_recognized' => 'boolean',
             'repair_cost_total' => 'decimal:2',
             'disposal_recovery' => 'decimal:2',
             'cumulative_km' => 'decimal:1',

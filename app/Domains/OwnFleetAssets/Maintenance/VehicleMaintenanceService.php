@@ -11,6 +11,7 @@ use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Enums\MaintenanceStatus;
 use App\Domains\OwnFleetAssets\Enums\MaintenanceWorkflowMode;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
@@ -67,6 +68,7 @@ final class VehicleMaintenanceService
         private readonly MaintenanceMasterService $masters = new MaintenanceMasterService,
         private readonly DriverAdvanceService $driverAdvances = new DriverAdvanceService,
         private readonly DocumentAttachmentService $attachments = new DocumentAttachmentService,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -862,6 +864,16 @@ final class VehicleMaintenanceService
                 remarks: filled($item['remarks'] ?? null) ? trim((string) $item['remarks']) : "Issued to maintenance {$record->record_number}",
             );
 
+            $trip = $record->trip_id !== null
+                ? Trip::query()->where('company_id', $company->id)->whereKey($record->trip_id)->first()
+                : null;
+            $this->accounting->postStockConsumption(
+                movement: $movement,
+                actor: $actor,
+                vehicleId: $record->vehicle_id,
+                trip: $trip,
+            );
+
             $lineTotal = FleetDecimal::scale((string) $movement->total_value, 2);
             VehicleMaintenancePart::query()->create([
                 'id' => (string) Str::uuid(),
@@ -921,6 +933,7 @@ final class VehicleMaintenanceService
                 'payment_mode' => 'adjustment',
                 'reference' => $record->record_number,
                 'remark' => "Driver-paid maintenance {$record->record_number} (single source settlement)",
+                'skip_accounting' => true,
             ]);
 
             $record->forceFill([
@@ -929,8 +942,12 @@ final class VehicleMaintenanceService
                 'paid_amount' => $payableServiceCost,
             ])->save();
 
+            $this->accounting->postVehicleMaintenanceFinalized($record->fresh() ?? $record, $actor);
+
             return;
         }
+
+        $this->accounting->postVehicleMaintenanceFinalized($record, $actor);
 
         $paidInput = FleetDecimal::scale((string) ($payload['paid_amount'] ?? ($record->payment_status === 'paid' ? $payableServiceCost : '0')), 2);
         if ($record->vendor_party_id !== null && bccomp($paidInput, '0.00', 2) === 1 && filled($payload['bank_cash_account_id'] ?? null)) {
@@ -956,7 +973,7 @@ final class VehicleMaintenanceService
                 $modeLabel = 'cash';
             }
 
-            VendorExpensePayment::query()->create([
+            $payment = VendorExpensePayment::query()->create([
                 'id' => (string) Str::uuid(),
                 'company_id' => $company->id,
                 'branch_id' => $branch->id,
@@ -970,6 +987,7 @@ final class VehicleMaintenanceService
                 'remark' => "Payment for maintenance {$record->record_number}",
                 'created_by_user_id' => (int) $actor->id,
             ]);
+            $this->accounting->postVendorPayment($payment, $actor);
 
             $newPaid = bcadd(FleetDecimal::scale($alreadyPaid, 2), $paidInput, 2);
             $record->forceFill([
