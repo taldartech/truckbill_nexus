@@ -14,7 +14,9 @@ use App\Models\CompanySubscriptionTrial;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -137,19 +139,43 @@ test('owner can schedule and withdraw cancellation from owner panel', function (
     );
 
     finalPhase3LoginAs($owner);
-    enterManagementCompany($company)->assertRedirect();
 
-    $this->post(route('owner.subscription.cancel'), [
+    $this->post(route('owner.companies.subscription.cancel', ['company' => $company]), [
         'subscription_id' => $active->id,
         'remark' => 'Cancel at renewal',
-    ])->assertRedirect(route('owner.subscription'));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.companies.subscription', ['company' => $company]));
 
-    expect($active->fresh()->cancellation_effective_on?->toDateString())->toBe('2027-08-01');
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
 
-    $this->post(route('owner.subscription.cancel.withdraw'), [
+    $cancelledDraft = $active->fresh();
+    $gate = app(SubscriptionEntitlementGate::class);
+    expect($cancelledDraft->cancellation_requested_at)->not->toBeNull()
+        ->and($cancelledDraft->cancellation_effective_on?->toDateString())->toBe('2027-08-01')
+        ->and($cancelledDraft->cancellation_remark)->toBe('Cancel at renewal')
+        ->and($cancelledDraft->status)->toBe('active')
+        ->and($cancelledDraft->common_renewal_date?->toDateString())->toBe('2027-08-01')
+        ->and($cancelledDraft->items()->count())->toBeGreaterThanOrEqual(1)
+        ->and($gate->evaluate($company->fresh())['status'])->toBe(SubscriptionLifecycleStatus::Active)
+        ->and($gate->allowsBranchMutation($company->fresh()))->toBeTrue()
+        ->and(AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('subject_type', 'company_subscription')
+            ->where('subject_id', $active->id)
+            ->where('remark', 'Cancel at renewal')
+            ->exists())->toBeTrue();
+
+    $this->get(route('owner.companies.subscription', ['company' => $company]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/subscription/overview'));
+
+    $this->post(route('owner.companies.subscription.cancel.withdraw', ['company' => $company]), [
         'subscription_id' => $active->id,
         'remark' => 'Keep plan',
-    ])->assertRedirect(route('owner.subscription'));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.companies.subscription', ['company' => $company]));
 
     expect($active->fresh()->cancellation_requested_at)->toBeNull();
 });

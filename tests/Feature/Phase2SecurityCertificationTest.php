@@ -103,13 +103,23 @@ test('owner cannot mutate or audit another company via owner panel routes', func
 
     $this->post(route('workspace.context.company', ['company' => $companyB]))->assertForbidden();
 
+    $this->get(route('owner.companies.settings', ['company' => $companyB]))->assertForbidden();
+    $this->post(route('owner.companies.settings.update', ['company' => $companyB]), [
+        'name' => 'Cross Canonical Hijack',
+        'remark' => 'Cross-company canonical write',
+    ])->assertForbidden();
+    expect($companyB->fresh()->name)->toBe('Cert Beta');
+
     enterManagementCompany($companyA)->assertRedirect();
 
     $this->post(route('owner.settings.update'), [
         'name' => 'Cert Alpha Renamed',
         'remark' => 'Own company write',
-    ])->assertRedirect(route('owner.settings'));
-    expect($companyB->fresh()->name)->toBe('Cert Beta');
+    ])->assertRedirect(route('owner.companies.settings', ['company' => $companyA]));
+    expect($companyA->fresh()->name)->toBe('Cert Alpha Renamed')
+        ->and($companyB->fresh()->name)->toBe('Cert Beta');
+
+    $this->get(route('owner.companies.settings', ['company' => $companyA]))->assertOk();
 
     $this->post(route('owner.users.invite'), [
         'email' => 'cross.invite@example.com',

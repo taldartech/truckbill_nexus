@@ -10,7 +10,9 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\GstRate;
 use App\Models\User;
+use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 
@@ -190,6 +192,10 @@ test('owner can update complete company profile from settings', function () {
         'password' => Hash::make('owner-secret'),
         'email_verified_at' => now(),
     ]);
+    $otherOwner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
     $company = prd7Workspace()->createCompany(
         $owner,
         'Editable Co',
@@ -199,7 +205,6 @@ test('owner can update complete company profile from settings', function () {
     );
 
     prd7LoginCustomer($owner);
-    enterManagementCompany($company)->assertRedirect();
 
     $newRate = GstRate::query()->firstOrCreate(
         ['rate_percent' => '12.000', 'version' => 1],
@@ -212,7 +217,7 @@ test('owner can update complete company profile from settings', function () {
 
     $geography = geographyIdsFor('Gujarat', 'Ahmedabad');
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', ['company' => $company]), [
         'name' => 'Editable Co Renamed',
         'remark' => 'Profile correction',
         'pan' => 'BBBBB1234C',
@@ -231,14 +236,43 @@ test('owner can update complete company profile from settings', function () {
         'gst_rate_id' => $newRate->id,
         'data_visibility' => DataVisibility::SharedData->value,
         'timezone' => 'Asia/Kolkata',
-    ])->assertRedirect(route('owner.settings'));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.companies.settings', ['company' => $company]));
+
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
+
+    $this->get(route('owner.companies.settings', ['company' => $company]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/settings')
+            ->where('company.id', $company->id)
+            ->where('company.name', 'Editable Co Renamed')
+            ->where('company.gst_rate_id', $newRate->id));
 
     $company->refresh();
     expect($company->name)->toBe('Editable Co Renamed')
         ->and($company->pan)->toBe('BBBBB1234C')
         ->and($company->city)->toBe('Ahmedabad')
         ->and($company->gst_registration_type)->toBe(GstRegistrationType::Composition)
-        ->and($company->tax_liability)->toBe(TaxLiability::Rcm);
+        ->and($company->tax_liability)->toBe(TaxLiability::Rcm)
+        ->and($company->gstin)->toBe('24BBBBB1234C1Z5')
+        ->and($company->gst_rate_id)->toBe($newRate->id)
+        ->and($company->data_visibility)->toBe(DataVisibility::SharedData)
+        ->and($company->timezone)->toBe('Asia/Kolkata')
+        ->and(AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('subject_type', Company::class)
+            ->where('subject_id', $company->id)
+            ->exists())->toBeTrue();
+
+    prd7LoginCustomer($otherOwner);
+    $this->post(route('owner.companies.settings.update', ['company' => $company]), [
+        'name' => 'Unauthorized Rename',
+        'remark' => 'Cross owner attempt',
+    ])->assertForbidden();
+
+    expect($company->fresh()->name)->toBe('Editable Co Renamed');
 });
 
 test('legacy name-only createCompany remains available for seeders and tests', function () {

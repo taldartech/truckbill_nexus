@@ -10,6 +10,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -135,12 +136,24 @@ test('global branch list links to company-specific detail', function () {
 
     globalPanelLogin($owner);
 
+    $expectedShowUrl = internalRoute('owner.companies.branches.show', [
+        'company' => $company,
+        'branch' => $branch,
+    ]);
+
     $this->get(route('owner.branches.all'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('branches.data.0.urls.show', internalRoute('owner.branches.show', [
-                'branch' => $branch,
-            ])));
+            ->where('branches.data.0.urls.show', $expectedShowUrl));
+
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
+
+    $this->get($expectedShowUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/branches/show')
+            ->where('company.id', $company->id)
+            ->where('branch.id', $branch->id));
 });
 
 test('owner can open company-specific subscription from global list', function () {
@@ -152,6 +165,9 @@ test('owner can open company-specific subscription from global list', function (
 
     globalPanelLogin($owner);
 
+    $expectedSubscriptionUrl = internalRoute('owner.companies.subscription', ['company' => $company]);
+    $expectedSettingsUrl = internalRoute('owner.companies.settings', ['company' => $company]);
+
     $this->get(route('owner.subscriptions.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -159,12 +175,22 @@ test('owner can open company-specific subscription from global list', function (
             ->has('companies.data', 1)
             ->where('companies.data.0.id', $company->id)
             ->where('companies.data.0.active_modules', [])
-            ->where('companies.data.0.urls.subscription', internalRoute('owner.subscription'))
-            ->where('companies.data.0.urls.company_settings', internalRoute('owner.settings')));
+            ->where('companies.data.0.urls.subscription', $expectedSubscriptionUrl)
+            ->where('companies.data.0.urls.company_settings', $expectedSettingsUrl));
 
-    enterManagementCompany($company, route('owner.subscription'))->assertRedirect();
-    $this->get(route('owner.subscription'))
-        ->assertOk();
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
+
+    $this->get($expectedSubscriptionUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/subscription/overview')
+            ->where('company.id', $company->id));
+
+    $this->get($expectedSettingsUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/settings')
+            ->where('company.id', $company->id));
 });
 
 test('deactivated company retains informational owner access on global list', function () {

@@ -13,6 +13,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 
@@ -100,7 +101,7 @@ test('owner can list create edit and enter branch management screens', function 
 
     expect($warehouse->isActive())->toBeTrue();
 
-    $this->get(route('owner.branches.show', ['branch' => $warehouse]))
+    $this->get(route('owner.companies.branches.show', ['company' => $company, 'branch' => $warehouse]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/branches/show')
@@ -108,16 +109,27 @@ test('owner can list create edit and enter branch management screens', function 
             ->where('canManage', true)
             ->where('canDeactivate', true));
 
-    $this->post(route('owner.branches.update', ['branch' => $warehouse]), [
+    $this->post(route('owner.companies.branches.update', ['company' => $company, 'branch' => $warehouse]), [
         'name' => 'Warehouse West Renamed',
         'remark' => 'Rename for clarity',
         'is_head_office' => false,
         'gst_mode' => 'inherit_company',
         'contact_number' => '9123456780',
         'address' => 'West yard',
-    ])->assertRedirect(route('owner.branches.show', ['branch' => $warehouse]));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.companies.branches.show', ['company' => $company, 'branch' => $warehouse]));
 
-    expect($warehouse->fresh()->name)->toBe('Warehouse West Renamed');
+    $warehouse->refresh();
+    expect($warehouse->name)->toBe('Warehouse West Renamed')
+        ->and($warehouse->contact_number)->toBe('9123456780')
+        ->and($warehouse->address)->toBe('West yard');
+
+    $this->get(route('owner.companies.branches.show', ['company' => $company, 'branch' => $warehouse]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/branches/show')
+            ->where('branch.name', 'Warehouse West Renamed'));
 
     expect(AuditEntry::query()
         ->where('company_id', $company->id)
@@ -231,14 +243,25 @@ test('owner can deactivate non-last branch and cannot deactivate last active bra
         ->where('name', 'Closeable')
         ->firstOrFail();
 
-    $this->post(route('owner.branches.deactivate', ['branch' => $closeable]), [
+    $this->post(route('owner.companies.branches.deactivate', ['company' => $company, 'branch' => $closeable]), [
         'remark' => 'Closing depot',
-    ])->assertRedirect(route('owner.branches'));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.branches.all', ['company' => $company->id]));
 
-    expect($closeable->fresh()->isActive())->toBeFalse();
+    expect($closeable->fresh()->isActive())->toBeFalse()
+        ->and(AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('subject_type', Branch::class)
+            ->where('subject_id', $closeable->id)
+            ->count())->toBeGreaterThanOrEqual(2);
 
-    $this->from(route('owner.branches.show', ['branch' => $headOffice]))
-        ->post(route('owner.branches.deactivate', ['branch' => $headOffice]), [
+    $this->get(route('owner.branches.all', ['company' => $company->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/branches/all'));
+
+    $this->from(route('owner.companies.branches.show', ['company' => $company, 'branch' => $headOffice]))
+        ->post(route('owner.companies.branches.deactivate', ['company' => $company, 'branch' => $headOffice]), [
             'remark' => 'Attempt last branch',
         ])
         ->assertSessionHasErrors('remark');
@@ -264,14 +287,25 @@ test('non-owner and cross-company branch mutations are denied', function () {
     ])->assertForbidden();
 
     loginBranchAdminCustomer($owner);
-    enterManagementCompany($companyA)->assertRedirect();
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
 
-    $this->get(route('owner.branches.show', ['branch' => $other['headOffice']]))->assertNotFound();
+    $this->get(route('owner.companies.branches.show', ['company' => $companyA, 'branch' => $other['headOffice']]))->assertNotFound();
+    $this->get(route('owner.companies.branches.show', ['company' => $other['company'], 'branch' => $other['headOffice']]))->assertForbidden();
 
-    $this->post(route('owner.branches.update', ['branch' => $other['headOffice']]), [
+    $this->post(route('owner.companies.branches.update', ['company' => $companyA, 'branch' => $other['headOffice']]), [
         'name' => 'Cross rename',
         'remark' => 'Cross company',
+        'is_head_office' => true,
+        'gst_mode' => 'inherit_company',
     ])->assertNotFound();
+    $this->post(route('owner.companies.branches.update', ['company' => $other['company'], 'branch' => $other['headOffice']]), [
+        'name' => 'Cross owner rename',
+        'remark' => 'Cross owner',
+        'is_head_office' => true,
+        'gst_mode' => 'inherit_company',
+    ])->assertForbidden();
+
+    expect($other['headOffice']->fresh()->name)->toBe('Head Office');
 });
 
 test('owner branch administration service allows create without remark and rejects deactivated companies', function () {

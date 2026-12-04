@@ -7,7 +7,9 @@ use App\Domains\Company\Enums\TaxLiability;
 use App\Models\Branch;
 use App\Models\State;
 use App\Models\User;
+use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\IndiaGeographySeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
@@ -59,9 +61,8 @@ test('owner can update branch profile including geography and gst mode', functio
     $city = $state->cities()->where('is_active', true)->firstOrFail();
 
     loginOwnerProfileCustomer($owner);
-    enterManagementCompany($company)->assertRedirect();
 
-    $this->post(route('owner.branches.update', ['branch' => $branch]), [
+    $this->post(route('owner.companies.branches.update', ['company' => $company, 'branch' => $branch]), [
         'name' => 'Ops Branch Updated',
         'remark' => 'Complete profile',
         'contact_number' => '9876543210',
@@ -74,7 +75,19 @@ test('owner can update branch profile including geography and gst mode', functio
         'gst_registration_type' => GstRegistrationType::Regular->value,
         'tax_liability' => TaxLiability::Fcm->value,
         'gstin' => '27AAAAA0000A1Z5',
-    ])->assertRedirect(route('owner.branches.show', ['branch' => $branch]));
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('owner.companies.branches.show', ['company' => $company, 'branch' => $branch]));
+
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
+
+    $this->get(route('owner.companies.branches.show', ['company' => $company, 'branch' => $branch]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/branches/show')
+            ->where('branch.name', 'Ops Branch Updated')
+            ->where('branch.gst_mode', 'independent')
+            ->where('branch.gstin', '27AAAAA0000A1Z5'));
 
     $branch->refresh();
 
@@ -86,5 +99,12 @@ test('owner can update branch profile including geography and gst mode', functio
         ->and($branch->state)->toBe($state->name)
         ->and($branch->city)->toBe($city->name)
         ->and($branch->gst_mode)->toBe(BranchGstMode::Independent)
-        ->and($branch->gstin)->toBe('27AAAAA0000A1Z5');
+        ->and($branch->gst_registration_type)->toBe(GstRegistrationType::Regular)
+        ->and($branch->tax_liability)->toBe(TaxLiability::Fcm)
+        ->and($branch->gstin)->toBe('27AAAAA0000A1Z5')
+        ->and(AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('subject_type', Branch::class)
+            ->where('subject_id', $branch->id)
+            ->exists())->toBeTrue();
 });

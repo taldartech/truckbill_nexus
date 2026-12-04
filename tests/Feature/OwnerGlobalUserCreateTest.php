@@ -5,6 +5,7 @@ use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
@@ -120,11 +121,36 @@ test('company row action urls use filtered global registers without session', fu
 
     loginOwnerForUserCreate($owner);
 
+    $usersUrl = internalRoute('owner.users.all', ['company' => $company->id]);
+    $branchesUrl = internalRoute('owner.branches.all', ['company' => $company->id]);
+    $auditUrl = internalRoute('owner.audit.all', ['company' => $company->id]);
+    $subscriptionUrl = internalRoute('owner.companies.subscription', ['company' => $company]);
+
     $this->get(route('owner.companies.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('companies.data.0.urls.users', internalRoute('owner.users.all', ['company' => $company->id]))
-            ->where('companies.data.0.urls.branches', internalRoute('owner.branches.all', ['company' => $company->id]))
-            ->where('companies.data.0.urls.audit', internalRoute('owner.audit.all', ['company' => $company->id]))
-            ->where('companies.data.0.urls.subscription', internalRoute('owner.subscriptions.index', ['company' => $company->id])));
+            ->where('companies.data.0.urls.users', $usersUrl)
+            ->where('companies.data.0.urls.branches', $branchesUrl)
+            ->where('companies.data.0.urls.audit', $auditUrl)
+            ->where('companies.data.0.urls.subscription', $subscriptionUrl));
+
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
+
+    $this->get($usersUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/users/all'));
+
+    $this->get($branchesUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/branches/all'));
+
+    $this->get($auditUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/audit/all'));
+
+    $this->get($subscriptionUrl)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/subscription/overview')
+            ->where('company.id', $company->id));
 });
