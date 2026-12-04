@@ -23,6 +23,7 @@ use App\Models\TripExpense;
 use App\Models\Vehicle;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContextHolder;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Database\Seeders\TdsReferenceRulesSeeder;
@@ -245,17 +246,20 @@ test('ownfleet bilty creates and edits atomic trip planning without planning-bud
 
     expect(Route::has('branch.trips.store-from-lr'))->toBeFalse();
 
+    $today = tripCompanyToday($ctx);
+    $nextDay = CarbonImmutable::parse($today)->addDay()->toDateString();
+
     biltyHttpAs($ctx['member'], $ctx);
-    $this->post(route('branch.lorry-receipts.store'), [
+    $response = $this->post(route('branch.lorry-receipts.store'), [
         'form_mode' => 'truck',
         'vehicle_id' => $ctx['vehicle']->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => $today,
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'billing_customer_party_id' => $customer->id,
         'trip_type' => 'multi_point',
-        'start_at' => '2026-12-01 08:30:00',
-        'expected_end_at' => '2026-12-02 18:00:00',
+        'start_at' => "{$today} 08:30:00",
+        'expected_end_at' => "{$nextDay} 18:00:00",
         'planned_starting_odometer' => '15420.5',
         'expected_distance' => '320.0',
         'planned_diesel_liters' => '80.00',
@@ -266,7 +270,7 @@ test('ownfleet bilty creates and edits atomic trip planning without planning-bud
         'multi_point_pickups' => [[
             'station_id' => $ctx['fromStation']->id,
             'weight' => '1000',
-            'pickup_date' => '2026-12-01',
+            'pickup_date' => $today,
         ]],
         'multi_point_drops' => [[
             'station_id' => $ctx['toStation']->id,
@@ -281,7 +285,9 @@ test('ownfleet bilty creates and edits atomic trip planning without planning-bud
             'freight_rate_type' => FreightRateType::PerChargedWeight->value,
             'freight_rate' => 3000,
         ]],
-    ])->assertRedirect();
+    ]);
+    $response->assertSessionHasNoErrors()->assertRedirect();
+    expect($response->headers->get('Location'))->toContain('/lorry-receipts/');
 
     $lr = LorryReceipt::query()->where('company_id', $ctx['company']->id)->latest('created_at')->firstOrFail();
     $trip = Trip::query()->where('lorry_receipt_id', $lr->id)->whereNull('deleted_at')->firstOrFail();
@@ -393,7 +399,7 @@ test('ownfleet bilty without vehicle primary driver requires explicit driver and
         'form_mode' => 'truck',
         'vehicle_id' => $unassignedTruck->id,
         'driver_party_id' => $ctx['substituteDriver']->id,
-        'lr_date' => now()->toDateString(),
+        'lr_date' => tripCompanyToday($ctx),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'billing_customer_party_id' => $customer->id,
@@ -412,6 +418,45 @@ test('ownfleet bilty without vehicle primary driver requires explicit driver and
     $lr = LorryReceipt::query()->where('vehicle_id', $unassignedTruck->id)->firstOrFail();
     expect($lr->driver_party_id)->toBe($ctx['substituteDriver']->id)
         ->and($lr->trip()->firstOrFail()->driver_party_id)->toBe($ctx['substituteDriver']->id);
+});
+
+test('ownfleet bilty rejects expected end date earlier than bilty date atomically without persisting partial records', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $customer = tripCreateBillingCustomer($ctx, 'AAECP7777Z');
+
+    $today = tripCompanyToday($ctx);
+    $earlierDate = CarbonImmutable::parse($today)->subDay()->toDateString();
+    $earlierStart = CarbonImmutable::parse($today)->subDays(2)->toDateString();
+
+    biltyHttpAs($ctx['member'], $ctx);
+    $this->from(route('branch.lorry-receipts.create'))
+        ->post(route('branch.lorry-receipts.store'), [
+            'form_mode' => 'truck',
+            'vehicle_id' => $ctx['vehicle']->id,
+            'lr_date' => $today,
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'billing_customer_party_id' => $customer->id,
+            'trip_type' => 'one_way',
+            'start_at' => "{$earlierStart} 08:30:00",
+            'expected_end_at' => "{$earlierDate} 18:00:00",
+            'goods' => [[
+                'goods_type_id' => $ctx['goodsType']->id,
+                'package_type_id' => $ctx['packageType']->id,
+                'goods_description' => 'Atomic rollback cargo',
+                'package_count' => 4,
+                'actual_weight' => 2500,
+                'charged_weight' => 2500,
+                'freight_rate_type' => FreightRateType::FixedAmount->value,
+                'freight_rate' => 9500,
+            ]],
+        ])
+        ->assertRedirect(route('branch.lorry-receipts.create'))
+        ->assertSessionHasErrors('expected_end_at');
+
+    expect(LorryReceipt::query()->where('company_id', $ctx['company']->id)->count())->toBe(0)
+        ->and(Trip::query()->where('company_id', $ctx['company']->id)->count())->toBe(0);
 });
 
 test('stage 2 unified bilty migration columns exist and down/up are reversible cleanly', function () {
