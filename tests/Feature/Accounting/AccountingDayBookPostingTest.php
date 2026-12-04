@@ -23,6 +23,7 @@ use App\Models\TransporterVoucher;
 use App\Models\TripExpense;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Database\Seeders\TdsReferenceRulesSeeder;
@@ -164,13 +165,14 @@ test('operational source events post balanced vouchers that the day book lists w
 
     $branchVoucherIds = collect($posted)->pluck('id')->sort()->values()->all();
     $today = tripCompanyToday($ctx);
+    $todayDate = CarbonImmutable::parse($today);
 
     expect(dayBookVoucherIds($ctx))->toBe($branchVoucherIds)
         ->and(dayBookVoucherIds($ctx))->not->toContain($otherBranchVoucher->id)
         ->and(dayBookVoucherIds($ctx, ['voucher_type' => 'receipt']))->toBe([$posted['receipt']->id])
         ->and(dayBookVoucherIds($ctx, ['from_date' => $today, 'to_date' => $today]))->toBe($branchVoucherIds)
-        ->and(dayBookVoucherIds($ctx, ['from_date' => now()->addDay()->toDateString()]))->toBe([])
-        ->and(dayBookVoucherIds($ctx, ['to_date' => now()->subDay()->toDateString()]))->toBe([]);
+        ->and(dayBookVoucherIds($ctx, ['from_date' => $todayDate->addDay()->toDateString()]))->toBe([])
+        ->and(dayBookVoucherIds($ctx, ['to_date' => $todayDate->subDay()->toDateString()]))->toBe([]);
 
     $currentYear = AccountingPeriod::query()
         ->where('company_id', $ctx['company']->id)

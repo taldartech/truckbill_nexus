@@ -69,7 +69,7 @@ test('broker invoice issue and payment post sales and receipt vouchers', functio
     $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr->id],
         'billing_customer_party_id' => $lr->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     $invoiceLink = AccountingPostingLink::query()
@@ -86,7 +86,7 @@ test('broker invoice issue and payment post sales and receipt vouchers', functio
     $payment = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     $paymentLink = AccountingPostingLink::query()
@@ -121,7 +121,7 @@ test('paid transporter voucher posts payment against transporter payable', funct
         'amount' => '1000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::Cash->value,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => tripCompanyToday($ctx),
     ]);
 
     expect($voucher->status)->toBe(VoucherStatus::InProgress)

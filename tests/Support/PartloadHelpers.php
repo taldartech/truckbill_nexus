@@ -105,7 +105,7 @@ if (! function_exists('partloadCreateBilty')) {
     {
         return app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
             'workflow_context' => LrWorkflowContext::Partload->value,
-            'lr_date' => now()->toDateString(),
+            'lr_date' => tripCompanyToday($ctx),
             'from_station_id' => $ctx['fromStation']->id,
             'to_station_id' => $ctx['toStation']->id,
             'billing_customer_party_id' => $ctx['customer']->id,

@@ -22,6 +22,7 @@ use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Database\Seeders\TdsReferenceRulesSeeder;
@@ -75,12 +76,12 @@ test('transport modules operate cleanly without accounting addon while accountin
     $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr->id],
         'billing_customer_party_id' => $lr->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
     app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
-        'payment_date' => now()->toDateString(),
+        'payment_date' => tripCompanyToday($ctx),
     ]);
 
     expect((string) $invoice->fresh()->balance_due)->toBe('0.00')
@@ -136,10 +137,11 @@ test('accounting addon auto-posts transport transactions, keeps platform subscri
 
     $hire = brokerCreateLorryHire($ctx);
     $lr = brokerDeliverLr($hire->lorryReceipt()->firstOrFail(), $ctx);
+    $today = tripCompanyToday($ctx);
     $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr->id],
         'billing_customer_party_id' => $lr->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => $today,
     ]);
 
     // Reconcile operational vs GL balances (Scenario 17)
@@ -161,7 +163,7 @@ test('accounting addon auto-posts transport transactions, keeps platform subscri
         ->and($drill['label'])->toBe('Broker Customer Invoice')
         ->and($drill['url'])->toContain($invoice->id);
 
-    $tbRows = app(AccountingWorkspaceService::class)->trialBalance($ctx['company'], now()->subYear()->toDateString(), now()->toDateString());
+    $tbRows = app(AccountingWorkspaceService::class)->trialBalance($ctx['company'], CarbonImmutable::parse($today)->subYear()->toDateString(), $today);
     $tbDebit = array_reduce($tbRows, fn (string $c, array $r): string => bcadd($c, $r['closing_debit'], 2), '0.00');
     $tbCredit = array_reduce($tbRows, fn (string $c, array $r): string => bcadd($c, $r['closing_credit'], 2), '0.00');
     expect($tbDebit)->toBe($tbCredit);
@@ -192,12 +194,14 @@ test('existing company accounting cutover prevents double recognition and expiry
         PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
     ]);
 
+    $today = tripCompanyToday($ctx);
+    $todayDate = CarbonImmutable::parse($today);
     $hire = brokerCreateLorryHire($ctx);
     $lr1 = brokerDeliverLr($hire->lorryReceipt()->firstOrFail(), $ctx);
     $preInvoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr1->id],
         'billing_customer_party_id' => $lr1->billing_customer_party_id,
-        'invoice_date' => now()->subDays(5)->toDateString(),
+        'invoice_date' => $todayDate->subDays(5)->toDateString(),
     ]);
 
     expect(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(0);
@@ -225,10 +229,10 @@ test('existing company accounting cutover prevents double recognition and expiry
     expect((float) $detected['customer_receivables'])->toBe((float) $preInvoice->balance_due)
         ->and((float) $detected['transporter_payables'])->toBe((float) $hire->freight_total);
 
-    $dryRun = $lifecycle->dryRunCutover($ctx['company'], $detected['suggested_lines'], now()->subDay()->toDateString());
+    $dryRun = $lifecycle->dryRunCutover($ctx['company'], $detected['suggested_lines'], $todayDate->subDay()->toDateString());
     expect($dryRun['balanced'])->toBeTrue();
 
-    $cutover = $lifecycle->activateCutover($ctx['company'], $ctx['owner'], $detected['suggested_lines'], $ctx['branch'], now()->subDay()->toDateString());
+    $cutover = $lifecycle->activateCutover($ctx['company'], $ctx['owner'], $detected['suggested_lines'], $ctx['branch'], $todayDate->subDay()->toDateString());
     expect($cutover['voucher'])->not->toBeNull()
         ->and($cutover['state']->opening_voucher_id)->toBe($cutover['voucher']->id);
 
@@ -238,7 +242,7 @@ test('existing company accounting cutover prevents double recognition and expiry
     $activeInvoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_ids' => [$lr2->id],
         'billing_customer_party_id' => $lr2->billing_customer_party_id,
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => $today,
     ]);
     expect(AccountingPostingLink::query()->where('source_id', $activeInvoice->id)->where('status', AccountingPostingStatus::Posted->value)->exists())->toBeTrue();
 
@@ -249,7 +253,6 @@ test('existing company accounting cutover prevents double recognition and expiry
     expect(AccountingActivationState::query()->where('company_id', $ctx['company']->id)->firstOrFail()->last_expired_at)->not->toBeNull();
 
     // Historical GL reports remain readable, manual voucher creation is blocked, and new unrelated ops do NOT auto-post.
-    $today = now($ctx['company']->timezone ?: 'Asia/Kolkata')->toDateString();
     $postCountBeforeExpiry = AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count();
     $hire3 = brokerCreateLorryHire($ctx);
     $lr3 = brokerDeliverLr($hire3->lorryReceipt()->firstOrFail(), $ctx);

@@ -82,7 +82,7 @@ if (! function_exists('brokerDeliverLr')) {
             ]);
         } else {
             $delivery->recordDelivery($lr->fresh(), $ctx['member'], [
-                'delivery_date' => now()->toDateString(),
+                'delivery_date' => tripCompanyToday($ctx),
             ]);
         }
 
@@ -175,7 +175,7 @@ if (! function_exists('brokerCreateBrokerLrOnVehicle')) {
             'workflow_context' => LrWorkflowContext::Broker->value,
             'vehicle_id' => $vehicle->id,
             'number_mode' => 'auto',
-            'lr_date' => now()->toDateString(),
+            'lr_date' => tripCompanyToday($ctx),
             'from_text' => 'Mumbai',
             'to_text' => 'Pune',
             'consignor_party_id' => $consignor->id,
@@ -367,7 +367,7 @@ if (! function_exists('brokerCreateBrokerLr')) {
             'workflow_context' => LrWorkflowContext::Broker->value,
             'vehicle_id' => $market['vehicle']->id,
             'number_mode' => 'auto',
-            'lr_date' => now()->toDateString(),
+            'lr_date' => tripCompanyToday($ctx),
             'from_text' => 'Mumbai',
             'to_text' => 'Pune',
             'consignor_party_id' => $consignor->id,

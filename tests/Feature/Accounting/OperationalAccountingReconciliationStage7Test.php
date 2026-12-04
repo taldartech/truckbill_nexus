@@ -314,7 +314,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
         'amount' => '2000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::Cash->value,
-        'voucher_date' => tripCompanyToday($ctx),
+        'voucher_date' => tripCompanyToday($brokerCtx),
     ]);
     $advVoucher = app(TransporterVoucherService::class)->transitionStatus($advVoucher, $brokerCtx['member'], VoucherStatus::InProgress);
     app(TransporterVoucherService::class)->transitionStatus(
@@ -346,13 +346,13 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
     app(BrokerAdjustmentService::class)->createDetention($hire->fresh(), $brokerCtx['member'], [
         'amount' => '350.00',
         'reason' => 'Loading detention',
-        'occurred_at' => tripCompanyToday($ctx),
+        'occurred_at' => tripCompanyToday($brokerCtx),
     ]);
     app(BrokerAdjustmentService::class)->createShortage($hire->fresh(), $brokerCtx['member'], [
         'quantity' => 1,
         'rate' => '150.00',
         'reason' => 'Minor shortage',
-        'occurred_at' => tripCompanyToday($ctx),
+        'occurred_at' => tripCompanyToday($brokerCtx),
     ]);
 
     $brokerRecon = app(AccountingReconciliationService::class)->reconcile($brokerCtx['company']);
@@ -368,7 +368,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
 
     $toPay = partloadCreateBilty($partloadCtx, PartloadFreightPaymentTerm::ToPay);
     $challan = app(PartloadChallanService::class)->create($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
-        'challan_date' => tripCompanyToday($ctx),
+        'challan_date' => tripCompanyToday($partloadCtx),
         'from_station_id' => $partloadCtx['fromStation']->id,
         'to_station_id' => $partloadCtx['toStation']->id,
         'vehicle_id' => $partloadCtx['vehicle']->id,
@@ -383,7 +383,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
     app(PartloadDeliveryReceiptService::class)->create($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
         'lorry_receipt_id' => $toPay->id,
         'partload_inward_line_id' => $inward->lines()->firstOrFail()->id,
-        'dr_date' => tripCompanyToday($ctx),
+        'dr_date' => tripCompanyToday($partloadCtx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $partloadCtx['customer']->id,
         'freight' => 1800,

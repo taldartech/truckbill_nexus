@@ -74,7 +74,7 @@ test('unallocated customer receipts credit advances and allocated receipts credi
     $cash = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Cash')->firstOrFail();
     $receivables = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Customer Receivables')->firstOrFail();
     $posting = app(VoucherPostingService::class);
-    $date = now()->toDateString();
+    $date = tripCompanyToday($ctx);
 
     $onAccount = $posting->postManual($ctx['company'], $ctx['member'], [
         'voucher_type' => AccountingVoucherType::Receipt,
@@ -189,7 +189,7 @@ test('transporter and driver advance ledgers are not retargeted to customer adva
     $transporter = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Transporter Advances')->firstOrFail();
     $driver = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Driver Advances')->firstOrFail();
     $posting = app(VoucherPostingService::class);
-    $date = now()->toDateString();
+    $date = tripCompanyToday($ctx);
 
     $paid = $posting->postManual($ctx['company'], $ctx['member'], [
         'voucher_type' => AccountingVoucherType::Payment,
