@@ -86,6 +86,14 @@ class CompanyMembership extends Model
         return $this->hasMany(BranchAssignment::class);
     }
 
+    /**
+     * @return HasMany<BranchRoleAssignment, $this>
+     */
+    public function roleAssignments(): HasMany
+    {
+        return $this->hasMany(BranchRoleAssignment::class);
+    }
+
     public function restore(): bool
     {
         throw new CompanyDomainException('Membership restoration is prohibited (DEC-003).');

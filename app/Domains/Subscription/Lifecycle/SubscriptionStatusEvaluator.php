@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * Derives effective subscription lifecycle status from persisted facts.
@@ -37,13 +38,6 @@ final class SubscriptionStatusEvaluator
     public function evaluate(Company $company): array
     {
         $now = $this->clock->now();
-        $notes = [];
-        $adminActive = $company->isActive();
-
-        if (! $adminActive) {
-            $notes[] = 'Company administrative status is deactivated; subscription term is not paused.';
-        }
-
         $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
 
         // Active paid contracts take precedence so stale/abandoned draft or pending_payment
@@ -59,7 +53,13 @@ final class SubscriptionStatusEvaluator
             ->first();
 
         if ($activeSubscription !== null) {
-            $activeDecision = $this->evaluateActiveSubscription($activeSubscription, $now, $adminActive, $trial, $notes);
+            $activeDecision = $this->evaluateActiveSubscription(
+                $activeSubscription,
+                $now,
+                $company->isActive(),
+                $trial,
+                $company->isActive() ? [] : ['Company administrative status is deactivated; subscription term is not paused.'],
+            );
             if (in_array($activeDecision['status'], [
                 SubscriptionLifecycleStatus::Active,
                 SubscriptionLifecycleStatus::PaidGrace,
@@ -75,6 +75,144 @@ final class SubscriptionStatusEvaluator
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->first();
+            $nonActiveList = $newerNonActive !== null ? collect([$newerNonActive]) : collect();
+        } else {
+            $latestNonActive = CompanySubscription::query()
+                ->where('company_id', $company->id)
+                ->whereIn('status', ['draft', 'pending_payment', 'cancelled'])
+                ->whereNull('deleted_at')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->first();
+            $nonActiveList = $latestNonActive !== null ? collect([$latestNonActive]) : collect();
+        }
+
+        return $this->evaluateFromPreloaded(
+            $company,
+            $trial,
+            $activeSubscription,
+            $nonActiveList,
+            $now,
+        );
+    }
+
+    /**
+     * Batch-evaluate lifecycle status and latest active subscription (with items) for N companies.
+     *
+     * @param  Collection<int, Company>  $companies
+     * @return array<string, array{
+     *     lifecycle: array{
+     *         status: SubscriptionLifecycleStatus,
+     *         company_admin_active: bool,
+     *         trial_ends_at: ?string,
+     *         paid_through_date: ?string,
+     *         grace_ends_on: ?string,
+     *         cancellation_effective_on: ?string,
+     *         notes: list<string>
+     *     },
+     *     active_subscription: ?CompanySubscription
+     * }>
+     */
+    public function evaluateBatch(Collection $companies): array
+    {
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $now = $this->clock->now();
+        $companyIds = $companies->pluck('id')->all();
+
+        $trials = CompanySubscriptionTrial::query()
+            ->whereIn('company_id', $companyIds)
+            ->get()
+            ->keyBy('company_id');
+
+        $activeByCompany = CompanySubscription::query()
+            ->whereIn('company_id', $companyIds)
+            ->where('status', 'active')
+            ->whereNull('deleted_at')
+            ->with('items')
+            ->orderByRaw('CASE WHEN activated_at IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('activated_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('company_id')
+            ->map(fn (Collection $group): ?CompanySubscription => $group->first());
+
+        $nonActivesByCompany = CompanySubscription::query()
+            ->whereIn('company_id', $companyIds)
+            ->whereIn('status', ['draft', 'pending_payment', 'cancelled'])
+            ->whereNull('deleted_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('company_id');
+
+        $results = [];
+        foreach ($companies as $company) {
+            /** @var CompanySubscriptionTrial|null $trial */
+            $trial = $trials->get($company->id);
+            /** @var CompanySubscription|null $active */
+            $active = $activeByCompany->get($company->id);
+            /** @var Collection<int, CompanySubscription> $nonActives */
+            $nonActives = $nonActivesByCompany->get($company->id, collect());
+
+            $results[$company->id] = [
+                'lifecycle' => $this->evaluateFromPreloaded(
+                    $company,
+                    $trial,
+                    $active,
+                    $nonActives,
+                    $now,
+                ),
+                'active_subscription' => $active,
+            ];
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  Collection<int, CompanySubscription>  $nonActiveSubscriptions
+     * @return array{
+     *     status: SubscriptionLifecycleStatus,
+     *     company_admin_active: bool,
+     *     trial_ends_at: ?string,
+     *     paid_through_date: ?string,
+     *     grace_ends_on: ?string,
+     *     cancellation_effective_on: ?string,
+     *     notes: list<string>
+     * }
+     */
+    private function evaluateFromPreloaded(
+        Company $company,
+        ?CompanySubscriptionTrial $trial,
+        ?CompanySubscription $activeSubscription,
+        Collection $nonActiveSubscriptions,
+        CarbonImmutable $now,
+    ): array {
+        $notes = [];
+        $adminActive = $company->isActive();
+
+        if (! $adminActive) {
+            $notes[] = 'Company administrative status is deactivated; subscription term is not paused.';
+        }
+
+        if ($activeSubscription !== null) {
+            $activeDecision = $this->evaluateActiveSubscription($activeSubscription, $now, $adminActive, $trial, $notes);
+            if (in_array($activeDecision['status'], [
+                SubscriptionLifecycleStatus::Active,
+                SubscriptionLifecycleStatus::PaidGrace,
+            ], true)) {
+                return $activeDecision;
+            }
+
+            $newerNonActive = $nonActiveSubscriptions->first(
+                fn (CompanySubscription $sub): bool => $sub->created_at !== null
+                    && $activeSubscription->created_at !== null
+                    && $sub->created_at->gt($activeSubscription->created_at),
+            );
 
             if ($newerNonActive === null) {
                 return $activeDecision;
@@ -82,13 +220,7 @@ final class SubscriptionStatusEvaluator
 
             $subscription = $newerNonActive;
         } else {
-            $subscription = CompanySubscription::query()
-                ->where('company_id', $company->id)
-                ->whereIn('status', ['draft', 'pending_payment', 'cancelled'])
-                ->whereNull('deleted_at')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id')
-                ->first();
+            $subscription = $nonActiveSubscriptions->first();
         }
 
         if ($subscription !== null && $subscription->status === 'cancelled') {

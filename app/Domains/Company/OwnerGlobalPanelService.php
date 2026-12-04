@@ -3,6 +3,7 @@
 namespace App\Domains\Company;
 
 use App\Domains\Company\Enums\DataVisibility;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Lifecycle\SubscriptionStatusEvaluator;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
@@ -101,11 +102,44 @@ final class OwnerGlobalPanelService
     }
 
     /**
+     * @param  Collection<int, Company>  $companies
+     * @return list<array<string, mixed>>
+     */
+    public function presentCompanyRows(Collection $companies, User $user): array
+    {
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $batch = $this->subscriptions->evaluateBatch($companies);
+
+        return array_values($companies->map(
+            fn (Company $company): array => $this->formatCompanyRow(
+                $company,
+                $user,
+                $batch[$company->id]['lifecycle'] ?? $this->subscriptions->evaluate($company),
+            ),
+        )->all());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function presentCompanyRow(Company $company, User $user): array
     {
-        $lifecycle = $this->subscriptions->evaluate($company);
+        return $this->formatCompanyRow(
+            $company,
+            $user,
+            $this->subscriptions->evaluate($company),
+        );
+    }
+
+    /**
+     * @param  array{status: SubscriptionLifecycleStatus, trial_ends_at: ?string}  $lifecycle
+     * @return array<string, mixed>
+     */
+    private function formatCompanyRow(Company $company, User $user, array $lifecycle): array
+    {
         $canAccess = $this->access->canAccessOwnerPanel($user, $company);
 
         return [
@@ -173,11 +207,14 @@ final class OwnerGlobalPanelService
         $activeSubscriptions = 0;
         $trialOrAttention = 0;
         $attention = [];
-        $companyRows = [];
+        $companyRows = $this->presentCompanyRows($companies, $user);
+        $companiesById = $companies->keyBy('id');
 
-        foreach ($companies as $company) {
-            $row = $this->presentCompanyRow($company, $user);
-            $companyRows[] = $row;
+        foreach ($companyRows as $row) {
+            $company = $companiesById->get((string) $row['id']);
+            if ($company === null) {
+                continue;
+            }
             $status = $row['subscription_status'];
             if (in_array($status, ['active', 'trial'], true)) {
                 $activeSubscriptions++;
@@ -233,6 +270,9 @@ final class OwnerGlobalPanelService
                 'branchAssignments' => fn ($builder) => $builder
                     ->whereNull('deactivated_at')
                     ->with('branch:id,name'),
+                'roleAssignments' => fn ($builder) => $builder
+                    ->whereNull('deactivated_at')
+                    ->with('role:id,name'),
             ])
             ->whereIn('company_id', $ownedCompanyIds);
 
@@ -272,11 +312,15 @@ final class OwnerGlobalPanelService
             ->values()
             ->all();
 
-        $roleNames = BranchRoleAssignment::query()
-            ->where('company_membership_id', $membership->id)
-            ->whereNull('deactivated_at')
-            ->with('role:id,name')
-            ->get()
+        $roleAssignments = $membership->relationLoaded('roleAssignments')
+            ? $membership->roleAssignments
+            : BranchRoleAssignment::query()
+                ->where('company_membership_id', $membership->id)
+                ->whereNull('deactivated_at')
+                ->with('role:id,name')
+                ->get();
+
+        $roleNames = $roleAssignments
             ->map(fn (BranchRoleAssignment $assignment): ?string => $assignment->role?->name)
             ->filter()
             ->unique()
@@ -559,20 +603,68 @@ final class OwnerGlobalPanelService
     }
 
     /**
+     * @param  Collection<int, Company>  $companies
+     * @return list<array<string, mixed>>
+     */
+    public function presentSubscriptionRows(Collection $companies): array
+    {
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $batch = $this->subscriptions->evaluateBatch($companies);
+
+        return array_values($companies->map(function (Company $company) use ($batch): array {
+            $entry = $batch[$company->id] ?? null;
+
+            return $this->formatSubscriptionRow(
+                $company,
+                $entry['lifecycle'] ?? $this->subscriptions->evaluate($company),
+                $entry !== null ? $entry['active_subscription'] : $this->latestActiveSubscription($company),
+            );
+        })->all());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function presentSubscriptionRow(Company $company): array
     {
-        $lifecycle = $this->subscriptions->evaluate($company);
+        return $this->formatSubscriptionRow(
+            $company,
+            $this->subscriptions->evaluate($company),
+            $this->latestActiveSubscription($company),
+        );
+    }
 
-        $activeSubscription = CompanySubscription::query()
+    private function latestActiveSubscription(Company $company): ?CompanySubscription
+    {
+        return CompanySubscription::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
             ->whereNull('deleted_at')
             ->with('items')
+            ->orderByRaw('CASE WHEN activated_at IS NULL THEN 1 ELSE 0 END')
             ->orderByDesc('activated_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
+    }
 
+    /**
+     * @param  array{
+     *     status: SubscriptionLifecycleStatus,
+     *     trial_ends_at: ?string,
+     *     paid_through_date: ?string,
+     *     notes: list<string>
+     * }  $lifecycle
+     * @return array<string, mixed>
+     */
+    private function formatSubscriptionRow(
+        Company $company,
+        array $lifecycle,
+        ?CompanySubscription $activeSubscription,
+    ): array {
         $activeModules = $activeSubscription === null
             ? []
             : $activeSubscription->items

@@ -7,7 +7,6 @@ use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Branch;
-use App\Models\BranchAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
@@ -139,6 +138,200 @@ final class CompanyCapacityService
     }
 
     /**
+     * @return array{0: int, 1: int}
+     */
+    public function purchasedCapacityFromSubscription(?CompanySubscription $active): array
+    {
+        if ($active === null) {
+            return [0, 0];
+        }
+
+        $raw = $active->getAttribute('pricing_breakdown');
+        $breakdown = is_array($raw) ? $raw : [];
+
+        $branches = (int) ($breakdown['purchased_branches'] ?? $breakdown['extra_branches'] ?? 0);
+        $seats = (int) ($breakdown['purchased_seats'] ?? $breakdown['extra_seats'] ?? 0);
+
+        return [max(0, $branches), max(0, $seats)];
+    }
+
+    /**
+     * Batch-evaluate active capacity for multiple companies using purchased extras from
+     * each company's active paid subscription breakdown.
+     *
+     * @param  Collection<int, Company>  $companies
+     * @return array<string, array{
+     *     included_branches: int,
+     *     seats_per_included_branch: int,
+     *     included_seats: int,
+     *     purchased_branches: int,
+     *     purchased_seats: int,
+     *     branch_limit: int,
+     *     seat_limit: int,
+     *     vehicle_limit: int|null,
+     *     branches_unlimited: bool,
+     *     seats_unlimited: bool,
+     *     storage_unlimited: bool,
+     *     vehicles_unlimited: bool,
+     *     owner_is_billable_seat: bool,
+     *     used_branches: int,
+     *     used_billable_seats: int,
+     *     used_vehicles: int,
+     *     used_own_vehicles: int,
+     *     available_branch_slots: int,
+     *     available_seat_slots: int,
+     *     available_user_capacity: int,
+     *     available_vehicle_slots: int|null,
+     *     pending_note: string
+     * }>
+     */
+    public function evaluateBatch(Collection $companies): array
+    {
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $now = CarbonImmutable::instance($this->clock->now());
+        $companyIds = $companies->pluck('id')->all();
+
+        $activeByCompany = CompanySubscription::query()
+            ->whereIn('company_id', $companyIds)
+            ->where('status', 'active')
+            ->whereNotNull('activated_at')
+            ->whereNull('deleted_at')
+            ->with(['items.addon'])
+            ->orderByDesc('activated_at')
+            ->get()
+            ->groupBy('company_id')
+            ->map(fn (Collection $group): ?CompanySubscription => $group->first());
+
+        $branchCounts = Branch::query()
+            ->whereIn('company_id', $companyIds)
+            ->whereNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->selectRaw('company_id, COUNT(*) as cnt')
+            ->groupBy('company_id')
+            ->pluck('cnt', 'company_id');
+
+        $seatMembershipsByCompany = CompanyMembership::query()
+            ->whereIn('company_id', $companyIds)
+            ->whereNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->whereHas('user', fn ($q) => $q->whereNull('deactivated_at')->whereNull('deleted_at'))
+            ->whereHas('branchAssignments', fn ($q) => $q->whereNull('deactivated_at')->whereNull('deleted_at'))
+            ->get(['company_id', 'user_id'])
+            ->groupBy('company_id');
+
+        $vehicleRowsByCompany = Vehicle::query()
+            ->whereIn('company_id', $companyIds)
+            ->whereNull('deleted_at')
+            ->selectRaw('company_id, COUNT(*) as total_count, COALESCE(SUM(CASE WHEN ownership = ? THEN 1 ELSE 0 END), 0) as own_count', ['own'])
+            ->groupBy('company_id')
+            ->get()
+            ->keyBy('company_id');
+
+        $neededCatalogueIds = [];
+        $neededPlanIds = [];
+        $needsLiveCatalogue = false;
+        $needsDefaultOwnerBillable = false;
+
+        foreach ($companies as $company) {
+            /** @var CompanySubscription|null $active */
+            $active = $activeByCompany->get($company->id);
+            $snapshot = $active !== null && is_array($active->contract_snapshot) ? $active->contract_snapshot : null;
+            $snapshotCap = is_array($snapshot['included_capacity'] ?? null) ? $snapshot['included_capacity'] : null;
+            $snapshotTerms = is_array($snapshot['lifecycle_terms'] ?? null) ? $snapshot['lifecycle_terms'] : null;
+
+            if (! isset($snapshotTerms['owner_is_billable_seat'])) {
+                $needsDefaultOwnerBillable = true;
+            }
+
+            if ($snapshotCap === null) {
+                if ($active !== null && $active->catalogue_version_id !== '') {
+                    $neededCatalogueIds[$active->catalogue_version_id] = true;
+                } else {
+                    $needsLiveCatalogue = true;
+                }
+
+                if ($active !== null) {
+                    foreach ($active->items as $item) {
+                        if ($item->item_type === 'plan' && filled($item->plan_id)) {
+                            $neededPlanIds[(string) $item->plan_id] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        $cataloguesById = $neededCatalogueIds !== []
+            ? SubscriptionCatalogueVersion::query()->whereIn('id', array_keys($neededCatalogueIds))->get()->keyBy('id')
+            : collect();
+        $liveCatalogue = $needsLiveCatalogue ? $this->catalogueResolver->resolveLive($now) : null;
+        $plansById = $neededPlanIds !== []
+            ? SubscriptionPlan::query()->whereIn('id', array_keys($neededPlanIds))->get()->keyBy('id')
+            : collect();
+        $defaultOwnerBillable = $needsDefaultOwnerBillable ? $this->policies->ownerIsBillableSeat() : false;
+
+        $results = [];
+        foreach ($companies as $company) {
+            /** @var CompanySubscription|null $active */
+            $active = $activeByCompany->get($company->id);
+            [$extraBranches, $extraSeats] = $this->purchasedCapacityFromSubscription($active);
+            $snapshot = $active !== null && is_array($active->contract_snapshot) ? $active->contract_snapshot : null;
+            $snapshotCap = is_array($snapshot['included_capacity'] ?? null) ? $snapshot['included_capacity'] : null;
+            $snapshotTerms = is_array($snapshot['lifecycle_terms'] ?? null) ? $snapshot['lifecycle_terms'] : null;
+
+            if ($snapshotCap !== null) {
+                $resolved = $this->resolvedFromSnapshot($snapshotCap);
+            } else {
+                $catalogue = ($active !== null && $active->catalogue_version_id !== '')
+                    ? ($cataloguesById->get($active->catalogue_version_id) ?? $liveCatalogue)
+                    : $liveCatalogue;
+                $plans = $active === null
+                    ? collect()
+                    : $active->items
+                        ->where('item_type', 'plan')
+                        ->map(fn ($item): ?SubscriptionPlan => filled($item->plan_id) ? $plansById->get((string) $item->plan_id) : null)
+                        ->filter()
+                        ->values();
+
+                $resolved = $this->capacityResolver->resolve($catalogue, $plans, $now);
+            }
+
+            $ownerBillable = isset($snapshotTerms['owner_is_billable_seat'])
+                ? (bool) $snapshotTerms['owner_is_billable_seat']
+                : $defaultOwnerBillable;
+
+            $usedBranches = (int) ($branchCounts->get($company->id) ?? 0);
+            /** @var Collection<int, CompanyMembership> $seatRows */
+            $seatRows = $seatMembershipsByCompany->get($company->id, collect());
+            $billableSeats = $ownerBillable
+                ? $seatRows->count()
+                : $seatRows->filter(
+                    fn (CompanyMembership $membership): bool => (int) $membership->user_id !== (int) $company->owner_user_id,
+                )->count();
+
+            $vehicleRow = $vehicleRowsByCompany->get($company->id);
+            $usedVehicles = (int) ($vehicleRow?->getAttribute('total_count') ?? 0);
+            $usedOwnVehicles = (int) ($vehicleRow?->getAttribute('own_count') ?? 0);
+
+            $results[$company->id] = $this->buildEvaluationPayload(
+                active: $active,
+                resolved: $resolved,
+                ownerBillable: $ownerBillable,
+                extraPurchasedBranches: $extraBranches,
+                extraPurchasedSeats: $extraSeats,
+                usedBranches: $usedBranches,
+                billableSeats: $billableSeats,
+                usedVehicles: $usedVehicles,
+                usedOwnVehicles: $usedOwnVehicles,
+            );
+        }
+
+        return $results;
+    }
+
+    /**
      * @return array{
      *     included_branches: int,
      *     seats_per_included_branch: int,
@@ -172,17 +365,7 @@ final class CompanyCapacityService
         $snapshotTerms = is_array($snapshot['lifecycle_terms'] ?? null) ? $snapshot['lifecycle_terms'] : null;
 
         if ($snapshotCap !== null) {
-            $resolved = [
-                'included_branches' => (int) ($snapshotCap['included_branches'] ?? 0),
-                'branches_unlimited' => (bool) ($snapshotCap['branches_unlimited'] ?? false),
-                'included_seats' => (int) ($snapshotCap['included_seats'] ?? 0),
-                'seats_unlimited' => (bool) ($snapshotCap['seats_unlimited'] ?? false),
-                'seats_per_included_branch' => (int) ($snapshotCap['seats_per_included_branch'] ?? 3),
-                'included_storage_bytes' => (int) ($snapshotCap['included_storage_bytes'] ?? 0),
-                'storage_unlimited' => (bool) ($snapshotCap['storage_unlimited'] ?? false),
-                'ownfleet_vehicles' => isset($snapshotCap['ownfleet_vehicles']) ? (int) $snapshotCap['ownfleet_vehicles'] : null,
-                'vehicles_unlimited' => (bool) ($snapshotCap['vehicles_unlimited'] ?? false),
-            ];
+            $resolved = $this->resolvedFromSnapshot($snapshotCap);
         } else {
             $catalogue = $this->resolveCatalogueForSubscription($active);
             $plans = $this->resolvePlansForSubscription($active);
@@ -193,14 +376,9 @@ final class CompanyCapacityService
             );
         }
 
-        $includedBranches = $resolved['included_branches'];
-        $includedSeats = $resolved['included_seats'];
-        $seatsPerBranch = $resolved['seats_per_included_branch'];
         $ownerBillable = isset($snapshotTerms['owner_is_billable_seat'])
             ? (bool) $snapshotTerms['owner_is_billable_seat']
             : $this->policies->ownerIsBillableSeat();
-        $purchasedBranches = max(0, $extraPurchasedBranches);
-        $purchasedSeats = max(0, $extraPurchasedSeats);
 
         $usedBranches = Branch::query()
             ->where('company_id', $company->id)
@@ -208,34 +386,122 @@ final class CompanyCapacityService
             ->whereNull('deleted_at')
             ->count();
 
-        $memberships = CompanyMembership::query()
+        $billableSeatQuery = CompanyMembership::query()
             ->where('company_id', $company->id)
             ->whereNull('deactivated_at')
             ->whereNull('deleted_at')
             ->whereHas('user', fn ($q) => $q->whereNull('deactivated_at')->whereNull('deleted_at'))
-            ->get();
+            ->whereHas('branchAssignments', fn ($q) => $q->whereNull('deactivated_at')->whereNull('deleted_at'));
 
-        $billableSeats = 0;
-        foreach ($memberships as $membership) {
-            if (! $ownerBillable && (int) $membership->user_id === (int) $company->owner_user_id) {
-                continue;
-            }
-            $hasBranchSeat = BranchAssignment::query()
-                ->where('company_membership_id', $membership->id)
-                ->whereNull('deactivated_at')
-                ->whereNull('deleted_at')
-                ->exists();
-            if ($hasBranchSeat) {
-                $billableSeats++;
-            }
+        if (! $ownerBillable) {
+            $billableSeatQuery->where('user_id', '!=', (int) $company->owner_user_id);
         }
 
-        $usedVehicles = Vehicle::query()->where('company_id', $company->id)->whereNull('deleted_at')->count();
-        $usedOwnVehicles = Vehicle::query()
+        $billableSeats = $billableSeatQuery->count();
+
+        $vehicleCounts = Vehicle::query()
             ->where('company_id', $company->id)
-            ->where('ownership', 'own')
             ->whereNull('deleted_at')
-            ->count();
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(CASE WHEN ownership = ? THEN 1 ELSE 0 END), 0) as own_count', ['own'])
+            ->first();
+        $usedVehicles = (int) ($vehicleCounts?->getAttribute('total_count') ?? 0);
+        $usedOwnVehicles = (int) ($vehicleCounts?->getAttribute('own_count') ?? 0);
+
+        return $this->buildEvaluationPayload(
+            active: $active,
+            resolved: $resolved,
+            ownerBillable: $ownerBillable,
+            extraPurchasedBranches: $extraPurchasedBranches,
+            extraPurchasedSeats: $extraPurchasedSeats,
+            usedBranches: $usedBranches,
+            billableSeats: $billableSeats,
+            usedVehicles: $usedVehicles,
+            usedOwnVehicles: $usedOwnVehicles,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshotCap
+     * @return array{
+     *     included_branches: int,
+     *     branches_unlimited: bool,
+     *     included_seats: int,
+     *     seats_unlimited: bool,
+     *     seats_per_included_branch: int,
+     *     included_storage_bytes: int,
+     *     storage_unlimited: bool,
+     *     ownfleet_vehicles: int|null,
+     *     vehicles_unlimited: bool
+     * }
+     */
+    private function resolvedFromSnapshot(array $snapshotCap): array
+    {
+        return [
+            'included_branches' => (int) ($snapshotCap['included_branches'] ?? 0),
+            'branches_unlimited' => (bool) ($snapshotCap['branches_unlimited'] ?? false),
+            'included_seats' => (int) ($snapshotCap['included_seats'] ?? 0),
+            'seats_unlimited' => (bool) ($snapshotCap['seats_unlimited'] ?? false),
+            'seats_per_included_branch' => (int) ($snapshotCap['seats_per_included_branch'] ?? 3),
+            'included_storage_bytes' => (int) ($snapshotCap['included_storage_bytes'] ?? 0),
+            'storage_unlimited' => (bool) ($snapshotCap['storage_unlimited'] ?? false),
+            'ownfleet_vehicles' => isset($snapshotCap['ownfleet_vehicles']) ? (int) $snapshotCap['ownfleet_vehicles'] : null,
+            'vehicles_unlimited' => (bool) ($snapshotCap['vehicles_unlimited'] ?? false),
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     included_branches: int,
+     *     branches_unlimited: bool,
+     *     included_seats: int,
+     *     seats_unlimited: bool,
+     *     seats_per_included_branch: int,
+     *     included_storage_bytes: int,
+     *     storage_unlimited: bool,
+     *     ownfleet_vehicles: int|null,
+     *     vehicles_unlimited: bool
+     * }  $resolved
+     * @return array{
+     *     included_branches: int,
+     *     seats_per_included_branch: int,
+     *     included_seats: int,
+     *     purchased_branches: int,
+     *     purchased_seats: int,
+     *     branch_limit: int,
+     *     seat_limit: int,
+     *     vehicle_limit: int|null,
+     *     branches_unlimited: bool,
+     *     seats_unlimited: bool,
+     *     storage_unlimited: bool,
+     *     vehicles_unlimited: bool,
+     *     owner_is_billable_seat: bool,
+     *     used_branches: int,
+     *     used_billable_seats: int,
+     *     used_vehicles: int,
+     *     used_own_vehicles: int,
+     *     available_branch_slots: int,
+     *     available_seat_slots: int,
+     *     available_user_capacity: int,
+     *     available_vehicle_slots: int|null,
+     *     pending_note: string
+     * }
+     */
+    private function buildEvaluationPayload(
+        ?CompanySubscription $active,
+        array $resolved,
+        bool $ownerBillable,
+        int $extraPurchasedBranches,
+        int $extraPurchasedSeats,
+        int $usedBranches,
+        int $billableSeats,
+        int $usedVehicles,
+        int $usedOwnVehicles,
+    ): array {
+        $includedBranches = $resolved['included_branches'];
+        $includedSeats = $resolved['included_seats'];
+        $seatsPerBranch = $resolved['seats_per_included_branch'];
+        $purchasedBranches = max(0, $extraPurchasedBranches);
+        $purchasedSeats = max(0, $extraPurchasedSeats);
 
         $branchLimit = $resolved['branches_unlimited'] ? PHP_INT_MAX : ($includedBranches + $purchasedBranches);
         $seatLimit = $resolved['seats_unlimited'] ? PHP_INT_MAX : ($includedSeats + $purchasedSeats);

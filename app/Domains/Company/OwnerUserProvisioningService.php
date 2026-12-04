@@ -22,6 +22,7 @@ use App\Models\InvitationBranchAccessIntent;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditedTransaction;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -175,6 +176,37 @@ final class OwnerUserProvisioningService
             ->all());
 
         return $roles;
+    }
+
+    /**
+     * @param  Collection<int, Company>  $companies
+     * @return array<string, array{
+     *     included_seats: int,
+     *     seat_limit: int,
+     *     used_billable_seats: int,
+     *     available_user_capacity: int,
+     *     seats_unlimited: bool,
+     *     owner_is_billable_seat: bool
+     * }>
+     */
+    public function seatCapacitySnapshots(Collection $companies): array
+    {
+        $batch = $this->capacity->evaluateBatch($companies);
+        $snapshots = [];
+
+        foreach ($companies as $company) {
+            $capacity = $batch[$company->id] ?? $this->seatCapacitySnapshot($company);
+            $snapshots[$company->id] = [
+                'included_seats' => $capacity['included_seats'],
+                'seat_limit' => $capacity['seat_limit'],
+                'used_billable_seats' => $capacity['used_billable_seats'],
+                'available_user_capacity' => $capacity['available_user_capacity'],
+                'seats_unlimited' => $capacity['seats_unlimited'],
+                'owner_is_billable_seat' => $capacity['owner_is_billable_seat'],
+            ];
+        }
+
+        return $snapshots;
     }
 
     /**
@@ -414,15 +446,6 @@ final class OwnerUserProvisioningService
             ->orderByDesc('activated_at')
             ->first();
 
-        if ($subscription === null) {
-            return [0, 0];
-        }
-
-        $raw = $subscription->getAttribute('pricing_breakdown');
-        $breakdown = is_array($raw) ? $raw : [];
-        $branches = (int) ($breakdown['purchased_branches'] ?? $breakdown['extra_branches'] ?? 0);
-        $seats = (int) ($breakdown['purchased_seats'] ?? $breakdown['extra_seats'] ?? 0);
-
-        return [max(0, $branches), max(0, $seats)];
+        return $this->capacity->purchasedCapacityFromSubscription($subscription);
     }
 }

@@ -16,6 +16,7 @@ use App\Models\CompanySubscription;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditedTransaction;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -113,6 +114,37 @@ final class OwnerBranchAdministrationService
         }
 
         return $this->workspace->deactivateBranch($branch, $remark);
+    }
+
+    /**
+     * @param  Collection<int, Company>  $companies
+     * @return array<string, array{
+     *     included_branches: int,
+     *     purchased_branches: int,
+     *     branch_limit: int,
+     *     used_branches: int,
+     *     available_branch_slots: int,
+     *     branches_unlimited: bool
+     * }>
+     */
+    public function capacitySnapshots(Collection $companies): array
+    {
+        $batch = $this->capacity->evaluateBatch($companies);
+        $snapshots = [];
+
+        foreach ($companies as $company) {
+            $capacity = $batch[$company->id] ?? $this->capacitySnapshot($company);
+            $snapshots[$company->id] = [
+                'included_branches' => $capacity['included_branches'],
+                'purchased_branches' => $capacity['purchased_branches'],
+                'branch_limit' => $capacity['branch_limit'],
+                'used_branches' => $capacity['used_branches'],
+                'available_branch_slots' => $capacity['available_branch_slots'],
+                'branches_unlimited' => $capacity['branches_unlimited'],
+            ];
+        }
+
+        return $snapshots;
     }
 
     /**
@@ -245,16 +277,6 @@ final class OwnerBranchAdministrationService
             ->orderByDesc('activated_at')
             ->first();
 
-        if ($active === null) {
-            return [0, 0];
-        }
-
-        $raw = $active->getAttribute('pricing_breakdown');
-        $breakdown = is_array($raw) ? $raw : [];
-
-        $branches = (int) ($breakdown['purchased_branches'] ?? $breakdown['extra_branches'] ?? 0);
-        $seats = (int) ($breakdown['purchased_seats'] ?? $breakdown['extra_seats'] ?? 0);
-
-        return [max(0, $branches), max(0, $seats)];
+        return $this->capacity->purchasedCapacityFromSubscription($active);
     }
 }

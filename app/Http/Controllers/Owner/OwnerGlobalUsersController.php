@@ -256,9 +256,6 @@ class OwnerGlobalUsersController extends Controller
      */
     private function eligibleCompanyOptions(User $user): array
     {
-        /** @var list<array{id: string, name: string, status: string, available_user_capacity: int, branches: list<array{id: string, name: string}>}> $options */
-        $options = [];
-
         $companies = Company::query()
             ->where('owner_user_id', $user->id)
             ->whereNull('deleted_at')
@@ -266,24 +263,31 @@ class OwnerGlobalUsersController extends Controller
             ->orderBy('name')
             ->get();
 
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $capacities = $this->provisioning->seatCapacitySnapshots($companies);
+        $branchesByCompany = Branch::query()
+            ->whereIn('company_id', $companies->pluck('id')->all())
+            ->whereNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'company_id', 'name'])
+            ->groupBy('company_id');
+
+        /** @var list<array{id: string, name: string, status: string, available_user_capacity: int, branches: list<array{id: string, name: string}>}> $options */
+        $options = [];
+
         foreach ($companies as $company) {
-            $capacity = $this->provisioning->seatCapacitySnapshot($company);
-
-            /** @var list<array{id: string, name: string}> $branches */
-            $branches = [];
-            $branchRows = Branch::query()
-                ->where('company_id', $company->id)
-                ->whereNull('deactivated_at')
-                ->whereNull('deleted_at')
-                ->orderBy('name')
-                ->get(['id', 'name']);
-
-            foreach ($branchRows as $branch) {
-                $branches[] = [
+            $capacity = $capacities[$company->id] ?? ['available_user_capacity' => 0];
+            $branches = array_values($branchesByCompany
+                ->get($company->id, collect())
+                ->map(fn (Branch $branch): array => [
                     'id' => $branch->id,
                     'name' => $branch->name,
-                ];
-            }
+                ])
+                ->all());
 
             $options[] = [
                 'id' => $company->id,

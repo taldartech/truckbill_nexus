@@ -561,14 +561,22 @@ class OwnerBranchesController extends Controller
      */
     private function eligibleCompanyOptions(User $user): array
     {
-        return array_values(Company::query()
+        $companies = Company::query()
             ->where('owner_user_id', $user->id)
             ->whereNull('deleted_at')
             ->whereNull('deactivated_at')
             ->orderBy('name')
-            ->get()
-            ->map(function (Company $company): array {
-                $capacity = $this->branches->capacitySnapshot($company);
+            ->get();
+
+        if ($companies->isEmpty()) {
+            return [];
+        }
+
+        $capacities = $this->branches->capacitySnapshots($companies);
+
+        return array_values($companies
+            ->map(function (Company $company) use ($capacities): array {
+                $capacity = $capacities[$company->id] ?? ['available_branch_slots' => 0];
 
                 return [
                     'id' => $company->id,

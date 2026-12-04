@@ -40,9 +40,7 @@ class OwnerSubscriptionsController extends Controller
             ],
             'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
             'companies' => [
-                'data' => $paginator->getCollection()->map(
-                    fn (Company $company): array => $this->panel->presentSubscriptionRow($company),
-                )->values(),
+                'data' => $this->panel->presentSubscriptionRows($paginator->getCollection()),
                 'links' => $paginator->linkCollection()->toArray(),
                 'meta' => [
                     'current_page' => $paginator->currentPage(),

@@ -59,9 +59,7 @@ class OwnerCompaniesController extends Controller
                 'direction' => $direction,
             ],
             'companies' => [
-                'data' => $paginator->getCollection()->map(
-                    fn (Company $company): array => $this->panel->presentCompanyRow($company, $user),
-                )->values(),
+                'data' => $this->panel->presentCompanyRows($paginator->getCollection(), $user),
                 'links' => $paginator->linkCollection()->toArray(),
                 'meta' => [
                     'current_page' => $paginator->currentPage(),
