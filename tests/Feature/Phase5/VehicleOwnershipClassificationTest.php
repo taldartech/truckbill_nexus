@@ -17,16 +17,19 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
+require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
 beforeEach(function () {
     TenantContextHolder::clear();
     Cache::flush();
     (new RbacSeeder)->run();
     (new SubscriptionCatalogueSeeder)->run();
+    $this->withoutMiddleware(PreventRequestForgery::class);
 });
 
 afterEach(function () {
@@ -293,4 +296,33 @@ test('cross-branch invisible vehicle cannot classify', function () {
         $ws['branch'],
         $hidden->id,
     ))->toThrow(ValidationException::class);
+});
+
+test('http vehicle store, update, and destroy reject unauthorized requests before validation', function () {
+    $brokerWs = tripWorkspace([SubscriptionModule::Broker->value]);
+    rbacHttpAs($brokerWs['owner'], $brokerWs);
+
+    $this->postJson(route('branch.vehicles.store'), [
+        'registration_number' => 'INVALID',
+        'ownership' => VehicleOwnership::Own->value,
+    ])->assertForbidden();
+
+    $ownWs = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    rbacHttpAs($ownWs['owner'], $ownWs);
+
+    $this->patchJson(route('branch.vehicles.update', $ownWs['vehicle']), [
+        'registration_number' => 'INVALID',
+        'ownership' => VehicleOwnership::Market->value,
+    ])->assertForbidden();
+
+    $viewer = rbacCustomBranchPersona(
+        $ownWs,
+        'vehicle_viewer_only',
+        'Vehicle Viewer Only',
+        ['masters.view'],
+    );
+    rbacHttpAs($viewer, $ownWs);
+
+    $this->deleteJson(route('branch.vehicles.destroy', $ownWs['vehicle']), [])
+        ->assertForbidden();
 });

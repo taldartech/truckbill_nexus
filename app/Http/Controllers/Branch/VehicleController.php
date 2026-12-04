@@ -203,6 +203,13 @@ class VehicleController extends Controller
     public function store(Request $request, Company $company, Branch $branch): RedirectResponse|JsonResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->authorizeVehicleMutation(
+            $actor,
+            $company,
+            $branch,
+            'can_create',
+            $request->input('ownership'),
+        );
 
         $maxYear = now(filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata')->year;
 
@@ -403,11 +410,15 @@ class VehicleController extends Controller
 
     public function update(Request $request, Vehicle $vehicle, Company $company, Branch $branch): RedirectResponse
     {
-        $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertVehicle($company, $branch, $vehicle);
-
-        /** @var User $actor */
-        $actor = $request->user();
+        $this->authorizeVehicleMutation(
+            $actor,
+            $company,
+            $branch,
+            'can_edit',
+            $request->input('ownership') ?? $vehicle->ownership?->value,
+        );
 
         $maxYear = now(filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata')->year;
 
@@ -453,11 +464,15 @@ class VehicleController extends Controller
 
     public function destroy(Request $request, Vehicle $vehicle, Company $company, Branch $branch): RedirectResponse
     {
-        $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertVehicle($company, $branch, $vehicle);
-
-        /** @var User $actor */
-        $actor = $request->user();
+        $this->authorizeVehicleMutation(
+            $actor,
+            $company,
+            $branch,
+            'can_delete',
+            $vehicle->ownership?->value,
+        );
 
         $validated = $request->validate([
             'remark' => ['required', 'string', 'max:1000'],
@@ -568,6 +583,33 @@ class VehicleController extends Controller
                 ? $partyOptions->forRoles($company, $branch, PartyRoleType::Driver)
                 : [],
         ];
+    }
+
+    private function authorizeVehicleMutation(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        string $permissionKey,
+        mixed $ownershipInput = null,
+    ): void {
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        if (! ($permissions[$permissionKey] ?? false)) {
+            abort(403);
+        }
+
+        if ($this->capabilities->allowedVehicleOwnerships($company) === []) {
+            abort(403, $this->capabilities->denyMessage($company, CompanyCapabilities::MASTERS_VEHICLES));
+        }
+
+        if (is_string($ownershipInput) || is_int($ownershipInput)) {
+            $requestedOwnership = VehicleOwnership::tryFrom((string) $ownershipInput);
+            if ($requestedOwnership !== null && ! $this->capabilities->allowsVehicleOwnership($company, $requestedOwnership)) {
+                $cap = $requestedOwnership === VehicleOwnership::Own
+                    ? CompanyCapabilities::VEHICLE_OWNERSHIP_OWN
+                    : CompanyCapabilities::VEHICLE_OWNERSHIP_MARKET;
+                abort(403, $this->capabilities->denyMessage($company, $cap));
+            }
+        }
     }
 
     private function assertVehicle(Company $company, Branch $branch, Vehicle $vehicle): void
