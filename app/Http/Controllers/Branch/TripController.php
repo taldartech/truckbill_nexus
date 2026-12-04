@@ -46,8 +46,10 @@ use App\Models\TripDropPickupAllocation;
 use App\Models\TripExpense;
 use App\Models\TripPickup;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
+use App\Support\Time\CompanyBusinessClock;
 use App\Support\Weight\OperationalWeight;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -731,6 +733,7 @@ class TripController extends Controller
      */
     private function detailPayload(Trip $trip, bool $maySeeFreight): array
     {
+        $timezone = CompanyBusinessClock::timezone($trip->company);
         $lr = $trip->lorryReceipt;
         $bilties = $this->tripBiltiesPayload($trip, $maySeeFreight);
         $combinedFreight = '0.00';
@@ -739,8 +742,8 @@ class TripController extends Controller
             if ($row->status === LrStatus::Cancelled) {
                 continue;
             }
-            $combinedFreight = bcadd($combinedFreight, number_format((float) $row->freight_total, 2, '.', ''), 2);
-            $combinedCharges = bcadd($combinedCharges, number_format((float) $row->additional_charges_total, 2, '.', ''), 2);
+            $combinedFreight = bcadd($combinedFreight, DecimalMoney::normalize($row->freight_total, 2), 2);
+            $combinedCharges = bcadd($combinedCharges, DecimalMoney::normalize($row->additional_charges_total, 2), 2);
         }
 
         return [
@@ -788,21 +791,21 @@ class TripController extends Controller
             'ending_odometer' => $trip->ending_odometer,
             'trip_distance' => $trip->trip_distance,
             'expected_distance' => $trip->expected_distance !== null ? (string) $trip->expected_distance : null,
-            'start_at_input' => ($trip->start_at?->timezone('Asia/Kolkata')->format('Y-m-d\TH:i'))
+            'start_at_input' => ($trip->start_at?->timezone($timezone)->format('Y-m-d\TH:i'))
                 ?? ($lr?->lr_date !== null ? $lr->lr_date->format('Y-m-d').'T09:00' : null),
-            'departure_at' => $trip->departure_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
-            'departure_at_input' => $trip->departure_at?->timezone('Asia/Kolkata')->format('Y-m-d\TH:i'),
-            'actual_arrival_at' => $trip->actual_arrival_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
-            'actual_arrival_at_input' => $trip->actual_arrival_at?->timezone('Asia/Kolkata')->format('Y-m-d\TH:i'),
-            'expected_end_at' => $trip->expected_end_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
-            'expected_end_at_input' => $trip->expected_end_at?->timezone('Asia/Kolkata')->format('Y-m-d\TH:i'),
+            'departure_at' => $trip->departure_at?->timezone($timezone)->format('d-m-Y H:i'),
+            'departure_at_input' => $trip->departure_at?->timezone($timezone)->format('Y-m-d\TH:i'),
+            'actual_arrival_at' => $trip->actual_arrival_at?->timezone($timezone)->format('d-m-Y H:i'),
+            'actual_arrival_at_input' => $trip->actual_arrival_at?->timezone($timezone)->format('Y-m-d\TH:i'),
+            'expected_end_at' => $trip->expected_end_at?->timezone($timezone)->format('d-m-Y H:i'),
+            'expected_end_at_input' => $trip->expected_end_at?->timezone($timezone)->format('Y-m-d\TH:i'),
             'timing_performance' => $trip->timing_performance?->value,
-            'cancelled_at' => $trip->cancelled_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
+            'cancelled_at' => $trip->cancelled_at?->timezone($timezone)->format('d-m-Y H:i'),
             'cancellation_remark' => $trip->cancellation_remark,
             'pickup_count' => $trip->pickups->count(),
             'drop_count' => $trip->drops->count(),
             'allocation_count' => $trip->allocations->count(),
-            'created_at' => $trip->created_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
+            'created_at' => $trip->created_at?->timezone($timezone)->format('d-m-Y H:i'),
         ];
     }
 

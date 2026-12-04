@@ -38,6 +38,7 @@ use App\Models\LorryHireRevision;
 use App\Models\LorryReceipt;
 use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -883,7 +884,11 @@ class LorryHireController extends Controller
             return null;
         }
 
-        return number_format((float) bcsub($customerFreight, $transporterFreight, 2), 2, '.', '');
+        return bcsub(
+            DecimalMoney::normalize($customerFreight, 2),
+            DecimalMoney::normalize($transporterFreight, 2),
+            2,
+        );
     }
 
     private function freightRateTypeLabel(FreightRateType $type): string
@@ -931,10 +936,17 @@ class LorryHireController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $summary = $this->calculations->summarize($hire);
-        $shortageTotal = number_format((float) $hire->adjustments->where('type', BrokerAdjustmentType::Shortage)->sum('amount'), 2, '.', '');
-        $damageTotal = number_format((float) $hire->adjustments->where('type', BrokerAdjustmentType::Damage)->sum('amount'), 2, '.', '');
-        $customerFreight = number_format((float) ($lr->freight_total ?? 0), 2, '.', '');
-        $netMemoTotal = number_format(max(0, (float) $customerFreight - (float) $shortageTotal - (float) $damageTotal), 2, '.', '');
+        $shortageTotal = DecimalMoney::sum(
+            $hire->adjustments->where('type', BrokerAdjustmentType::Shortage)->pluck('amount'),
+            2,
+        );
+        $damageTotal = DecimalMoney::sum(
+            $hire->adjustments->where('type', BrokerAdjustmentType::Damage)->pluck('amount'),
+            2,
+        );
+        $customerFreight = DecimalMoney::normalize($lr->freight_total ?? 0, 2);
+        $netRaw = bcsub($customerFreight, bcadd($shortageTotal, $damageTotal, 2), 2);
+        $netMemoTotal = bccomp($netRaw, '0.00', 2) === 1 ? $netRaw : '0.00';
 
         return $this->renderPrintPage(
             'broker/deliveries/memo-print',

@@ -24,6 +24,7 @@ use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\Party;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -446,7 +447,7 @@ class BrokerInvoiceController extends Controller
                 'success' => true,
                 'payment' => $payment->toArray(),
                 'paid_amount' => $fresh->settledTotal(),
-                'remaining_amount' => number_format((float) $fresh->balance_due, 2, '.', ''),
+                'remaining_amount' => DecimalMoney::normalize($fresh->balance_due, 2),
                 'payment_status' => $fresh->payment_status->value,
             ]);
         }
@@ -570,32 +571,30 @@ class BrokerInvoiceController extends Controller
      */
     private function detailPayload(BrokerInvoice $invoice, bool $maySeeFreight): array
     {
-        $cgstAmount = (string) (data_get($invoice->gst_rate_snapshot, 'cgst_amount') ?? '0.00');
-        $sgstAmount = (string) (data_get($invoice->gst_rate_snapshot, 'sgst_amount') ?? '0.00');
-        $igstAmount = (string) (data_get($invoice->gst_rate_snapshot, 'igst_amount') ?? '0.00');
+        $cgstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'cgst_amount') ?? '0.00', 2);
+        $sgstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'sgst_amount') ?? '0.00', 2);
+        $igstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'igst_amount') ?? '0.00', 2);
 
-        $taxableFloat = (float) $invoice->taxable_total;
+        $taxableDecimal = DecimalMoney::normalize($invoice->taxable_total, 2);
         $cgstRate = data_get($invoice->gst_rate_snapshot, 'cgst_rate');
         $sgstRate = data_get($invoice->gst_rate_snapshot, 'sgst_rate');
         $igstRate = data_get($invoice->gst_rate_snapshot, 'igst_rate');
 
-        if ($taxableFloat > 0) {
-            if ($cgstRate === null && (float) $cgstAmount > 0) {
-                $cgstRate = number_format(((float) $cgstAmount / $taxableFloat) * 100, 4, '.', '');
+        if (bccomp($taxableDecimal, '0.00', 2) === 1) {
+            if ($cgstRate === null && bccomp($cgstAmount, '0.00', 2) === 1) {
+                $cgstRate = DecimalMoney::roundHalfUp(bcdiv(bcmul($cgstAmount, '100', 6), $taxableDecimal, 6), 4);
             }
-            if ($sgstRate === null && (float) $sgstAmount > 0) {
-                $sgstRate = number_format(((float) $sgstAmount / $taxableFloat) * 100, 4, '.', '');
+            if ($sgstRate === null && bccomp($sgstAmount, '0.00', 2) === 1) {
+                $sgstRate = DecimalMoney::roundHalfUp(bcdiv(bcmul($sgstAmount, '100', 6), $taxableDecimal, 6), 4);
             }
-            if ($igstRate === null && (float) $igstAmount > 0) {
-                $igstRate = number_format(((float) $igstAmount / $taxableFloat) * 100, 4, '.', '');
+            if ($igstRate === null && bccomp($igstAmount, '0.00', 2) === 1) {
+                $igstRate = DecimalMoney::roundHalfUp(bcdiv(bcmul($igstAmount, '100', 6), $taxableDecimal, 6), 4);
             }
         }
 
-        $deductionTotal = number_format(
-            (float) $invoice->payments->whereNull('deleted_at')->sum(fn (BrokerInvoicePayment $p): float => (float) $p->deduction_amount),
+        $deductionTotal = DecimalMoney::sum(
+            $invoice->payments->whereNull('deleted_at')->pluck('deduction_amount'),
             2,
-            '.',
-            '',
         );
 
         return [

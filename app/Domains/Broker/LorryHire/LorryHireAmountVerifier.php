@@ -2,6 +2,7 @@
 
 namespace App\Domains\Broker\LorryHire;
 
+use App\Support\Money\DecimalMoney;
 use InvalidArgumentException;
 
 /**
@@ -34,61 +35,76 @@ final class LorryHireAmountVerifier
     public static function verify(array $amounts): void
     {
         $isFixedAmount = (bool) ($amounts['is_fixed_amount'] ?? false);
-        $trFrRate = (float) ($amounts['tr_fr_rate'] ?? 0);
-        $trAmount = self::roundMoney($amounts['tr_amount'] ?? 0);
-        $loadingWeight = (float) ($amounts['loading_weight'] ?? 0);
-        $unloadingWeight = (float) ($amounts['unloading_weight'] ?? $loadingWeight);
-        $tdsAmount = self::roundMoney($amounts['tds_amount'] ?? 0);
-        $advanceAmount = self::roundMoney($amounts['advance_amount'] ?? 0);
-        $balanceAmount = self::roundMoney($amounts['balance_amount'] ?? 0);
-        $negativeAdjustedAmount = self::roundMoney($amounts['negative_adjusted_amount'] ?? 0);
-        $shortageAmount = self::roundMoney($amounts['shortage_amount'] ?? 0);
-        $damageAmount = self::roundMoney($amounts['damage_amount'] ?? 0);
-        $detention = self::roundMoney($amounts['detention'] ?? 0);
-        $deviation = self::roundMoney($amounts['deviation'] ?? 0);
-        $miscExpense = self::roundMoney($amounts['misc_expense'] ?? 0);
-        $customAmountsTotal = self::roundMoney($amounts['custom_amounts_total'] ?? 0);
-        $voucherPaymentsTotal = self::roundMoney($amounts['voucher_payments_total'] ?? 0);
+        $trFrRate = DecimalMoney::normalize($amounts['tr_fr_rate'] ?? 0, 4);
+        $trAmount = DecimalMoney::normalize($amounts['tr_amount'] ?? 0, 2);
+        $loadingWeight = DecimalMoney::normalize($amounts['loading_weight'] ?? 0, 3);
+        $unloadingWeight = DecimalMoney::normalize($amounts['unloading_weight'] ?? $loadingWeight, 3);
+        $tdsAmount = DecimalMoney::normalize($amounts['tds_amount'] ?? 0, 2);
+        $advanceAmount = DecimalMoney::normalize($amounts['advance_amount'] ?? 0, 2);
+        $balanceAmount = DecimalMoney::normalize($amounts['balance_amount'] ?? 0, 2);
+        $negativeAdjustedAmount = DecimalMoney::normalize($amounts['negative_adjusted_amount'] ?? 0, 2);
+        $shortageAmount = DecimalMoney::normalize($amounts['shortage_amount'] ?? 0, 2);
+        $damageAmount = DecimalMoney::normalize($amounts['damage_amount'] ?? 0, 2);
+        $detention = DecimalMoney::normalize($amounts['detention'] ?? 0, 2);
+        $deviation = DecimalMoney::normalize($amounts['deviation'] ?? 0, 2);
+        $miscExpense = DecimalMoney::normalize($amounts['misc_expense'] ?? 0, 2);
+        $customAmountsTotal = DecimalMoney::normalize($amounts['custom_amounts_total'] ?? 0, 2);
+        $voucherPaymentsTotal = DecimalMoney::normalize($amounts['voucher_payments_total'] ?? 0, 2);
 
         if (! self::amountsMatch($advanceAmount, $voucherPaymentsTotal)) {
             throw new InvalidArgumentException(sprintf(
-                'Advance amount (%.2f) does not match voucher payments total (%.2f).',
+                'Advance amount (%s) does not match voucher payments total (%s).',
                 $advanceAmount,
                 $voucherPaymentsTotal,
             ));
         }
 
         if (! $isFixedAmount) {
-            $billableWeight = min($loadingWeight, $unloadingWeight);
-            $expectedTrAmount = round($trFrRate * $billableWeight, 2);
+            $billableWeight = bccomp($loadingWeight, $unloadingWeight, 3) <= 0 ? $loadingWeight : $unloadingWeight;
+            $expectedTrAmount = DecimalMoney::roundHalfUp(bcmul($trFrRate, $billableWeight, 6), 2);
 
             if (! self::amountsMatch($trAmount, $expectedTrAmount)) {
                 throw new InvalidArgumentException(sprintf(
-                    'Transporter amount (%.2f) does not match rate x billable weight (%.2f).',
+                    'Transporter amount (%s) does not match rate x billable weight (%s).',
                     $trAmount,
                     $expectedTrAmount,
                 ));
             }
         }
 
-        $basePayable = round(
-            $trAmount
-            - $tdsAmount
-            - $damageAmount
-            - $shortageAmount
-            + $detention
-            + $deviation
-            - $miscExpense
-            + $customAmountsTotal,
+        $basePayable = bcadd(
+            bcsub(
+                bcadd(
+                    bcadd(
+                        bcsub(
+                            bcsub(
+                                bcsub($trAmount, $tdsAmount, 2),
+                                $damageAmount,
+                                2,
+                            ),
+                            $shortageAmount,
+                            2,
+                        ),
+                        $detention,
+                        2,
+                    ),
+                    $deviation,
+                    2,
+                ),
+                $miscExpense,
+                2,
+            ),
+            $customAmountsTotal,
             2,
         );
 
-        $expectedNegativeAdjusted = max(0.0, round($advanceAmount - $basePayable, 2));
-        $expectedBalance = round($basePayable + $expectedNegativeAdjusted - $advanceAmount, 2);
+        $excessAdvance = bcsub($advanceAmount, $basePayable, 2);
+        $expectedNegativeAdjusted = bccomp($excessAdvance, '0.00', 2) === 1 ? $excessAdvance : '0.00';
+        $expectedBalance = bcsub(bcadd($basePayable, $expectedNegativeAdjusted, 2), $advanceAmount, 2);
 
         if (! self::amountsMatch($negativeAdjustedAmount, $expectedNegativeAdjusted)) {
             throw new InvalidArgumentException(sprintf(
-                'Negative adjusted amount (%.2f) does not match expected value (%.2f).',
+                'Negative adjusted amount (%s) does not match expected value (%s).',
                 $negativeAdjustedAmount,
                 $expectedNegativeAdjusted,
             ));
@@ -96,20 +112,25 @@ final class LorryHireAmountVerifier
 
         if (! self::amountsMatch($balanceAmount, $expectedBalance)) {
             throw new InvalidArgumentException(sprintf(
-                'Balance amount (%.2f) does not match expected value (%.2f).',
+                'Balance amount (%s) does not match expected value (%s).',
                 $balanceAmount,
                 $expectedBalance,
             ));
         }
     }
 
-    private static function roundMoney(float|int|string $amount): float
+    /**
+     * @param  numeric-string  $left
+     * @param  numeric-string  $right
+     */
+    private static function amountsMatch(string $left, string $right): bool
     {
-        return round((float) $amount, 2);
-    }
+        $diff = bcsub($left, $right, 2);
+        if (str_starts_with($diff, '-')) {
+            $diff = substr($diff, 1);
+        }
 
-    private static function amountsMatch(float $left, float $right): bool
-    {
-        return abs($left - $right) <= (float) self::TOLERANCE;
+        /** @var numeric-string $diff */
+        return bccomp($diff, self::TOLERANCE, 2) <= 0;
     }
 }

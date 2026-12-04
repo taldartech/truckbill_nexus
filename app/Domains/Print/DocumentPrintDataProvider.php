@@ -199,7 +199,7 @@ final class DocumentPrintDataProvider
             2,
         );
         $gstSummary = BiltyPrintConfig::calculatePrintGstSummary(
-            subtotalAmount: (float) $subtotalStr,
+            subtotalAmount: $subtotalStr,
             gstRatePercent: $gstRatePercent,
             exemptionLimit: $exemptionLimit,
             gstLiabilityBy: $lr->gst_liability_by,

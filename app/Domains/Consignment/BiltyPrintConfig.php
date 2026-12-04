@@ -3,6 +3,7 @@
 namespace App\Domains\Consignment;
 
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Support\Money\DecimalMoney;
 
 /**
  * Normalizes branch-level Bilty print configuration, per-copy visibility, and GST exemption math.
@@ -206,26 +207,30 @@ final class BiltyPrintConfig
      * }
      */
     public static function calculatePrintGstSummary(
-        float $subtotalAmount,
-        float $gstRatePercent,
-        float $exemptionLimit,
+        float|int|string $subtotalAmount,
+        float|int|string $gstRatePercent,
+        float|int|string $exemptionLimit,
         ?string $gstLiabilityBy = null,
     ): array {
+        $subtotalDec = DecimalMoney::normalize($subtotalAmount, 2);
+        $rateDec = DecimalMoney::normalize($gstRatePercent, 4);
+        $limitDec = DecimalMoney::normalize($exemptionLimit, 2);
+
         $normalizedLiability = $gstLiabilityBy !== null && trim($gstLiabilityBy) !== '' ? trim($gstLiabilityBy) : null;
         $isExemptedByLiability = $normalizedLiability !== null && strcasecmp($normalizedLiability, 'Exempted') === 0;
-        $isExemptedByLimit = $exemptionLimit > 0 && $subtotalAmount <= $exemptionLimit;
-        $isRateZero = $gstRatePercent <= 0;
+        $isExemptedByLimit = bccomp($limitDec, '0.00', 2) === 1 && bccomp($subtotalDec, $limitDec, 2) <= 0;
+        $isRateZero = bccomp($rateDec, '0.0000', 4) <= 0;
 
         $exempted = $isExemptedByLiability || $isExemptedByLimit || $isRateZero;
-        $gstAmount = $exempted ? 0.0 : round(($subtotalAmount * $gstRatePercent) / 100, 2);
-        $grandTotal = round($subtotalAmount + $gstAmount, 2);
+        $gstDec = $exempted ? '0.00' : DecimalMoney::percentage($subtotalDec, $rateDec, 2);
+        $grandDec = bcadd($subtotalDec, $gstDec, 2);
 
         return [
-            'gst_rate_percent' => $gstRatePercent,
-            'gst_exemption_limit' => round($exemptionLimit, 2),
+            'gst_rate_percent' => (float) $rateDec,
+            'gst_exemption_limit' => (float) $limitDec,
             'exempted' => $exempted,
-            'gst_amount' => $gstAmount,
-            'grand_total' => $grandTotal,
+            'gst_amount' => (float) $gstDec,
+            'grand_total' => (float) $grandDec,
             'gst_liability_by' => $normalizedLiability,
         ];
     }

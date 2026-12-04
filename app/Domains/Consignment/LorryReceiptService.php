@@ -52,8 +52,10 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -976,7 +978,7 @@ final class LorryReceiptService
             'number_mode' => $numberMode,
             'manual_number' => $manualNumber,
             'lr_date' => $this->normalizeDate($payload['lr_date'] ?? null, 'lr_date')
-                ?? Carbon::now(config('app.timezone'))->toDateString(),
+                ?? CompanyBusinessClock::today($company),
             'from_text' => $fromText,
             'to_text' => $toText,
             'from_station_id' => $fromStationId,
@@ -991,8 +993,8 @@ final class LorryReceiptService
             'goods' => $goods,
             'eway_bills' => $ewayBills,
             'additional_charges' => $charges,
-            'freight_total' => number_format((float) $freightTotal, 2, '.', ''),
-            'additional_charges_total' => number_format((float) $chargesTotal, 2, '.', ''),
+            'freight_total' => DecimalMoney::normalize($freightTotal, 2),
+            'additional_charges_total' => DecimalMoney::normalize($chargesTotal, 2),
             'freight_payment_term' => $this->normalizeFreightPaymentTerm($payload['freight_payment_term'] ?? null, $context),
             ...$this->normalizeAdvanceAndGstLiability($payload),
             'goods_value' => $resolvedGoodsValue,
@@ -1977,11 +1979,11 @@ final class LorryReceiptService
             ]);
         }
 
-        $advanceAmount = number_format((float) $rawAdvance, 2, '.', '');
+        $advanceAmount = DecimalMoney::normalize($rawAdvance, 2);
         $rawMode = $this->optionalTrimmedString($payload['advance_payment_mode'] ?? null, 16);
         $normalizedMode = $rawMode !== null ? strtolower($rawMode) : null;
 
-        if ((float) $advanceAmount > 0) {
+        if (bccomp($advanceAmount, '0.00', 2) === 1) {
             if ($normalizedMode === null || ! in_array($normalizedMode, ['cash', 'bank'], true)) {
                 throw ValidationException::withMessages([
                     'advance_payment_mode' => 'Advance payment mode (Cash or Bank) is required when advance received is greater than zero.',

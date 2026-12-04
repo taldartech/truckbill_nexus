@@ -25,6 +25,7 @@ use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -76,7 +77,7 @@ final class TripInvoicePaymentService
 
                 $paymentDate = filled($payload['payment_date'] ?? null)
                     ? CarbonImmutable::parse((string) $payload['payment_date'])->toDateString()
-                    : CarbonImmutable::now('Asia/Kolkata')->toDateString();
+                    : CompanyBusinessClock::today($company);
 
                 $amountReceived = $this->money($payload['amount_received'] ?? '0', 'amount_received');
                 $tdsAmount = $this->money($payload['tds_amount'] ?? '0', 'tds_amount');

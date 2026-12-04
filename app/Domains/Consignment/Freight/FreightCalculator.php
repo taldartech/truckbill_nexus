@@ -5,6 +5,7 @@ namespace App\Domains\Consignment\Freight;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Exceptions\LorryReceiptDomainException;
+use App\Support\Money\DecimalMoney;
 
 /**
  * Computes goods-row freight_amount from rate type + inputs (Rules §8).
@@ -88,7 +89,7 @@ final class FreightCalculator
      */
     private function roundMoney(string $amount): string
     {
-        return $this->numericString(number_format((float) $amount, 2, '.', ''));
+        return DecimalMoney::roundHalfUp($amount, 2);
     }
 
     /**

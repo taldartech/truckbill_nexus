@@ -28,6 +28,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Outbox\OutboxWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -482,10 +483,12 @@ final class EnquiryConversionService
         array $payload,
         ?EnquiryQuotation $preferred = null,
     ): array {
+        $company = $enquiry->company()->first();
+
         $data = [
             'workflow_context' => $context->value,
             'number_mode' => 'auto',
-            'lr_date' => now()->toDateString(),
+            'lr_date' => CompanyBusinessClock::today($company),
             'from_text' => $enquiry->pickup_location,
             'to_text' => $enquiry->delivery_location,
         ];

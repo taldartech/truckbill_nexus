@@ -26,6 +26,7 @@ use App\Models\OwnerCatalogueItem;
 use App\Models\OwnerTyreLayout;
 use App\Models\Station;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Validation\Rule;
 
@@ -382,9 +383,13 @@ trait PresentsBiltyForm
         bool $maySeeFreight,
     ): array {
         $effectiveGst = app(EffectiveGstConfigurationResolver::class)->resolve($company, $branch);
-        $gstRatePercent = (float) ($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0);
-        $exemptionLimit = (float) $effectiveGst->gstExemptionLimit;
-        $subtotalAmount = (float) $lr->freight_total + (float) $lr->additional_charges_total;
+        $gstRatePercent = DecimalMoney::normalize($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0, 4);
+        $exemptionLimit = DecimalMoney::normalize($effectiveGst->gstExemptionLimit, 2);
+        $subtotalAmount = bcadd(
+            DecimalMoney::normalize($lr->freight_total, 2),
+            DecimalMoney::normalize($lr->additional_charges_total, 2),
+            2,
+        );
         $gstSummary = BiltyPrintConfig::calculatePrintGstSummary(
             subtotalAmount: $subtotalAmount,
             gstRatePercent: $gstRatePercent,

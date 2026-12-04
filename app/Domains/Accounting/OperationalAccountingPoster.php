@@ -45,6 +45,7 @@ use App\Models\TripInvoicePayment;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VendorExpensePayment;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -119,7 +120,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Sales,
-                'voucher_date' => $invoice->invoice_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $invoice->invoice_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Broker invoice '.$invoice->invoice_number,
                 'branch_id' => $branch->id,
                 'source_type' => BrokerInvoice::class,
@@ -288,7 +289,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Purchase,
-                'voucher_date' => $hire->lorryReceipt?->lr_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $hire->lorryReceipt?->lr_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Lorry Hire '.$hire->hire_number,
                 'branch_id' => $branch->id,
                 'source_type' => LorryHire::class,
@@ -384,7 +385,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Journal,
-                'voucher_date' => $revision->created_at?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => CompanyBusinessClock::dateString($company, $revision->created_at),
                 'narration' => Str::limit('Lorry Hire edit ('.$hire->hire_number.'): '.$revision->remark, 1990),
                 'branch_id' => $branch->id,
                 'source_type' => LorryHireRevision::class,
@@ -467,7 +468,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Journal,
-                'voucher_date' => $hire->lorryReceipt?->lr_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $hire->lorryReceipt?->lr_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Lorry Hire Custom Amount '.$hire->hire_number,
                 'branch_id' => $branch->id,
                 'source_type' => $sourceType ?? LorryHire::class,
@@ -579,7 +580,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Journal,
-                'voucher_date' => $adjustment->occurred_at?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $adjustment->occurred_at?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Broker adjustment '.$type->value.' ('.$hire->hire_number.')',
                 'branch_id' => $branch->id,
                 'source_type' => BrokerAdjustment::class,
@@ -677,7 +678,7 @@ final class OperationalAccountingPoster
                 'voucher_type' => $mode === VoucherPaymentMode::AdjustInAdvance
                     ? AccountingVoucherType::Journal
                     : AccountingVoucherType::Payment,
-                'voucher_date' => $voucher->voucher_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $voucher->voucher_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Transporter voucher '.$voucher->voucher_number,
                 'branch_id' => $branch->id,
                 'source_type' => TransporterVoucher::class,
@@ -775,7 +776,8 @@ final class OperationalAccountingPoster
             }
         }
 
-        $voucherDate = $entry->entry_date?->toDateString() ?? $entry->created_at?->toDateString() ?? now()->toDateString();
+        $voucherDate = $entry->entry_date?->toDateString()
+            ?? CompanyBusinessClock::dateString($company, $entry->created_at);
 
         $this->postOperational(
             company: $company,
@@ -1133,7 +1135,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Receipt,
-                'voucher_date' => $lr->lr_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $lr->lr_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Partload Paid Bilty '.$lr->lr_number,
                 'branch_id' => $branch->id,
                 'source_type' => LorryReceipt::class,
@@ -1211,7 +1213,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => $voucherType,
-                'voucher_date' => $receipt->dr_date?->toDateString() ?? now()->toDateString(),
+                'voucher_date' => $receipt->dr_date?->toDateString() ?? CompanyBusinessClock::today($company),
                 'narration' => 'Partload Delivery Receipt '.$receipt->dr_number,
                 'branch_id' => $branch->id,
                 'source_type' => PartloadDeliveryReceipt::class,
@@ -1301,10 +1303,10 @@ final class OperationalAccountingPoster
             header: [
                 'voucher_type' => $voucherType,
                 'voucher_date' => ($challan->dispatched_at !== null
-                    ? $challan->dispatched_at->toDateString()
+                    ? CompanyBusinessClock::dateString($company, $challan->dispatched_at)
                     : ($challan->challan_date !== null
                         ? $challan->challan_date->toDateString()
-                        : now()->toDateString())),
+                        : CompanyBusinessClock::today($company))),
                 'narration' => $toAccountParty !== null
                     ? 'Challan '.$challan->challan_number.' agent settlement'
                     : 'Partload Challan dispatch '.$challan->challan_number,
@@ -1396,10 +1398,10 @@ final class OperationalAccountingPoster
             header: [
                 'voucher_type' => $voucherType,
                 'voucher_date' => ($main->dispatched_at !== null
-                    ? $main->dispatched_at->toDateString()
+                    ? CompanyBusinessClock::dateString($company, $main->dispatched_at)
                     : ($main->main_challan_date !== null
                         ? $main->main_challan_date->toDateString()
-                        : now()->toDateString())),
+                        : CompanyBusinessClock::today($company))),
                 'narration' => $toAccountParty !== null
                     ? 'Main Challan '.$main->main_challan_number.' agent settlement'
                     : 'Partload Main Challan dispatch '.$main->main_challan_number,
@@ -1602,7 +1604,7 @@ final class OperationalAccountingPoster
             actor: $actor,
             header: [
                 'voucher_type' => AccountingVoucherType::Payment,
-                'voucher_date' => ($invoice->issued_at?->toDateString() ?? now()->toDateString()),
+                'voucher_date' => CompanyBusinessClock::dateString($company, $invoice->issued_at),
                 'narration' => 'TruckBill Subscription Invoice '.$invoice->invoice_number,
                 'branch_id' => null,
                 'source_type' => SubscriptionInvoice::class,

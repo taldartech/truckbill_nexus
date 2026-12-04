@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
@@ -296,7 +297,7 @@ final class FtlInvoiceService
 
                 $before = $locked->fresh(['lines'])?->toArray();
                 $previousDate = $locked->invoice_date?->toDateString();
-                $previousTotal = (float) $locked->invoice_total;
+                $previousTotal = DecimalMoney::normalize($locked->invoice_total, 2);
                 if ($locked->charges_locked_at !== null) {
                     throw new FtlInvoiceConflictException('Additional charges are locked after the first payment.');
                 }
@@ -353,7 +354,8 @@ final class FtlInvoiceService
                 );
 
                 $fresh = $locked->fresh() ?? $locked;
-                if ($previousDate !== $invoiceDate || abs($previousTotal - (float) $fresh->invoice_total) >= 0.005) {
+                $freshTotal = DecimalMoney::normalize($fresh->invoice_total, 2);
+                if ($previousDate !== $invoiceDate || bccomp($previousTotal, $freshTotal, 2) !== 0) {
                     $this->accounting->postBrokerInvoiceRevised($fresh, $actor, $editRemark);
                 }
 
@@ -392,8 +394,8 @@ final class FtlInvoiceService
             $invoice->custom_invoice_type !== null => 'Custom invoices are not edited from the FTL invoice screen.',
             $invoice->payments()->whereNull('deleted_at')->exists(),
             $invoice->payment_status !== BrokerInvoicePaymentStatus::Unpaid,
-            (float) $invoice->amount_received > 0,
-            (float) $invoice->customer_tds_amount > 0 => 'Invoices with recorded payments cannot be edited.',
+            bccomp(DecimalMoney::normalize($invoice->amount_received, 2), '0.00', 2) === 1,
+            bccomp(DecimalMoney::normalize($invoice->customer_tds_amount, 2), '0.00', 2) === 1 => 'Invoices with recorded payments cannot be edited.',
             default => null,
         };
 

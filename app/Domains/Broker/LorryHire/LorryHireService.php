@@ -530,6 +530,13 @@ final class LorryHireService
                     $payload,
                     $customRows,
                 ): LorryHire {
+                    LorryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->whereKey($lorryReceipt->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
                     $existing = LorryHire::query()
                         ->where('company_id', $company->id)
                         ->where('lorry_receipt_id', $lorryReceipt->id)

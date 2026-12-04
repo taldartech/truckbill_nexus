@@ -22,6 +22,7 @@ use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\Party;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
 use Carbon\CarbonImmutable;
@@ -238,11 +239,9 @@ class FtlInvoiceController extends Controller
     private function previousState(BrokerInvoice $invoice, bool $maySeeFreight): array
     {
         $lines = $invoice->lines->whereNull('deleted_at');
-        $sum = fn (string $column): string => number_format(
-            (float) $lines->sum(fn (BrokerInvoiceLine $line): float => (float) $line->{$column}),
+        $sum = fn (string $column): string => DecimalMoney::sum(
+            $lines->map(fn (BrokerInvoiceLine $line): mixed => $line->{$column}),
             2,
-            '.',
-            '',
         );
         $amount = fn (mixed $value): ?string => $this->freight->presentAmount($value, $maySeeFreight);
         $snapshot = $invoice->gst_rate_snapshot ?? [];

@@ -38,8 +38,10 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -464,8 +466,8 @@ final class PartloadChallanService
 
             if ($latestForward !== null && $latestForward->disposition === PartloadInwardDisposition::Forward) {
                 return [
-                    'packages' => number_format((float) $latestForward->packages, 3, '.', ''),
-                    'weight_kg' => number_format((float) $latestForward->weight_kg, 3, '.', ''),
+                    'packages' => DecimalMoney::normalize($latestForward->packages, 3),
+                    'weight_kg' => DecimalMoney::normalize($latestForward->weight_kg, 3),
                     'is_transshipment' => true,
                 ];
             }
@@ -474,8 +476,8 @@ final class PartloadChallanService
         $packages = '0.000';
         $weight = '0.000';
         foreach ($lr->goodsRows->whereNull('deleted_at') as $row) {
-            $packages = number_format((float) $packages + (float) ($row->package_count ?? 0), 3, '.', '');
-            $weight = number_format((float) $weight + (float) ($row->charged_weight ?? $row->actual_weight ?? 0), 3, '.', '');
+            $packages = bcadd($packages, DecimalMoney::normalize($row->package_count ?? 0, 3), 3);
+            $weight = bcadd($weight, DecimalMoney::normalize($row->charged_weight ?? $row->actual_weight ?? 0, 3), 3);
         }
 
         return [
@@ -617,7 +619,7 @@ final class PartloadChallanService
                         'challan_number' => $allocation['number'],
                         'challan_date' => filled($payload['challan_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['challan_date'])->toDateString()
-                            : now()->toDateString(),
+                            : CompanyBusinessClock::today($company),
                         'from_station_id' => $fromStation->id,
                         'to_station_id' => $toStation->id,
                         'vehicle_id' => $vehicle->id,
@@ -970,7 +972,7 @@ final class PartloadChallanService
                 'to_station_id' => (string) $bilty->to_station_id,
                 'packages' => $quantities['packages'],
                 'weight_kg' => $quantities['weight_kg'],
-                'freight_amount' => number_format((float) $bilty->freight_total, 2, '.', ''),
+                'freight_amount' => DecimalMoney::normalize($bilty->freight_total, 2),
                 'freight_payment_term' => $term,
             ];
         }
@@ -984,27 +986,27 @@ final class PartloadChallanService
      */
     private function aggregateLines(array $lines): array
     {
-        $packages = 0.0;
-        $weight = 0.0;
-        $toPay = 0.0;
-        $paid = 0.0;
+        $packages = '0.000';
+        $weight = '0.000';
+        $toPay = '0.00';
+        $paid = '0.00';
 
         foreach ($lines as $line) {
-            $packages += (float) $line['packages'];
-            $weight += (float) $line['weight_kg'];
-            $freight = (float) $line['freight_amount'];
+            $packages = bcadd($packages, DecimalMoney::normalize($line['packages'], 3), 3);
+            $weight = bcadd($weight, DecimalMoney::normalize($line['weight_kg'], 3), 3);
+            $freight = DecimalMoney::normalize($line['freight_amount'], 2);
             if ($line['freight_payment_term'] === PartloadFreightPaymentTerm::ToPay->value) {
-                $toPay += $freight;
+                $toPay = bcadd($toPay, $freight, 2);
             } elseif ($line['freight_payment_term'] === PartloadFreightPaymentTerm::Paid->value) {
-                $paid += $freight;
+                $paid = bcadd($paid, $freight, 2);
             }
         }
 
         return [
-            'total_packages' => number_format($packages, 3, '.', ''),
-            'total_weight_kg' => number_format($weight, 3, '.', ''),
-            'to_pay_amount' => number_format($toPay, 2, '.', ''),
-            'paid_amount' => number_format($paid, 2, '.', ''),
+            'total_packages' => $packages,
+            'total_weight_kg' => $weight,
+            'to_pay_amount' => $toPay,
+            'paid_amount' => $paid,
         ];
     }
 

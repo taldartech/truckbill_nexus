@@ -37,6 +37,7 @@ use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -780,7 +781,7 @@ final class TransporterVoucherService
                     'transporter_voucher_id' => $voucher->id,
                     'amount' => $this->money($voucher->amount),
                     'entry_type' => BookBalanceEntryType::ReversalCompensation,
-                    'entry_date' => now()->toDateString(),
+                    'entry_date' => CompanyBusinessClock::today($company),
                     'reference_number' => $voucher->voucher_number,
                     'source_type' => 'transporter_voucher_cancelled',
                     'source_id' => $voucher->id,

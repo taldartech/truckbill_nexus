@@ -21,9 +21,11 @@ use App\Models\VendorExpensePayment;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -81,7 +83,7 @@ final class VendorExpensePaymentService
         $paidByExpense = [];
         $paidByVendor = [];
         foreach ($payments as $p) {
-            $amt = number_format((float) $p->amount, 2, '.', '');
+            $amt = DecimalMoney::normalize($p->amount, 2);
             $vId = (string) $p->vendor_party_id;
             $paidByVendor[$vId] = bcadd($paidByVendor[$vId] ?? '0.00', $amt, 2);
             if ($p->trip_expense_id !== null) {
@@ -101,7 +103,7 @@ final class VendorExpensePaymentService
                 continue;
             }
 
-            $billed = number_format((float) $exp->amount, 2, '.', '');
+            $billed = DecimalMoney::normalize($exp->amount, 2);
             if (! isset($vendors[$vId])) {
                 $vendors[$vId] = [
                     'vendor_party_id' => $vId,
@@ -215,7 +217,7 @@ final class VendorExpensePaymentService
             throw ValidationException::withMessages(['vendor_party_id' => 'Selected vendor is invalid.']);
         }
 
-        $amount = number_format((float) $payload['amount'], 2, '.', '');
+        $amount = DecimalMoney::normalize($payload['amount'], 2);
         if (bccomp($amount, '0.00', 2) !== 1) {
             throw ValidationException::withMessages(['amount' => 'Amount must be greater than zero.']);
         }
@@ -238,7 +240,7 @@ final class VendorExpensePaymentService
         $tripExpenseId = filled($payload['trip_expense_id'] ?? null) ? (string) $payload['trip_expense_id'] : null;
         $paymentDate = filled($payload['payment_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['payment_date'])->toDateString()
-            : now()->toDateString();
+            : CompanyBusinessClock::today($company);
 
         return $this->auditedTransaction->run(function () use (
             $company,
@@ -284,7 +286,7 @@ final class VendorExpensePaymentService
                         ->whereNull('deleted_at')
                         ->sum('amount');
 
-                    $remaining = bcsub(number_format((float) $expense->amount, 2, '.', ''), number_format((float) $alreadyPaid, 2, '.', ''), 2);
+                    $remaining = bcsub(DecimalMoney::normalize($expense->amount, 2), DecimalMoney::normalize($alreadyPaid, 2), 2);
                     if (bccomp($amount, $remaining, 2) === 1) {
                         throw ValidationException::withMessages([
                             'amount' => "Payment exceeds remaining expense balance ({$remaining}).",

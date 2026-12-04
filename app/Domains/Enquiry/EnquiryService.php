@@ -29,6 +29,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Outbox\OutboxWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use App\Support\Weight\OperationalWeight;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -463,7 +464,7 @@ final class EnquiryService
 
         return [
             'enquiry_date' => $this->normalizeDate($payload['enquiry_date'] ?? null, 'enquiry_date')
-                ?? Carbon::now(config('app.timezone'))->toDateString(),
+                ?? CompanyBusinessClock::today($company),
             'party_name' => $route['party_name'],
             'customer_party_id' => $route['customer_party_id'],
             'consignor_party_id' => $route['consignor_party_id'],
@@ -518,7 +519,7 @@ final class EnquiryService
 
         return [
             'external_reference' => $externalReference,
-            'enquiry_date' => Carbon::now(config('app.timezone'))->toDateString(),
+            'enquiry_date' => CompanyBusinessClock::today($company),
             'party_name' => null,
             'customer_party_id' => null,
             'consignor_party_id' => null,

@@ -36,9 +36,11 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -183,7 +185,7 @@ final class PartloadDeliveryReceiptService
                 'partload_inward_line_id' => $line->id,
                 'lr_number' => $lr->lr_number,
                 'consignee_name' => $lr->consignee?->name,
-                'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
+                'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
             ];
         }
 
@@ -212,7 +214,7 @@ final class PartloadDeliveryReceiptService
                 'partload_inward_line_id' => null,
                 'lr_number' => $lr->lr_number,
                 'consignee_name' => $lr->consignee?->name,
-                'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
+                'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
             ];
         }
 
@@ -281,7 +283,7 @@ final class PartloadDeliveryReceiptService
             'consignor_name' => $lr->consignor?->name,
             'from_station_name' => $lr->fromStation?->name,
             'to_station_name' => $lr->toStation?->name,
-            'freight' => $maySeeFreight ? number_format((float) $lr->freight_total, 2, '.', '') : null,
+            'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -399,6 +401,32 @@ final class PartloadDeliveryReceiptService
                     $inwardLine,
                     $charges,
                 ): PartloadDeliveryReceipt {
+                    $lockedLr = LorryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->whereKey($lr->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    if ($lockedLr->status === LrStatus::Delivered || $lockedLr->status === LrStatus::Invoiced) {
+                        throw new PartloadConflictException('Bilty is already delivered or invoiced.');
+                    }
+
+                    if ($lockedLr->status === LrStatus::Cancelled) {
+                        throw new PartloadConflictException('Cancelled Bilties cannot receive a Delivery Receipt.');
+                    }
+
+                    $existingLocked = PartloadDeliveryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->where('lorry_receipt_id', $lockedLr->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->exists();
+
+                    if ($existingLocked) {
+                        throw new PartloadConflictException('A Delivery Receipt already exists for this Bilty.');
+                    }
+
                     $allocation = $this->numbers->allocateNext(
                         companyId: $company->id,
                         documentType: DocumentNumberType::PartloadDeliveryReceipt,
@@ -413,10 +441,10 @@ final class PartloadDeliveryReceiptService
                         'dr_number' => $allocation['number'],
                         'dr_date' => filled($payload['dr_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
-                            : now()->toDateString(),
-                        'lorry_receipt_id' => $lr->id,
+                            : CompanyBusinessClock::today($company),
+                        'lorry_receipt_id' => $lockedLr->id,
                         'partload_inward_line_id' => $inwardLine?->id,
-                        'consignee_party_id' => $lr->consignee_party_id,
+                        'consignee_party_id' => $lockedLr->consignee_party_id,
                         'haste' => filled($payload['haste'] ?? null) ? trim((string) $payload['haste']) : null,
                         'payment_mode' => $mode,
                         'payment_due_from_party_id' => $mode === PartloadDeliveryPaymentMode::Due
@@ -431,7 +459,7 @@ final class PartloadDeliveryReceiptService
                         'created_by_user_id' => $actor->id,
                     ]);
 
-                    $lr->forceFill([
+                    $lockedLr->forceFill([
                         'status' => LrStatus::Delivered,
                         'delivered_at' => now(),
                     ])->save();
@@ -444,7 +472,7 @@ final class PartloadDeliveryReceiptService
                         before: null,
                         after: [
                             'dr_number' => $dr->dr_number,
-                            'lorry_receipt_id' => $lr->id,
+                            'lorry_receipt_id' => $lockedLr->id,
                             'final_amount' => $dr->final_amount,
                         ],
                     );
@@ -476,7 +504,7 @@ final class PartloadDeliveryReceiptService
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_EDIT);
         $this->ensureTenantMatches($company, $branch);
 
-        $existingDate = $dr->dr_date?->toDateString() ?? now()->toDateString();
+        $existingDate = $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company);
         $newDate = filled($payload['dr_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
             : $existingDate;
@@ -618,7 +646,7 @@ final class PartloadDeliveryReceiptService
             throw ValidationException::withMessages(['delete_remark' => 'Delete remark is required.']);
         }
 
-        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?? now()->toDateString());
+        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company));
 
         $this->auditedTransaction->run(function () use ($company, $branch, $actor, $dr, $remark): void {
             $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $dr, $remark): void {
@@ -737,14 +765,14 @@ final class PartloadDeliveryReceiptService
      */
     private function normalizeChargesAndGst(Company $company, Branch $branch, array $payload, LorryReceipt $lr): array
     {
-        $freight = number_format((float) ($payload['freight'] ?? $lr->freight_total), 2, '.', '');
-        $handling = number_format((float) ($payload['handling_charge'] ?? 0), 2, '.', '');
-        $delivery = number_format((float) ($payload['delivery_charge'] ?? 0), 2, '.', '');
-        $stationery = number_format((float) ($payload['stationery_charge'] ?? 0), 2, '.', '');
-        $demurrage = number_format((float) ($payload['demurrage'] ?? 0), 2, '.', '');
-        $cartage = number_format((float) ($payload['cartage_charge'] ?? 0), 2, '.', '');
-        $other = number_format((float) ($payload['other_charge'] ?? 0), 2, '.', '');
-        $less = number_format((float) ($payload['less_amount'] ?? 0), 2, '.', '');
+        $freight = DecimalMoney::normalize($payload['freight'] ?? $lr->freight_total, 2);
+        $handling = DecimalMoney::normalize($payload['handling_charge'] ?? 0, 2);
+        $delivery = DecimalMoney::normalize($payload['delivery_charge'] ?? 0, 2);
+        $stationery = DecimalMoney::normalize($payload['stationery_charge'] ?? 0, 2);
+        $demurrage = DecimalMoney::normalize($payload['demurrage'] ?? 0, 2);
+        $cartage = DecimalMoney::normalize($payload['cartage_charge'] ?? 0, 2);
+        $other = DecimalMoney::normalize($payload['other_charge'] ?? 0, 2);
+        $less = DecimalMoney::normalize($payload['less_amount'] ?? 0, 2);
 
         $gstOn = in_array(($payload['gst_on'] ?? null), ['total_charge', 'freight_only', 'other_charges'], true)
             ? (string) $payload['gst_on']
@@ -753,34 +781,30 @@ final class PartloadDeliveryReceiptService
         $gstPayBy = filled($payload['gst_pay_by'] ?? null) ? trim((string) $payload['gst_pay_by']) : 'Consignee';
 
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
-        $configuredRate = (float) ($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0);
-        $exemptionLimit = (float) $effectiveGst->gstExemptionLimit;
+        $configuredRate = DecimalMoney::normalize($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0, 4);
+        $exemptionLimit = DecimalMoney::normalize($effectiveGst->gstExemptionLimit, 2);
 
-        $otherSum = (float) $handling + (float) $delivery + (float) $stationery
-            + (float) $demurrage + (float) $cartage + (float) $other;
-        $grossSum = (float) $freight + $otherSum;
+        $otherSum = DecimalMoney::sum([$handling, $delivery, $stationery, $demurrage, $cartage, $other], 2);
+        $grossSum = bcadd($freight, $otherSum, 2);
 
         $taxableBase = match ($gstOn) {
-            'freight_only' => (float) $freight,
+            'freight_only' => $freight,
             'other_charges' => $otherSum,
             default => $grossSum,
         };
 
         $isExempted = strcasecmp($gstPayBy, 'Exempted') === 0
-            || ($exemptionLimit > 0 && $grossSum <= $exemptionLimit)
-            || $configuredRate <= 0;
+            || (bccomp($exemptionLimit, '0.00', 2) === 1 && bccomp($grossSum, $exemptionLimit, 2) <= 0)
+            || bccomp($configuredRate, '0.0000', 4) <= 0;
 
         $recomputeFromConfig = (bool) ($payload['recompute_gst_from_config'] ?? false)
             || ! array_key_exists('gst_amount', $payload);
 
-        if ($recomputeFromConfig) {
-            $computedGst = $isExempted ? 0.0 : round(($taxableBase * $configuredRate) / 100, 2);
-            $gst = number_format($computedGst, 2, '.', '');
-        } else {
-            $gst = number_format((float) $payload['gst_amount'], 2, '.', '');
-        }
+        $gst = $recomputeFromConfig
+            ? ($isExempted ? '0.00' : DecimalMoney::percentage($taxableBase, $configuredRate, 2))
+            : DecimalMoney::normalize($payload['gst_amount'], 2);
 
-        $subtotal = $grossSum + (float) $gst - (float) $less;
+        $subtotal = bcsub(bcadd($grossSum, $gst, 2), $less, 2);
 
         return [
             'freight' => $freight,
@@ -791,11 +815,11 @@ final class PartloadDeliveryReceiptService
             'cartage_charge' => $cartage,
             'other_charge' => $other,
             'gst_on' => $gstOn,
-            'gst_rate' => number_format($configuredRate, 4, '.', ''),
+            'gst_rate' => $configuredRate,
             'gst_amount' => $gst,
             'gst_pay_by' => $gstPayBy,
             'less_amount' => $less,
-            'final_amount' => number_format($subtotal, 2, '.', ''),
+            'final_amount' => $subtotal,
         ];
     }
 

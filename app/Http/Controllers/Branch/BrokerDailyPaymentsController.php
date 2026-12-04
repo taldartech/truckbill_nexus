@@ -18,6 +18,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -59,10 +60,7 @@ class BrokerDailyPaymentsController extends Controller
         );
 
         $rows = collect($page->items());
-        $amountTotal = $rows->reduce(
-            fn (float $carry, TransporterVoucher $row): float => $carry + (float) $row->amount,
-            0.0,
-        );
+        $amountTotal = DecimalMoney::sum($rows->pluck('amount'), 2);
 
         return Inertia::render('broker/daily-payments/index', [
             'filters' => [
@@ -72,7 +70,7 @@ class BrokerDailyPaymentsController extends Controller
             'totals' => [
                 'count' => $rows->count(),
                 'amount' => $maySeeFreight
-                    ? number_format($amountTotal, 2, '.', '')
+                    ? $amountTotal
                     : null,
             ],
             'permissions' => [

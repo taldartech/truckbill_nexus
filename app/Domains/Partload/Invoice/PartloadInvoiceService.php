@@ -35,8 +35,10 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -175,8 +177,8 @@ final class PartloadInvoiceService
         $dr = $lr->partloadDeliveryReceipt;
 
         if ($dr !== null && $dr->payment_mode === PartloadDeliveryPaymentMode::Due) {
-            $freight = number_format((float) $dr->freight, 2, '.', '');
-            $lineTotal = number_format((float) $dr->final_amount, 2, '.', '');
+            $freight = DecimalMoney::normalize($dr->freight, 2);
+            $lineTotal = DecimalMoney::normalize($dr->final_amount, 2);
 
             return [
                 'freight' => $freight,
@@ -186,8 +188,8 @@ final class PartloadInvoiceService
             ];
         }
 
-        $freight = number_format((float) $lr->freight_total, 2, '.', '');
-        $charges = number_format((float) $lr->additional_charges_total, 2, '.', '');
+        $freight = DecimalMoney::normalize($lr->freight_total, 2);
+        $charges = DecimalMoney::normalize($lr->additional_charges_total, 2);
 
         return [
             'freight' => $freight,
@@ -220,7 +222,7 @@ final class PartloadInvoiceService
 
         $invoiceDate = filled($payload['invoice_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['invoice_date'])->toDateString()
-            : CarbonImmutable::now($company->timezone ?? 'Asia/Kolkata')->toDateString();
+            : CompanyBusinessClock::today($company);
 
         return $this->auditedTransaction->run(function () use ($company, $branch, $actor, $lrIds, $invoiceDate): PartloadInvoice {
             return $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $lrIds, $invoiceDate): PartloadInvoice {
@@ -377,9 +379,9 @@ final class PartloadInvoiceService
                     throw new PartloadConflictException('Payments can only be recorded against issued invoices.');
                 }
 
-                $received = number_format((float) $payload['amount_received'], 2, '.', '');
-                $tds = number_format((float) ($payload['tds_amount'] ?? 0), 2, '.', '');
-                $deduction = number_format((float) ($payload['deduction_amount'] ?? 0), 2, '.', '');
+                $received = DecimalMoney::normalize($payload['amount_received'], 2);
+                $tds = DecimalMoney::normalize($payload['tds_amount'] ?? 0, 2);
+                $deduction = DecimalMoney::normalize($payload['deduction_amount'] ?? 0, 2);
 
                 if (bccomp($received, '0.00', 2) !== 1) {
                     throw ValidationException::withMessages(['amount_received' => 'Received amount must be greater than zero.']);
@@ -389,7 +391,7 @@ final class PartloadInvoiceService
                 }
 
                 $settled = bcadd($received, bcadd($tds, $deduction, 2), 2);
-                $balanceDue = number_format((float) $locked->balance_due, 2, '.', '');
+                $balanceDue = DecimalMoney::normalize($locked->balance_due, 2);
                 if (bccomp($settled, $balanceDue, 2) === 1) {
                     throw new PartloadConflictException("Settlement ({$settled}) exceeds balance due ({$balanceDue}).");
                 }
@@ -418,7 +420,7 @@ final class PartloadInvoiceService
                     'deduction_amount' => $deduction,
                     'payment_date' => filled($payload['payment_date'] ?? null)
                         ? CarbonImmutable::parse((string) $payload['payment_date'])->toDateString()
-                        : now()->toDateString(),
+                        : CompanyBusinessClock::today($company),
                     'payment_mode' => $paymentMode,
                     'bank_cash_account_id' => $accountId,
                     'reference' => filled($payload['reference'] ?? null) ? trim((string) $payload['reference']) : null,
@@ -426,8 +428,8 @@ final class PartloadInvoiceService
                     'created_by_user_id' => $actor->id,
                 ]);
 
-                $newReceived = bcadd(number_format((float) $locked->amount_received, 2, '.', ''), $received, 2);
-                $newTds = bcadd(number_format((float) $locked->customer_tds_amount, 2, '.', ''), $tds, 2);
+                $newReceived = bcadd(DecimalMoney::normalize($locked->amount_received, 2), $received, 2);
+                $newTds = bcadd(DecimalMoney::normalize($locked->customer_tds_amount, 2), $tds, 2);
                 $newBalance = bcsub($balanceDue, $settled, 2);
                 $newStatus = bccomp($newBalance, '0.00', 2) === 0 ? 'paid' : 'partial';
 

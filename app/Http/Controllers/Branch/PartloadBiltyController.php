@@ -32,6 +32,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -520,11 +521,14 @@ class PartloadBiltyController extends Controller
             $packagesTotal += (int) ($row->package_count ?? 0);
         }
 
-        $grossAmount = number_format(
-            (float) $lr->freight_total + (float) $lr->additional_charges_total - (float) ($lr->less_advance_received ?? 0),
+        $grossAmount = bcsub(
+            bcadd(
+                DecimalMoney::normalize($lr->freight_total, 2),
+                DecimalMoney::normalize($lr->additional_charges_total, 2),
+                2,
+            ),
+            DecimalMoney::normalize($lr->less_advance_received ?? 0, 2),
             2,
-            '.',
-            '',
         );
 
         return [

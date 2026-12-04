@@ -22,9 +22,11 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -106,7 +108,7 @@ final class DriverAdvanceService
                 ];
             }
 
-            $amount = number_format((float) $row->amount, 2, '.', '');
+            $amount = DecimalMoney::normalize($row->amount, 2);
             if ($row->entry_type === 'advance') {
                 $grouped[$id]['advances'] = bcadd($grouped[$id]['advances'], $amount, 2);
                 $grouped[$id]['net_balance'] = bcadd($grouped[$id]['net_balance'], $amount, 2);
@@ -202,7 +204,7 @@ final class DriverAdvanceService
             }
         }
 
-        $amount = number_format((float) $payload['amount'], 2, '.', '');
+        $amount = DecimalMoney::normalize($payload['amount'], 2);
         if (bccomp($amount, '0.00', 2) !== 1) {
             throw ValidationException::withMessages(['amount' => 'Amount must be greater than zero.']);
         }
@@ -234,7 +236,7 @@ final class DriverAdvanceService
 
         $entryDate = filled($payload['entry_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['entry_date'])->toDateString()
-            : now()->toDateString();
+            : CompanyBusinessClock::today($company);
 
         return $this->auditedTransaction->run(function () use (
             $company,
@@ -316,7 +318,7 @@ final class DriverAdvanceService
 
         $balance = '0.00';
         foreach ($rows as $row) {
-            $amt = number_format((float) $row->amount, 2, '.', '');
+            $amt = DecimalMoney::normalize($row->amount, 2);
             $balance = $row->entry_type === 'advance'
                 ? bcadd($balance, $amt, 2)
                 : bcsub($balance, $amt, 2);

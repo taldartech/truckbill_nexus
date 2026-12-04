@@ -38,6 +38,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -496,7 +497,7 @@ final class PartloadMainChallanService
                         'main_challan_number' => $allocation['number'],
                         'main_challan_date' => filled($payload['main_challan_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['main_challan_date'])->toDateString()
-                            : now()->toDateString(),
+                            : CompanyBusinessClock::today($company),
                         'from_station_id' => $fromStation->id,
                         'to_station_id' => $toStation->id,
                         'vehicle_id' => $vehicle->id,

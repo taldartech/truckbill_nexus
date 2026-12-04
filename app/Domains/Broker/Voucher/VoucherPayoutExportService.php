@@ -15,6 +15,7 @@ use App\Models\Party;
 use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Support\Export\SpreadsheetFormulaSanitizer;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -147,7 +148,7 @@ final class VoucherPayoutExportService
         $debitBank = $account !== null
             ? (string) ($account->bank_name ?? $account->name)
             : '';
-        $amount = number_format((float) $voucher->amount, 2, '.', '');
+        $amount = DecimalMoney::normalize($voucher->amount, 2);
         $mode = $voucher->payment_mode->value;
         if (bccomp($amount, '200000', 2) !== -1 && $mode === VoucherPaymentMode::Bank->value) {
             $mode = 'RTGS';

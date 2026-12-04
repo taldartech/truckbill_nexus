@@ -25,6 +25,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -416,7 +417,7 @@ final class TransporterBookBalanceService
                     'transporter_voucher_id' => null,
                     'amount' => $reversalAmount,
                     'entry_type' => BookBalanceEntryType::BalanceAdjustment,
-                    'entry_date' => $entry->entry_date?->toDateString() ?? now()->toDateString(),
+                    'entry_date' => $entry->entry_date?->toDateString() ?? CompanyBusinessClock::today($company),
                     'payment_mode' => $entry->payment_mode,
                     'bank_cash_account_id' => $entry->bank_cash_account_id,
                     'reference_number' => $entry->reference_number,

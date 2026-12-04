@@ -28,6 +28,7 @@ use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -292,7 +293,7 @@ final class PartloadInwardService
                         'inward_number' => $allocation['number'],
                         'inward_date' => filled($payload['inward_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['inward_date'])->toDateString()
-                            : now()->toDateString(),
+                            : CompanyBusinessClock::today($company),
                         'partload_challan_id' => $challan->id,
                         'from_station_id' => $challan->from_station_id,
                         'to_station_id' => $challan->to_station_id,

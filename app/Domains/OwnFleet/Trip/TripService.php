@@ -35,6 +35,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\Exceptions\InvalidFormatException;
@@ -250,6 +251,20 @@ final class TripService
                     $planning,
                     $payload,
                 ): Trip {
+                    LorryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->whereKey($lorryReceipt->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    Vehicle::query()
+                        ->where('company_id', $company->id)
+                        ->whereKey($vehicle->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
                     $existing = Trip::query()
                         ->where('company_id', $company->id)
                         ->where('lorry_receipt_id', $lorryReceipt->id)
@@ -1113,7 +1128,7 @@ final class TripService
                     'consignor_party_id' => $pickup['consignor_party_id'] ?? null,
                     'goods_description' => $pickup['goods_description'] ?? null,
                     'weight' => $pickup['weight'] ?? '0',
-                    'pickup_date' => (string) ($pickup['pickup_date'] ?? now()->toDateString()),
+                    'pickup_date' => (string) ($pickup['pickup_date'] ?? CompanyBusinessClock::today($trip->company()->first())),
                 ]);
             }
         }
@@ -1176,7 +1191,7 @@ final class TripService
             'trip_id' => $trip->id,
             'entry_type' => 'advance',
             'entry_date' => $trip->start_at?->timezone($this->companyTimezone($company))->toDateString()
-                ?? now()->toDateString(),
+                ?? CompanyBusinessClock::today($company),
             'amount' => $plannedAdvance,
             'payment_mode' => $paymentMode,
             'bank_cash_account_id' => $bankCashId,

@@ -181,26 +181,35 @@ final class LorryHireNegativeBalanceService
      */
     private function allocateDeficitProportionally(array $negatives, string $deficit, string $totalNegativeAbs): array
     {
-        $deficitCents = (int) round((float) $deficit * 100);
-        $totalNegCents = (float) $totalNegativeAbs * 100;
-        $allocated = [];
-        $sumCents = 0;
-
-        foreach ($negatives as $item) {
-            $absCents = (float) bcmul($item['outstanding'], '-1', 2) * 100;
-            $shareCents = (int) floor(($absCents / $totalNegCents) * $deficitCents);
-            $allocated[] = $shareCents;
-            $sumCents += $shareCents;
+        $deficitCents = bcmul($deficit, '100', 0);
+        $totalNegCents = bcmul($totalNegativeAbs, '100', 0);
+        if (bccomp($totalNegCents, '0', 0) <= 0) {
+            return array_fill(0, count($negatives), '0.00');
         }
 
-        $remainder = $deficitCents - $sumCents;
-        if ($remainder > 0 && isset($allocated[0])) {
-            $allocated[0] += $remainder;
+        $allocatedCents = [];
+        $sumCents = '0';
+
+        foreach ($negatives as $item) {
+            $absCents = bcmul(bcmul($item['outstanding'], '-1', 2), '100', 0);
+            $shareCents = bcdiv(bcmul($absCents, $deficitCents, 0), $totalNegCents, 0);
+            $allocatedCents[] = $shareCents;
+            $sumCents = bcadd($sumCents, $shareCents, 0);
+        }
+
+        $remainder = bcsub($deficitCents, $sumCents, 0);
+        if (bccomp($remainder, '0', 0) === 1 && isset($allocatedCents[0])) {
+            $allocatedCents[0] = bcadd($allocatedCents[0], $remainder, 0);
         }
 
         return array_map(
-            static fn (int $cents): string => number_format($cents / 100, 2, '.', ''),
-            $allocated,
+            static function (string $cents): string {
+                /** @var numeric-string $rupees */
+                $rupees = bcdiv($cents, '100', 2);
+
+                return $rupees;
+            },
+            $allocatedCents,
         );
     }
 

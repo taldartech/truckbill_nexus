@@ -10,6 +10,7 @@ use App\Models\PartloadChallan;
 use App\Models\PartloadInvoice;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Export\SpreadsheetFormulaSanitizer;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -175,9 +176,10 @@ final class PartloadOperationalReportService
             }
 
             $weightMt = bcdiv($chargedWeightKg, '1000', 3);
-            $freight = $this->money($lr->freight_total);
-            $netFloat = (float) $lr->freight_total + (float) ($lr->additional_charges_total ?? 0) - (float) ($lr->less_advance_received ?? 0);
-            $net = number_format($netFloat, 2, '.', '');
+            $freight = DecimalMoney::normalize($lr->freight_total, 2);
+            $charges = DecimalMoney::normalize($lr->additional_charges_total ?? 0, 2);
+            $advance = DecimalMoney::normalize($lr->less_advance_received ?? 0, 2);
+            $net = bcsub(bcadd($freight, $charges, 2), $advance, 2);
             $totalWeightMt = bcadd($totalWeightMt, $weightMt, 3);
             $totalFreight = bcadd($totalFreight, $freight, 2);
             $totalAmount = bcadd($totalAmount, $net, 2);

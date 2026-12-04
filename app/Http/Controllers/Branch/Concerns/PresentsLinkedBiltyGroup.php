@@ -14,6 +14,7 @@ use App\Models\LorryReceipt;
 use App\Models\LrGoodsRow;
 use App\Models\Party;
 use App\Models\TransporterVoucher;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 
 /**
@@ -238,7 +239,7 @@ trait PresentsLinkedBiltyGroup
                 'payment_type' => 'Earlier combined vouchers',
                 'payment_mode' => null,
                 'account' => null,
-                'amount' => $amount($legacyVouchers->sum(fn (TransporterVoucher $voucher): float => (float) $voucher->amount)),
+                'amount' => $amount(DecimalMoney::sum($legacyVouchers->pluck('amount'), 2)),
                 'offset_amount' => $amount('0.00'),
                 'remark' => null,
                 'created_by' => null,
@@ -362,6 +363,6 @@ trait PresentsLinkedBiltyGroup
      */
     private function decimalString(mixed $value, int $scale): string
     {
-        return number_format(is_numeric($value) ? (float) $value : 0.0, $scale, '.', '');
+        return DecimalMoney::normalize($value, $scale);
     }
 }
