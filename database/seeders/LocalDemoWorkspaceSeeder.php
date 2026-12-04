@@ -63,8 +63,6 @@ use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
-use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
@@ -86,6 +84,7 @@ use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
 use App\Models\OwnerTyreLayout;
 use App\Models\Party;
+use App\Models\PaymentIntent;
 use App\Models\Permission;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
@@ -2059,26 +2058,33 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ->first();
 
         $idempotencyKey = 'demo-sub-inv-v2-'.$company->id;
-        $intent = (new PaymentIntentService(new FakePaymentGateway))->create(
-            company: $company,
-            purpose: 'subscription_activation',
-            amount: $grandTotal,
-            idempotencyKey: $idempotencyKey,
-            subscription: $subscription,
-            meta: [
-                'quote' => [
-                    'subtotal_amount' => '10000.00',
-                    'discount_amount' => '0.00',
-                    'taxable_amount' => '10000.00',
-                    'gst' => $tax,
+        $intent = PaymentIntent::query()->firstOrCreate(
+            ['idempotency_key' => $idempotencyKey],
+            [
+                'id' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'purpose' => 'subscription_activation',
+                'currency' => 'INR',
+                'amount' => $grandTotal,
+                'status' => 'paid',
+                'verification_status' => 'verified',
+                'company_subscription_id' => $subscription?->id,
+                'gateway' => 'demo_seed',
+                'gateway_order_id' => 'order_demo_v2_'.$company->id,
+                'gateway_payment_id' => 'pay_demo_v2_'.$company->id,
+                'meta' => [
+                    'simulated' => true,
+                    'mode' => 'demo_seed',
+                    'quote' => [
+                        'subtotal_amount' => '10000.00',
+                        'discount_amount' => '0.00',
+                        'taxable_amount' => '10000.00',
+                        'gst' => $tax,
+                        'total_payable' => $grandTotal,
+                    ],
                 ],
             ],
         );
-        $intent->forceFill([
-            'status' => 'paid',
-            'verification_status' => 'verified',
-            'gateway_payment_id' => 'pay_demo_v2_'.$company->id,
-        ])->save();
 
         $invoices = app(SubscriptionInvoiceService::class);
         $pending = SubscriptionInvoice::query()->where('payment_intent_id', $intent->id)->first()

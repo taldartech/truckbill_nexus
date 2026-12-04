@@ -4,6 +4,7 @@ namespace App\Domains\Subscription\Payments;
 
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
+use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Payments\Gateway\RazorpayTestPaymentGateway;
 use App\Domains\Subscription\Payments\Support\RazorpayMoney;
 use App\Domains\Subscription\Support\DecimalMath;
@@ -29,6 +30,7 @@ final class CheckoutVerificationService
         private readonly PaymentEventProcessor $processor,
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly ?PaymentGatewayAuthorization $authorization = null,
     ) {}
 
     /**
@@ -36,11 +38,17 @@ final class CheckoutVerificationService
      */
     public function verifyOwnerCallback(User $owner, Company $company, PaymentIntent $intent, array $callback): PaymentIntent
     {
+        $auth = $this->authorization ?? app(PaymentGatewayAuthorization::class);
+        $auth->assertGatewayAllowed($this->gateway->name());
+
         if ($intent->company_id !== $company->id) {
             throw new SubscriptionDomainException('Payment intent does not belong to this company.');
         }
         if (! $company->isOwnedBy($owner) && ! $owner->isSuperAdmin()) {
             throw new SubscriptionDomainException('Not authorized to verify this payment.');
+        }
+        if ($intent->gateway !== $this->gateway->name()) {
+            throw new SubscriptionDomainException('Payment intent gateway does not match the active checkout gateway.');
         }
 
         $orderId = (string) ($callback['razorpay_order_id'] ?? $callback['order_id'] ?? '');
@@ -80,6 +88,21 @@ final class CheckoutVerificationService
 
             if ($locked->status === 'paid' && $locked->gateway_payment_id !== null && $locked->gateway_payment_id !== $paymentId) {
                 throw new SubscriptionDomainException('Payment intent was already fulfilled with a different payment id.');
+            }
+
+            if (in_array($locked->status, ['cancelled', 'failed', 'quarantined'], true)) {
+                throw new SubscriptionDomainException('Payment intent is '.$locked->status.' and cannot be verified.');
+            }
+
+            $meta = is_array($locked->meta) ? $locked->meta : [];
+            $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
+            if ($quote !== null) {
+                if (isset($quote['total_payable']) && DecimalMath::compare((string) $quote['total_payable'], (string) $locked->amount, 2) !== 0) {
+                    throw new SubscriptionDomainException('Payment intent amount no longer matches the quoted payable.');
+                }
+                if (isset($quote['currency']) && strtoupper((string) $quote['currency']) !== strtoupper($locked->currency)) {
+                    throw new SubscriptionDomainException('Payment intent currency does not match the quoted currency.');
+                }
             }
 
             $previous = TenantContextHolder::get();

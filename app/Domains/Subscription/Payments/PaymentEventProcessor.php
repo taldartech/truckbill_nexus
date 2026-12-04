@@ -11,6 +11,7 @@ use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
+use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Payments\Gateway\RazorpayTestPaymentGateway;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
@@ -44,6 +45,7 @@ final class PaymentEventProcessor
         private readonly RazorpayWebhookNormalizer $normalizer = new RazorpayWebhookNormalizer,
         private readonly CompanySubscriptionContractService $contracts = new CompanySubscriptionContractService,
         private readonly SubscriptionInvoiceService $invoices = new SubscriptionInvoiceService,
+        private readonly ?PaymentGatewayAuthorization $authorization = null,
     ) {}
 
     /**
@@ -55,6 +57,9 @@ final class PaymentEventProcessor
         ?string $deliveryEventId = null,
         ?string $secret = null,
     ): PaymentGatewayEvent {
+        $auth = $this->authorization ?? app(PaymentGatewayAuthorization::class);
+        $auth->assertGatewayAllowed($this->gateway->name());
+
         $secret ??= $this->resolveWebhookSecret();
 
         if (! $this->gateway->verifyWebhookSignature($rawBody, $signature, $secret)) {
@@ -132,17 +137,19 @@ final class PaymentEventProcessor
                 return $existing;
             }
 
-            $orderId = (string) ($payload['order_id'] ?? '');
-            $paymentId = (string) ($payload['payment_id'] ?? '');
+            $orderId = trim((string) ($payload['order_id'] ?? ''));
+            $paymentId = trim((string) ($payload['payment_id'] ?? ''));
             $status = (string) ($payload['status'] ?? '');
             $amount = (string) ($payload['amount'] ?? '');
             $currency = (string) ($payload['currency'] ?? 'INR');
 
             /** @var PaymentIntent|null $intent */
-            $intent = PaymentIntent::query()
-                ->where('gateway_order_id', $orderId)
-                ->lockForUpdate()
-                ->first();
+            $intent = $orderId !== ''
+                ? PaymentIntent::query()
+                    ->where('gateway_order_id', $orderId)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
 
             $event = PaymentGatewayEvent::query()->create([
                 'id' => (string) Str::uuid(),
@@ -159,6 +166,20 @@ final class PaymentEventProcessor
 
             if ($intent === null) {
                 return $this->quarantine($event, 'Unknown gateway order.');
+            }
+
+            if ($intent->gateway !== $this->gateway->name()) {
+                return $this->quarantine($event, 'Payment gateway mismatch for intent.');
+            }
+
+            if (in_array($intent->status, ['cancelled', 'quarantined'], true)) {
+                return $this->quarantine($event, 'Payment intent is '.$intent->status.' and cannot be fulfilled automatically.');
+            }
+
+            $meta = is_array($intent->meta) ? $intent->meta : [];
+            $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
+            if ($quote !== null && isset($quote['total_payable']) && DecimalMath::compare((string) $quote['total_payable'], (string) $intent->amount, 2) !== 0) {
+                return $this->quarantine($event, 'Stored intent amount differs from quoted payable.');
             }
 
             if (DecimalMath::compare($amount, (string) $intent->amount, 2) !== 0 || strtoupper($currency) !== strtoupper($intent->currency)) {
@@ -338,6 +359,17 @@ final class PaymentEventProcessor
             Log::warning('subscription.invoice_after_payment_failed', [
                 'payment_intent_id' => $intent->id,
                 'message' => $e->getMessage(),
+            ]);
+            PaymentReconciliation::query()->create([
+                'id' => (string) Str::uuid(),
+                'payment_intent_id' => $intent->id,
+                'gateway_event_id' => null,
+                'outcome' => 'invoice_pending_error',
+                'details' => [
+                    'source' => 'fulfill_paid_intent',
+                    'message' => $e->getMessage(),
+                ],
+                'created_at' => now(),
             ]);
         }
     }

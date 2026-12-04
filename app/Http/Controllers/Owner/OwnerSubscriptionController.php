@@ -158,6 +158,10 @@ class OwnerSubscriptionController extends Controller
     {
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
 
+        if (! $this->paymentAuth->isOnlineCheckoutAvailable()) {
+            return back()->withErrors(['purchase' => $this->paymentAuth->unavailableReason()]);
+        }
+
         $validated = $request->validate([
             'plan_ids' => ['nullable', 'array'],
             'plan_ids.*' => ['uuid'],
@@ -318,7 +322,12 @@ class OwnerSubscriptionController extends Controller
                 'unit' => $this->creditUnitLabel($ledger->ledger_type),
             ])->values()->all(),
             'entitlement_note' => 'Branch changes remain limited while a paid subscription is in grace or restricted status.',
-            'payment_gate_note' => 'Checkout uses Razorpay Test Mode in this environment. Live charges are not enabled.',
+            'payment_gate_note' => match ($this->gateway->name()) {
+                'razorpay_test' => 'Checkout uses Razorpay Test Mode in this environment. Live charges are not enabled.',
+                'fake' => 'Simulated checkout gateway is enabled for testing or authorized local development.',
+                default => $this->paymentAuth->unavailableReason(),
+            },
+            'online_checkout_available' => $this->paymentAuth->isOnlineCheckoutAvailable(),
             'links' => $this->subscriptionManagementLinks($company, $activeOrDraft),
             'payment_gateway' => $this->gateway->name(),
             'razorpay_test_ready' => $this->paymentAuth->isRazorpayTestModeAvailable(),
@@ -358,6 +367,12 @@ class OwnerSubscriptionController extends Controller
         ['user' => $user, 'scope' => $scope] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanySubscription($company, $subscription);
 
+        if (! $this->paymentAuth->isOnlineCheckoutAvailable()) {
+            return redirect()
+                ->route('owner.companies.subscription', $company)
+                ->withErrors(['checkout' => $this->paymentAuth->unavailableReason()]);
+        }
+
         if (! in_array($subscription->status, ['draft', 'pending_payment', 'active'], true)) {
             return redirect()
                 ->route('owner.companies.subscription', $company)
@@ -365,7 +380,8 @@ class OwnerSubscriptionController extends Controller
         }
 
         $purpose = $subscription->status === 'active' ? 'renewal' : 'subscription_activation';
-        $amount = (string) $subscription->discounted_annual_total;
+        $breakdown = is_array($subscription->pricing_breakdown) ? $subscription->pricing_breakdown : [];
+        $amount = (string) ($breakdown['grand_total'] ?? $subscription->discounted_annual_total);
 
         try {
             $intent = $this->paymentIntents->create(
@@ -421,7 +437,7 @@ class OwnerSubscriptionController extends Controller
             abort(404);
         }
 
-        if (! app()->environment('testing')) {
+        if (! app()->environment('testing') || ! $this->paymentAuth->isFakeGatewayAllowed()) {
             abort(403, 'Fake payment simulation is restricted to the testing environment.');
         }
 
@@ -487,7 +503,7 @@ class OwnerSubscriptionController extends Controller
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertCompanySubscription($company, $subscription);
 
-        if (! app()->environment('testing')) {
+        if (! app()->environment('testing') || ! $this->paymentAuth->isFakeGatewayAllowed()) {
             abort(403, 'Fake payment simulation is restricted to the testing environment.');
         }
 
@@ -961,6 +977,11 @@ class OwnerSubscriptionController extends Controller
             'tenureOptions' => $tenureOptions,
             'initialQuote' => $initialQuote,
             'customerBilling' => $this->billingProfiles->customerSnapshot($company),
+            'onlineCheckoutAvailable' => $this->paymentAuth->isOnlineCheckoutAvailable(),
+            'paymentGateway' => $this->gateway->name(),
+            'paymentUnavailableReason' => $this->paymentAuth->isOnlineCheckoutAvailable()
+                ? null
+                : $this->paymentAuth->unavailableReason(),
             'links' => [
                 'quote' => route('owner.companies.subscription.quote', $company),
                 'purchase' => route('owner.companies.subscription.store', $company),
@@ -981,9 +1002,15 @@ class OwnerSubscriptionController extends Controller
     ): Response|RedirectResponse {
         $mode = $this->gateway->name();
         $publicKey = null;
-        $allowFakeSimulate = app()->environment('testing');
+        $allowFakeSimulate = app()->environment('testing') && $this->paymentAuth->isFakeGatewayAllowed();
 
-        if ($mode === 'fake' && ! $allowFakeSimulate) {
+        if (! $this->paymentAuth->isOnlineCheckoutAvailable() || $mode === 'disabled') {
+            return redirect()
+                ->route('owner.companies.subscription.purchase', $company)
+                ->withErrors(['purchase' => $this->paymentAuth->unavailableReason()]);
+        }
+
+        if ($mode === 'fake' && ! $this->paymentAuth->isFakeGatewayAllowed()) {
             return redirect()
                 ->route('owner.companies.subscription.purchase', $company)
                 ->withErrors([
@@ -1001,7 +1028,9 @@ class OwnerSubscriptionController extends Controller
         return Inertia::render('owner/subscription/checkout', [
             'company' => $this->companyPayload($company),
             'ownerPanelScope' => $scope,
-            'test_mode_banner' => 'Razorpay Test Mode — No Real Money Will Be Charged',
+            'test_mode_banner' => $mode === 'razorpay_test' || app()->environment('testing')
+                ? 'Razorpay Test Mode — No Real Money Will Be Charged'
+                : 'Local Simulated Checkout — No Real Money Will Be Charged',
             'gateway' => $mode,
             'public_key' => $publicKey,
             'subscription' => $subscription === null ? null : $this->subscriptionPayload($subscription),

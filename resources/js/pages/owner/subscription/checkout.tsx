@@ -403,6 +403,16 @@ export default function SubscriptionCheckout({
                 </section>
 
                 <div className="flex flex-wrap gap-3">
+                    {gateway === 'disabled' ? (
+                        <p
+                            role="alert"
+                            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                        >
+                            Online payment checkout is disabled in this
+                            environment. Contact support for verified invoice
+                            activation.
+                        </p>
+                    ) : null}
                     {gateway === 'razorpay_test' && public_key ? (
                         <Button
                             type="button"

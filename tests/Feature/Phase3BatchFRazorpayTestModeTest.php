@@ -7,6 +7,7 @@ use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
+use App\Domains\Subscription\Payments\Gateway\DisabledPaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
@@ -114,15 +115,20 @@ test('paise conversion is exact', function () {
         ->and(RazorpayMoney::toPaise('99.99'))->toBe(9999);
 });
 
-test('production environment rejects razorpay test mode', function () {
+test('production environment rejects razorpay test mode and fake gateway', function () {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('isProduction')->andReturn(true);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
+    $app->shouldReceive('environment')->with('local')->andReturn(false);
     $auth = new PaymentGatewayAuthorization($app);
     batchFRazorpayConfig();
 
     expect(fn () => $auth->assertGatewayAllowed('razorpay_test'))
         ->toThrow(SubscriptionDomainException::class)
+        ->and(fn () => $auth->assertGatewayAllowed('fake'))
+        ->toThrow(SubscriptionDomainException::class)
+        ->and($auth->selectedGateway())->toBe('disabled')
+        ->and($auth->resolveBindingClass())->toBe(DisabledPaymentGateway::class)
         ->and($auth->isRazorpayTestModeAvailable())->toBeFalse()
         ->and($auth->isWebhookEndpointEnabled())->toBeFalse();
 });
@@ -131,6 +137,7 @@ test('live key id is rejected in test mode', function () {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('isProduction')->andReturn(false);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
+    $app->shouldReceive('environment')->with('local')->andReturn(false);
     $auth = new PaymentGatewayAuthorization($app);
     config([
         'subscription.payments.razorpay.key_id' => 'rzp_live_should_fail',
@@ -142,10 +149,11 @@ test('live key id is rejected in test mode', function () {
         ->toThrow(SubscriptionDomainException::class);
 });
 
-test('missing credentials fail closed', function () {
+test('missing credentials fail closed without falling back to fake outside testing', function () {
     $app = Mockery::mock(Application::class);
     $app->shouldReceive('isProduction')->andReturn(false);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
+    $app->shouldReceive('environment')->with('local')->andReturn(false);
     $auth = new PaymentGatewayAuthorization($app);
     config([
         'subscription.payments.razorpay.key_id' => '',
@@ -155,7 +163,8 @@ test('missing credentials fail closed', function () {
 
     expect(fn () => $auth->assertGatewayAllowed('razorpay_test'))
         ->toThrow(SubscriptionDomainException::class)
-        ->and($auth->selectedGateway())->toBe('fake');
+        ->and($auth->selectedGateway())->toBe('disabled')
+        ->and($auth->isOnlineCheckoutAvailable())->toBeFalse();
 });
 
 test('testing environment selects fake gateway automatically', function () {

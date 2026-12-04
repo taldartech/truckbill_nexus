@@ -72,8 +72,8 @@ class AppServiceProvider extends ServiceProvider
             return new RazorpaySdkClient(new Api($auth->keyId(), $auth->keySecret()));
         });
 
-        // testing / missing credentials → FakePaymentGateway; non-prod rzp_test_* → SDK gateway.
-        // Production Razorpay remains unavailable (PO-P3-PAY-PROD Pending).
+        // testing / opted-in local → FakePaymentGateway; non-prod rzp_test_* → SDK gateway;
+        // production & unconfigured staging/local → DisabledPaymentGateway (fail-closed, PO-P3-PAY-PROD Pending).
         $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {
             /** @var PaymentGatewayAuthorization $auth */
             $auth = $app->make(PaymentGatewayAuthorization::class);

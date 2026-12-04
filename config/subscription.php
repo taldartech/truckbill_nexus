@@ -10,8 +10,11 @@
  * - RAZORPAY_KEY_SECRET
  * - RAZORPAY_WEBHOOK_SECRET
  *
- * Gateway selection is automatic: non-production + rzp_test_* credentials → Test Mode SDK;
- * testing / missing credentials → FakePaymentGateway; production Razorpay remains blocked.
+ * Gateway selection is automatic from APP_ENV + credentials:
+ * - testing → FakePaymentGateway (automated test harness)
+ * - local → Razorpay Test Mode when complete rzp_test_* credentials exist, FakePaymentGateway only when SUBSCRIPTION_ALLOW_FAKE_GATEWAY=true, else DisabledPaymentGateway
+ * - staging → Razorpay Test Mode when complete rzp_test_* credentials exist, else DisabledPaymentGateway
+ * - production → DisabledPaymentGateway until PO-P3-PAY-PROD is authorized and implemented
  */
 return [
     'timezone' => env('SUBSCRIPTION_TIMEZONE', 'UTC'),
@@ -57,6 +60,8 @@ return [
     'payments' => [
         // Legacy flag — production live charges remain false (PO-P3-PAY-PROD Pending).
         'live_enabled' => false,
+        // Explicitly opt in during local development ONLY when testing without Razorpay Test Mode keys.
+        'allow_fake_gateway' => (bool) env('SUBSCRIPTION_ALLOW_FAKE_GATEWAY', false),
         'razorpay' => [
             'key_id' => env('RAZORPAY_KEY_ID', ''),
             'key_secret' => env('RAZORPAY_KEY_SECRET', ''),

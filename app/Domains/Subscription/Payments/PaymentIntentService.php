@@ -45,8 +45,22 @@ final class PaymentIntentService
     ): PaymentIntent {
         $this->authorization->assertGatewayAllowed($this->gateway->name());
 
+        if (! $company->isActive()) {
+            throw new SubscriptionDomainException('Deactivated companies cannot initiate subscription payments.');
+        }
+
+        if ($subscription !== null && $subscription->company_id !== $company->id) {
+            throw new SubscriptionDomainException('Subscription contract does not belong to this company.');
+        }
+
         if (DecimalMath::compare($amount, '0', 2) <= 0) {
             throw new SubscriptionDomainException('Payment amount must be positive.');
+        }
+
+        if (isset($meta['quote']) && is_array($meta['quote']) && isset($meta['quote']['total_payable'])) {
+            if (DecimalMath::compare((string) $meta['quote']['total_payable'], $amount, 2) !== 0) {
+                throw new SubscriptionDomainException('Payment amount does not match the quoted payable.');
+            }
         }
 
         // Always scope by gateway so a prior fake order cannot be opened in Razorpay Checkout.

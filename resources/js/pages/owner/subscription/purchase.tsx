@@ -177,6 +177,9 @@ type Props = {
         contact_number: string | null;
         email: string | null;
     };
+    onlineCheckoutAvailable?: boolean;
+    paymentGateway?: string;
+    paymentUnavailableReason?: string | null;
     links: {
         quote: string;
         purchase: string;
@@ -268,6 +271,8 @@ export default function SubscriptionPurchase({
     tenureOptions,
     initialQuote,
     customerBilling,
+    onlineCheckoutAvailable = true,
+    paymentUnavailableReason = null,
     links,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -612,6 +617,16 @@ export default function SubscriptionPurchase({
                     >
                         {flash.success}
                     </p>
+                ) : null}
+
+                {!onlineCheckoutAvailable ? (
+                    <div
+                        className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-900 dark:text-amber-200"
+                        role="status"
+                    >
+                        {paymentUnavailableReason ??
+                            'Online subscription checkout is currently unavailable. Contact support for verified invoice activation.'}
+                    </div>
                 ) : null}
 
                 {errors?.purchase ? (
@@ -1321,6 +1336,7 @@ export default function SubscriptionPurchase({
                                 className="w-full"
                                 disabled={
                                     !canManage ||
+                                    !onlineCheckoutAvailable ||
                                     !quote?.payable ||
                                     loadingQuote ||
                                     submitting
@@ -1328,9 +1344,11 @@ export default function SubscriptionPurchase({
                                 onClick={handleSubmit}
                             >
                                 <CreditCard className="mr-2 h-4 w-4" />
-                                {submitting
-                                    ? 'Preparing Checkout…'
-                                    : 'Review & Pay'}
+                                {!onlineCheckoutAvailable
+                                    ? 'Online Checkout Unavailable'
+                                    : submitting
+                                      ? 'Preparing Checkout…'
+                                      : 'Review & Pay'}
                             </Button>
 
                             <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
