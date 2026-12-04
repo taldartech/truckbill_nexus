@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
- * Cardinality-neutral conversion header (PO-P4-CNV-CARDINALITY Pending).
+ * Authoritative enquiry-to-operations conversion header (ADR-016 for Broker Bilty + Lorry Hire).
  *
  * @property CarbonImmutable $converted_at
  */
@@ -25,7 +25,14 @@ class EnquiryConversion extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'company_id', 'enquiry_id', 'idempotency_key', 'converted_by_user_id', 'converted_at',
+        'id',
+        'company_id',
+        'enquiry_id',
+        'workflow_context',
+        'finalized_quotation_id',
+        'idempotency_key',
+        'converted_by_user_id',
+        'converted_at',
     ];
 
     protected function casts(): array
@@ -46,6 +53,18 @@ class EnquiryConversion extends Model
     public function enquiry(): BelongsTo
     {
         return $this->belongsTo(Enquiry::class);
+    }
+
+    /** @return BelongsTo<EnquiryQuotation, $this> */
+    public function finalizedQuotation(): BelongsTo
+    {
+        return $this->belongsTo(EnquiryQuotation::class, 'finalized_quotation_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function convertedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'converted_by_user_id');
     }
 
     /** @return HasMany<EnquiryConversionLorryReceipt, $this> */

@@ -401,16 +401,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:enquiries')->group(function () {
             Route::get('/enquiries', [EnquiryController::class, 'index'])->name('branch.enquiries.index');
             Route::get('/enquiries/create', [EnquiryController::class, 'create'])->name('branch.enquiries.create');
+            Route::get('/enquiries/transporters', [EnquiryController::class, 'transporters'])->name('branch.enquiries.transporters');
             Route::post('/enquiries', [EnquiryController::class, 'store'])->name('branch.enquiries.store');
             Route::get('/enquiries/{enquiry}', [EnquiryController::class, 'show'])->name('branch.enquiries.show');
             Route::patch('/enquiries/{enquiry}', [EnquiryController::class, 'update'])->name('branch.enquiries.update');
+            Route::post('/enquiries/{enquiry}/link-customer', [EnquiryController::class, 'linkCustomer'])->name('branch.enquiries.link-customer');
+            Route::post('/enquiries/{enquiry}/status', [EnquiryController::class, 'changeStatus'])->name('branch.enquiries.status');
             Route::post('/enquiries/{enquiry}/assign', [EnquiryController::class, 'assign'])->name('branch.enquiries.assign');
             Route::post('/enquiries/{enquiry}/follow-ups', [EnquiryController::class, 'storeFollowUp'])->name('branch.enquiries.follow-ups.store');
             Route::post('/enquiries/{enquiry}/follow-ups/{followUp}/complete', [EnquiryController::class, 'completeFollowUp'])->name('branch.enquiries.follow-ups.complete');
+            Route::post('/enquiries/{enquiry}/quotation-requests', [EnquiryController::class, 'storeQuotationRequests'])->name('branch.enquiries.quotation-requests.store');
+            Route::post('/enquiries/{enquiry}/quotation-requests/{link}/resend', [EnquiryController::class, 'resendQuotationRequest'])->name('branch.enquiries.quotation-requests.resend');
             Route::post('/enquiries/{enquiry}/quotations', [EnquiryController::class, 'storeQuotation'])->name('branch.enquiries.quotations.store');
             Route::patch('/enquiries/{enquiry}/quotations/{quotation}', [EnquiryController::class, 'updateQuotation'])->name('branch.enquiries.quotations.update');
             Route::post('/enquiries/{enquiry}/quotations/{quotation}/select', [EnquiryController::class, 'selectQuotation'])->name('branch.enquiries.quotations.select');
+            Route::post('/enquiries/{enquiry}/quotations/{quotation}/finalize', [EnquiryController::class, 'finalizeTransporter'])->name('branch.enquiries.quotations.finalize');
+            Route::post('/enquiries/{enquiry}/quotations/{quotation}/change-transporter', [EnquiryController::class, 'changeFinalizedTransporter'])->name('branch.enquiries.quotations.change-transporter');
             Route::post('/enquiries/{enquiry}/quotation-broadcasts', [EnquiryController::class, 'storeQuotationBroadcast'])->name('branch.enquiries.quotation-broadcasts.store');
+            Route::patch('/enquiries/{enquiry}/booking-details', [EnquiryController::class, 'saveBookingDetails'])->name('branch.enquiries.booking-details.update');
+            Route::post('/enquiries/{enquiry}/pending-details-requests', [EnquiryController::class, 'requestPendingDetails'])->name('branch.enquiries.pending-details-requests.store');
             Route::get('/enquiries/{enquiry}/conversion-preview', [EnquiryController::class, 'conversionPreview'])->name('branch.enquiries.conversion-preview');
             Route::post('/enquiries/{enquiry}/convert', [EnquiryController::class, 'convert'])->name('branch.enquiries.convert');
         });

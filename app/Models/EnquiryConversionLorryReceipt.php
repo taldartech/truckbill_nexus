@@ -18,7 +18,12 @@ class EnquiryConversionLorryReceipt extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'company_id', 'enquiry_conversion_id', 'lorry_receipt_id', 'position',
+        'id',
+        'company_id',
+        'enquiry_conversion_id',
+        'lorry_receipt_id',
+        'lorry_hire_id',
+        'position',
     ];
 
     protected function casts(): array
@@ -45,5 +50,11 @@ class EnquiryConversionLorryReceipt extends Model
     public function lorryReceipt(): BelongsTo
     {
         return $this->belongsTo(LorryReceipt::class);
+    }
+
+    /** @return BelongsTo<LorryHire, $this> */
+    public function lorryHire(): BelongsTo
+    {
+        return $this->belongsTo(LorryHire::class);
     }
 }

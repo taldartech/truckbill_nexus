@@ -34,6 +34,7 @@ use App\Domains\Crm\Enums\SupportTicketStatus;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\SupportTicketService;
 use App\Domains\Enquiry\EnquiryAssignmentService;
+use App\Domains\Enquiry\EnquiryBookingDetailsService;
 use App\Domains\Enquiry\EnquiryConversionService;
 use App\Domains\Enquiry\EnquiryQuotationService;
 use App\Domains\Enquiry\EnquiryService;
@@ -73,6 +74,7 @@ use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
 use App\Models\BrokerInvoice;
 use App\Models\City;
+use App\Models\CommunicationConsent;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
@@ -900,10 +902,13 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 app(EnquiryAssignmentService::class),
                 app(EnquiryQuotationService::class),
                 app(EnquiryConversionService::class),
+                $parties,
                 $company,
                 $head,
                 $owner,
                 $customerParty,
+                $consignorParty,
+                $consigneeParty,
                 $transporterParty,
                 $marketVehicle,
                 $catalogues,
@@ -938,6 +943,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::ENQUIRY_CREATE,
                     PermissionCodes::ENQUIRY_EDIT,
                     PermissionCodes::ENQUIRY_ASSIGN,
+                    PermissionCodes::QUOTATION_BROADCAST,
+                    PermissionCodes::QUOTATION_CREATE,
+                    PermissionCodes::QUOTATION_EDIT,
+                    PermissionCodes::QUOTATION_SELECT,
+                    PermissionCodes::ENQUIRY_CONVERT,
                     PermissionCodes::LR_VIEW,
                     PermissionCodes::LR_CREATE,
                     PermissionCodes::LR_EDIT,
@@ -2931,16 +2941,76 @@ class LocalDemoWorkspaceSeeder extends Seeder
         EnquiryAssignmentService $assignments,
         EnquiryQuotationService $quotations,
         EnquiryConversionService $conversions,
+        PartyService $parties,
         Company $company,
         Branch $branch,
         User $actor,
         Party $customerParty,
+        Party $consignorParty,
+        Party $consigneeParty,
         Party $transporterParty,
         Vehicle $marketVehicle,
         array $catalogues,
         Station $fromStation,
         Station $toStation,
     ): void {
+        $demoBetaTransporter = $this->ensurePartyWithRoles(
+            $parties,
+            $actor,
+            $company,
+            $branch,
+            'demo-beta-transporter:'.$company->id,
+            'Demo Beta Transporters',
+            [[
+                'role' => PartyRoleType::Transporter->value,
+                'attributes' => [
+                    'pan' => 'AABCB1234D',
+                    'pan_status' => 'active',
+                    'declaration' => true,
+                    'goods_vehicles_count' => 3,
+                ],
+            ]],
+            'Pune',
+            ['contact_number' => '9822001122', 'short_name' => 'DBT'],
+        );
+        $demoGammaTransporter = $this->ensurePartyWithRoles(
+            $parties,
+            $actor,
+            $company,
+            $branch,
+            'demo-gamma-transporter:'.$company->id,
+            'Demo Gamma Roadlines',
+            [[
+                'role' => PartyRoleType::Transporter->value,
+                'attributes' => [
+                    'pan' => 'AACCG1234E',
+                    'pan_status' => 'active',
+                    'declaration' => true,
+                    'goods_vehicles_count' => 2,
+                ],
+            ]],
+            'Mumbai',
+            ['contact_number' => '9822003344', 'short_name' => 'DGR'],
+        );
+
+        foreach ([$transporterParty, $demoBetaTransporter, $demoGammaTransporter] as $demoTransporter) {
+            foreach ([CommunicationChannel::WhatsApp, CommunicationChannel::Sms, CommunicationChannel::Email] as $channel) {
+                CommunicationConsent::query()->updateOrCreate(
+                    [
+                        'company_id' => $company->id,
+                        'subject_type' => 'party',
+                        'subject_id' => $demoTransporter->id,
+                        'channel' => $channel->value,
+                    ],
+                    [
+                        'status' => 'granted',
+                        'consented_at' => CarbonImmutable::now(),
+                        'revoked_at' => null,
+                    ],
+                );
+            }
+        }
+
         $assignMarker = 'demo-cdf-assign:'.$company->id;
         $convertFixtureKey = 'demo-cdf-convert:'.$company->id;
 
@@ -2968,6 +3038,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         if ($convertEnquiry === null) {
             $convertEnquiry = $enquiries->createManual($company, $branch, $actor, [
                 'customer_party_id' => $customerParty->id,
+                'consignor_party_id' => $consignorParty->id,
+                'consignee_party_id' => $consigneeParty->id,
                 ...$this->enquiryRoute($fromStation, $toStation),
                 'vehicle_type_id' => $catalogues['truck']->id,
                 'vehicle_quantity' => 1,
@@ -2994,55 +3066,65 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $quote = $quotations->create($company, $branch, $convertEnquiry, $actor, [
                 'transporter_party_id' => $transporterParty->id,
                 'quoted_freight' => 18500,
+                'rate_basis' => FreightRateType::FixedAmount->value,
             ]);
         }
 
-        if ($convertEnquiry->fresh()?->status->value !== 'selected') {
-            $quotations->selectPreferred(
+        if ($convertEnquiry->fresh()?->status->value !== 'selected' && $convertEnquiry->fresh()?->status->value !== 'booking_details_pending') {
+            $quotations->finalizeTransporter(
                 $company,
                 $branch,
                 $convertEnquiry->fresh() ?? $convertEnquiry,
                 $quote,
                 $actor,
-                'Demo preferred quote '.$convertFixtureKey,
+                agreedFreight: 18500,
+                remark: 'Demo preferred quote '.$convertFixtureKey,
             );
         }
 
         $convertEnquiry = $convertEnquiry->fresh() ?? $convertEnquiry;
         $access->activateContext($actor, $company, $branch);
-        $preview = $conversions->preview($company, $branch, $convertEnquiry);
 
-        if (($preview['eligible'] ?? false) !== true) {
-            $errors = is_array($preview['eligibility_errors'] ?? null)
-                ? implode('; ', $preview['eligibility_errors'])
-                : 'unknown eligibility failure';
-
-            throw new RuntimeException(
-                'Local demo CDF conversion fixture is not eligible ('.$convertFixtureKey.'): '.$errors
-            );
-        }
-
-        $suggested = is_array($preview['suggested_vehicles'] ?? null) ? $preview['suggested_vehicles'] : [];
-        if ($suggested === []) {
-            throw new RuntimeException(
-                'Local demo CDF conversion fixture has no suggested vehicle allocations ('.$convertFixtureKey.').'
-            );
-        }
-
-        $result = $conversions->convert($company, $branch, $convertEnquiry, $actor, [
-            'workflow_context' => LrWorkflowContext::Broker->value,
+        app(EnquiryBookingDetailsService::class)->saveDraft($company, $branch, $convertEnquiry, $actor, [
+            'lr_date' => CarbonImmutable::now()->toDateString(),
+            'billing_customer_party_id' => $customerParty->id,
+            'consignor_party_id' => $consignorParty->id,
+            'consignee_party_id' => $consigneeParty->id,
             'vehicle_id' => $marketVehicle->id,
-            'idempotency_key' => 'demo-convert-'.$convertFixtureKey,
-            'remark' => 'Demo Option C conversion '.$convertFixtureKey,
-            'vehicles' => array_map(
-                fn (array $vehicle): array => ['goods' => $vehicle['goods']],
-                array_values($suggested),
-            ),
+            'goods' => [
+                [
+                    'goods_type_id' => $catalogues['goods']->id,
+                    'package_type_id' => $catalogues['package']->id,
+                    'goods_description' => 'Demo converted freight cargo',
+                    'package_count' => 10,
+                    'actual_weight' => '12000',
+                    'charged_weight' => '12000',
+                    'freight_rate_type' => FreightRateType::FixedAmount->value,
+                    'freight_rate' => '24000.00',
+                ],
+            ],
+            'lorry_hire_goods_lines' => [
+                [
+                    'goods_type_id' => $catalogues['goods']->id,
+                    'goods_description' => 'Demo hire freight',
+                    'actual_weight' => '12000',
+                    'charged_weight' => '12000',
+                    'freight_rate_type' => FreightRateType::FixedAmount->value,
+                    'freight_rate' => '18500.00',
+                ],
+            ],
         ]);
 
-        if ($result['conversion']->lorryReceiptLinks()->count() < 1) {
+        $convertEnquiry = $convertEnquiry->fresh() ?? $convertEnquiry;
+        $result = $conversions->convert($company, $branch, $convertEnquiry, $actor, [
+            'workflow_context' => LrWorkflowContext::Broker->value,
+            'idempotency_key' => 'demo-convert-'.$convertFixtureKey,
+            'remark' => 'Demo combined Broker conversion '.$convertFixtureKey,
+        ]);
+
+        if ($result['conversion']->lorryReceiptLinks()->whereNotNull('lorry_hire_id')->count() < 1) {
             throw new RuntimeException(
-                'Local demo CDF conversion did not create LR links ('.$convertFixtureKey.').'
+                'Local demo CDF conversion did not create paired Bilty and Lorry Hire ('.$convertFixtureKey.').'
             );
         }
     }
@@ -4004,7 +4086,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     $company,
                     $channel,
                     CommunicationCreditEntryType::Included,
-                    250_000,
+                    25_000_000,
                     referenceType: 'local_demo_seed',
                     referenceId: $company->id,
                     remark: 'Local demo communication credit allowance',

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Enquiry;
 
+use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
@@ -12,6 +13,11 @@ use App\Domains\Enquiry\Enums\QuotationSelectionStatus;
 use App\Domains\Enquiry\Exceptions\EnquiryAuthorizationException;
 use App\Domains\Enquiry\Exceptions\EnquiryConflictException;
 use App\Domains\Enquiry\Exceptions\EnquiryDomainException;
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
+use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Enquiry;
@@ -19,30 +25,48 @@ use App\Models\EnquiryConversion;
 use App\Models\EnquiryConversionLorryReceipt;
 use App\Models\EnquiryQuotation;
 use App\Models\EnquiryStatusHistory;
+use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Outbox\OutboxWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Whole-enquiry conversion to N Unified LRs — Option C allocation (Phase 4 Batch F).
+ * Enquiry-to-Operations conversion.
+ *
+ * - Broker single-vehicle workflow (ADR-016): atomically creates Bilty + Lorry Hire together
+ *   using finalized Transporter Agency payee and separate Customer vs Transporter freight.
+ * - Multi-vehicle Broker Option C allocation: pairs each created Broker Bilty with its Lorry Hire.
+ * - OwnFleet / Partload workflows: preserved cleanly without forcing Lorry Hires.
  */
 final class EnquiryConversionService
 {
     public function __construct(
         private readonly LorryReceiptService $lorryReceipts,
+        private readonly LorryHireService $lorryHires = new LorryHireService,
+        private readonly ?EnquiryBookingDetailsService $bookingDetails = null,
+        private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+        private readonly CoreModuleEntitlementResolver $entitlements = new CoreModuleEntitlementResolver,
+        private readonly SubscriptionEntitlementGate $entitlementGate = new SubscriptionEntitlementGate,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly OutboxWriter $outbox = new OutboxWriter,
     ) {}
+
+    private function bookingDetails(): EnquiryBookingDetailsService
+    {
+        return $this->bookingDetails ?? app(EnquiryBookingDetailsService::class);
+    }
 
     /**
      * @return array<string, mixed>
@@ -72,7 +96,7 @@ final class EnquiryConversionService
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>}
+     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>, lorry_hires: list<LorryHire>}
      */
     public function convert(
         Company $company,
@@ -96,25 +120,207 @@ final class EnquiryConversionService
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
             if ($existing !== null) {
+                if ($existing->enquiry_id !== $enquiry->id) {
+                    throw new EnquiryConflictException('Idempotency key has already been used for another enquiry.');
+                }
+
                 return [
                     'conversion' => $existing->load('lorryReceiptLinks'),
                     'lorry_receipts' => $this->lrsForConversion($existing),
+                    'lorry_hires' => $this->hiresForConversion($existing),
                 ];
             }
         }
 
-        $workflowContext = LrWorkflowContext::tryFrom((string) ($payload['workflow_context'] ?? ''));
+        $rawContext = (string) ($payload['workflow_context'] ?? LrWorkflowContext::Broker->value);
+        $workflowContext = LrWorkflowContext::tryFrom($rawContext);
         if ($workflowContext === null) {
             throw ValidationException::withMessages(['workflow_context' => 'Workflow context is required.']);
         }
 
-        $enquiry->loadMissing(['goodsRows', 'quotations']);
+        $this->assertConversionPermissions($actor, $company, $branch, $workflowContext);
+
+        $enquiry->loadMissing(['goodsRows', 'quotations.transporter']);
         $preferred = $this->preferredQuotation($enquiry);
         $errors = $this->eligibilityErrors($enquiry, $preferred, $workflowContext);
         if ($errors !== []) {
             throw ValidationException::withMessages(['conversion' => implode(' ', $errors)]);
         }
 
+        if ($workflowContext === LrWorkflowContext::Broker) {
+            return $this->convertBroker($company, $branch, $enquiry, $actor, $payload, $idempotencyKey, $preferred);
+        }
+
+        return $this->convertNonBroker($company, $branch, $enquiry, $actor, $payload, $workflowContext, $idempotencyKey);
+    }
+
+    /**
+     * Reconstructed Broker combined conversion: validates full booking readiness,
+     * creates Bilty + Lorry Hire atomically, links both records, and marks Enquiry Converted.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>, lorry_hires: list<LorryHire>}
+     */
+    private function convertBroker(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        array $payload,
+        ?string $idempotencyKey,
+        ?EnquiryQuotation $preferred,
+    ): array {
+        $this->assertBrokerEntitled($company);
+
+        if ($preferred === null) {
+            throw ValidationException::withMessages(['conversion' => 'A finalized transporter quotation is required before conversion.']);
+        }
+
+        $hasVehicleAllocations = isset($payload['vehicles'])
+            && is_array($payload['vehicles'])
+            && (int) $enquiry->vehicle_quantity > 1;
+
+        if ($hasVehicleAllocations) {
+            return $this->convertMultiVehicleBroker($company, $branch, $enquiry, $actor, $payload, $idempotencyKey, $preferred);
+        }
+
+        $overrideDraft = is_array($payload['booking_details'] ?? null) ? $payload['booking_details'] : null;
+        $booking = $this->bookingDetails()->resolveValidatedBookingForConversion(
+            $company,
+            $branch,
+            $enquiry,
+            $actor,
+            $overrideDraft,
+        );
+
+        $remark = trim((string) ($payload['remark'] ?? 'Enquiry converted to Bilty and Lorry Hire.'));
+        if ($remark === '') {
+            $remark = 'Enquiry converted to Bilty and Lorry Hire.';
+        }
+
+        return $this->auditedTransaction->run(function () use (
+            $company,
+            $branch,
+            $enquiry,
+            $actor,
+            $booking,
+            $idempotencyKey,
+            $remark,
+            $overrideDraft,
+        ): array {
+            return $this->withTenant($company, $branch, function () use (
+                $company,
+                $branch,
+                $enquiry,
+                $actor,
+                $booking,
+                $idempotencyKey,
+                $remark,
+                $overrideDraft,
+            ): array {
+                /** @var Enquiry $locked */
+                $locked = Enquiry::query()->whereKey($enquiry->id)->lockForUpdate()->firstOrFail();
+
+                if ($idempotencyKey !== null) {
+                    $existingByKey = EnquiryConversion::query()
+                        ->where('company_id', $company->id)
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->first();
+                    if ($existingByKey !== null) {
+                        return [
+                            'conversion' => $existingByKey->load('lorryReceiptLinks'),
+                            'lorry_receipts' => $this->lrsForConversion($existingByKey),
+                            'lorry_hires' => $this->hiresForConversion($existingByKey),
+                        ];
+                    }
+                }
+
+                $this->assertNotAlreadyConverted($locked);
+
+                $finalized = $booking['finalized_quotation'];
+                $conversion = EnquiryConversion::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_id' => $locked->id,
+                    'workflow_context' => LrWorkflowContext::Broker->value,
+                    'finalized_quotation_id' => $finalized->id,
+                    'idempotency_key' => $idempotencyKey,
+                    'converted_by_user_id' => $actor->id,
+                    'converted_at' => now(),
+                ]);
+
+                $lr = $this->lorryReceipts->create($company, $branch, $actor, $booking['lr_payload']);
+                $lr->loadMissing('goodsRows');
+
+                $lrGoodsRows = $lr->goodsRows->sortBy('position')->values();
+                $hireGoodsPayload = [];
+                foreach ($booking['hire_goods_lines'] as $index => $line) {
+                    $lrRow = $lrGoodsRows->get($index);
+                    if ($lrRow === null) {
+                        continue;
+                    }
+                    $hireGoodsPayload[] = [
+                        'lr_goods_row_id' => $lrRow->id,
+                        'rate_type' => $line['rate_type'],
+                        'rate' => $line['rate'],
+                    ];
+                }
+
+                $hire = $this->lorryHires->createFromLorryReceipt($lr, $actor, [
+                    'goods_lines' => $hireGoodsPayload,
+                    'tds_override_rate' => $booking['tds_override_rate'],
+                    'tds_override_remark' => $booking['tds_override_remark'],
+                    'remarks' => $booking['lorry_hire_remarks'],
+                ]);
+
+                EnquiryConversionLorryReceipt::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_conversion_id' => $conversion->id,
+                    'lorry_receipt_id' => $lr->id,
+                    'lorry_hire_id' => $hire->id,
+                    'position' => 1,
+                ]);
+
+                if ($overrideDraft !== null) {
+                    $locked->forceFill(['booking_details' => $booking['draft']])->save();
+                }
+
+                $this->completeConversionLifecycle(
+                    company: $company,
+                    branch: $branch,
+                    locked: $locked,
+                    conversion: $conversion,
+                    actor: $actor,
+                    createdLrs: [$lr],
+                    createdHires: [$hire],
+                    remark: $remark,
+                );
+
+                return [
+                    'conversion' => $conversion->load('lorryReceiptLinks'),
+                    'lorry_receipts' => [$lr],
+                    'lorry_hires' => [$hire],
+                ];
+            });
+        });
+    }
+
+    /**
+     * Multi-vehicle Option C Broker allocation: creates N paired Broker Bilties + N Lorry Hires atomically.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>, lorry_hires: list<LorryHire>}
+     */
+    private function convertMultiVehicleBroker(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        array $payload,
+        ?string $idempotencyKey,
+        EnquiryQuotation $preferred,
+    ): array {
         $vehicles = $payload['vehicles'] ?? null;
         if (! is_array($vehicles) || count($vehicles) !== (int) $enquiry->vehicle_quantity) {
             throw ValidationException::withMessages([
@@ -124,6 +330,149 @@ final class EnquiryConversionService
 
         $this->assertAllocationsReconcile($enquiry, array_values($vehicles));
 
+        $customerFreights = $this->resolveMultiVehicleCustomerFreights($payload, count($vehicles));
+        $hireFreights = $this->splitTransporterAgreedAcrossVehicles($preferred, count($vehicles));
+        $remark = trim((string) ($payload['remark'] ?? 'Enquiry converted to Bilties and Lorry Hires.'));
+
+        return $this->auditedTransaction->run(function () use (
+            $company,
+            $branch,
+            $enquiry,
+            $actor,
+            $vehicles,
+            $preferred,
+            $customerFreights,
+            $hireFreights,
+            $idempotencyKey,
+            $remark,
+            $payload,
+        ): array {
+            return $this->withTenant($company, $branch, function () use (
+                $company,
+                $branch,
+                $enquiry,
+                $actor,
+                $vehicles,
+                $preferred,
+                $customerFreights,
+                $hireFreights,
+                $idempotencyKey,
+                $remark,
+                $payload,
+            ): array {
+                /** @var Enquiry $locked */
+                $locked = Enquiry::query()->whereKey($enquiry->id)->lockForUpdate()->firstOrFail();
+                $this->assertNotAlreadyConverted($locked);
+
+                $conversion = EnquiryConversion::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_id' => $locked->id,
+                    'workflow_context' => LrWorkflowContext::Broker->value,
+                    'finalized_quotation_id' => $preferred->id,
+                    'idempotency_key' => $idempotencyKey,
+                    'converted_by_user_id' => $actor->id,
+                    'converted_at' => now(),
+                ]);
+
+                $lrPayloadBase = $this->baseLrPayload($locked, LrWorkflowContext::Broker, $payload, $preferred);
+                $createdLrs = [];
+                $createdHires = [];
+
+                foreach (array_values($vehicles) as $index => $vehicleAlloc) {
+                    $goods = $this->buildGoodsRowsForVehicle(
+                        $locked,
+                        $vehicleAlloc,
+                        $customerFreights[$index] ?? '0.00',
+                    );
+
+                    $vehicleId = isset($vehicleAlloc['vehicle_id']) && is_string($vehicleAlloc['vehicle_id'])
+                        ? $vehicleAlloc['vehicle_id']
+                        : $lrPayloadBase['vehicle_id'];
+
+                    $lr = $this->lorryReceipts->create($company, $branch, $actor, array_merge(
+                        $lrPayloadBase,
+                        [
+                            'vehicle_id' => $vehicleId,
+                            'goods' => $goods,
+                        ],
+                    ));
+                    $lr->loadMissing('goodsRows');
+
+                    $firstGoodsRow = $lr->goodsRows->sortBy('position')->first();
+                    $hireLines = [];
+                    if ($firstGoodsRow !== null) {
+                        $hireLines[] = [
+                            'lr_goods_row_id' => $firstGoodsRow->id,
+                            'rate_type' => FreightRateType::FixedAmount->value,
+                            'rate' => $hireFreights[$index] ?? '0.00',
+                        ];
+                    }
+
+                    $hire = $this->lorryHires->createFromLorryReceipt($lr, $actor, [
+                        'goods_lines' => $hireLines,
+                        'remarks' => $preferred->remarks,
+                    ]);
+
+                    EnquiryConversionLorryReceipt::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'company_id' => $company->id,
+                        'enquiry_conversion_id' => $conversion->id,
+                        'lorry_receipt_id' => $lr->id,
+                        'lorry_hire_id' => $hire->id,
+                        'position' => $index + 1,
+                    ]);
+
+                    $createdLrs[] = $lr;
+                    $createdHires[] = $hire;
+                }
+
+                $this->completeConversionLifecycle(
+                    company: $company,
+                    branch: $branch,
+                    locked: $locked,
+                    conversion: $conversion,
+                    actor: $actor,
+                    createdLrs: $createdLrs,
+                    createdHires: $createdHires,
+                    remark: $remark,
+                );
+
+                return [
+                    'conversion' => $conversion->load('lorryReceiptLinks'),
+                    'lorry_receipts' => $createdLrs,
+                    'lorry_hires' => $createdHires,
+                ];
+            });
+        });
+    }
+
+    /**
+     * Preserved OwnFleet and Partload conversion path (Unified LR creation without forcing Lorry Hires).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>, lorry_hires: list<LorryHire>}
+     */
+    private function convertNonBroker(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        array $payload,
+        LrWorkflowContext $workflowContext,
+        ?string $idempotencyKey,
+    ): array {
+        $vehicles = $payload['vehicles'] ?? null;
+        if (! is_array($vehicles) || count($vehicles) !== (int) $enquiry->vehicle_quantity) {
+            throw ValidationException::withMessages([
+                'vehicles' => 'Exactly '.$enquiry->vehicle_quantity.' arranged vehicle allocation(s) are required.',
+            ]);
+        }
+
+        $this->assertAllocationsReconcile($enquiry, array_values($vehicles));
+
+        $enquiry->loadMissing('quotations');
+        $preferred = $this->preferredQuotation($enquiry);
         $freightPerVehicle = $this->splitFreightAcrossVehicles($preferred, count($vehicles));
         $remark = trim((string) ($payload['remark'] ?? 'Enquiry converted to Unified LR(s).'));
 
@@ -134,6 +483,7 @@ final class EnquiryConversionService
             $actor,
             $vehicles,
             $workflowContext,
+            $preferred,
             $freightPerVehicle,
             $idempotencyKey,
             $remark,
@@ -146,6 +496,7 @@ final class EnquiryConversionService
                 $actor,
                 $vehicles,
                 $workflowContext,
+                $preferred,
                 $freightPerVehicle,
                 $idempotencyKey,
                 $remark,
@@ -153,35 +504,20 @@ final class EnquiryConversionService
             ): array {
                 /** @var Enquiry $locked */
                 $locked = Enquiry::query()->whereKey($enquiry->id)->lockForUpdate()->firstOrFail();
-
-                if ($locked->status === EnquiryStatus::Converted) {
-                    $conversion = EnquiryConversion::query()
-                        ->where('enquiry_id', $locked->id)
-                        ->first();
-                    if ($conversion !== null) {
-                        throw new EnquiryConflictException('Enquiry is already converted.');
-                    }
-                }
-
-                $existingConversion = EnquiryConversion::query()
-                    ->where('enquiry_id', $locked->id)
-                    ->first();
-                if ($existingConversion !== null) {
-                    throw new EnquiryConflictException('Enquiry is already converted.');
-                }
+                $this->assertNotAlreadyConverted($locked);
 
                 $conversion = EnquiryConversion::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,
                     'enquiry_id' => $locked->id,
+                    'workflow_context' => $workflowContext->value,
+                    'finalized_quotation_id' => $preferred?->id,
                     'idempotency_key' => $idempotencyKey,
                     'converted_by_user_id' => $actor->id,
                     'converted_at' => now(),
                 ]);
 
-                $locked->loadMissing('quotations');
-                $preferredQuotation = $this->preferredQuotation($locked);
-                $lrPayloadBase = $this->baseLrPayload($locked, $workflowContext, $payload, $preferredQuotation);
+                $lrPayloadBase = $this->baseLrPayload($locked, $workflowContext, $payload, $preferred);
                 $createdLrs = [];
 
                 foreach (array_values($vehicles) as $index => $vehicleAlloc) {
@@ -201,77 +537,211 @@ final class EnquiryConversionService
                         'company_id' => $company->id,
                         'enquiry_conversion_id' => $conversion->id,
                         'lorry_receipt_id' => $lr->id,
+                        'lorry_hire_id' => null,
                         'position' => $index + 1,
                     ]);
 
                     $createdLrs[] = $lr;
-
-                    $this->outbox->enqueue(
-                        eventType: 'lr.created',
-                        payload: [
-                            'lorry_receipt_id' => $lr->id,
-                            'lr_number' => $lr->lr_number,
-                            'enquiry_id' => $locked->id,
-                            'conversion_id' => $conversion->id,
-                            'position' => $index + 1,
-                        ],
-                    );
                 }
 
-                $fromStatus = $locked->status;
-                $locked->forceFill([
-                    'status' => EnquiryStatus::Converted,
-                    'converted_at' => now(),
-                ])->save();
-
-                EnquiryStatusHistory::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'company_id' => $company->id,
-                    'enquiry_id' => $locked->id,
-                    'from_status' => $fromStatus,
-                    'to_status' => EnquiryStatus::Converted,
-                    'actor_user_id' => $actor->id,
-                    'remark' => $remark,
-                    'changed_at' => now(),
-                ]);
-
-                $this->audit->write(
-                    AuditAction::Created,
-                    EnquiryConversion::class,
-                    $conversion->id,
+                $this->completeConversionLifecycle(
+                    company: $company,
+                    branch: $branch,
+                    locked: $locked,
+                    conversion: $conversion,
+                    actor: $actor,
+                    createdLrs: $createdLrs,
+                    createdHires: [],
                     remark: $remark,
-                    before: null,
-                    after: [
-                        'enquiry_id' => $locked->id,
-                        'lr_count' => count($createdLrs),
-                    ],
-                );
-
-                $this->outbox->enqueue(
-                    eventType: 'enquiry.converted',
-                    payload: [
-                        'enquiry_id' => $locked->id,
-                        'conversion_id' => $conversion->id,
-                        'lr_ids' => collect($createdLrs)->pluck('id')->all(),
-                        'vehicle_quantity' => $locked->vehicle_quantity,
-                    ],
-                );
-
-                $lrLabels = collect($createdLrs)->pluck('lr_number')->filter()->implode(', ');
-                app(OperationalNotificationBridge::class)->enquiryConverted(
-                    $company,
-                    $branch,
-                    $locked,
-                    $lrLabels !== '' ? 'Bilty '.$lrLabels : 'Unified LR',
-                    $actor,
                 );
 
                 return [
                     'conversion' => $conversion->load('lorryReceiptLinks'),
                     'lorry_receipts' => $createdLrs,
+                    'lorry_hires' => [],
                 ];
             });
         });
+    }
+
+    /**
+     * @param  list<LorryReceipt>  $createdLrs
+     * @param  list<LorryHire>  $createdHires
+     */
+    private function completeConversionLifecycle(
+        Company $company,
+        Branch $branch,
+        Enquiry $locked,
+        EnquiryConversion $conversion,
+        User $actor,
+        array $createdLrs,
+        array $createdHires,
+        string $remark,
+    ): void {
+        foreach ($createdLrs as $index => $lr) {
+            $this->outbox->enqueue(
+                eventType: 'lr.created',
+                payload: [
+                    'lorry_receipt_id' => $lr->id,
+                    'lr_number' => $lr->lr_number,
+                    'lorry_hire_id' => $createdHires[$index]->id ?? null,
+                    'hire_number' => $createdHires[$index]->hire_number ?? null,
+                    'enquiry_id' => $locked->id,
+                    'conversion_id' => $conversion->id,
+                    'position' => $index + 1,
+                ],
+            );
+        }
+
+        $fromStatus = $locked->status;
+        $locked->forceFill([
+            'status' => EnquiryStatus::Converted,
+            'converted_at' => now(),
+        ])->save();
+
+        EnquiryStatusHistory::query()->create([
+            'id' => (string) Str::uuid(),
+            'company_id' => $company->id,
+            'enquiry_id' => $locked->id,
+            'from_status' => $fromStatus,
+            'to_status' => EnquiryStatus::Converted,
+            'actor_user_id' => $actor->id,
+            'remark' => $remark,
+            'changed_at' => now(),
+        ]);
+
+        $this->audit->write(
+            AuditAction::Created,
+            EnquiryConversion::class,
+            $conversion->id,
+            remark: $remark,
+            before: null,
+            after: [
+                'enquiry_id' => $locked->id,
+                'workflow_context' => $conversion->workflow_context,
+                'lr_count' => count($createdLrs),
+                'lorry_hire_count' => count($createdHires),
+                'lr_ids' => array_map(fn (LorryReceipt $lr): string => $lr->id, $createdLrs),
+                'lorry_hire_ids' => array_map(fn (LorryHire $hire): string => $hire->id, $createdHires),
+            ],
+        );
+
+        $this->outbox->enqueue(
+            eventType: 'enquiry.converted',
+            payload: [
+                'enquiry_id' => $locked->id,
+                'conversion_id' => $conversion->id,
+                'lr_ids' => collect($createdLrs)->pluck('id')->all(),
+                'lorry_hire_ids' => collect($createdHires)->pluck('id')->all(),
+                'vehicle_quantity' => $locked->vehicle_quantity,
+            ],
+        );
+
+        $lrLabels = collect($createdLrs)->pluck('lr_number')->filter()->implode(', ');
+        $hireLabels = collect($createdHires)->pluck('hire_number')->filter()->implode(', ');
+        $docLabel = trim(implode(' & ', array_filter([
+            $lrLabels !== '' ? 'Bilty '.$lrLabels : null,
+            $hireLabels !== '' ? 'Lorry Hire '.$hireLabels : null,
+        ]))) ?: 'Unified LR';
+
+        DB::afterCommit(static function () use ($company, $branch, $locked, $docLabel, $actor): void {
+            app(OperationalNotificationBridge::class)->enquiryConverted(
+                $company,
+                $branch,
+                $locked,
+                $docLabel,
+                $actor,
+            );
+        });
+    }
+
+    private function assertConversionPermissions(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        LrWorkflowContext $context,
+    ): void {
+        if ((int) $actor->id === (int) $company->owner_user_id) {
+            return;
+        }
+
+        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::ENQUIRY_CONVERT, $company, $branch)) {
+            throw new EnquiryAuthorizationException('Not authorized to convert enquiries.');
+        }
+
+        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_CREATE, $company, $branch)) {
+            throw new EnquiryAuthorizationException('Not authorized to create Bilty / Lorry Receipts.');
+        }
+
+        if ($context === LrWorkflowContext::Broker
+            && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_LORRY_HIRE_CREATE, $company, $branch)) {
+            throw new EnquiryAuthorizationException('Not authorized to create Broker Lorry Hires.');
+        }
+    }
+
+    private function assertBrokerEntitled(Company $company): void
+    {
+        try {
+            $this->entitlementGate->assertBranchMutationAllowed($company);
+        } catch (\Throwable $e) {
+            throw new EnquiryAuthorizationException($e->getMessage(), previous: $e);
+        }
+
+        if (! $this->entitlements->isEntitled($company, SubscriptionModule::Broker)) {
+            throw new EnquiryAuthorizationException('Broker subscription entitlement is required for Broker enquiry booking conversion.');
+        }
+    }
+
+    private function assertNotAlreadyConverted(Enquiry $locked): void
+    {
+        if ($locked->status === EnquiryStatus::Converted) {
+            $conversion = EnquiryConversion::query()->where('enquiry_id', $locked->id)->first();
+            if ($conversion !== null) {
+                throw new EnquiryConflictException('Enquiry is already converted.');
+            }
+        }
+
+        if (EnquiryConversion::query()->where('enquiry_id', $locked->id)->exists()) {
+            throw new EnquiryConflictException('Enquiry is already converted.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private function resolveMultiVehicleCustomerFreights(array $payload, int $n): array
+    {
+        $explicit = $payload['customer_freight_total'] ?? null;
+        if (is_numeric($explicit) && bccomp($this->decimalMoney($explicit), '0.00', 2) > 0) {
+            return $this->splitDecimalEvenly($this->decimalMoney($explicit), $n);
+        }
+
+        $vehicles = is_array($payload['vehicles'] ?? null) ? array_values($payload['vehicles']) : [];
+        $parts = [];
+        foreach ($vehicles as $v) {
+            if (isset($v['customer_freight']) && is_numeric($v['customer_freight']) && (float) $v['customer_freight'] > 0) {
+                $parts[] = $this->decimalMoney($v['customer_freight']);
+            }
+        }
+
+        if (count($parts) === $n) {
+            return $parts;
+        }
+
+        throw ValidationException::withMessages([
+            'customer_freight_total' => 'Customer freight must be specified separately from transporter quotations.',
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitTransporterAgreedAcrossVehicles(EnquiryQuotation $preferred, int $n): array
+    {
+        $agreed = $this->decimalMoney($preferred->agreed_freight ?? $preferred->quoted_freight);
+
+        return $this->splitDecimalEvenly($agreed, $n);
     }
 
     /**
@@ -286,20 +756,33 @@ final class EnquiryConversionService
         $total = $this->decimalMoney(null);
         if ($preferred !== null) {
             $total = bcadd(
-                $this->decimalMoney($preferred->quoted_freight),
+                $this->decimalMoney($preferred->agreed_freight ?? $preferred->quoted_freight),
                 $this->decimalMoney($preferred->extra_charges_amount),
                 2,
             );
         }
 
-        if (bccomp($total, '0.00', 2) <= 0) {
+        return $this->splitDecimalEvenly($total, $n);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitDecimalEvenly(string $total, int $n): array
+    {
+        if ($n < 1) {
+            return [];
+        }
+
+        $normalizedTotal = DecimalMoney::normalize($total, 2);
+        if (bccomp($normalizedTotal, '0.00', 2) <= 0) {
             return array_fill(0, $n, '0.00');
         }
 
-        $base = bcdiv($total, (string) $n, 2);
+        $base = bcdiv($normalizedTotal, (string) $n, 2);
         $parts = array_fill(0, $n, $base);
         $allocated = bcmul($base, (string) $n, 2);
-        $remainder = bcsub($total, $allocated, 2);
+        $remainder = bcsub($normalizedTotal, $allocated, 2);
         if (bccomp($remainder, '0.00', 2) !== 0) {
             $parts[$n - 1] = bcadd($parts[$n - 1], $remainder, 2);
         }
@@ -338,13 +821,13 @@ final class EnquiryConversionService
             return null;
         }
 
-        $scale = 3;
-        $normalized = $this->decimalQuantity($value);
-        $base = bcdiv($normalized, (string) $n, $scale);
-        if ($index === $n - 1) {
-            $allocated = bcmul($base, (string) ($n - 1), $scale);
+        $total = $this->decimalQuantity($value);
+        $base = bcdiv($total, (string) $n, 3);
+        $allocated = bcmul($base, (string) $n, 3);
+        $remainder = bcsub($total, $allocated, 3);
 
-            return bcsub($normalized, $allocated, $scale);
+        if ($index === $n - 1 && bccomp($remainder, '0.000', 3) !== 0) {
+            return bcadd($base, $remainder, 3);
         }
 
         return $base;
@@ -355,48 +838,48 @@ final class EnquiryConversionService
      */
     private function assertAllocationsReconcile(Enquiry $enquiry, array $vehicles): void
     {
-        $totals = [];
+        $expectedTotals = [];
         foreach ($enquiry->goodsRows as $row) {
-            $totals[$row->id] = [
-                'package_count' => $this->decimalQuantity($row->package_count),
-                'actual_weight' => $this->decimalQuantity($row->actual_weight),
-                'charged_weight' => $this->decimalQuantity($row->charged_weight),
+            $expectedTotals[$row->id] = [
+                'package_count' => $row->package_count !== null ? $this->decimalQuantity($row->package_count) : null,
+                'actual_weight' => $row->actual_weight !== null ? $this->decimalQuantity($row->actual_weight) : null,
+                'charged_weight' => $row->charged_weight !== null ? $this->decimalQuantity($row->charged_weight) : null,
             ];
         }
 
         $sums = [];
         foreach ($vehicles as $vehicle) {
             $goods = $vehicle['goods'] ?? null;
-            if (! is_array($goods)) {
-                throw ValidationException::withMessages(['vehicles' => 'Each vehicle requires goods allocations.']);
+            if (! is_array($goods) || $goods === []) {
+                throw ValidationException::withMessages(['vehicles' => 'Each vehicle allocation requires goods rows.']);
             }
 
-            foreach ($goods as $alloc) {
-                $rowId = (string) ($alloc['goods_row_id'] ?? '');
-                if ($rowId === '' || ! array_key_exists($rowId, $totals)) {
-                    throw ValidationException::withMessages(['vehicles' => 'Unknown goods row in allocation.']);
+            foreach ($goods as $row) {
+                $rowId = (string) ($row['goods_row_id'] ?? '');
+                if (! isset($expectedTotals[$rowId])) {
+                    throw ValidationException::withMessages(['vehicles' => 'Goods allocation references an unknown enquiry goods row.']);
                 }
 
                 foreach (['package_count', 'actual_weight', 'charged_weight'] as $field) {
-                    $val = $alloc[$field] ?? null;
+                    $val = $row[$field] ?? null;
                     if ($val === null || $val === '') {
                         continue;
                     }
-                    if (! is_numeric($val)) {
-                        throw ValidationException::withMessages(["vehicles.{$field}" => 'Allocation must be numeric.']);
+                    if (! is_numeric($val) || (float) $val < 0) {
+                        throw ValidationException::withMessages(['vehicles' => 'Allocated quantities must be nonnegative.']);
                     }
                     $sums[$rowId][$field] = bcadd(
-                        $sums[$rowId][$field] ?? '0',
-                        number_format((float) $val, 3, '.', ''),
+                        $sums[$rowId][$field] ?? '0.000',
+                        $this->decimalQuantity($val),
                         3,
                     );
                 }
             }
         }
 
-        foreach ($totals as $rowId => $expected) {
+        foreach ($expectedTotals as $rowId => $expected) {
             foreach (['package_count', 'actual_weight', 'charged_weight'] as $field) {
-                if (bccomp($expected[$field], '0.000', 3) === 0) {
+                if ($expected[$field] === null) {
                     continue;
                 }
                 $actual = $sums[$rowId][$field] ?? '0.000';
@@ -489,17 +972,21 @@ final class EnquiryConversionService
             'workflow_context' => $context->value,
             'number_mode' => 'auto',
             'lr_date' => CompanyBusinessClock::today($company),
-            'from_text' => $enquiry->pickup_location,
-            'to_text' => $enquiry->delivery_location,
         ];
 
-        if ($enquiry->customer_party_id !== null) {
-            $data['consignor_party_id'] = $enquiry->customer_party_id;
-            $data['consignee_party_id'] = $enquiry->customer_party_id;
-            $data['billing_customer_party_id'] = $enquiry->customer_party_id;
+        $customerPartyId = $payload['billing_customer_party_id'] ?? $enquiry->customer_party_id;
+        $consignorPartyId = $payload['consignor_party_id'] ?? $enquiry->consignor_party_id ?? $customerPartyId;
+        $consigneePartyId = $payload['consignee_party_id'] ?? $enquiry->consignee_party_id ?? $customerPartyId;
+
+        if ($customerPartyId !== null) {
+            $data['billing_customer_party_id'] = $customerPartyId;
+            $data['consignor_party_id'] = $consignorPartyId;
+            $data['consignee_party_id'] = $consigneePartyId;
         }
 
         if ($context === LrWorkflowContext::Broker) {
+            $data['from_text'] = $enquiry->pickup_location;
+            $data['to_text'] = $enquiry->delivery_location;
             $vehicleId = $payload['vehicle_id'] ?? null;
             if ($vehicleId === null) {
                 throw ValidationException::withMessages(['vehicle_id' => 'Market vehicle is required for broker conversion.']);
@@ -514,15 +1001,21 @@ final class EnquiryConversionService
             }
             $data['vehicle_id'] = $vehicle->id;
 
-            [$payeeType, $payeePartyId] = $this->resolveMarketBrokerPayee($vehicle, $preferred, $payload);
-            $data['intended_payee_type'] = $payeeType;
-            $data['intended_payee_party_id'] = $payeePartyId;
+            $explicitPayeeType = is_string($payload['intended_payee_type'] ?? null)
+                ? trim((string) $payload['intended_payee_type'])
+                : '';
 
-            if (filled($payload['from_station_id'] ?? null)) {
-                $data['from_station_id'] = $payload['from_station_id'];
-            }
-            if (filled($payload['to_station_id'] ?? null)) {
-                $data['to_station_id'] = $payload['to_station_id'];
+            if ($explicitPayeeType === 'owner') {
+                $data['intended_payee_type'] = 'owner';
+                $data['intended_payee_party_id'] = (is_string($payload['intended_payee_party_id'] ?? null) && $payload['intended_payee_party_id'] !== '')
+                    ? $payload['intended_payee_party_id']
+                    : $vehicle->owner_party_id;
+            } else {
+                // Default Broker conversion payee: Finalized Transporter as Agency Payee (§42).
+                $data['intended_payee_type'] = $explicitPayeeType !== '' ? $explicitPayeeType : 'agency';
+                $data['intended_payee_party_id'] = (is_string($payload['intended_payee_party_id'] ?? null) && $payload['intended_payee_party_id'] !== '')
+                    ? $payload['intended_payee_party_id']
+                    : $preferred?->transporter_party_id;
             }
         }
 
@@ -557,51 +1050,6 @@ final class EnquiryConversionService
         return $data;
     }
 
-    /**
-     * Role-separated Pay To resolution: Truck Owner comes from Truck Master;
-     * preferred Enquiry quotation is Transporter-only and maps to Agency.
-     *
-     * @param  array<string, mixed>  $payload
-     * @return array{0: string, 1: string|null}
-     */
-    private function resolveMarketBrokerPayee(
-        Vehicle $vehicle,
-        ?EnquiryQuotation $preferred,
-        array $payload,
-    ): array {
-        $rawPayeeType = $payload['intended_payee_type'] ?? null;
-        $payeeType = is_string($rawPayeeType) ? strtolower(trim($rawPayeeType)) : '';
-        $rawPayeePartyId = $payload['intended_payee_party_id'] ?? null;
-        $explicitPartyId = is_string($rawPayeePartyId) && trim($rawPayeePartyId) !== ''
-            ? trim($rawPayeePartyId)
-            : null;
-
-        if ($payeeType === 'owner') {
-            return ['owner', $explicitPartyId ?? $vehicle->owner_party_id];
-        }
-        if ($payeeType === 'agency') {
-            return ['agency', $explicitPartyId ?? $preferred?->transporter_party_id];
-        }
-        if ($payeeType !== '') {
-            return [$payeeType, $explicitPartyId];
-        }
-        if ($explicitPartyId !== null) {
-            if ($preferred !== null && $explicitPartyId === $preferred->transporter_party_id) {
-                return ['agency', $explicitPartyId];
-            }
-            if ($vehicle->owner_party_id !== null && $explicitPartyId === $vehicle->owner_party_id) {
-                return ['owner', $explicitPartyId];
-            }
-
-            return ['agency', $explicitPartyId];
-        }
-        if ($preferred !== null) {
-            return ['agency', $preferred->transporter_party_id];
-        }
-
-        return ['owner', $vehicle->owner_party_id];
-    }
-
     private function preferredQuotation(Enquiry $enquiry): ?EnquiryQuotation
     {
         return $enquiry->quotations
@@ -623,8 +1071,8 @@ final class EnquiryConversionService
             $errors[] = 'Enquiry is already converted.';
         }
 
-        if (in_array($enquiry->status, [EnquiryStatus::Rejected, EnquiryStatus::Cancelled], true)) {
-            $errors[] = 'Enquiry is closed.';
+        if (in_array($enquiry->status, [EnquiryStatus::Rejected, EnquiryStatus::Cancelled, EnquiryStatus::OnHold], true)) {
+            $errors[] = 'Enquiry is not open for conversion.';
         }
 
         if ($enquiry->branch_id === null) {
@@ -633,11 +1081,11 @@ final class EnquiryConversionService
 
         $isOwnFleet = $workflowContext === LrWorkflowContext::OwnFleet;
         if (! $isOwnFleet && $preferred === null) {
-            $errors[] = 'A preferred quotation is required before conversion.';
+            $errors[] = 'A finalized transporter quotation is required before conversion.';
         }
 
-        if (! $isOwnFleet && $enquiry->status !== EnquiryStatus::Selected) {
-            $errors[] = 'Enquiry status must be Selected before conversion.';
+        if (! $isOwnFleet && ! in_array($enquiry->status, [EnquiryStatus::Selected, EnquiryStatus::BookingDetailsPending], true)) {
+            $errors[] = 'A transporter must be finalized before conversion.';
         }
 
         return $errors;
@@ -665,6 +1113,20 @@ final class EnquiryConversionService
         $ids = $links->pluck('lorry_receipt_id')->all();
 
         return array_values(LorryReceipt::query()->whereIn('id', $ids)->get()->all());
+    }
+
+    /**
+     * @return list<LorryHire>
+     */
+    private function hiresForConversion(EnquiryConversion $conversion): array
+    {
+        $links = $conversion->lorryReceiptLinks()->orderBy('position')->get();
+        $ids = $links->pluck('lorry_hire_id')->filter()->all();
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values(LorryHire::query()->whereIn('id', $ids)->get()->all());
     }
 
     /**
