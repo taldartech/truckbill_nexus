@@ -2,6 +2,8 @@ import { Form, Head, usePage } from '@inertiajs/react';
 import { ArrowLeft, ClipboardList } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
 import { ChangeComparisonTable } from '@/components/form-confirmation/change-comparison-table';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
@@ -132,6 +134,7 @@ type Props = {
         parties_store?: string;
         parties_options?: string;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 const fieldClass =
@@ -210,6 +213,7 @@ export default function BranchEnquiryShow({
     conversion_preview,
     capabilities,
     urls,
+    communication = null,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: { success?: string | null };
@@ -1172,6 +1176,9 @@ export default function BranchEnquiryShow({
                         </FormSection>
                     </DetailTabPanel>
                 </DetailTabs>
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </FbDetailPage>
 
             <ConfirmationDialog

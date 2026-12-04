@@ -173,7 +173,7 @@ export function buildAdminNavigation(options: {
     }
 
     const communications = filterItems([
-        has('internal.settings.manage') &&
+        has('internal.settings.view', 'internal.settings.manage') &&
             item('Templates', '/admin/communication-templates', MessageSquare, [
                 '/admin/communication-templates',
             ]),
@@ -181,6 +181,13 @@ export function buildAdminNavigation(options: {
             item('Providers', '/admin/communication-providers', MessageSquare, [
                 '/admin/communication-providers',
             ]),
+        has('internal.settings.view', 'internal.settings.manage') &&
+            item(
+                'Deliveries & Usage',
+                '/admin/communication-deliveries',
+                MessageSquare,
+                ['/admin/communication-deliveries'],
+            ),
     ]);
 
     if (communications.length > 0) {

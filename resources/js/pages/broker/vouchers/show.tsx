@@ -1,5 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
     VoucherStatusDialog,
     voucherStatusLabel,
@@ -86,6 +88,7 @@ type Props = {
         status: string;
         lr_show?: string | null;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 export default function VoucherShow({
@@ -94,6 +97,7 @@ export default function VoucherShow({
     nextStatus,
     bankCashAccounts = [],
     urls,
+    communication = null,
 }: Props) {
     const [statusOpen, setStatusOpen] = useState(false);
     const hire = voucher.lorry_hire;
@@ -437,6 +441,9 @@ export default function VoucherShow({
                         </>
                     }
                 />
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </FbDetailPage>
             {statusOpen && nextStatus ? (
                 <VoucherStatusDialog

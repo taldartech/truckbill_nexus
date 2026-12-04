@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
@@ -212,6 +213,7 @@ class PartloadDeliveryReceiptController extends Controller
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_VIEW);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['consignee', 'dueFromParty']);
 
         return Inertia::render('partload/delivery-receipts/show', [
             'permissions' => $this->permissions($actor, $company, $branch),
@@ -222,6 +224,19 @@ class PartloadDeliveryReceiptController extends Controller
                 'destroy' => route('branch.partload.delivery-receipts.destroy', $dr, absolute: false),
                 'print' => route('branch.partload.delivery-receipts.print', $dr, absolute: false),
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'partload_delivery_receipt',
+                subjectId: $dr->id,
+                documentLabel: 'Delivery Receipt '.$dr->dr_number,
+                eventCode: 'partload.delivery.completed',
+                candidateRecipients: [
+                    ['role' => 'consignee', 'label' => 'Consignee', 'party' => $dr->consignee],
+                    ['role' => 'customer', 'label' => 'Due From Party', 'party' => $dr->dueFromParty],
+                ],
+            ),
         ]);
     }
 

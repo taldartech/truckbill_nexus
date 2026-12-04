@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Enquiry\EnquiryAssignmentService;
 use App\Domains\Enquiry\EnquiryConversionService;
@@ -317,6 +318,8 @@ class EnquiryController extends Controller
                 selectedId: $enquiry->customer_party_id,
             );
 
+        $enquiry->loadMissing(['customerParty', 'consignorParty', 'consigneeParty']);
+
         return Inertia::render('branch/enquiries/show', [
             'company' => ['id' => $company->id, 'name' => $company->name],
             'branch' => ['id' => $branch->id, 'name' => $branch->name],
@@ -346,6 +349,27 @@ class EnquiryController extends Controller
                 'parties_store' => route('branch.parties.store', absolute: false),
                 'parties_options' => route('branch.parties.options', absolute: false),
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'enquiry',
+                subjectId: $enquiry->id,
+                documentLabel: 'Enquiry '.$enquiry->enquiry_number,
+                eventCode: 'enquiry.created',
+                candidateRecipients: [
+                    [
+                        'role' => 'customer',
+                        'label' => 'Customer',
+                        'party' => $enquiry->customerParty,
+                        'name' => $enquiry->external_customer_name ?? $enquiry->party_name,
+                        'email' => $enquiry->external_customer_email,
+                        'mobile' => $enquiry->external_customer_phone,
+                    ],
+                    ['role' => 'consignor', 'label' => 'Consignor', 'party' => $enquiry->consignorParty],
+                    ['role' => 'consignee', 'label' => 'Consignee', 'party' => $enquiry->consigneeParty],
+                ],
+            ),
         ]);
     }
 

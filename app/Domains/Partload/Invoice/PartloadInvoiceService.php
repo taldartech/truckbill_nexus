@@ -3,6 +3,7 @@
 namespace App\Domains\Partload\Invoice;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\Enums\LrStatus;
@@ -342,6 +343,7 @@ final class PartloadInvoiceService
 
                 $fresh = $invoice->fresh(['billingCustomer', 'lines.lorryReceipt', 'lines.deliveryReceipt', 'payments']) ?? $invoice;
                 $this->accounting->postPartloadInvoiceIssued($fresh, $actor);
+                app(OperationalNotificationBridge::class)->partloadInvoiceIssued($company, $branch, $fresh, $actor);
 
                 return $fresh;
             });
@@ -445,7 +447,16 @@ final class PartloadInvoiceService
                     after: $payment->toArray(),
                 );
 
-                $this->accounting->postPartloadInvoicePayment($payment, $locked->fresh() ?? $locked, $actor);
+                $freshInvoice = $locked->fresh() ?? $locked;
+                $this->accounting->postPartloadInvoicePayment($payment, $freshInvoice, $actor);
+                app(OperationalNotificationBridge::class)->partloadInvoicePaymentReceived(
+                    $company,
+                    $branch,
+                    $freshInvoice,
+                    $payment->id,
+                    (string) $payment->amount_received,
+                    $actor,
+                );
 
                 return $payment;
             });
@@ -465,7 +476,7 @@ final class PartloadInvoiceService
         }
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $remark): PartloadInvoice {
-            return $this->withTenant($company, $branch, function () use ($invoice, $actor, $remark): PartloadInvoice {
+            return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $remark): PartloadInvoice {
                 $locked = PartloadInvoice::query()->whereKey($invoice->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status === 'cancelled') {
@@ -514,8 +525,18 @@ final class PartloadInvoiceService
                 );
 
                 $this->accounting->postPartloadInvoiceCancelled($locked, $actor, $remark);
+                $fresh = $locked->fresh(['billingCustomer', 'lines', 'payments']) ?? $locked;
+                app(OperationalNotificationBridge::class)->partloadCancelled(
+                    $company,
+                    $branch,
+                    'Partload Invoice '.$fresh->invoice_number,
+                    'partload_invoice',
+                    $fresh->id,
+                    $remark,
+                    $actor,
+                );
 
-                return $locked->fresh(['billingCustomer', 'lines', 'payments']) ?? $locked;
+                return $fresh;
             });
         });
     }

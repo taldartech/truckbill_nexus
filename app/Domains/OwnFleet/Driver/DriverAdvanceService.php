@@ -3,6 +3,7 @@
 namespace App\Domains\OwnFleet\Driver;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -288,6 +289,17 @@ final class DriverAdvanceService
 
                 $fresh = $entry->fresh(['driver', 'trip']) ?? $entry;
                 $this->accounting->postDriverAdvanceEntry($fresh, $actor);
+
+                $trip = $fresh->trip_id !== null ? Trip::query()->find($fresh->trip_id) : null;
+                app(OperationalNotificationBridge::class)->ownFleetDriverSettlement(
+                    $company,
+                    $branch,
+                    $trip,
+                    $fresh->id,
+                    $fresh->entry_type,
+                    (string) $fresh->amount,
+                    $actor,
+                );
 
                 return $fresh;
             });

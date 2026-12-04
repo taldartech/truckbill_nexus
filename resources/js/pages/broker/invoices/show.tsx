@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
 import {
     FbCompactTable,
@@ -114,6 +116,7 @@ type Props = {
         payment: string;
         print?: string;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 export default function BrokerInvoiceShow({
@@ -121,6 +124,7 @@ export default function BrokerInvoiceShow({
     permissions,
     bankCashAccounts,
     urls,
+    communication = null,
 }: Props) {
     const cancelled = invoice.status === 'cancelled';
     const [tab, setTab] = useState('lines');
@@ -513,6 +517,9 @@ export default function BrokerInvoiceShow({
                         />
                     }
                 />
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </FbDetailPage>
             {removal ? (
                 <InvoiceRemovalDialog

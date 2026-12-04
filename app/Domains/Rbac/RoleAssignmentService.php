@@ -2,6 +2,7 @@
 
 namespace App\Domains\Rbac;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Identity\IdentityLifecycleService;
@@ -180,8 +181,8 @@ final class RoleAssignmentService
 
         $company = Company::query()->findOrFail($membership->company_id);
 
-        return $this->auditedTransaction->run(function () use ($company, $membership, $branch, $branchAssignment, $role, $remark, $member): BranchRoleAssignment {
-            return $this->withCompanyAuditContext($company, function () use ($membership, $branch, $branchAssignment, $role, $remark, $member): BranchRoleAssignment {
+        return $this->auditedTransaction->run(function () use ($actor, $company, $membership, $branch, $branchAssignment, $role, $remark, $member): BranchRoleAssignment {
+            return $this->withCompanyAuditContext($company, function () use ($actor, $company, $membership, $branch, $branchAssignment, $role, $remark, $member): BranchRoleAssignment {
                 $assignment = new BranchRoleAssignment;
                 $assignment->forceFill([
                     'company_id' => $membership->company_id,
@@ -204,6 +205,13 @@ final class RoleAssignmentService
 
                 $this->cache->bumpUser($member);
 
+                app(OperationalNotificationBridge::class)->membershipChanged(
+                    $company,
+                    $member,
+                    sprintf('Assigned role %s on branch %s.', $role->name, $branch->name),
+                    $actor,
+                );
+
                 return $assignment->refresh();
             });
         });
@@ -221,8 +229,8 @@ final class RoleAssignmentService
 
         $membership = CompanyMembership::query()->findOrFail($assignment->company_membership_id);
 
-        return $this->auditedTransaction->run(function () use ($company, $assignment, $remark, $membership): BranchRoleAssignment {
-            return $this->withCompanyAuditContext($company, function () use ($assignment, $remark, $membership): BranchRoleAssignment {
+        return $this->auditedTransaction->run(function () use ($actor, $company, $assignment, $remark, $membership): BranchRoleAssignment {
+            return $this->withCompanyAuditContext($company, function () use ($actor, $company, $assignment, $remark, $membership): BranchRoleAssignment {
                 $before = $this->branchAssignmentSnapshot($assignment);
                 $assignment->forceFill(['deactivated_at' => now()])->save();
 
@@ -236,6 +244,16 @@ final class RoleAssignmentService
                 );
 
                 $this->cache->bumpUser($membership->user_id);
+
+                $member = User::query()->find($membership->user_id);
+                if ($member instanceof User) {
+                    app(OperationalNotificationBridge::class)->membershipChanged(
+                        $company,
+                        $member,
+                        sprintf('Branch role assignment updated (%s).', $remark),
+                        $actor,
+                    );
+                }
 
                 return $assignment;
             });

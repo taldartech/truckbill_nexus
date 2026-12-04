@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Lifecycle;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Contract\ContractSnapshotService;
@@ -207,7 +208,10 @@ final class SubscriptionLifecycleService
 
                 CompanyCapabilityResolver::invalidate($company);
 
-                return $locked->fresh(['items']) ?? $locked;
+                $fresh = $locked->fresh(['items']) ?? $locked;
+                app(OperationalNotificationBridge::class)->subscriptionActivated($company, $fresh, false, $actor);
+
+                return $fresh;
             });
         });
     }
@@ -258,7 +262,10 @@ final class SubscriptionLifecycleService
                 );
                 CompanyCapabilityResolver::invalidate($company);
 
-                return $locked->fresh(['items']) ?? $locked;
+                $fresh = $locked->fresh(['items']) ?? $locked;
+                app(OperationalNotificationBridge::class)->subscriptionActivated($company, $fresh, true, $actor);
+
+                return $fresh;
             });
         });
     }
@@ -368,6 +375,7 @@ final class SubscriptionLifecycleService
                                 after: $locked->fresh()?->toArray(),
                             );
                             CompanyCapabilityResolver::invalidate($company);
+                            app(OperationalNotificationBridge::class)->subscriptionExpired($company, $locked->fresh() ?? $locked);
                             $count++;
                         });
                     });

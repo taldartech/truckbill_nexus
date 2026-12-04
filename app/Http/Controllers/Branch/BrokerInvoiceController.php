@@ -8,6 +8,7 @@ use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -209,6 +210,18 @@ class BrokerInvoiceController extends Controller
                 'payment' => route('branch.broker.invoices.payments.store', [$brokerInvoice], absolute: false),
                 'print' => route('branch.broker.invoices.print', [$brokerInvoice], absolute: false),
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'broker_invoice',
+                subjectId: $brokerInvoice->id,
+                documentLabel: 'Invoice '.$brokerInvoice->invoice_number,
+                eventCode: 'broker.invoice.issued',
+                candidateRecipients: [
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $brokerInvoice->billingCustomer],
+                ],
+            ),
         ]);
     }
 

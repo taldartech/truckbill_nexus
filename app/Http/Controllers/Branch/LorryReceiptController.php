@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
@@ -528,6 +529,21 @@ class LorryReceiptController extends Controller
                     'can_create' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
                     'can_edit' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
                     'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
+                ],
+            ),
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: $lorryReceipt->workflow_context === LrWorkflowContext::Partload ? 'partload_bilty' : 'lorry_receipt',
+                subjectId: $lorryReceipt->id,
+                documentLabel: 'Bilty '.$lorryReceipt->lr_number,
+                eventCode: $lorryReceipt->workflow_context === LrWorkflowContext::OwnFleet ? 'ownfleet.bilty.created' : 'bilty.created',
+                candidateRecipients: [
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $lorryReceipt->billingCustomer],
+                    ['role' => 'consignor', 'label' => 'Consignor', 'party' => $lorryReceipt->consignor],
+                    ['role' => 'consignee', 'label' => 'Consignee', 'party' => $lorryReceipt->consignee],
+                    ['role' => 'driver', 'label' => 'Driver', 'party' => $lorryReceipt->driver],
                 ],
             ),
         ]);

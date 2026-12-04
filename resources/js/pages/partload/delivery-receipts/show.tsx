@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { PartloadDeliveryReceiptDeleteDialog } from '@/components/partload/partload-delivery-receipt-dialogs';
 import { Button } from '@/components/ui/button';
 import { formatAmount, formatQuantity } from '@/lib/display-format';
@@ -58,12 +60,14 @@ type Props = {
         destroy: string;
         print: string;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 export default function PartloadDeliveryReceiptShow({
     permissions,
     deliveryReceipt,
     urls,
+    communication = null,
 }: Props) {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -247,6 +251,9 @@ export default function PartloadDeliveryReceiptShow({
                         </div>
                     ) : null}
                 </AppIndexListCard>
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </AppIndexPage>
 
             {permissions.can_delete ? (

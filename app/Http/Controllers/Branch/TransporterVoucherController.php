@@ -15,6 +15,7 @@ use App\Domains\Broker\Voucher\TransporterBookBalanceService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Broker\Voucher\VoucherPaymentService;
 use App\Domains\Broker\Voucher\VoucherPayoutExportService;
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -274,6 +275,18 @@ class TransporterVoucherController extends Controller
                 'status' => route('branch.broker.vouchers.status', [$voucher], absolute: false),
                 'print' => route('branch.broker.vouchers.print', [$voucher], absolute: false),
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'transporter_voucher',
+                subjectId: $voucher->id,
+                documentLabel: 'Voucher '.$voucher->voucher_number,
+                eventCode: 'broker.voucher.created',
+                candidateRecipients: [
+                    ['role' => 'transporter', 'label' => 'Transporter', 'party' => $voucher->transporter ?? $voucher->lorryHire?->transporter],
+                ],
+            ),
         ]);
     }
 

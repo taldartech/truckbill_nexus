@@ -3,6 +3,7 @@
 namespace App\Domains\OwnFleet\Invoice;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoicePaymentStatus;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Invoice\Exceptions\TripInvoiceAuthorizationException;
@@ -66,7 +67,7 @@ final class TripInvoicePaymentService
         $this->assertOwnFleetEntitled($company);
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $payload): TripInvoicePayment {
-            return $this->withTenant($company, $branch, function () use ($invoice, $company, $actor, $payload): TripInvoicePayment {
+            return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $payload): TripInvoicePayment {
                 $locked = TripInvoice::query()->whereKey($invoice->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== TripInvoiceStatus::Pending) {
@@ -161,8 +162,17 @@ final class TripInvoicePaymentService
                     after: $payment->toArray(),
                 );
 
+                $freshInvoice = $locked->fresh() ?? $locked;
                 $freshPayment = $payment->fresh('paymentMode') ?? $payment;
-                $this->accounting->postTripInvoicePayment($freshPayment, $locked->fresh() ?? $locked, $actor);
+                $this->accounting->postTripInvoicePayment($freshPayment, $freshInvoice, $actor);
+                app(OperationalNotificationBridge::class)->ownFleetInvoicePaymentReceived(
+                    $company,
+                    $branch,
+                    $freshInvoice,
+                    $freshPayment->id,
+                    (string) $freshPayment->amount_received,
+                    $actor,
+                );
 
                 return $freshPayment;
             });

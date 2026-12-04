@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Company;
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Identity\IdentityLifecycleService;
 use App\Models\Branch;
@@ -253,7 +254,20 @@ final class OwnerUserManagementService
                 }
             }
 
-            return $this->identities->reactivate($target, $remark);
+            $reactivated = $this->identities->reactivate($target, $remark);
+            foreach ($memberships as $membership) {
+                $company = Company::query()->whereKey($membership->company_id)->first();
+                if ($company !== null) {
+                    app(OperationalNotificationBridge::class)->membershipChanged(
+                        $company,
+                        $reactivated,
+                        sprintf('Account reactivated (%s).', $remark),
+                        $owner,
+                    );
+                }
+            }
+
+            return $reactivated;
         });
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
@@ -276,6 +277,18 @@ class TripInvoiceController extends Controller
             ),
             'paymentModes' => PaymentMode::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
             'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'trip_invoice',
+                subjectId: $tripInvoice->id,
+                documentLabel: 'Trip Invoice '.$tripInvoice->invoice_number,
+                eventCode: 'ownfleet.invoice.issued',
+                candidateRecipients: [
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $tripInvoice->billingCustomer],
+                ],
+            ),
         ]);
     }
 

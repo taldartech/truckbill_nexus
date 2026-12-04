@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
@@ -43,6 +44,8 @@ class SecurityController extends Controller
             $request->session()->getId(),
             'Password changed; other web sessions revoked',
         );
+
+        app(OperationalNotificationBridge::class)->securityPasswordChanged($user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
 

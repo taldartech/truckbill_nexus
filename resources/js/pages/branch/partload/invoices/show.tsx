@@ -2,6 +2,8 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import InputError from '@/components/input-error';
 import {
     PartloadInvoiceCancelDialog,
@@ -64,6 +66,7 @@ type Props = {
         cancel: string;
     };
     sampleBanner?: string | null;
+    communication?: DocumentCommunicationSummary | null;
 };
 
 const PAYMENT_MODES = [
@@ -79,6 +82,7 @@ export default function PartloadInvoiceShow({
     permissions,
     urls,
     sampleBanner,
+    communication = null,
 }: Props) {
     const paymentForm = useForm({
         amount_received: '',
@@ -533,6 +537,9 @@ export default function PartloadInvoiceShow({
                         </div>
                     ) : null}
                 </AppIndexListCard>
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </AppIndexPage>
 
             <PartloadInvoiceReceiptDialog

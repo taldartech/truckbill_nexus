@@ -13,6 +13,7 @@ use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupLookup;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -387,7 +388,10 @@ final class TransporterVoucherService
                         ],
                     );
 
-                    return $voucher->fresh(['lorryHire']) ?? $voucher;
+                    $fresh = $voucher->fresh(['lorryHire']) ?? $voucher;
+                    app(OperationalNotificationBridge::class)->voucherCreated($company, $branch, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -672,6 +676,7 @@ final class TransporterVoucherService
                 if ($to === VoucherStatus::Paid) {
                     $this->accounting->postTransporterVoucherPaid($fresh, $actor);
                 }
+                app(OperationalNotificationBridge::class)->voucherStatusChanged($company, $branch, $fresh, $from->value, $to->value, $actor);
 
                 return $fresh;
             });

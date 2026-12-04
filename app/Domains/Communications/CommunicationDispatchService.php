@@ -8,9 +8,12 @@ use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Jobs\ProcessCommunicationDeliveryJob;
+use App\Models\Branch;
 use App\Models\CommunicationDeliveryRequest;
 use App\Models\CommunicationEvent;
+use App\Models\CommunicationTemplate;
 use App\Models\Company;
+use App\Models\CompanyCommunicationPreference;
 use App\Models\NotificationPreference;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -20,10 +23,11 @@ use Illuminate\Support\Str;
 final class CommunicationDispatchService
 {
     public function __construct(
-        private readonly CommunicationCreditService $credits,
-        private readonly CommunicationConsentService $consent,
+        private readonly CommunicationCreditService $credits = new CommunicationCreditService,
+        private readonly CommunicationConsentService $consent = new CommunicationConsentService,
         private readonly CommunicationProviderRegistry $providers = new CommunicationProviderRegistry,
         private readonly ?SubscriptionEntitlementGate $entitlementGate = null,
+        private readonly CommunicationTemplateRenderer $renderer = new CommunicationTemplateRenderer,
     ) {}
 
     /**
@@ -40,6 +44,7 @@ final class CommunicationDispatchService
         ?string $dedupeKey = null,
         int $creditMicros = 1,
         ?User $actor = null,
+        ?Branch $branch = null,
     ): CommunicationDeliveryRequest {
         $normalizedDedupe = $dedupeKey ?? Str::uuid()->toString();
 
@@ -54,6 +59,9 @@ final class CommunicationDispatchService
 
         $event = CommunicationEvent::query()->where('code', $eventCode)->first();
         $isMandatory = $event !== null && $event->mandatory;
+        $resolvedBranchId = $branch !== null
+            ? $branch->id
+            : (filled($payload['attachment_branch_id'] ?? null) ? (string) $payload['attachment_branch_id'] : null);
 
         if (! $isMandatory) {
             if ($company->deactivated_at !== null || $company->trashed()) {
@@ -63,6 +71,11 @@ final class CommunicationDispatchService
             $gate = $this->entitlementGate ?? app(SubscriptionEntitlementGate::class);
             if ($channel->isChargeable() && ! $gate->allowsCreditConsumption($company)) {
                 throw new CommunicationConsentException('Company subscription status does not permit external communications.');
+            }
+
+            $policyDisabled = $this->isCompanyPolicyDisabled($company, $resolvedBranchId, $eventCode, $channel);
+            if ($policyDisabled) {
+                throw new CommunicationConsentException('Company communication policy for this event and channel is disabled.');
             }
 
             if ($actor !== null) {
@@ -80,8 +93,10 @@ final class CommunicationDispatchService
             }
         }
 
-        $subjectType = (string) ($recipientSnapshot['subject_type'] ?? 'unknown');
-        $subjectId = (string) ($recipientSnapshot['subject_id'] ?? '');
+        $subjectType = (string) ($recipientSnapshot['consent_subject_type'] ?? $recipientSnapshot['subject_type'] ?? 'unknown');
+        $subjectId = (string) ($recipientSnapshot['consent_subject_id'] ?? $recipientSnapshot['subject_id'] ?? '');
+        $documentSubjectType = (string) ($payload['attachment_subject_type'] ?? $recipientSnapshot['document_subject_type'] ?? $recipientSnapshot['subject_type'] ?? 'unknown');
+        $documentSubjectId = (string) ($payload['attachment_subject_id'] ?? $recipientSnapshot['document_subject_id'] ?? $recipientSnapshot['subject_id'] ?? '');
 
         if ($channel->isChargeable() && ! $this->consent->allowsExternalDelivery(
             $company,
@@ -100,16 +115,54 @@ final class CommunicationDispatchService
             );
         }
 
+        $template = null;
+        if ($templateId !== null && $templateId !== '') {
+            $template = CommunicationTemplate::query()->whereKey($templateId)->first();
+            if ($template === null || ! $template->is_active || $template->approval_status !== 'approved' || $template->channel !== $channel->value) {
+                throw new CommunicationConsentException('Selected communication template is inactive, unapproved, or incompatible with this channel.');
+            }
+        }
+
+        $templateVariables = is_array($payload['template_variables'] ?? null) ? $payload['template_variables'] : [];
+        $rendered = $this->renderer->render(
+            template: $template,
+            variables: array_merge([
+                'company_name' => $company->name,
+                'branch_name' => $branch !== null ? $branch->name : '',
+                'document_label' => is_string($payload['subject'] ?? null) ? $payload['subject'] : '',
+                'message_preview' => is_string($payload['body'] ?? null) ? $payload['body'] : '',
+                'recipient_name' => is_string($recipientSnapshot['recipient_name'] ?? null) ? $recipientSnapshot['recipient_name'] : 'Customer',
+            ], $templateVariables),
+            fallbackSubject: is_string($payload['subject'] ?? null) ? $payload['subject'] : null,
+            fallbackBody: (string) ($payload['body'] ?? ''),
+        );
+
+        $effectivePayload = $payload;
+        if ($template !== null) {
+            if ($rendered['subject'] !== null && $rendered['subject'] !== '') {
+                $effectivePayload['subject'] = $rendered['subject'];
+            }
+            if ($rendered['body'] !== '') {
+                $effectivePayload['body'] = $rendered['body'];
+            }
+            $effectivePayload['template_name'] = $template->name;
+            $effectivePayload['template_version'] = $template->version;
+        }
+
         $maxAttempts = max(1, (int) config('communications.delivery.max_attempts', 3));
 
         try {
             return DB::transaction(function () use (
                 $company,
+                $resolvedBranchId,
                 $eventCode,
                 $channel,
-                $payload,
+                $effectivePayload,
                 $recipientSnapshot,
-                $templateId,
+                $template,
+                $rendered,
+                $documentSubjectType,
+                $documentSubjectId,
                 $normalizedDedupe,
                 $creditMicros,
                 $actor,
@@ -144,16 +197,22 @@ final class CommunicationDispatchService
                 $request = CommunicationDeliveryRequest::query()->create([
                     'id' => $requestId,
                     'company_id' => $company->id,
+                    'branch_id' => $resolvedBranchId,
                     'event_code' => $eventCode,
                     'channel' => $channel->value,
                     'provider_key' => $availability['provider_key'],
-                    'template_id' => $templateId,
+                    'template_id' => $template?->id,
+                    'template_version' => $rendered['template_version'],
+                    'rendered_subject' => $rendered['subject'],
+                    'rendered_body' => $rendered['body'],
+                    'subject_type' => $documentSubjectType !== 'unknown' ? $documentSubjectType : null,
+                    'subject_id' => $documentSubjectId !== '' ? $documentSubjectId : null,
                     'status' => CommunicationDeliveryStatus::Queued->value,
                     'max_attempts' => $maxAttempts,
                     'credit_micros' => $reservation['reserved_micros'],
                     'credit_state' => $creditState,
                     'dedupe_key' => $normalizedDedupe,
-                    'payload' => array_merge($payload, [
+                    'payload' => array_merge($effectivePayload, [
                         '_credit_micros' => $reservation['reserved_micros'],
                         '_reservation_id' => $reservation['reservation_id'],
                     ]),
@@ -178,5 +237,27 @@ final class CommunicationDispatchService
 
             throw $exception;
         }
+    }
+
+    private function isCompanyPolicyDisabled(
+        Company $company,
+        ?string $branchId,
+        string $eventCode,
+        CommunicationChannel $channel,
+    ): bool {
+        $branchScope = $branchId !== null ? CompanyCommunicationPreference::scopeKeyFor($branchId) : null;
+        $companyScope = CompanyCommunicationPreference::scopeKeyFor(null);
+
+        $rows = CompanyCommunicationPreference::query()
+            ->where('company_id', $company->id)
+            ->where('event_code', $eventCode)
+            ->where('channel', $channel->value)
+            ->whereIn('branch_scope_key', array_values(array_filter([$branchScope, $companyScope])))
+            ->get()
+            ->keyBy('branch_scope_key');
+
+        $effective = ($branchScope !== null ? $rows->get($branchScope) : null) ?? $rows->get($companyScope);
+
+        return $effective !== null && ! $effective->enabled;
     }
 }

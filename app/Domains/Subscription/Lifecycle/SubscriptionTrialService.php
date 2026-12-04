@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Lifecycle;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
@@ -165,6 +166,10 @@ final class SubscriptionTrialService
                             'days_before_expiry' => $day,
                             'ends_at' => $ends->toIso8601String(),
                         ]);
+                        $trialCompany = Company::query()->find($trial->company_id);
+                        if ($trialCompany !== null) {
+                            app(OperationalNotificationBridge::class)->trialExpiring($trialCompany, $day, $ends->toIso8601String());
+                        }
                     } finally {
                         if ($previous === null) {
                             TenantContextHolder::clear();

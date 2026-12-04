@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Document\DocumentParentTypes;
+use App\Http\Controllers\Admin\CommunicationDeliveryController;
 use App\Http\Controllers\Admin\CommunicationProviderController;
 use App\Http\Controllers\Admin\CommunicationTemplateController;
 use App\Http\Controllers\Admin\CompanyEnquiryWebhookController;
@@ -269,6 +270,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.communication-settings.index');
     Route::post('/management/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])
         ->name('owner.communication-settings.preferences');
+    Route::post('/management/companies/{company}/communication-settings/deliveries/{deliveryRequest}/retry', [OwnerCommunicationSettingsController::class, 'retryDelivery'])
+        ->name('owner.communication-settings.deliveries.retry');
 
     Route::get('/management/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
         ->name('owner.companies.users.show');
@@ -391,6 +394,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/company/logo', [BranchSettingsController::class, 'logo'])->name('branch.company.logo');
         Route::get('/company/signature', [BranchSettingsController::class, 'signature'])->name('branch.company.signature');
         Route::get('/print/{subjectType}/{subjectId}/pdf', DocumentPdfController::class)->name('branch.documents.pdf');
+        Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
+        Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
+        Route::post('/communications/{deliveryRequest}/retry', [DocumentCommunicationController::class, 'retry'])->name('branch.communications.retry');
 
         Route::middleware('company.capability:enquiries')->group(function () {
             Route::get('/enquiries', [EnquiryController::class, 'index'])->name('branch.enquiries.index');
@@ -420,8 +426,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/lorry-receipts/{lorryReceipt}/change-status', [LorryReceiptController::class, 'changeStatus'])->name('branch.lorry-receipts.change-status');
             Route::post('/lorry-receipts/{lorryReceipt}/cancel', [LorryReceiptController::class, 'cancel'])->name('branch.lorry-receipts.cancel');
             Route::get('/lorry-receipts/{lorryReceipt}/print', [LorryReceiptController::class, 'print'])->name('branch.lorry-receipts.print');
-            Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
-            Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
         });
 
         Route::middleware('company.capability:ownfleet.trips')->group(function () {
@@ -1100,6 +1104,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-templates.index');
     Route::post('/admin/communication-templates', [CommunicationTemplateController::class, 'store'])
         ->name('admin.communication-templates.store');
+    Route::post('/admin/communication-templates/preview', [CommunicationTemplateController::class, 'preview'])
+        ->name('admin.communication-templates.preview');
     Route::put('/admin/communication-templates/{communicationTemplate}', [CommunicationTemplateController::class, 'update'])
         ->name('admin.communication-templates.update');
     Route::get('/admin/communication-providers', [CommunicationProviderController::class, 'index'])
@@ -1108,6 +1114,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-providers.update');
     Route::post('/admin/communication-providers/{providerKey}/health', [CommunicationProviderController::class, 'checkHealth'])
         ->name('admin.communication-providers.health');
+    Route::get('/admin/communication-deliveries', [CommunicationDeliveryController::class, 'index'])
+        ->name('admin.communication-deliveries.index');
+    Route::post('/admin/communication-deliveries/{deliveryRequest}/reconcile', [CommunicationDeliveryController::class, 'reconcile'])
+        ->name('admin.communication-deliveries.reconcile');
     Route::post('/admin/gst-rates', [GstRateController::class, 'store'])
         ->name('admin.gst-rates.store');
     Route::post('/admin/gst-rates/{rate}/deactivate', [GstRateController::class, 'deactivate'])

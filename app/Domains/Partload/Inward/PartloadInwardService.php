@@ -2,6 +2,7 @@
 
 namespace App\Domains\Partload\Inward;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -338,7 +339,10 @@ final class PartloadInwardService
                         ],
                     );
 
-                    return $inward->fresh(['lines', 'challan']) ?? $inward;
+                    $fresh = $inward->fresh(['lines', 'challan']) ?? $inward;
+                    app(OperationalNotificationBridge::class)->partloadInwardRecorded($company, $branch, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {

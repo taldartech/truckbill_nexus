@@ -163,6 +163,21 @@ final class CommunicationCreditService
                     $actor,
                     settlementKey: $consumeKey,
                 );
+
+                $threshold = max(0, (int) config('communications.credit_low_threshold_micros', 5));
+                if ($channel->isChargeable() && $threshold > 0) {
+                    $remaining = $this->availableMicros($company, $channel);
+                    if ($remaining <= $threshold) {
+                        DB::afterCommit(function () use ($company, $channel, $remaining, $threshold): void {
+                            app(OperationalNotificationBridge::class)->creditThresholdReached(
+                                $company,
+                                $channel,
+                                $remaining,
+                                $threshold,
+                            );
+                        });
+                    }
+                }
             } catch (QueryException) {
                 // Concurrent settlement already recorded this exact key.
             }

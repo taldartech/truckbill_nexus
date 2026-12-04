@@ -3,6 +3,7 @@
 namespace App\Domains\Company;
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Identity\IdentityLifecycleService;
 use App\Models\BranchAssignment;
@@ -145,6 +146,14 @@ final class OwnershipTransferService
                 );
 
                 $this->softDeletePreviousOwnerIfNoMemberships($lockedPreviousOwner->fresh());
+
+                $freshCompany = $locked->fresh() ?? $locked;
+                app(OperationalNotificationBridge::class)->ownershipTransferred(
+                    $freshCompany,
+                    $lockedPreviousOwner->fresh(),
+                    $lockedNewOwner->fresh() ?? $lockedNewOwner,
+                    $actor,
+                );
 
                 return $history->refresh();
             });

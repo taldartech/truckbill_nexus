@@ -16,6 +16,7 @@ use App\Domains\Broker\LorryHire\LorryHireOperationalDelivery;
 use App\Domains\Broker\LorryHire\LorryHireRevisionService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Broker\Presentation\LorryHireRegisterPresenter;
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
@@ -394,7 +395,7 @@ class LorryHireController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $summary = $this->calculations->summarize($lorryHire);
         $adjustmentRows = $this->adjustments->listForHire($company, $branch, $lorryHire);
-        $lorryHire->loadMissing(['lorryReceipt.delivery', 'delivery']);
+        $lorryHire->loadMissing(['lorryReceipt.delivery', 'lorryReceipt.billingCustomer', 'transporter', 'delivery']);
 
         $canCancel = $this->canCancelLorryHire($actor, $company, $branch)
             && $lorryHire->status !== LorryHireStatus::Cancelled;
@@ -488,6 +489,19 @@ class LorryHireController extends Controller
                     ? route('branch.broker.deliveries.memo', absolute: false)
                     : null,
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'lorry_hire',
+                subjectId: $lorryHire->id,
+                documentLabel: 'Lorry Hire '.$lorryHire->hire_number,
+                eventCode: 'broker.lorry_hire.created',
+                candidateRecipients: [
+                    ['role' => 'transporter', 'label' => 'Transporter', 'party' => $lorryHire->transporter],
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $lorryHire->lorryReceipt?->billingCustomer],
+                ],
+            ),
         ]);
     }
 

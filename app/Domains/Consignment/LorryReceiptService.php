@@ -522,6 +522,8 @@ final class LorryReceiptService
             $oldDate,
         ): LorryReceipt {
             return $this->withTenant($company, $branch, function () use (
+                $company,
+                $branch,
                 $lorryReceipt,
                 $actor,
                 $normalized,
@@ -606,6 +608,8 @@ final class LorryReceiptService
                     }
                 }
 
+                app(OperationalNotificationBridge::class)->biltyUpdated($company, $branch, $fresh, $actor);
+
                 return $fresh;
             });
         });
@@ -640,7 +644,7 @@ final class LorryReceiptService
         }
 
         return $this->auditedTransaction->run(function () use ($company, $branch, $lorryReceipt, $actor, $remark): LorryReceipt {
-            return $this->withTenant($company, $branch, function () use ($lorryReceipt, $actor, $remark): LorryReceipt {
+            return $this->withTenant($company, $branch, function () use ($company, $branch, $lorryReceipt, $actor, $remark): LorryReceipt {
                 $before = ['status' => $lorryReceipt->status->value];
 
                 $lorryReceipt->forceFill([
@@ -662,6 +666,7 @@ final class LorryReceiptService
 
                 $fresh = $lorryReceipt->fresh() ?? $lorryReceipt;
                 $this->accounting->postPartloadPaidBookingCancelled($fresh, $actor, $remark);
+                app(OperationalNotificationBridge::class)->biltyCancelled($company, $branch, $fresh, $remark, $actor);
 
                 return $fresh;
             });

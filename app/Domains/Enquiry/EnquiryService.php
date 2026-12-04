@@ -2,6 +2,7 @@
 
 namespace App\Domains\Enquiry;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Enquiry\Enums\EnquirySource;
 use App\Domains\Enquiry\Enums\EnquiryStatus;
 use App\Domains\Enquiry\Exceptions\EnquiryAuthorizationException;
@@ -415,7 +416,11 @@ final class EnquiryService
                     correlationId: $correlationId,
                 );
 
-                return $enquiry->fresh(['goodsRows', 'statusHistories']);
+                $fresh = $enquiry->fresh(['goodsRows', 'statusHistories']) ?? $enquiry;
+                $actor = $actorUserId !== null ? User::query()->find($actorUserId) : null;
+                app(OperationalNotificationBridge::class)->enquiryCreated($company, $branch, $fresh, $actor);
+
+                return $fresh;
             });
         });
     }

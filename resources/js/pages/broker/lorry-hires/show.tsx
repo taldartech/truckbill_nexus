@@ -1,4 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { AppIconAction } from '@/components/app-icon-action';
 import { MarkDeliveredDialog } from '@/components/broker/mark-delivered-dialog';
 import { MemoPodDialog } from '@/components/broker/memo-pod-dialog';
@@ -230,6 +232,7 @@ type Props = {
         memo_context?: string | null;
         memo_store?: string | null;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 function formatStatusLabel(value: string | null | undefined): string {
@@ -253,6 +256,7 @@ export default function LorryHireShow({
     linkedGroup = null,
     permissions,
     urls,
+    communication = null,
 }: Props) {
     const [markDeliveredOpen, setMarkDeliveredOpen] = useState(false);
     /** `deliver`: Mark as Delivered → Yes (deliver + assign); `assign`: Memo / POD only. */
@@ -1510,6 +1514,9 @@ export default function LorryHireShow({
                         markDelivered={memoPodMode === 'deliver'}
                     />
                 ) : null}
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </FbDetailPage>
         </>
     );

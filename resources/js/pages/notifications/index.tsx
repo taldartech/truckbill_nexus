@@ -10,6 +10,7 @@ type NotificationRow = {
     body: string;
     read_at: string | null;
     created_at: string | null;
+    action_url?: string | null;
     mark_read_url: string;
 };
 
@@ -113,21 +114,34 @@ export default function NotificationsIndex({
                             <p className="mt-2 text-sm text-muted-foreground">
                                 {row.body}
                             </p>
-                            {!row.read_at ? (
-                                <Button
-                                    asChild
-                                    variant="link"
-                                    className="mt-2 h-auto p-0"
-                                >
-                                    <Link
-                                        href={row.mark_read_url}
-                                        method="post"
-                                        as="button"
+                            <div className="mt-2 flex flex-wrap items-center gap-4">
+                                {row.action_url ? (
+                                    <Button
+                                        asChild
+                                        variant="link"
+                                        className="h-auto p-0"
                                     >
-                                        Mark as read
-                                    </Link>
-                                </Button>
-                            ) : null}
+                                        <Link href={row.action_url}>
+                                            Open record
+                                        </Link>
+                                    </Button>
+                                ) : null}
+                                {!row.read_at ? (
+                                    <Button
+                                        asChild
+                                        variant="link"
+                                        className="h-auto p-0"
+                                    >
+                                        <Link
+                                            href={row.mark_read_url}
+                                            method="post"
+                                            as="button"
+                                        >
+                                            Mark as read
+                                        </Link>
+                                    </Button>
+                                ) : null}
+                            </div>
                         </li>
                     ))}
                 </ul>

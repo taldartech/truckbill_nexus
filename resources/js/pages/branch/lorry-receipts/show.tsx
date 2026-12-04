@@ -1,5 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
     ArrowLeft,
     ArrowRightLeft,
@@ -210,6 +212,7 @@ type Props = {
         documents?: string;
     };
     documentDrawer?: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
+    communication?: DocumentCommunicationSummary | null;
 };
 
 function parseAmount(value: string | null | undefined): number | null {
@@ -242,6 +245,7 @@ export default function LorryReceiptShow({
     linkedLorryHire = null,
     urls,
     documentDrawer = null,
+    communication = null,
 }: Props) {
     const { flash } = usePage<{
         flash?: { success?: string | null };
@@ -1250,6 +1254,9 @@ export default function LorryReceiptShow({
                         </>
                     }
                 />
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </FbDetailPage>
             {documentDrawer ? (
                 <DocumentDrawer

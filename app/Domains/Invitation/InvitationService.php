@@ -2,6 +2,7 @@
 
 namespace App\Domains\Invitation;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Identity\Enums\IdentityType;
@@ -114,7 +115,10 @@ final class InvitationService
                     eventId: $invitation->id,
                 );
 
-                return $invitation->refresh();
+                $fresh = $invitation->refresh();
+                app(OperationalNotificationBridge::class)->userInvited($company, $fresh, $actor);
+
+                return $fresh;
             });
         });
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
@@ -364,6 +365,7 @@ class PartloadMainChallanController extends Controller
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
+        $main->loadMissing(['driver', 'toAccountParty']);
 
         return Inertia::render('partload/main-challans/show', [
             'permissions' => $this->permissions($actor, $company, $branch),
@@ -381,6 +383,19 @@ class PartloadMainChallanController extends Controller
                     ? route('branch.partload.main-challans.cancel', $main, absolute: false)
                     : null,
             ],
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'partload_main_challan',
+                subjectId: $main->id,
+                documentLabel: 'Main Challan '.$main->main_challan_number,
+                eventCode: 'partload.challan.created',
+                candidateRecipients: [
+                    ['role' => 'driver', 'label' => 'Driver', 'party' => $main->driver],
+                    ['role' => 'transporter', 'label' => 'To Account Party', 'party' => $main->toAccountParty],
+                ],
+            ),
         ]);
     }
 

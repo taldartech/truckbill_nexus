@@ -3,6 +3,7 @@
 namespace App\Domains\OwnFleet\Invoice;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Company\MasterDataVisibilityResolver;
@@ -245,7 +246,7 @@ final class TripInvoiceService
         }
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $remark): TripInvoice {
-            return $this->withTenant($company, $branch, function () use ($invoice, $actor, $remark): TripInvoice {
+            return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $remark): TripInvoice {
                 $locked = TripInvoice::query()->whereKey($invoice->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== TripInvoiceStatus::Pending) {
@@ -277,9 +278,11 @@ final class TripInvoiceService
                     after: $locked->fresh()?->toArray(),
                 );
 
+                $fresh = $locked->fresh(['lines', 'charges', 'payments', 'billingCustomer']) ?? $locked;
                 $this->accounting->postTripInvoiceCancelled($locked, $actor, $remark);
+                app(OperationalNotificationBridge::class)->ownFleetInvoiceCancelled($company, $branch, $fresh, $remark, $actor);
 
-                return $locked->fresh(['lines', 'charges', 'payments', 'billingCustomer']) ?? $locked;
+                return $fresh;
             });
         });
     }
@@ -649,6 +652,7 @@ final class TripInvoiceService
 
                 $fresh = $invoice->fresh(['lines', 'charges', 'payments', 'billingCustomer']) ?? $invoice;
                 $this->accounting->postTripInvoiceIssued($fresh, $actor);
+                app(OperationalNotificationBridge::class)->ownFleetInvoiceIssued($company, $branch, $fresh, $actor);
 
                 return $fresh;
             });

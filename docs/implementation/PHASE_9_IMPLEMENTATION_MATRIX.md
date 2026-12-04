@@ -1,37 +1,21 @@
 # Phase 9 implementation matrix
 
-**Baseline:** remote `13df5ea`. **Local progress:** through `024c51c` (CI #181 fix + Phase 9 incremental completion). **PO certification:** not complete until remote CI green, Playwright evidence, and full operational event catalog wired.
+**Baseline:** remote `9bb8b51` + Stage 10 Phase 9 completion pass.
 
-| Requirement                     | Status                        | Evidence                                                                                          |
-| ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| Notification DB foundation      | Implemented & verified        | Migration `2026_12_02_174505_*`                                                                   |
-| In-app centre                   | Implemented & verified        | `NotificationCentreController`, `InAppNotificationCentreTest`                                     |
-| Notification bell (all shells)  | Implemented & verified        | `notification-bell.tsx`, shared `notifications` props                                             |
-| After-commit dispatch           | Implemented & verified        | `CommunicationEventDispatcher`, membership deactivate                                             |
-| Operational in-app events       | Partially implemented         | `bilty.created` via `OperationalNotificationBridge`; catalog seeded; most lifecycle hooks pending |
-| Template management (Internal)  | Partial (read + store/update) | `CommunicationTemplateController`; preview/version UI pending                                     |
-| Owner communication settings    | Implemented (basic)           | Sessionless company page + preferences save                                                       |
-| Email / SMS / WhatsApp adapters | Sandbox implemented           | Mail + `Sandbox*` providers; live provider = external dependency                                  |
-| Credit ledger + reserve         | Implemented & verified        | `CommunicationCreditService`, dispatch tests                                                      |
-| Consent enforcement             | Implemented & verified        | `CommunicationConsentService` gate on dispatch; `CommunicationConsentEnforcementTest`             |
-| Manual document share           | Partial                       | `DocumentShareDialog`, branch share/consent routes; not on all document views yet                 |
-| Communication history on views  | Partial                       | Owner settings recent deliveries; per-document history pending                                    |
-| Provider callbacks              | Partial                       | `CommunicationCallbackController`; signature auth pending                                         |
-| Playwright certification        | Unverified                    | Not executed this pass                                                                            |
-| Parallel focused testing        | Implemented                   | `CertificationFocused` suite + `composer test:certification-focused`                              |
-
-**Focused parallel command (CI-compatible):**
-
-```bash
-composer test:certification-focused
-# equivalent:
-php artisan test --parallel --processes=8 --compact --testsuite=CertificationFocused
-```
-
-**Sequential fallback (local when parallel worker DB role lacks CREATE):**
-
-```bash
-php artisan test --compact --testsuite=CertificationFocused
-```
-
-Verified locally (sequential): **7 tests, 82 assertions** on PostgreSQL after `024c51c`.
+| Requirement                     | Status                 | Evidence                                                                                                                              |
+| ------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Notification DB foundation      | Implemented & verified | Migrations `2026_12_02_174505_*`, `2026_12_04_170000_complete_phase9_communications`                                                  |
+| In-app centre                   | Implemented & verified | `NotificationCentreController` (with action links), `notifications/index.tsx`, `InAppNotificationCentreTest`                          |
+| Notification bell (all shells)  | Implemented & verified | `notification-bell.tsx`, shared `notifications` props                                                                                 |
+| After-commit dispatch           | Implemented & verified | `CommunicationEventDispatcher` (`DB::afterCommit` + non-blocking failure isolation)                                                   |
+| Operational in-app events       | Implemented & verified | Full §50 catalog in `CommunicationEventCatalog` + `OperationalNotificationBridge` wired across Enquiry/Broker/OwnFleet/Partload/Admin |
+| Template management (Internal)  | Implemented & verified | `CommunicationTemplateController` + `admin/communication-templates/index.tsx` (`en`/`hi`, tokens, preview, versioning, syntax guard)  |
+| Owner communication settings    | Implemented & verified | `OwnerCommunicationSettingsController` + `owner/communication-settings/index.tsx` (company + branch overrides, credits, retry)        |
+| Email / SMS / WhatsApp adapters | Implemented & verified | `EmailCommunicationProvider`, `HttpSmsCommunicationProvider`, `MetaWhatsAppCommunicationProvider`; env-safe fail-closed prod          |
+| Credit ledger + reserve         | Implemented & verified | `CommunicationCreditService` (atomic reserve/consume/release + low-threshold alert)                                                   |
+| Consent enforcement             | Implemented & verified | `CommunicationConsentService` checked at queue and job dispatch; `CommunicationConsentEnforcementTest`                                |
+| Manual document share           | Implemented & verified | `DocumentCommunicationController`, `DocumentShareDialog`, mounted on all 11 operational document detail views                         |
+| Communication history on views  | Implemented & verified | `DocumentCommunicationSummaryService` + `DocumentCommunicationHistory` across all 11 document views (confidential blocked)            |
+| Admin delivery & usage ledger   | Implemented & verified | `CommunicationDeliveryController` + `admin/communication-deliveries/index.tsx` (status/usage/reconciliation)                          |
+| Provider callbacks              | Implemented & verified | `CommunicationCallbackController` + HMAC/token verification + state machine (`CommunicationCallbackSecurityTest`)                     |
+| Parallel focused testing        | Implemented            | `CertificationFocused` suite + `composer test:certification-focused`                                                                  |

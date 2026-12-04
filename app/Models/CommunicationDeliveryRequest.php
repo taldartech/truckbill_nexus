@@ -13,11 +13,17 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $company_id
+ * @property string|null $branch_id
  * @property string $event_code
  * @property string $channel
  * @property string|null $provider_key
  * @property string|null $provider_account_ref
  * @property string|null $template_id
+ * @property int|null $template_version
+ * @property string|null $rendered_subject
+ * @property string|null $rendered_body
+ * @property string|null $subject_type
+ * @property string|null $subject_id
  * @property string $status
  * @property string|null $execution_token
  * @property Carbon|null $processing_started_at
@@ -45,11 +51,17 @@ class CommunicationDeliveryRequest extends Model
     protected $fillable = [
         'id',
         'company_id',
+        'branch_id',
         'event_code',
         'channel',
         'provider_key',
         'provider_account_ref',
         'template_id',
+        'template_version',
+        'rendered_subject',
+        'rendered_body',
+        'subject_type',
+        'subject_id',
         'status',
         'execution_token',
         'processing_started_at',
@@ -78,6 +90,7 @@ class CommunicationDeliveryRequest extends Model
             'recipient_snapshot' => 'array',
             'attempt_count' => 'int',
             'max_attempts' => 'int',
+            'template_version' => 'int',
             'is_transient_failure' => 'bool',
             'credit_micros' => 'int',
             'queued_at' => 'immutable_datetime',
@@ -93,6 +106,14 @@ class CommunicationDeliveryRequest extends Model
     public function template(): BelongsTo
     {
         return $this->belongsTo(CommunicationTemplate::class, 'template_id');
+    }
+
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     /**

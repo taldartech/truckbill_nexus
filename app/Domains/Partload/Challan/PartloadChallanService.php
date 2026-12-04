@@ -3,6 +3,7 @@
 namespace App\Domains\Partload\Challan;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
@@ -673,11 +674,17 @@ final class PartloadChallanService
                     );
 
                     if ($dispatch) {
-                        return $this->dispatchWithinTenant($challan->fresh(['lines']), $actor);
+                        $dispatched = $this->dispatchWithinTenant($challan->fresh(['lines']), $actor);
+                        app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $dispatched, $actor);
+
+                        return $dispatched;
                     }
 
-                    return $challan->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver'])
+                    $fresh = $challan->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver'])
                         ?? $challan;
+                    app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -727,7 +734,7 @@ final class PartloadChallanService
         }
 
         return $this->auditedTransaction->run(function () use ($challan, $actor, $company, $branch, $remark): PartloadChallan {
-            return $this->withTenant($company, $branch, function () use ($challan, $actor, $remark): PartloadChallan {
+            return $this->withTenant($company, $branch, function () use ($challan, $company, $branch, $actor, $remark): PartloadChallan {
                 $locked = PartloadChallan::query()
                     ->whereKey($challan->id)
                     ->lockForUpdate()
@@ -791,8 +798,18 @@ final class PartloadChallanService
                 );
 
                 $this->accounting->postPartloadChallanCancelled($locked, $actor, $remark);
+                $fresh = $locked->fresh() ?? $locked;
+                app(OperationalNotificationBridge::class)->partloadCancelled(
+                    $company,
+                    $branch,
+                    'Partload Challan '.$fresh->challan_number,
+                    'partload_challan',
+                    $fresh->id,
+                    $remark,
+                    $actor,
+                );
 
-                return $locked->fresh() ?? $locked;
+                return $fresh;
             });
         });
     }
@@ -846,6 +863,12 @@ final class PartloadChallanService
 
         $dispatched = $locked->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
         $this->accounting->postPartloadChallanDispatched($dispatched, $actor);
+
+        $dispatchCompany = Company::query()->find($dispatched->company_id);
+        $dispatchBranch = Branch::query()->find($dispatched->branch_id);
+        if ($dispatchCompany !== null && $dispatchBranch !== null) {
+            app(OperationalNotificationBridge::class)->partloadChallanDispatched($dispatchCompany, $dispatchBranch, $dispatched, $actor);
+        }
 
         return $dispatched;
     }

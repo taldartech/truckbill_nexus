@@ -10,6 +10,7 @@ use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\Voucher\TransporterBookBalanceService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -250,7 +251,7 @@ final class LorryHireCancellationService
 
                 $this->accounting->postLorryHireCancelled($locked, $actor, $reason);
 
-                return $locked->fresh([
+                $fresh = $locked->fresh([
                     'lorryReceipt',
                     'vehicle',
                     'transporter',
@@ -260,6 +261,10 @@ final class LorryHireCancellationService
                     'adjustments',
                     'bookBalanceEntries',
                 ]) ?? $locked;
+
+                app(OperationalNotificationBridge::class)->lorryHireCancelled($company, $branch, $fresh, $reason, $actor);
+
+                return $fresh;
             });
         });
     }

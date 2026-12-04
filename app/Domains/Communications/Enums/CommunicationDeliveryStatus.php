@@ -17,6 +17,22 @@ enum CommunicationDeliveryStatus: string
     case Cancelled = 'cancelled';
     case ReconciliationRequired = 'reconciliation_required';
 
+    public function label(): string
+    {
+        return match ($this) {
+            self::Pending => 'Pending',
+            self::Queued => 'Queued',
+            self::Processing => 'Processing',
+            self::Accepted => 'Accepted',
+            self::Sent => 'Sent',
+            self::Delivered => 'Delivered',
+            self::Read => 'Read',
+            self::Failed => 'Failed',
+            self::Cancelled => 'Cancelled',
+            self::ReconciliationRequired => 'Reconciliation Required',
+        };
+    }
+
     public function isTerminal(): bool
     {
         return match ($this) {

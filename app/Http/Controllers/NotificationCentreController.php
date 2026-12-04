@@ -9,8 +9,10 @@ use App\Models\InAppNotification;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\Routing\Exception\ExceptionInterface;
 
 final class NotificationCentreController extends Controller
 {
@@ -47,6 +49,7 @@ final class NotificationCentreController extends Controller
                     'created_at' => $row->created_at?->toIso8601String(),
                     'route_name' => $row->route_name,
                     'route_params' => $row->route_params,
+                    'action_url' => $this->resolveActionUrl($row->route_name, $row->route_params),
                     'mark_read_url' => route('notifications.mark-read', ['notification' => $row]),
                 ])->values(),
                 'meta' => [
@@ -117,7 +120,24 @@ final class NotificationCentreController extends Controller
                 'created_at' => $row->created_at?->toIso8601String(),
                 'route_name' => $row->route_name,
                 'route_params' => $row->route_params,
+                'action_url' => $this->resolveActionUrl($row->route_name, $row->route_params),
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $params
+     */
+    private function resolveActionUrl(?string $routeName, ?array $params): ?string
+    {
+        if (! is_string($routeName) || $routeName === '' || ! Route::has($routeName)) {
+            return null;
+        }
+
+        try {
+            return route($routeName, $params ?? [], false);
+        } catch (ExceptionInterface) {
+            return null;
+        }
     }
 }

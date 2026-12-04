@@ -1,6 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import type { ChallanHeaderReview } from '@/components/partload/partload-challan-dialogs';
 import {
     PartloadMainChallanCancelDialog,
@@ -61,12 +63,14 @@ type Props = {
         dispatch: string | null;
         cancel: string | null;
     };
+    communication?: DocumentCommunicationSummary | null;
 };
 
 export default function PartloadMainChallanShow({
     permissions,
     mainChallan,
     urls,
+    communication = null,
 }: Props) {
     const [openDialog, setOpenDialog] = useState<'dispatch' | 'cancel' | null>(
         null,
@@ -255,6 +259,9 @@ export default function PartloadMainChallanShow({
                         </div>
                     ) : null}
                 </AppIndexListCard>
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </AppIndexPage>
 
             {urls.dispatch ? (

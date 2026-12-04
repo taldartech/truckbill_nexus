@@ -3,6 +3,7 @@
 namespace App\Domains\OwnFleet\Trip;
 
 use App\Domains\Accounting\CostCentreProvisioningService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
@@ -311,7 +312,18 @@ final class TripService
                         ],
                     );
 
-                    return $trip->fresh(['lorryReceipt', 'vehicle', 'driver', 'pickups.station', 'drops.station']) ?? $trip;
+                    $fresh = $trip->fresh(['lorryReceipt', 'vehicle', 'driver', 'pickups.station', 'drops.station']) ?? $trip;
+                    if ($fresh->driver !== null) {
+                        app(OperationalNotificationBridge::class)->ownFleetDriverAssigned(
+                            $company,
+                            $branch,
+                            $fresh,
+                            $fresh->driver->name,
+                            $actor,
+                        );
+                    }
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -509,8 +521,8 @@ final class TripService
             ? $this->parseCompanyLocalDateTime((string) $payload['departure_at'], $timezone)
             : CarbonImmutable::now($timezone)->utc();
 
-        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $starting, $departure): Trip {
-            return $this->withTenant($company, $branch, function () use ($trip, $starting, $departure): Trip {
+        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $actor, $starting, $departure): Trip {
+            return $this->withTenant($company, $branch, function () use ($trip, $company, $branch, $actor, $starting, $departure): Trip {
                 $locked = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== TripStatus::Pending) {
@@ -534,7 +546,10 @@ final class TripService
                     after: $locked->fresh()?->toArray(),
                 );
 
-                return $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                $fresh = $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                app(OperationalNotificationBridge::class)->ownFleetTripStarted($company, $branch, $fresh, $actor);
+
+                return $fresh;
             });
         });
     }
@@ -565,8 +580,8 @@ final class TripService
             ? $this->parseCompanyLocalDateTime((string) $payload['expected_end_at'], $timezone)
             : null;
 
-        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $ending, $arrival, $expectedEndOverride, $timezone): Trip {
-            return $this->withTenant($company, $branch, function () use ($trip, $ending, $arrival, $expectedEndOverride, $timezone): Trip {
+        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $actor, $ending, $arrival, $expectedEndOverride, $timezone): Trip {
+            return $this->withTenant($company, $branch, function () use ($trip, $company, $branch, $actor, $ending, $arrival, $expectedEndOverride, $timezone): Trip {
                 $locked = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== TripStatus::InProgress) {
@@ -624,7 +639,16 @@ final class TripService
                     after: $locked->fresh()?->toArray(),
                 );
 
-                return $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                $fresh = $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                app(OperationalNotificationBridge::class)->ownFleetTripCompleted(
+                    $company,
+                    $branch,
+                    $fresh,
+                    $timing === TripTimingPerformance::Delayed,
+                    $actor,
+                );
+
+                return $fresh;
             });
         });
     }
@@ -735,8 +759,8 @@ final class TripService
             throw ValidationException::withMessages(['cancellation_remark' => 'Cancellation reason is required.']);
         }
 
-        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $remark): Trip {
-            return $this->withTenant($company, $branch, function () use ($company, $trip, $remark): Trip {
+        return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $actor, $remark): Trip {
+            return $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $trip, $remark): Trip {
                 $locked = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if (! $locked->status->allowsCancel()) {
@@ -761,7 +785,10 @@ final class TripService
 
                 app(CostCentreProvisioningService::class)->syncTripIfEnabled($company, $locked);
 
-                return $locked->fresh() ?? $locked;
+                $fresh = $locked->fresh() ?? $locked;
+                app(OperationalNotificationBridge::class)->ownFleetTripCancelled($company, $branch, $fresh, $remark, $actor);
+
+                return $fresh;
             });
         });
     }

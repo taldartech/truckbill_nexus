@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
@@ -251,6 +252,18 @@ class PartloadInvoiceController extends Controller
                 isPreview: false,
                 documentStatus: (string) $invoice->status,
                 gstRateSnapshot: is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : null,
+            ),
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'partload_invoice',
+                subjectId: $invoice->id,
+                documentLabel: 'Partload Invoice '.$invoice->invoice_number,
+                eventCode: 'partload.invoice.issued',
+                candidateRecipients: [
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $invoice->billingCustomer],
+                ],
             ),
         ]);
     }

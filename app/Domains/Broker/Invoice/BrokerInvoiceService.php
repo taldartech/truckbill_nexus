@@ -9,6 +9,7 @@ use App\Domains\Broker\Exceptions\BrokerAuthorizationException;
 use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -350,9 +351,11 @@ final class BrokerInvoiceService
                         after: $invoice->fresh(['lines', 'billingCustomer'])?->toArray(),
                     );
 
-                    $this->accounting->postBrokerInvoiceIssued($invoice->fresh() ?? $invoice, $actor);
+                    $fresh = $invoice->fresh(['lines', 'payments', 'billingCustomer']) ?? $invoice;
+                    $this->accounting->postBrokerInvoiceIssued($fresh, $actor);
+                    app(OperationalNotificationBridge::class)->brokerInvoiceIssued($company, $branch, $fresh, $actor);
 
-                    return $invoice->fresh(['lines', 'payments', 'billingCustomer']) ?? $invoice;
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -647,9 +650,11 @@ final class BrokerInvoiceService
                         after: $invoice->fresh(['lines', 'billingCustomer'])?->toArray(),
                     );
 
-                    $this->accounting->postBrokerInvoiceIssued($invoice->fresh() ?? $invoice, $actor);
+                    $fresh = $invoice->fresh(['lines', 'payments', 'billingCustomer']) ?? $invoice;
+                    $this->accounting->postBrokerInvoiceIssued($fresh, $actor);
+                    app(OperationalNotificationBridge::class)->brokerInvoiceIssued($company, $branch, $fresh, $actor);
 
-                    return $invoice->fresh(['lines', 'payments', 'billingCustomer']) ?? $invoice;
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -880,7 +885,7 @@ final class BrokerInvoiceService
         $this->assertBrokerEntitled($company);
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $payload): BrokerInvoicePayment {
-            return $this->withTenant($company, $branch, function () use ($invoice, $company, $actor, $payload): BrokerInvoicePayment {
+            return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $payload): BrokerInvoicePayment {
                 $locked = BrokerInvoice::query()
                     ->whereKey($invoice->id)
                     ->whereNull('deleted_at')
@@ -985,7 +990,16 @@ final class BrokerInvoiceService
                     after: $locked->fresh(['payments'])?->toArray(),
                 );
 
-                $this->accounting->postBrokerInvoicePayment($payment, $locked->fresh() ?? $locked, $actor);
+                $freshInvoice = $locked->fresh() ?? $locked;
+                $this->accounting->postBrokerInvoicePayment($payment, $freshInvoice, $actor);
+                app(OperationalNotificationBridge::class)->brokerInvoicePaymentReceived(
+                    $company,
+                    $branch,
+                    $freshInvoice,
+                    $payment,
+                    $invoiceStatus === BrokerInvoiceStatus::Paid,
+                    $actor,
+                );
 
                 return $payment;
             });
@@ -1114,7 +1128,7 @@ final class BrokerInvoiceService
         }
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $reason): BrokerInvoice {
-            return $this->withTenant($company, $branch, function () use ($invoice, $actor, $reason): BrokerInvoice {
+            return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $reason): BrokerInvoice {
                 $locked = BrokerInvoice::query()
                     ->whereKey($invoice->id)
                     ->whereNull('deleted_at')
@@ -1166,9 +1180,11 @@ final class BrokerInvoiceService
                     after: $locked->fresh(['lines'])?->toArray(),
                 );
 
+                $fresh = $locked->fresh(['lines', 'payments', 'billingCustomer']) ?? $locked;
                 $this->accounting->postBrokerInvoiceCancelled($locked, $actor, $reason);
+                app(OperationalNotificationBridge::class)->brokerInvoiceCancelled($company, $branch, $fresh, $reason, $actor);
 
-                return $locked->fresh(['lines', 'payments', 'billingCustomer']) ?? $locked;
+                return $fresh;
             });
         });
     }

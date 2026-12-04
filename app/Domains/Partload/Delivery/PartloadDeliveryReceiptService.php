@@ -5,6 +5,7 @@ namespace App\Domains\Partload\Delivery;
 use App\Domains\Accounting\AccountingPeriodService;
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Numbering\DocumentNumberAllocator;
@@ -448,6 +449,7 @@ final class PartloadDeliveryReceiptService
 
                     $posted = $dr->fresh(['lorryReceipt']) ?? $dr;
                     $this->accounting->postPartloadDeliveryReceipt($posted, $actor);
+                    app(OperationalNotificationBridge::class)->partloadDeliveryCompleted($company, $branch, $posted, $actor);
 
                     return $posted;
                 });

@@ -14,6 +14,9 @@ use App\Domains\Broker\LorryHire\LorryHireRevisionService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Broker\Voucher\TransporterBookBalanceService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
+use App\Domains\Communications\CommunicationCreditService;
+use App\Domains\Communications\Enums\CommunicationChannel;
+use App\Domains\Communications\Enums\CommunicationCreditEntryType;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Enums\DataVisibility;
@@ -187,6 +190,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->call(GstRateSeeder::class);
         $this->call(SubscriptionCatalogueSeeder::class);
         $this->call(TdsReferenceRulesSeeder::class);
+        $this->call(CommunicationFoundationSeeder::class);
 
         $this->ensureDemoRoles();
 
@@ -270,6 +274,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $sa = $this->ensureSuperAdminUser('sa.demo.lifecycle@demo.test', 'Demo Lifecycle SA', $password);
         $this->ensureDemoPlatformBillingProfile($sa);
         $this->ensureDemoSubscriptionInvoice($sa, $alpha['company']);
+        $this->ensureDemoCommunicationsFixtures($alpha['company'], $alpha['owner']);
         $this->seedCrmFixtures($sa, $password);
 
         Auth::logout();
@@ -3987,6 +3992,26 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'status' => LrStatus::Delivered->value,
                 'ending_odometer' => $endOdometer,
             ]);
+        }
+    }
+
+    private function ensureDemoCommunicationsFixtures(Company $company, User $owner): void
+    {
+        $credits = app(CommunicationCreditService::class);
+        foreach ([CommunicationChannel::Email, CommunicationChannel::Sms, CommunicationChannel::WhatsApp] as $channel) {
+            if ($credits->availableMicros($company, $channel) <= 0) {
+                $credits->record(
+                    $company,
+                    $channel,
+                    CommunicationCreditEntryType::Included,
+                    250_000,
+                    referenceType: 'local_demo_seed',
+                    referenceId: $company->id,
+                    remark: 'Local demo communication credit allowance',
+                    actor: $owner,
+                    settlementKey: 'demo_seed:'.$company->id.':'.$channel->value,
+                );
+            }
         }
     }
 

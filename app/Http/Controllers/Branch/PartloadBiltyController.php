@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\LrStatus;
@@ -290,6 +291,20 @@ class PartloadBiltyController extends Controller
                     'can_create' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
                     'can_edit' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
                     'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
+                ],
+            ),
+            'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                subjectType: 'partload_bilty',
+                subjectId: $lorryReceipt->id,
+                documentLabel: 'Partload Bilty '.$lorryReceipt->lr_number,
+                eventCode: 'partload.bilty.created',
+                candidateRecipients: [
+                    ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $lorryReceipt->billingCustomer],
+                    ['role' => 'consignor', 'label' => 'Consignor', 'party' => $lorryReceipt->consignor],
+                    ['role' => 'consignee', 'label' => 'Consignee', 'party' => $lorryReceipt->consignee],
                 ],
             ),
         ]);

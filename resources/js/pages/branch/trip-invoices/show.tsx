@@ -7,6 +7,8 @@ import {
     type TripInvoicePaymentReview,
 } from '@/components/invoices/trip/trip-invoice-payment-confirmation-dialog';
 import { AppIconAction } from '@/components/app-icon-action';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
@@ -62,6 +64,7 @@ type Props = {
     };
     paymentModes: Array<{ id: string; name: string }>;
     sampleBanner?: string | null;
+    communication?: DocumentCommunicationSummary | null;
 };
 
 function moneyLabel(
@@ -80,6 +83,7 @@ export default function TripInvoiceShow({
     permissions,
     paymentModes,
     sampleBanner,
+    communication = null,
 }: Props) {
     const { errors } = usePage<{ errors?: Record<string, string> }>().props;
     const [showPayment, setShowPayment] = useState(false);
@@ -641,6 +645,7 @@ export default function TripInvoiceShow({
                         ) : null}
                     </DetailTabPanel>
                 </DetailTabs>
+                <DocumentCommunicationPanel communication={communication} />
             </PageShell>
 
             {confirmOpen && paymentReview ? (

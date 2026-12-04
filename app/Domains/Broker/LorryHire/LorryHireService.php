@@ -7,6 +7,7 @@ use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\Broker\Exceptions\BrokerAuthorizationException;
 use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
@@ -633,13 +634,17 @@ final class LorryHireService
                         ],
                     );
 
-                    return $hire->fresh([
+                    $fresh = $hire->fresh([
                         'lorryReceipt',
                         'vehicle',
                         'transporter',
                         'goodsLines',
                         'tdsSnapshot',
                     ]) ?? $hire;
+
+                    app(OperationalNotificationBridge::class)->lorryHireCreated($company, $branch, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {

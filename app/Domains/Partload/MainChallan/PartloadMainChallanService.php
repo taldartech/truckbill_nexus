@@ -3,6 +3,7 @@
 namespace App\Domains\Partload\MainChallan;
 
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\DocumentNumberAllocator;
@@ -553,16 +554,22 @@ final class PartloadMainChallanService
                     );
 
                     if ($dispatch) {
-                        return $this->dispatchWithinTenant($main->fresh(['lines.challan']), $actor);
+                        $dispatched = $this->dispatchWithinTenant($main->fresh(['lines.challan']), $actor);
+                        app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $dispatched, $actor);
+
+                        return $dispatched;
                     }
 
-                    return $main->fresh([
+                    $fresh = $main->fresh([
                         'fromStation',
                         'toStation',
                         'vehicle',
                         'driver',
                         'lines.challan',
                     ]) ?? $main;
+                    app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -596,8 +603,8 @@ final class PartloadMainChallanService
             throw ValidationException::withMessages(['cancellation_remark' => 'Cancellation remark is required.']);
         }
 
-        return $this->auditedTransaction->run(function () use ($main, $company, $branch, $remark): PartloadMainChallan {
-            return $this->withTenant($company, $branch, function () use ($main, $remark): PartloadMainChallan {
+        return $this->auditedTransaction->run(function () use ($main, $company, $branch, $actor, $remark): PartloadMainChallan {
+            return $this->withTenant($company, $branch, function () use ($main, $company, $branch, $actor, $remark): PartloadMainChallan {
                 $locked = PartloadMainChallan::query()
                     ->whereKey($main->id)
                     ->lockForUpdate()
@@ -637,7 +644,18 @@ final class PartloadMainChallanService
                     after: ['status' => PartloadMainChallanStatus::Cancelled->value],
                 );
 
-                return $locked->fresh() ?? $locked;
+                $fresh = $locked->fresh() ?? $locked;
+                app(OperationalNotificationBridge::class)->partloadCancelled(
+                    $company,
+                    $branch,
+                    'Partload Main Challan '.$fresh->main_challan_number,
+                    'partload_main_challan',
+                    $fresh->id,
+                    $remark,
+                    $actor,
+                );
+
+                return $fresh;
             });
         });
     }
@@ -688,6 +706,12 @@ final class PartloadMainChallanService
 
         $dispatched = $locked->fresh(['lines.challan', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
         $this->accounting->postPartloadMainChallanDispatched($dispatched, $actor);
+
+        $dispatchCompany = Company::query()->find($dispatched->company_id);
+        $dispatchBranch = Branch::query()->find($dispatched->branch_id);
+        if ($dispatchCompany !== null && $dispatchBranch !== null) {
+            app(OperationalNotificationBridge::class)->partloadChallanDispatched($dispatchCompany, $dispatchBranch, $dispatched, $actor);
+        }
 
         return $dispatched;
     }

@@ -7,6 +7,7 @@ use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\Broker\Exceptions\BrokerAuthorizationException;
 use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Document\DocumentAttachmentService;
@@ -335,6 +336,7 @@ final class BrokerDeliveryService
         );
 
         $receipt->setRelation('delivery', $delivery);
+        app(OperationalNotificationBridge::class)->memoAssigned($company, $branch, $delivery, $receipt, $actor);
 
         return $delivery;
     }
@@ -401,6 +403,7 @@ final class BrokerDeliveryService
         );
 
         $receipt->setRelation('delivery', $delivery);
+        app(OperationalNotificationBridge::class)->brokerDeliveryCompleted($company, $branch, $delivery, $receipt, $actor);
 
         return $delivery;
     }
@@ -575,8 +578,8 @@ final class BrokerDeliveryService
             throw ValidationException::withMessages(['memo_number' => 'Enter the Memo / POD number.']);
         }
 
-        return $this->auditedTransaction->run(function () use ($hire, $company, $branch, $memoNumber, $payload): BrokerDelivery {
-            return $this->withTenant($company, $branch, function () use ($hire, $company, $memoNumber, $payload): BrokerDelivery {
+        return $this->auditedTransaction->run(function () use ($hire, $company, $branch, $actor, $memoNumber, $payload): BrokerDelivery {
+            return $this->withTenant($company, $branch, function () use ($hire, $company, $branch, $actor, $memoNumber, $payload): BrokerDelivery {
                 $lockedHire = LorryHire::query()->whereKey($hire->id)->lockForUpdate()->firstOrFail();
                 $receipt = LorryReceipt::query()
                     ->whereKey($lockedHire->lorry_receipt_id)
@@ -611,7 +614,10 @@ final class BrokerDeliveryService
                     after: $delivery->only(['memo_number']),
                 );
 
-                return $delivery->fresh() ?? $delivery;
+                $fresh = $delivery->fresh() ?? $delivery;
+                app(OperationalNotificationBridge::class)->memoAssigned($company, $branch, $fresh, $receipt, $actor);
+
+                return $fresh;
             });
         });
     }

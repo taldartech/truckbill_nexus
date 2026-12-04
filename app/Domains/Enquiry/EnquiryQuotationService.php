@@ -2,6 +2,7 @@
 
 namespace App\Domains\Enquiry;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Enquiry\Enums\BroadcastRequestStatus;
 use App\Domains\Enquiry\Enums\EnquiryStatus;
 use App\Domains\Enquiry\Enums\QuotationSelectionStatus;
@@ -58,7 +59,7 @@ final class EnquiryQuotationService
 
         try {
             return $this->auditedTransaction->run(function () use ($company, $branch, $enquiry, $actor, $normalized): EnquiryQuotation {
-                return $this->withTenant($company, $branch, function () use ($company, $enquiry, $actor, $normalized): EnquiryQuotation {
+                return $this->withTenant($company, $branch, function () use ($company, $branch, $enquiry, $actor, $normalized): EnquiryQuotation {
                     $quote = EnquiryQuotation::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
@@ -78,7 +79,10 @@ final class EnquiryQuotationService
                         after: $quote->toArray(),
                     );
 
-                    return $quote->fresh();
+                    $fresh = $quote->fresh(['transporter']) ?? $quote;
+                    app(OperationalNotificationBridge::class)->enquiryQuotationGenerated($company, $branch, $enquiry, $fresh, $actor);
+
+                    return $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {

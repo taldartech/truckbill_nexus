@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Concerns\PasswordValidationRules;
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Models\User;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
@@ -35,5 +36,7 @@ class ResetUserPassword implements ResetsUserPasswords
             $user,
             'Password reset completed; all web sessions revoked',
         );
+
+        app(OperationalNotificationBridge::class)->securityPasswordChanged($user);
     }
 }

@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Domains\Communications;
 
 use App\Domains\Communications\Enums\CommunicationChannel;
+use App\Models\CommunicationEvent;
 use App\Models\Company;
+use App\Models\NotificationPreference;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Central after-commit operational notification pipeline.
@@ -15,12 +19,12 @@ use Illuminate\Support\Facades\DB;
 final class CommunicationEventDispatcher
 {
     public function __construct(
-        private readonly InAppNotificationService $inApp,
-        private readonly CommunicationDispatchService $dispatch,
+        private readonly InAppNotificationService $inApp = new InAppNotificationService,
+        private readonly CommunicationDispatchService $dispatch = new CommunicationDispatchService,
     ) {}
 
     /**
-     * @param  list<User>  $recipients
+     * @param  iterable<int, User>  $recipients
      * @param  array<string, mixed>  $routeParams
      */
     public function dispatchInAppAfterCommit(
@@ -34,9 +38,22 @@ final class CommunicationEventDispatcher
         ?string $routeName = null,
         array $routeParams = [],
         ?string $dedupeKey = null,
+        ?string $sourceType = null,
+        ?string $sourceId = null,
     ): void {
+        $recipientList = [];
+        foreach ($recipients as $user) {
+            if ($user->isActive()) {
+                $recipientList[(int) $user->id] = $user;
+            }
+        }
+
+        if ($recipientList === []) {
+            return;
+        }
+
         DB::afterCommit(function () use (
-            $recipients,
+            $recipientList,
             $eventCode,
             $category,
             $title,
@@ -46,20 +63,49 @@ final class CommunicationEventDispatcher
             $routeName,
             $routeParams,
             $dedupeKey,
+            $sourceType,
+            $sourceId,
         ): void {
-            foreach ($recipients as $recipient) {
-                $this->inApp->notify(
-                    $recipient,
-                    $eventCode,
-                    $category,
-                    $title,
-                    $body,
-                    $company?->id,
-                    $branchId,
-                    routeName: $routeName,
-                    routeParams: $routeParams,
-                    dedupeKey: $dedupeKey !== null ? $dedupeKey.':'.$recipient->id : null,
-                );
+            try {
+                $event = CommunicationEvent::query()->where('code', $eventCode)->first();
+                $isMandatory = $event !== null && $event->mandatory;
+
+                foreach ($recipientList as $recipient) {
+                    if (! $isMandatory && $company !== null) {
+                        $optedOut = NotificationPreference::query()
+                            ->where('user_id', $recipient->id)
+                            ->where('company_id', $company->id)
+                            ->where('event_code', $eventCode)
+                            ->where('channel', CommunicationChannel::InApp->value)
+                            ->where('enabled', false)
+                            ->exists();
+
+                        if ($optedOut) {
+                            continue;
+                        }
+                    }
+
+                    $this->inApp->notify(
+                        $recipient,
+                        $eventCode,
+                        $category,
+                        $title,
+                        $body,
+                        $company?->id,
+                        $branchId,
+                        sourceType: $sourceType,
+                        sourceId: $sourceId,
+                        routeName: $routeName,
+                        routeParams: $routeParams,
+                        dedupeKey: $dedupeKey !== null ? $dedupeKey.':'.$recipient->id : null,
+                    );
+                }
+            } catch (Throwable $e) {
+                Log::warning('communications.in_app_dispatch_failed', [
+                    'event_code' => $eventCode,
+                    'company_id' => $company?->id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         });
     }
@@ -88,16 +134,25 @@ final class CommunicationEventDispatcher
             $creditMicros,
             $actor,
         ): void {
-            $this->dispatch->queue(
-                $company,
-                $eventCode,
-                $channel,
-                $payload,
-                $recipientSnapshot,
-                dedupeKey: $dedupeKey,
-                creditMicros: $creditMicros,
-                actor: $actor,
-            );
+            try {
+                $this->dispatch->queue(
+                    $company,
+                    $eventCode,
+                    $channel,
+                    $payload,
+                    $recipientSnapshot,
+                    dedupeKey: $dedupeKey,
+                    creditMicros: $creditMicros,
+                    actor: $actor,
+                );
+            } catch (Throwable $e) {
+                Log::info('communications.auto_channel_skipped', [
+                    'event_code' => $eventCode,
+                    'channel' => $channel->value,
+                    'company_id' => $company->id,
+                    'reason' => $e->getMessage(),
+                ]);
+            }
         });
     }
 }

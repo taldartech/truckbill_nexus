@@ -2,6 +2,8 @@ import { Head, Link, router } from '@inertiajs/react';
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
+import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
     DocumentDrawer,
     DocumentSectionList,
@@ -96,6 +98,7 @@ type Props = {
         print: string;
     };
     documentDrawer?: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
+    communication?: DocumentCommunicationSummary | null;
 };
 
 export default function PartloadBiltyShow({
@@ -105,6 +108,7 @@ export default function PartloadBiltyShow({
     permissions,
     urls,
     documentDrawer = null,
+    communication = null,
 }: Props) {
     const [cancelOpen, setCancelOpen] = useState(false);
     const [cancelProcessing, setCancelProcessing] = useState(false);
@@ -526,6 +530,9 @@ export default function PartloadBiltyShow({
                         </div>
                     </div>
                 </AppIndexListCard>
+                <div className="mt-4">
+                    <DocumentCommunicationPanel communication={communication} />
+                </div>
             </AppIndexPage>
 
             {documentDrawer ? (

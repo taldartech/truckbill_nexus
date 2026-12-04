@@ -2,6 +2,7 @@
 
 namespace App\Domains\Enquiry;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -253,6 +254,15 @@ final class EnquiryConversionService
                         'lr_ids' => collect($createdLrs)->pluck('id')->all(),
                         'vehicle_quantity' => $locked->vehicle_quantity,
                     ],
+                );
+
+                $lrLabels = collect($createdLrs)->pluck('lr_number')->filter()->implode(', ');
+                app(OperationalNotificationBridge::class)->enquiryConverted(
+                    $company,
+                    $branch,
+                    $locked,
+                    $lrLabels !== '' ? 'Bilty '.$lrLabels : 'Unified LR',
+                    $actor,
                 );
 
                 return [
