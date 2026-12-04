@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Domains\OwnFleetAssets\Enums\PurchaseGstType;
+use App\Domains\OwnFleetAssets\Enums\PurchasePaymentStatus;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
+
+/**
+ * @property string $id
+ * @property string $company_id
+ * @property string|null $branch_id
+ * @property string $store_id
+ * @property string $purchase_number
+ * @property string $supplier_party_id
+ * @property string $supplier_invoice_number
+ * @property string $supplier_invoice_normalized
+ * @property CarbonImmutable $supplier_invoice_date
+ * @property CarbonImmutable $receipt_date
+ * @property PurchaseGstType $gst_type
+ * @property string $subtotal_amount
+ * @property string $discount_amount
+ * @property string $cgst_amount
+ * @property string $sgst_amount
+ * @property string $igst_amount
+ * @property string $gst_amount
+ * @property string $additional_charges
+ * @property string $total_amount
+ * @property PurchasePaymentStatus $payment_status
+ * @property string $paid_amount
+ * @property string $returned_amount
+ * @property string|null $payment_mode
+ * @property string|null $bank_cash_account_id
+ * @property string $status
+ * @property string|null $remarks
+ * @property int|null $created_by_user_id
+ * @property CarbonImmutable|null $cancelled_at
+ * @property int|null $cancelled_by_user_id
+ * @property string|null $cancellation_remark
+ */
+class InventoryPurchase extends Model
+{
+    use SoftDeletes;
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $fillable = [
+        'id',
+        'company_id',
+        'branch_id',
+        'store_id',
+        'purchase_number',
+        'supplier_party_id',
+        'supplier_invoice_number',
+        'supplier_invoice_normalized',
+        'supplier_invoice_date',
+        'receipt_date',
+        'gst_type',
+        'subtotal_amount',
+        'discount_amount',
+        'cgst_amount',
+        'sgst_amount',
+        'igst_amount',
+        'gst_amount',
+        'additional_charges',
+        'total_amount',
+        'payment_status',
+        'paid_amount',
+        'returned_amount',
+        'payment_mode',
+        'bank_cash_account_id',
+        'status',
+        'remarks',
+        'created_by_user_id',
+        'cancelled_at',
+        'cancelled_by_user_id',
+        'cancellation_remark',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'supplier_invoice_date' => 'date',
+            'receipt_date' => 'date',
+            'gst_type' => PurchaseGstType::class,
+            'payment_status' => PurchasePaymentStatus::class,
+            'subtotal_amount' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'cgst_amount' => 'decimal:2',
+            'sgst_amount' => 'decimal:2',
+            'igst_amount' => 'decimal:2',
+            'gst_amount' => 'decimal:2',
+            'additional_charges' => 'decimal:2',
+            'total_amount' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
+            'returned_amount' => 'decimal:2',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if (! filled($model->getAttribute('id'))) {
+                $model->setAttribute('id', (string) Str::uuid());
+            }
+            $invoiceNo = trim((string) $model->getAttribute('supplier_invoice_number'));
+            $model->setAttribute('supplier_invoice_number', $invoiceNo);
+            $model->setAttribute('supplier_invoice_normalized', strtoupper($invoiceNo));
+        });
+    }
+
+    /** @return BelongsTo<Company, $this> */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
+    /** @return BelongsTo<Branch, $this> */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<FleetStore, $this> */
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(FleetStore::class, 'store_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'supplier_party_id');
+    }
+
+    /** @return BelongsTo<BankCashAccount, $this> */
+    public function bankCashAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankCashAccount::class, 'bank_cash_account_id');
+    }
+
+    /** @return HasMany<InventoryPurchaseItem, $this> */
+    public function items(): HasMany
+    {
+        return $this->hasMany(InventoryPurchaseItem::class);
+    }
+
+    /** @return HasMany<InventoryPurchaseReturn, $this> */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(InventoryPurchaseReturn::class);
+    }
+
+    /** @return HasMany<VendorExpensePayment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(VendorExpensePayment::class, 'inventory_purchase_id');
+    }
+}

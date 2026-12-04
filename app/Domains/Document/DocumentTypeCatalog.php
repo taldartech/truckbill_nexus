@@ -153,6 +153,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'vehicle_document', 'title' => 'Vehicle Document Files', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::INVENTORY_PURCHASE => new DocumentContext(
+                title: 'Supplier Purchase Invoices',
+                allowedTypes: null,
+                sections: [['key' => 'inventory_purchase', 'title' => 'Supplier Invoices & Receipts', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

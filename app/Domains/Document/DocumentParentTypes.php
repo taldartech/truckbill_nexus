@@ -28,6 +28,8 @@ final class DocumentParentTypes
 
     public const VEHICLE_DOCUMENT = 'vehicle_document';
 
+    public const INVENTORY_PURCHASE = 'inventory_purchase';
+
     /**
      * @return list<string>
      */
@@ -43,6 +45,7 @@ final class DocumentParentTypes
             self::BROKER_DELIVERY,
             self::COMPANY_RECORD,
             self::VEHICLE_DOCUMENT,
+            self::INVENTORY_PURCHASE,
         ];
     }
 

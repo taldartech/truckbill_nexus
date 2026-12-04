@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
  * @property string $branch_id
  * @property string $vendor_party_id
  * @property string|null $trip_expense_id
+ * @property string|null $inventory_purchase_id
+ * @property string|null $maintenance_record_id
  * @property CarbonInterface $payment_date
  * @property string $amount
  * @property string $payment_mode
@@ -33,6 +35,8 @@ class VendorExpensePayment extends Model
         'branch_id',
         'vendor_party_id',
         'trip_expense_id',
+        'inventory_purchase_id',
+        'maintenance_record_id',
         'payment_date',
         'amount',
         'payment_mode',
@@ -69,5 +73,11 @@ class VendorExpensePayment extends Model
     public function tripExpense(): BelongsTo
     {
         return $this->belongsTo(TripExpense::class, 'trip_expense_id');
+    }
+
+    /** @return BelongsTo<InventoryPurchase, $this> */
+    public function inventoryPurchase(): BelongsTo
+    {
+        return $this->belongsTo(InventoryPurchase::class, 'inventory_purchase_id');
     }
 }

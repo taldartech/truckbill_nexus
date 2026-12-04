@@ -693,16 +693,18 @@ final class StockLedgerService
         }
 
         try {
-            StoreStockBalance::query()->create([
-                'id' => (string) Str::uuid(),
-                'company_id' => $company->id,
-                'store_id' => $store->id,
-                'spare_part_id' => $part->id,
-                'physical_qty' => '0.000',
-                'reserved_qty' => '0.000',
-                'total_value' => '0.0000',
-                'weighted_avg_cost' => '0.000000',
-            ]);
+            DB::transaction(static function () use ($company, $store, $part): void {
+                StoreStockBalance::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'store_id' => $store->id,
+                    'spare_part_id' => $part->id,
+                    'physical_qty' => '0.000',
+                    'reserved_qty' => '0.000',
+                    'total_value' => '0.0000',
+                    'weighted_avg_cost' => '0.000000',
+                ]);
+            });
         } catch (QueryException) {
             // Concurrent transaction won the initial insert; lock the winning row now.
         }

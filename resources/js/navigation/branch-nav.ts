@@ -196,6 +196,10 @@ export function buildBranchNavigation(
             item('Stores', '/fleet/stores', Landmark, {
                 match: ['/fleet/stores'],
             }),
+        nav.fleet_purchases &&
+            item('Purchase Register', '/fleet/purchases', Receipt, {
+                match: ['/fleet/purchases'],
+            }),
         nav.fleet_stock_register &&
             item('Stock Register', '/fleet/stock-register', ClipboardList, {
                 match: ['/fleet/stock-register'],

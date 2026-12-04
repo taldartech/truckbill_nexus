@@ -67,6 +67,7 @@ use App\Http\Controllers\Branch\LorryHireEditController;
 use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
+use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
 use App\Http\Controllers\Branch\OwnFleetAssets\SparePartController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockAdjustmentController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockRegisterController;
@@ -894,6 +895,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/fleet/stock-adjustments', [StockAdjustmentController::class, 'index'])->name('branch.fleet.stock-adjustments.index');
             Route::post('/fleet/stock-adjustments', [StockAdjustmentController::class, 'store'])->name('branch.fleet.stock-adjustments.store');
             Route::post('/fleet/stock-adjustments/{adjustment}/reverse', [StockAdjustmentController::class, 'reverse'])->name('branch.fleet.stock-adjustments.reverse');
+
+            Route::get('/fleet/purchases', [InventoryPurchaseController::class, 'index'])->name('branch.fleet.purchases.index');
+            Route::post('/fleet/purchases', [InventoryPurchaseController::class, 'store'])->name('branch.fleet.purchases.store');
+            Route::post('/fleet/purchases/{purchase}/pay', [InventoryPurchaseController::class, 'pay'])->name('branch.fleet.purchases.pay');
+            Route::post('/fleet/purchases/{purchase}/return', [InventoryPurchaseController::class, 'returnItems'])->name('branch.fleet.purchases.return');
+            Route::post('/fleet/purchases/{purchase}/cancel', [InventoryPurchaseController::class, 'cancel'])->name('branch.fleet.purchases.cancel');
+            Route::get('/fleet/purchases/export', [InventoryPurchaseController::class, 'export'])->name('branch.fleet.purchases.export');
         });
 
         Route::middleware('company.capability:documents')->group(function () {

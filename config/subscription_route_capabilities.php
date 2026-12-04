@@ -53,6 +53,7 @@ return [
         'branch.fleet.stock-register.index' => 'ownfleet.inventory',
         'branch.fleet.stock-transfers.index' => 'ownfleet.inventory',
         'branch.fleet.stock-adjustments.index' => 'ownfleet.inventory',
+        'branch.fleet.purchases.index' => 'ownfleet.inventory',
 
         // Partload
         'branch.partload.bilties.index' => 'partload.lr',

@@ -55,6 +55,7 @@ use App\Domains\OwnFleetAssets\Documents\VehicleDocumentService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
 use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
 use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
+use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
 use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
@@ -93,6 +94,7 @@ use App\Models\EnquiryExternalReference;
 use App\Models\FleetStore;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
+use App\Models\InventoryPurchase;
 use App\Models\LinkedBiltyGroup;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
@@ -4300,6 +4302,35 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $today = CompanyBusinessClock::today($company);
         $ledgerService->recordOpeningStock($owner, $company, $head, $mainStore, $oil, '100', '280.00', $today, 'OPEN-OIL-01', 'Seeded engine oil opening balance');
         $ledgerService->recordOpeningStock($owner, $company, $head, $mainStore, $filter, '12', '450.00', $today, 'OPEN-FLT-01', 'Seeded oil filter opening balance');
+
+        if (! InventoryPurchase::query()->where('company_id', $company->id)->exists()) {
+            $vendor = Party::query()
+                ->where('company_id', $company->id)
+                ->whereHas('roles', fn ($q) => $q->where('role', PartyRoleType::GeneralVendor->value))
+                ->first();
+
+            if ($vendor !== null) {
+                app(InventoryPurchaseService::class)->createPurchase($owner, $company, $head, [
+                    'store_id' => $mainStore->id,
+                    'supplier_party_id' => $vendor->id,
+                    'supplier_invoice_number' => 'DEMO-SUP-INV-001',
+                    'supplier_invoice_date' => $today,
+                    'receipt_date' => $today,
+                    'gst_type' => 'intra_state',
+                    'additional_charges' => '150.00',
+                    'payment_status' => 'credit',
+                    'remarks' => 'Demo spare parts procurement invoice',
+                    'items' => [
+                        [
+                            'spare_part_id' => $filter->id,
+                            'quantity' => '8',
+                            'unit_rate' => '475.00',
+                            'gst_rate_percent' => '18',
+                        ],
+                    ],
+                ]);
+            }
+        }
     }
 
     private function slugCompany(string $name): string
