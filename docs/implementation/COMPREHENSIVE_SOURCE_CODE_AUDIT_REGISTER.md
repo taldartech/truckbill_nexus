@@ -1,20 +1,21 @@
 # Comprehensive Source Code Audit Register — TruckBill Nexus
 
-**Audit Baseline HEAD:** `9bb8b510e268e1c52910a7fb63370a153037b733`  
+**Starting Remote Baseline HEAD:** `9bb8b510e268e1c52910a7fb63370a153037b733`  
+**Audit Remediation Tip (prior to final doc commit):** `60c49bb1`  
 **Audit Date:** 2026-12-04  
-**Scope:** Complete repository audit across `app/`, `bootstrap/`, `config/`, `database/` (`migrations/`, `factories/`, `seeders/`), `resources/` (`js/`, `css/`, `views/`), `routes/`, `tests/`, `.github/workflows/`, `composer.json`, `package.json`, `.env.example`, and deployment configuration (`docs/implementation/PRODUCTION_DEPLOYMENT_RUNBOOK.md`). Generated build/vendor outputs (`vendor/`, `node_modules/`, `public/build/`, `bootstrap/cache/`) excluded from manual line review and checked via build/dependency verification.
+**Scope:** Complete repository audit across `app/`, `bootstrap/`, `config/`, `database/` (`migrations/`, `factories/`, `seeders/`), `resources/` (`js/`, `css/`, `views/`, `fonts/`), `routes/`, `tests/`, `.github/workflows/`, `composer.json`, `package.json`, `.env.example`, and deployment configuration (`docs/implementation/PRODUCTION_DEPLOYMENT_RUNBOOK.md`). Generated build/vendor outputs (`vendor/`, `node_modules/`, `public/build/`, `bootstrap/cache/`) excluded from manual line review and verified via build/type/CI gates.
 
 ---
 
 ## 1. Repository Source Inventory Summary
 
-| Area                                                                            | File Count | Verification Coverage                                                                          |
-| ------------------------------------------------------------------------------- | ---------: | ---------------------------------------------------------------------------------------------- |
-| `app/` (Controllers, Domains, Models, Jobs, Providers, Console, Rules, Support) |       660+ | Audited execution paths, controllers, domain services, jobs, commands, and models              |
-| `bootstrap/`, `config/`, `routes/`, `.github/workflows/`                        |         38 | Audited middleware, CSRF exemptions, session/cookie/file/mail/queue configs, schedules, CI     |
-| `database/` (`migrations/`, `factories/`, `seeders/`)                           |        177 | Audited tenant FKs, unique/check constraints, PgSQL/MySQL dialect compatibility, seeders       |
-| `resources/` (`js/`, `css/`, `views/`)                                          |        538 | Audited navigation, forms, print layouts, Inertia props, Blade exports/emails, Vite/TS config  |
-| `tests/` (Unit, Feature, LegacyParity, E2E)                                     |       200+ | Audited test coverage, concurrency tests, onboarding E2E (`create-company.spec.ts`), CI parity |
+| Area                                                                            | File Count | Verification Coverage                                                                         |
+| ------------------------------------------------------------------------------- | ---------: | --------------------------------------------------------------------------------------------- |
+| `app/` (Controllers, Domains, Models, Jobs, Providers, Console, Rules, Support) |       680+ | Audited execution paths, controllers, domain services, jobs, commands, and models             |
+| `bootstrap/`, `config/`, `routes/`, `.github/workflows/`                        |         38 | Audited middleware, CSRF exemptions, session/cookie/file/mail/queue configs, schedules, CI    |
+| `database/` (`migrations/`, `factories/`, `seeders/`)                           |        181 | Audited tenant FKs, unique/check constraints, PgSQL/MySQL dialect compatibility, seeders      |
+| `resources/` (`js/`, `css/`, `views/`, `fonts/`)                                |        540 | Audited navigation, forms, print layouts, Inertia props, Blade exports/emails, Vite/TS config |
+| `tests/` (Unit, Feature, LegacyParity, E2E)                                     |       210+ | Audited test coverage, concurrency tests, E2E browser journeys, PG + MySQL 8.4 execution      |
 
 ---
 
@@ -28,65 +29,49 @@
 
 - **Severity:** P0
 - **Domain:** Subscription / Payments
-- **File & Line Reference:** `app/Domains/Subscription/Payments/Gateway/PaymentGatewayAuthorization.php:77-90,124-130`; `app/Providers/AppServiceProvider.php:78-83`; `app/Domains/Subscription/Payments/Gateway/FakePaymentGateway.php:15-17`; `app/Domains/Subscription/Payments/CheckoutVerificationService.php`; `app/Domains/Subscription/Payments/PaymentEventProcessor.php:142-145,333-341`; `app/Http/Controllers/Owner/OwnerSubscriptionController.php:175,322,367-376,984-1003`
-- **Actual Implementation:** `PaymentGatewayAuthorization::selectedGateway()` falls back to `'fake'` whenever Razorpay Test Mode credentials are absent, regardless of `APP_ENV` (`production` or `staging`). `assertGatewayAllowed('fake')` returns without environment checks. `CheckoutVerificationService` and `PaymentEventProcessor` do not verify `$intent->gateway === $gateway->name()` or reject previously `cancelled`/`failed` intents. Legacy `OwnerSubscriptionController::checkout()` charges `discounted_annual_total` directly without authoritative quote recalculation.
-- **Expected Implementation:** Environment-safe fail-closed gateway selection: allow deterministic `fake` only in `testing` or explicitly authorized `local` (`SUBSCRIPTION_ALLOW_FAKE_GATEWAY=true`); allow `razorpay_test` only in non-production with valid `rzp_test_*` credentials; allow production gateway only when explicitly PO-authorized (`PO-P3-PAY-PROD`) and configured; otherwise bind `DisabledPaymentGateway` which blocks order creation, browser callback verification, fake checkout simulation, and webhook realization while rendering a disabled-checkout message in the Owner UI. Enforce intent-gateway match, order/payment/amount/currency/company/quote verification, and replay/terminal-state rejection.
-- **Reproduction Procedure:** Set `APP_ENV=production` with empty `RAZORPAY_KEY_ID` and resolve `app(PaymentGateway::class)` or call `PaymentGatewayAuthorization::selectedGateway()` → resolves `'fake'` / `FakePaymentGateway` with deterministic test webhook secret `'test-webhook-secret-not-for-production'`.
-- **Security / Business Impact:** Simulated orders, checkout callbacks, or webhook calls signed with the hardcoded test secret could activate paid subscriptions in production/staging with zero real payment realization.
-- **Root Cause:** Default fallback branch in `selectedGateway()` and `resolveBindingClass()` lacked environment restriction and a fail-closed `DisabledPaymentGateway` state.
-- **Proposed Correction:** Introduce `DisabledPaymentGateway`, restrict `fake` to `testing` (or `local` with explicit config flag), restrict `staging` to authorized non-prod gateway, fail closed in `production` until PO authorization + live credentials exist, enforce gateway & intent/quote consistency across all payment entry points, and disable checkout actions cleanly in UI.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Subscription/ProductionPaymentSafetyTest.php`
-- **Browser Evidence:** Verified Owner subscription checkout disabled banner when gateway unavailable
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `app/Domains/Subscription/Payments/Gateway/PaymentGatewayAuthorization.php`; `app/Domains/Subscription/Payments/Gateway/DisabledPaymentGateway.php`; `app/Providers/AppServiceProvider.php`; `app/Domains/Subscription/Payments/CheckoutVerificationService.php`; `app/Domains/Subscription/Payments/PaymentEventProcessor.php`; `app/Domains/Subscription/Payments/PaymentIntentService.php`; `app/Http/Controllers/Owner/OwnerSubscriptionController.php`; `config/subscription.php`; `resources/js/pages/owner/subscription/checkout.tsx`; `resources/js/pages/owner/subscription/purchase.tsx`
+- **Root Cause:** Default fallback branch in `selectedGateway()` and `resolveBindingClass()` allowed `FakePaymentGateway` when Razorpay Test credentials were missing regardless of `APP_ENV`, and checkout verification/event processing did not reject gateway mismatches or terminal intent states.
+- **Correction Implemented:** Introduced fail-closed `DisabledPaymentGateway`; restricted `fake` exclusively to `testing` (or `local` with explicit `SUBSCRIPTION_ALLOW_FAKE_GATEWAY=true`); restricted `razorpay_test` to non-production; enforced gateway, intent state, quote, and amount/currency verification across `PaymentIntentService`, `CheckoutVerificationService`, `PaymentEventProcessor`, and `OwnerSubscriptionController`; updated purchase/checkout React UI with explicit gateway-unavailable state.
+- **Implementation Commit:** `707172fa`
+- **Regression Test:** `tests/Feature/Subscription/ProductionPaymentSafetyTest.php`, `tests/Feature/Phase3BatchFRazorpayTestModeTest.php`
+- **Browser Evidence:** Verified Owner subscription checkout disabled state when gateway unavailable and full checkout simulation in testing mode
+- **Final Verification Status:** `Corrected & Verified`
 
 #### COM-001 — Unauthenticated Communication Provider Webhook Callback & Uncontrolled State Machine
 
 - **Severity:** P0
 - **Domain:** Communications / Webhooks
-- **File & Line Reference:** `app/Http/Controllers/CommunicationCallbackController.php:19-54`; `routes/web.php:128-130`; `bootstrap/app.php:36`; `app/Domains/Communications/Enums/CommunicationDeliveryStatus.php:7-26`
-- **Actual Implementation:** `POST /webhooks/communications/{provider}` is CSRF-exempt (`bootstrap/app.php:36`) and bypasses session policy, yet `CommunicationCallbackController::handle()` performs zero signature/secret verification, accepts arbitrary `provider` strings, defaults missing `status` to `Delivered`, accepts unvalidated status values, queries `CommunicationDeliveryAttempt` globally by `provider_reference` with no provider/account/company isolation, and permits status regression (`read -> sent`, `failed -> delivered`) without timestamp/replay checks or credit reconciliation.
-- **Expected Implementation:** Provider-specific callback authenticator validating authorized provider, HMAC/secret signature over raw request payload, payload schema, timestamp freshness window, and replay protection; resolve attempts strictly scoped by `(provider, provider_account_ref, provider_reference, company_id, delivery_request_id)`; validate allowed transitions via an authoritative delivery state machine preventing backward regression or terminal-state mutation; trigger idempotent credit consumption/release reconciliation.
-- **Reproduction Procedure:** Send an unauthenticated `POST /webhooks/communications/any-string` with JSON `{"provider_reference": "<ref>"}` (no signature, no `status`) → controller returns `200` and marks the matching delivery `delivered` regardless of provider or company.
-- **Security / Business Impact:** Unauthenticated attackers can forge delivery receipts, flip failed/cancelled deliveries to delivered, collide across providers/customer WhatsApp accounts, and corrupt billing credit accounting.
-- **Root Cause:** Stub callback handler lacked signature middleware/verification, provider-account scoping, and state-transition validation.
-- **Proposed Correction:** Build `CommunicationCallbackVerificationService` + `CommunicationDeliveryStateMachine` + `CommunicationWebhookEvent` replay table/guard; enforce provider/account/company scoping and exact state transitions.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Communications/Webhooks/CommunicationCallbackAuthenticator.php`; `app/Domains/Communications/Webhooks/CommunicationCallbackProcessor.php`; `app/Domains/Communications/CommunicationDeliveryStateMachine.php`; `app/Models/CommunicationWebhookReceipt.php`; `app/Http/Controllers/CommunicationCallbackController.php`; `config/communications.php`; `database/migrations/*_add_communication_callback_security_columns.php`
+- **Root Cause:** CSRF-exempt callback endpoint lacked HMAC/signature authentication, timestamp freshness checks, replay protection, provider/account/company scoping, and forward-only delivery status transitions.
+- **Correction Implemented:** Built `CommunicationCallbackAuthenticator` (provider verification, raw-body HMAC/secret verification, skew window, replay guard via `CommunicationWebhookReceipt`), `CommunicationCallbackProcessor` scoped by `(provider, provider_account_ref, provider_reference, company_id, delivery_request_id)`, and `CommunicationDeliveryStateMachine` blocking status regression and terminal-state mutation.
+- **Implementation Commit:** `db2694d3`
 - **Regression Test:** `tests/Feature/Communications/CommunicationCallbackSecurityTest.php`
 - **Browser Evidence:** N/A (webhook ingress)
-- **Final Verification Status:** `Open`
+- **Final Verification Status:** `Corrected & Verified`
 
 #### COM-002 — Production Sandbox Communication Fallback & Missing Provider Configuration
 
 - **Severity:** P0
 - **Domain:** Communications / Providers
-- **File & Line Reference:** `app/Domains/Communications/CommunicationProviderRegistry.php:19-39`; `app/Domains/Communications/Providers/SandboxSmsCommunicationProvider.php`; `app/Domains/Communications/Providers/SandboxWhatsAppCommunicationProvider.php`; `app/Domains/Communications/Providers/EmailCommunicationProvider.php`
-- **Actual Implementation:** `CommunicationProviderRegistry` unconditionally binds `SandboxSmsCommunicationProvider` and `SandboxWhatsAppCommunicationProvider` across all environments including `production`. In production without real SMS/WhatsApp credentials, customer messages are marked `accepted` with `sandbox-sms:*` / `sandbox-wa:*` IDs and customer communication credits are deducted despite zero actual dispatch. No Internal Admin provider configuration persistence/UI or live HTTP SMS/Meta WhatsApp Cloud API adapters exist.
-- **Expected Implementation:** Environment-aware registry permitting sandbox adapters strictly in `testing` or explicitly authorized non-production environments; real HTTP SMS and Meta WhatsApp Cloud API adapters + Laravel Mail email provider driven by secure configuration; fail closed (`UnavailableCommunicationProvider`) in production/unconfigured channels without falsely reporting delivery or deducting credits; Internal Admin provider configuration surface (availability, provider account ref, sender ID, channels, capabilities, credential status without exposing secrets, health status).
-- **Reproduction Procedure:** Resolve `app(CommunicationProviderRegistry::class)` with `APP_ENV=production` → `forChannel('sms')` returns `SandboxSmsCommunicationProvider` and `forChannel('whatsapp')` returns `SandboxWhatsAppCommunicationProvider`.
-- **Security / Business Impact:** Production customers would be charged credits and shown false `Accepted` deliveries while SMS/WhatsApp messages are silently discarded.
-- **Root Cause:** Hardcoded sandbox array in `CommunicationProviderRegistry::__construct()` without environment gating, live adapters, or provider configuration table.
-- **Proposed Correction:** Add `communication_provider_configs` table (encrypted secret storage, redacted Inertia props/logs), `HttpSmsCommunicationProvider`, `MetaWhatsAppCommunicationProvider`, `UnavailableCommunicationProvider`, environment-aware `CommunicationProviderRegistry`, and Admin provider management UI/endpoints.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Communications/CommunicationProviderRegistry.php`; `app/Domains/Communications/Providers/HttpSmsCommunicationProvider.php`; `app/Domains/Communications/Providers/MetaWhatsAppCommunicationProvider.php`; `app/Domains/Communications/Providers/UnavailableCommunicationProvider.php`; `app/Http/Controllers/Admin/CommunicationProviderController.php`; `app/Models/CommunicationProviderConfig.php`; `database/migrations/*_create_communication_provider_configs_table.php`; `resources/js/pages/admin/communication-providers/index.tsx`
+- **Root Cause:** `CommunicationProviderRegistry` bound sandbox SMS/WhatsApp adapters across all environments including production, allowing simulated deliveries and credit deductions without live dispatch.
+- **Correction Implemented:** Added `communication_provider_configs` persistence (encrypted credential storage with secret redaction), `HttpSmsCommunicationProvider`, `MetaWhatsAppCommunicationProvider`, fail-closed `UnavailableCommunicationProvider`, environment-aware `CommunicationProviderRegistry` gating sandbox strictly to `testing`/authorized non-prod, and Internal Admin provider configuration + health UI.
+- **Implementation Commit:** `9d7e78c9`
 - **Regression Test:** `tests/Feature/Communications/EnvironmentProviderRegistryTest.php`
-- **Browser Evidence:** Verified Admin provider configuration status UI & Owner disabled-channel UX
-- **Final Verification Status:** `Open`
+- **Browser Evidence:** Verified in `tests/e2e/communications/notifications-and-sharing.spec.ts` (Admin Providers page)
+- **Final Verification Status:** `Corrected & Verified`
 
 #### COM-003 — Communication Job Non-Atomic Claim, Missing Dispatch-Time Consent Check & Credit Settlement Races
 
 - **Severity:** P0
 - **Domain:** Communications / Queue, Consent & Credits
-- **File & Line Reference:** `app/Jobs/ProcessCommunicationDeliveryJob.php:30-116`; `app/Domains/Communications/CommunicationDispatchService.php:40-100`; `app/Domains/Communications/CommunicationCreditService.php:18-134`; `app/Domains/Communications/CommunicationConsentService.php:14-45`; `database/migrations/2026_12_02_174505_create_communications_notification_foundation_tables.php:95-108,125-138`
-- **Actual Implementation:** (1) `ProcessCommunicationDeliveryJob` performs non-atomic read then `update(['status' => 'processing'])` and calculates `attempt_number` via `max() + 1` without DB uniqueness; (2) `CommunicationDispatchService` passes up to 191-char `dedupe_key` into `communication_credit_ledger_entries.reference_id` (`VARCHAR(36)`), causing SQL truncation on keys > 36 chars; (3) `CommunicationCreditService::reserve()` sums ledger entries without locking the company row, enabling concurrent overdrafts; (4) `markReservationConsumed()` and `releaseReservation()` lack idempotency guards (allowing double settlement); (5) `ProcessCommunicationDeliveryJob` does not revalidate recipient consent/revocation, channel availability, company status, entitlement, or preferences before calling the provider, immediately marks `Accepted` as `Consumed`, catches all `Throwable` blindly, and lacks stale `Processing` recovery, backoff, and transient/permanent error classification.
-- **Expected Implementation:** Atomic conditional `UPDATE` claim with `execution_token` and `processing_started_at` (plus stale-lock recovery), unique `(delivery_request_id, attempt_number)` constraint, 36-char UUID `delivery_request_id` as credit `reference_id` + idempotency key constraint preventing duplicate consumption/release, locked `reserve()` balance check, dispatch-time revalidation of consent/preferences/entitlement/company/channel, transient vs permanent vs ambiguous failure classification, exponential backoff + max attempts, and authorized manual retry/reconciliation without blind retry on ambiguous provider outcomes.
-- **Reproduction Procedure:** Queue a delivery with `dedupeKey: 'bilty-created:11111111-1111-1111-1111-111111111111'` (> 36 chars) and `creditMicros: 1` → SQL truncation error on `communication_credit_ledger_entries.reference_id`; or revoke consent between `queue()` and job execution → message still dispatches.
-- **Security / Business Impact:** Duplicate external sends, double credit release/consumption, credit overdrafts, sending messages after user opt-out, and crashes on standard dedupe keys.
-- **Root Cause:** Missing atomic claim tokens, missing DB uniqueness/row locks, missing dispatch-time gate, and length mismatch on `reference_id`.
-- **Proposed Correction:** Forward migration adding `execution_token`, `processing_started_at`, `provider_key`, `provider_account_ref`, `error_code`, `is_transient`, unique `(delivery_request_id, attempt_number)`, and unique credit settlement idempotency; refactor `ProcessCommunicationDeliveryJob`, `CommunicationDispatchService`, `CommunicationCreditService`, and `CommunicationConsentService`.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Communications/CommunicationDeliveryExecutor.php`; `app/Domains/Communications/CommunicationRecoveryService.php`; `app/Console/Commands/RecoverStaleCommunicationDeliveriesCommand.php`; `app/Domains/Communications/CommunicationCreditService.php`; `app/Domains/Communications/CommunicationDispatchService.php`; `app/Jobs/ProcessCommunicationDeliveryJob.php`; `database/migrations/*_harden_communication_concurrency_and_credits.php`
+- **Root Cause:** Non-atomic `Processing` claim, SQL `VARCHAR(36)` truncation when storing long dedupe keys in `reference_id`, unlocked credit balance sum allowing concurrent overdraft, double settlement on retry/callback, and missing dispatch-time revalidation of recipient consent/preferences/entitlements.
+- **Correction Implemented:** Added `execution_token`, `processing_started_at`, unique `(delivery_request_id, attempt_number)`, idempotent credit settlement keys, 36-char UUID `delivery_request_id` credit references, row-locked `CommunicationCreditService::reserve()`, atomic claim + stale-processing recovery (`communications:recover-stale-processing`), dispatch-time consent/company/channel/entitlement gate, and transient/permanent/ambiguous failure classification.
+- **Implementation Commit:** `84a8da9b`
 - **Regression Test:** `tests/Feature/Communications/CommunicationConcurrencyAndCreditTest.php`
 - **Browser Evidence:** N/A (queue/concurrency)
-- **Final Verification Status:** `Open`
+- **Final Verification Status:** `Corrected & Verified`
 
 ---
 
@@ -96,214 +81,232 @@
 
 - **Severity:** P1
 - **Domain:** Subscription / Commercial Catalogue
-- **File & Line Reference:** `app/Domains/Subscription/Capacity/CompanyCapacityService.php:256-259`; `app/Http/Controllers/Owner/OwnerSubscriptionController.php:1033-1038`; `app/Domains/Subscription/Catalogue/CommercialVersioningService.php:61-74,241-246,374-406`; `app/Console/Commands/E2eSeedCompanyCreateCommand.php:208`; `database/seeders/LocalDemoWorkspaceSeeder.php:1912`
-- **Actual Implementation:** `CompanyCapacityService::resolveCatalogueForSubscription()` and `OwnerSubscriptionController::activeCatalogue()` select `where('is_active', true)->orderByDesc('effective_from')->first()` without `status = 'published'` and `effective_from <= now()`, while `CommercialVersioningService::publish()` sets `is_active = true` immediately on future-scheduled publications. Furthermore, immediate publication archives all `is_active = true` rows — silently destroying already-scheduled future versions. `createDraftFromActive()` and `publish()` validate draft state outside database transactions/locks.
-- **Expected Implementation:** One authoritative `EffectiveCatalogueResolver` resolving live effective published catalogue (`status = 'published' AND is_active = true AND (effective_from IS NULL OR effective_from <= now())` ordered deterministically), future scheduled catalogues, draft catalogue, archived catalogues, and historical contracted catalogues; transactional locking + DB guard preventing concurrent drafts and concurrent publication; immediate publication archives only previously effective live versions while explicitly handling/preserving scheduled future versions.
-- **Reproduction Procedure:** Publish a draft scheduled for `+7 days` → `OwnerSubscriptionController::activeCatalogue()` immediately returns the future catalogue to customers before `effective_from`.
-- **Security / Business Impact:** Customers are billed under unlaunched future tariffs prematurely; immediate hotfixes silently delete scheduled future price launches; concurrent admin clicks create duplicate drafts.
-- **Root Cause:** Fragmented catalogue queries lacking effective-date filters and unguarded publish/draft transitions.
-- **Proposed Correction:** Create `EffectiveCatalogueResolver`, replace all ad-hoc `where('is_active', true)` queries, fix `publish()` archival criteria and transactional locking, and add comprehensive effective-date & concurrency tests.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Subscription/Catalogue/EffectiveCatalogueResolver.php`; `app/Domains/Subscription/Catalogue/CommercialVersioningService.php`; `app/Domains/Subscription/Capacity/CompanyCapacityService.php`; `app/Http/Controllers/Owner/OwnerSubscriptionController.php`; `database/migrations/*_enforce_single_draft_catalogue_and_indexes.php`
+- **Root Cause:** Ad-hoc `where('is_active', true)` queries ignored `status = 'published'` and `effective_from <= now()`, and unguarded draft creation/publication risked concurrent drafts or destroying scheduled future catalogues.
+- **Correction Implemented:** Created `EffectiveCatalogueResolver` separating live published, future scheduled, draft, archived, and historical contracted catalogues; added transactional locking and single-draft DB guard; preserved scheduled versions during immediate publication.
+- **Implementation Commit:** `7f97ccb0`
 - **Regression Test:** `tests/Feature/Subscription/EffectiveCatalogueResolutionTest.php`
-- **Browser Evidence:** Verified Admin Catalogue `Live` vs `Scheduled` indicators & Owner checkout tariff matching
-- **Final Verification Status:** `Open`
+- **Browser Evidence:** Verified in `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts`
+- **Final Verification Status:** `Corrected & Verified`
 
 #### SUB-002 — Mutable Live Catalogue & Policy Leakage Into Active Contracts + Shallow Impact Preview
 
 - **Severity:** P1
 - **Domain:** Subscription / Contract Protection
-- **File & Line Reference:** `app/Domains/Subscription/Capacity/CompanyCapacityService.php:66-106,159`; `app/Domains/Subscription/Catalogue/CommercialCatalogueConfigService.php:141-687`; `app/Domains/Subscription/Catalogue/SubscriptionCatalogueAdminService.php:419`; `app/Domains/Subscription/Contract/CompanySubscriptionContractService.php`; `app/Domains/Subscription/Catalogue/CommercialVersioningService.php:225-363`
-- **Actual Implementation:** `CompanyCapacityService` computes branch, seat, vehicle, storage, and credit entitlements from mutable live `SubscriptionIncludedCapacityRule` rows, live `SubscriptionAddon::storage_bytes_per_unit`, and live `SubscriptionLifecyclePolicy::ownerIsBillableSeat()`. `CommercialCatalogueConfigService` updates period definitions, period prices, capacity rules, discount rules, pricing policies, and lifecycle policies in place without pinning contracted entitlements on `CompanySubscription`. `previewImpact()` checks only annual base prices, discount values, 3 yearly quotes, and raw active subscription counts.
-- **Expected Implementation:** Persist comprehensive immutable contracted entitlement/pricing/period/grace snapshots (`contract_snapshot` + `CompanySubscriptionSnapshot`) at checkout/activation/upgrade/renewal; evaluate capacity, grace days, owner billable-seat rules, and renewal terms from the contract's pinned snapshot rather than mutable live rules; enforce draft-workflow governance for commercial catalogue rules while distinguishing operational platform policies; expand `previewImpact()` across billing periods, period overrides, add-on dependencies, included capacities, stacking rules, upgrade/renewal quotes, and actual contract snapshot protection verification.
-- **Reproduction Procedure:** Activate a subscription with 2 included branches, then edit the active catalogue's `branches` capacity rule from `2` to `1` → existing paid customer immediately loses branch creation capacity.
-- **Security / Business Impact:** Retroactive silent reduction of customer purchased capacity, billing period duration changes altering existing terms, and inaccurate admin impact analysis.
-- **Root Cause:** Lack of persisted capacity/period/lifecycle contract snapshots on `CompanySubscription` and direct mutation of active catalogue rules.
-- **Proposed Correction:** Add `contract_snapshot` JSON persistence (and backward-compatible migration/hydration for existing records) in `CompanySubscriptionContractService` & `SubscriptionPurchaseService`, read contracted snapshot in `CompanyCapacityService` & `SubscriptionLifecycleService`, protect published catalogue edits vs draft workflow, and expand `previewImpact()`.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Subscription/Contract/ContractSnapshotService.php`; `app/Domains/Subscription/Contract/CompanySubscriptionContractService.php`; `app/Domains/Subscription/Capacity/CompanyCapacityService.php`; `app/Domains/Subscription/Catalogue/CommercialVersioningService.php`; `app/Domains/Subscription/Lifecycle/SubscriptionLifecycleService.php`; `database/migrations/*_add_contract_snapshot_to_company_subscriptions.php`
+- **Root Cause:** Live mutable rules (`SubscriptionIncludedCapacityRule`, `SubscriptionAddon`, `SubscriptionLifecyclePolicy`) were queried directly for active contracts instead of preserving immutable contracted capacity/lifecycle terms at purchase/activation/upgrade/renewal.
+- **Correction Implemented:** Added persisted `contract_snapshot` JSON + `ContractSnapshotService`; updated `CompanyCapacityService`, `CoreModuleEntitlementResolver`, and `SubscriptionLifecycleService` to honor contracted snapshots; expanded `CommercialVersioningService::previewImpact()` across billing periods, period overrides, add-ons, capacity rules, and discount traces.
+- **Implementation Commit:** `633847f7`
 - **Regression Test:** `tests/Feature/Subscription/ContractProtectionSnapshotTest.php`
-- **Browser Evidence:** Verified Admin Impact Preview & Owner subscription capacity display
-- **Final Verification Status:** `Open`
+- **Browser Evidence:** Verified in `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts` (Admin draft impact preview + publish)
+- **Final Verification Status:** `Corrected & Verified`
 
 #### SUB-003 — Dynamic Billing Period Fallbacks, Pricing Edge Cases, Quote Binding & Parent Dependencies
 
 - **Severity:** P1
 - **Domain:** Subscription / Pricing & Quotes
-- **File & Line Reference:** `app/Domains/Subscription/Catalogue/BillingPeriodService.php:85-88`; `app/Domains/Subscription/Purchase/SubscriptionPurchaseService.php:327-351,997,1140`; `app/Domains/Subscription/Quota/QuotaAllocationService.php:31-38`; `app/Domains/Subscription/Pricing/SubscriptionPricingCalculator.php:185-225`
-- **Actual Implementation:** `BillingPeriodService::toEnumOrDefault()` maps custom/day-based periods to `SubscriptionTenure::Yearly`; `SubscriptionPurchaseService::initiateCheckout()` passes that `Yearly` fallback enum into `createDraftContract()` (creating a `draft_created` snapshot with Yearly math before overwriting `discounted_annual_total` with `total_payable`), and allows empty `quote_token` fallback; `QuotaAllocationService::prorateIncludedUnits()` uses `effectiveMonths()` which treats `'day'` periods as `1` full month (`1/12` instead of `duration_days / 365`); `quoteMidTermUpgrade()` hardcodes `extra_rule_monetary_applied => '0.00'`; `quoteRenewal()` passes `alreadySubscribedAddonCodes: []` when validating parent-dependent add-ons.
-- **Expected Implementation:** Eliminate silent `Yearly` fallback on dynamic periods across contract drafts, activation, renewal, quota proration (`duration_days / 365`), invoice descriptions, and labels; enforce `quote_token` binding (authorized company, modules, add-ons, quantities, billing period, catalogue version, pricing policy, discounts, tax, payable amount, expiry, flow mode) blocking cross-company replay, draft/scheduled tampering, or quote-intent mismatch; validate full parent-dependent add-on dependency graph across initial, upgrade, renewal, and parent expiry; fix mid-term extra rule monetary calculation.
-- **Reproduction Procedure:** Configure a `14_days` (`14 day`) billing period with `1000` LR monthly credits → `prorateIncludedUnits` yields `83.33` credits (`1/12` year) instead of `38.36` (`14/365` year), and `createDraftContract` records a Yearly snapshot on the contract.
-- **Security / Business Impact:** Incorrect quota allocation, inaccurate custom-period contracts/invoices, bypassed upgrade discount rules, and potential quote parameter mismatch.
-- **Root Cause:** Legacy reliance on fixed 6-case `SubscriptionTenure` enum alongside newer dynamic `SubscriptionBillingPeriod` records.
-- **Proposed Correction:** Update `BillingPeriodService`, `CompanySubscriptionContractService`, `SubscriptionPurchaseService`, `QuotaAllocationService`, and `SubscriptionLifecycleService` to operate natively on `SubscriptionBillingPeriod` definitions and strict `SubscriptionQuote` validation.
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Subscription/Catalogue/BillingPeriodService.php`; `app/Domains/Subscription/Purchase/SubscriptionPurchaseService.php`; `app/Domains/Subscription/Quota/QuotaAllocationService.php`; `app/Domains/Subscription/Contract/CompanySubscriptionContractService.php`; `app/Domains/Subscription/Catalogue/AddonDependencyResolver.php`
+- **Root Cause:** Custom/day-based billing periods fell back to `SubscriptionTenure::Yearly` on contract drafts and used `1` month (`1/12`) instead of `duration_days / 365` in quota proration; mid-term upgrades dropped extra monetary rule deductions and renewal validation dropped parent add-on checks.
+- **Correction Implemented:** Operated natively on `SubscriptionBillingPeriod` across contract creation, proration (`duration_days / 365`), invoices, and labels; enforced strict `quote_token` binding (company, items, quantities, billing period, catalogue version, totals, expiry, flow mode); verified dependency graphs across initial, upgrade, and renewal quotes.
+- **Implementation Commit:** `bc191ce7`
 - **Regression Test:** `tests/Feature/Subscription/DynamicBillingPeriodAndQuoteIntegrityTest.php`
-- **Browser Evidence:** Verified custom billing period & parent-dependent add-on checkout journey
-- **Final Verification Status:** `Open`
+- **Browser Evidence:** Verified custom 45-day (`sprint_45` / `45-Day Sprint (45 days)`) purchase E2E in `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts`
+- **Final Verification Status:** `Corrected & Verified`
 
 #### PRINT-001 — Simplified Minimal PDF Generator & Mismatched Attachment Rendering
 
 - **Severity:** P1
 - **Domain:** Print / Document Attachments
-- **File & Line Reference:** `app/Domains/Print/DocumentPrintAttachmentService.php:35-353`; `app/Http/Controllers/Branch/BrokerInvoiceController.php:325-350`; `app/Http/Controllers/Branch/TripInvoiceController.php:315-336`; `app/Http/Controllers/Branch/PartloadInvoiceController.php:333-358`
-- **Actual Implementation:** `DocumentPrintAttachmentService` uses `renderMinimalPdf()` which emits a single-page Helvetica text dump, strips all non-ASCII characters (corrupting Hindi/Unicode customer names/addresses), omits `memo_pod`, `payment_receipt`, `driver_settlement`, `accounting_voucher`, `subscription_invoice`, uses incomplete stubs for `partload_bilty`, falls back to `'Document Ref: <id>'` on unresolved records, ignores template variants (`legacy_modern_a`, `legacy_modern_c`, `gst`, `compact`, etc.), paper sizes, orientations, multi-copy Bilties, and company logos/signatures. Issued operational invoices read live mutable `Company` profile attributes instead of immutable issuance snapshots.
-- **Expected Implementation:** Unified `DocumentPrintDataProvider` + shared Blade HTML templates matching all 15 Legacy-equivalent document formats/variants + dual-mode `UnifiedPdfRenderer` (Headless Chromium where available + pure-PHP UTF-8 TrueType/multi-page/image PDF renderer for zero-dependency MySQL/CI safety) powering Browser Print, Print Preview, PDF Download, Email Attachment, and WhatsApp Attachment; explicit failure when a subject cannot be resolved or authorized; No-Freight redaction on rendered documents; full supplier/bank snapshot preservation on issued customer tax invoices.
-- **Reproduction Procedure:** Share a Bilty with Hindi consignor name `श्रीराम ट्रांसपोर्ट` and `legacy_modern_a` template via email → attachment PDF strips the Hindi name to blank, omits table grids, goods rows, E-Way Bills, GST summary, copies, and logo.
-- **Security / Business Impact:** Customer-facing email/WhatsApp attachments fail to match printed tax invoices/Bilties, drop Unicode names, and could leak blank stubs or unredacted freight.
-- **Root Cause:** Minimal placeholder PDF helper created during initial Phase 9 scaffolding without connecting to a unified document data/template renderer.
-- **Proposed Correction:** Implement `DocumentPrintDataProvider`, unified HTML/Blade templates for all 15 document types, `PurePhpUnicodePdfRenderer` + optional Chromium PDF driver, PDF download endpoint, and snapshot supplier/bank fields on issued invoices.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Print/UnifiedDocumentRenderingAndAttachmentTest.php`
-- **Browser Evidence:** Verified print preview, PDF download, and email/WhatsApp attachment parity
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `app/Domains/Print/DocumentPrintDataProvider.php`; `app/Domains/Print/Pdf/UnifiedPdfRenderer.php`; `app/Domains/Print/Pdf/TrueTypeUnicodeFont.php`; `app/Domains/Print/DocumentPrintAttachmentService.php`; `app/Domains/Print/PrintTemplateResolver.php`; `app/Http/Controllers/Branch/DocumentPdfController.php`; `resources/fonts/FreeSans.ttf`; `resources/fonts/FreeSansBold.ttf`; `docs/implementation/evidence/print-parity/*`
+- **Root Cause:** Minimal placeholder PDF emitter dropped Unicode characters, omitted major document types, ignored template variants/copies/logos/overrides, and lacked unified data resolution with browser print views.
+- **Correction Implemented:** Built unified `DocumentPrintDataProvider`, `UnifiedPdfRenderer` + `TrueTypeUnicodeFont` (`FreeSans`), `DocumentPdfController`, single-pass `PrintTemplateResolver`, immutable invoice supplier/bank snapshots, strict subject/No-Freight authorization, and refreshed all 22/22 browser print + PDF parity captures.
+- **Implementation Commit:** `edda695b`, `624b0bd7`
+- **Regression Test:** `tests/Feature/Print/UnifiedDocumentRenderingAndAttachmentTest.php`, `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php`, `tests/e2e/print/print-parity-nexus-capture.spec.ts`
+- **Browser Evidence:** 22/22 PDF + PNG preview captures verified under `docs/implementation/evidence/print-parity/CAPTURE_MANIFEST.md`
+- **Final Verification Status:** `Corrected & Verified`
 
 #### COM-004 — Incomplete Phase 9 Operational Event Wiring, Template Preview, Sharing & History UI
 
 - **Severity:** P1
 - **Domain:** Communications / Phase 9 Completion
-- **File & Line Reference:** `app/Domains/Communications/OperationalNotificationBridge.php:20-47`; `app/Http/Controllers/Branch/DocumentCommunicationController.php:26-123`; `app/Http/Controllers/Admin/CommunicationTemplateController.php`; `app/Http/Controllers/Owner/OwnerCommunicationSettingsController.php`; `routes/web.php:420-421`; `database/seeders/CommunicationFoundationSeeder.php`
-- **Actual Implementation:** Only `biltyCreated()` is wired in `OperationalNotificationBridge`; `POST /communications/share` & `POST /communications/consent` are gated under `company.capability:lr.unified` (blocking Partload/Accounting companies); `DocumentCommunicationController::share()` lacks document-type RBAC/branch/No-Freight authorization; sharing dialog & per-document communication history are absent from most document screens; Admin template management lacks language/preview/version view and Owner communication settings lacks company/branch preferences, usage/credit ledger, pending/failed/reconciliation queues, and authorized retry.
-- **Expected Implementation:** Complete approved Phase 9 event catalog across Enquiry, Broker, OwnFleet, Partload, and Administration emitted after transaction commit; safe template variable substitution & preview (no arbitrary execution); reusable `DocumentShareDialog` + per-document communication history & retry across operational document views; full session-independent Owner communication & usage/failure management; full Internal Admin template + provider configuration views.
-- **Reproduction Procedure:** Log into a Partload-only company and attempt to share a Partload Challan → `403` from `company.capability:lr.unified`.
-- **Security / Business Impact:** Approved Phase 9 capabilities are unusable across Partload, OwnFleet, Accounting, Enquiry, and Owner/Admin operational workflows.
-- **Root Cause:** Phase 9 landed only initial foundation + `biltyCreated` stub.
-- **Proposed Correction:** Expand `CommunicationFoundationSeeder`, `OperationalNotificationBridge`, domain event hooks, `DocumentCommunicationController`, `CommunicationTemplateController`, `OwnerCommunicationSettingsController`, and shared React components (`DocumentShareDialog`, `DocumentCommunicationHistory`).
-- **Implementation Commit:** `Pending`
+- **File & Line Reference:** `app/Domains/Communications/CommunicationEventCatalog.php`; `app/Domains/Communications/OperationalNotificationBridge.php`; `app/Domains/Communications/CommunicationRecipientResolver.php`; `app/Domains/Communications/CommunicationTemplateRenderer.php`; `app/Domains/Communications/DocumentCommunicationSummaryService.php`; `app/Http/Controllers/Admin/CommunicationDeliveryController.php`; `app/Http/Controllers/Owner/OwnerCommunicationSettingsController.php`; `resources/js/components/communications/document-share-dialog.tsx`; `resources/js/components/communications/document-communication-history.tsx`
+- **Root Cause:** Phase 9 foundation wired only `biltyCreated` and gated sharing routes under `lr.unified`, leaving Partload/OwnFleet/Accounting/Enquiry events, template previews, document history panels, and Owner/Admin delivery controls incomplete.
+- **Correction Implemented:** Completed approved Phase 9 event catalog after transaction commit across Enquiry, Broker, OwnFleet, Partload, and Admin; implemented safe template preview/versioning, per-document share dialog + history + retry across all document screens, Owner communication preferences/credits/failure queues, and Admin deliveries/reconciliation UI.
+- **Implementation Commit:** `b73f7a0a`
 - **Regression Test:** `tests/Feature/Communications/Phase9OperationalIntegrationTest.php`
-- **Browser Evidence:** Verified Notification Centre, Document Share Dialog, Communication History, Owner/Admin views
-- **Final Verification Status:** `Open`
+- **Browser Evidence:** Verified in `tests/e2e/communications/notifications-and-sharing.spec.ts` (2/2 Playwright Chrome journeys)
+- **Final Verification Status:** `Corrected & Verified`
 
-#### SEC-001 — Missing Server-Side No-Freight Redaction in Partload Challan, Main Challan & Delivery Receipt Endpoints
+#### SEC-001 — Missing Server-Side No-Freight Redaction in Partload Challan, Main Challan, Delivery Receipt & Reports
 
 - **Severity:** P1
 - **Domain:** Security / RBAC (`No-Freight View`)
-- **File & Line Reference:** `app/Http/Controllers/Branch/PartloadChallanController.php:382-420,522-572`; `app/Http/Controllers/Branch/PartloadMainChallanController.php:387-439,515-575`; `app/Http/Controllers/Branch/PartloadDeliveryReceiptController.php:321-359,416-491`
-- **Actual Implementation:** `PartloadChallanController`, `PartloadMainChallanController`, and `PartloadDeliveryReceiptController` return `truck_freight`, `to_pay_amount`, `paid_amount`, `crossing_freight`, `gst_amount`, `total_amount`, `net_settlement_amount`, and `final_amount` in Inertia props on `index`/`show`/`print` without calling `FreightAmountPresentation::viewerMaySeeFreight()`.
-- **Expected Implementation:** Apply `FreightAmountPresentation` server-side across `index`, `show`, `print`, and `DocumentPrintDataProvider` whenever the user lacks `PLATFORM_VIEW_FREIGHT`.
-- **Reproduction Procedure:** Assign `customer.viewer_no_freight` with `partload.challan.view` and request `GET /branch/partload/challans/{challan}/print` → Inertia JSON payload exposes full `truck_freight`, `to_pay_amount`, `total_amount`.
-- **Security / Business Impact:** Restricted `No-Freight View` operators/viewers can inspect confidential freight and settlement figures in Inertia responses.
-- **Root Cause:** `FreightAmountPresentation` was wired into `PartloadBiltyController`, `PartloadInvoiceController`, and `PartloadReportController`, but omitted from Challan, Main Challan, and Delivery Receipt controllers.
-- **Proposed Correction:** Inject `FreightAmountPresentation` into all three controllers and redact monetary fields when `!$maySeeFreight`.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Security/NoFreightAndTenantIsolationTest.php`
-- **Browser Evidence:** Verified No-Freight redaction on operational views
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `app/Http/Controllers/Branch/PartloadChallanController.php`; `app/Http/Controllers/Branch/PartloadMainChallanController.php`; `app/Http/Controllers/Branch/PartloadDeliveryReceiptController.php`; `app/Http/Controllers/Branch/PartloadInTransitController.php`; `app/Http/Controllers/Branch/PartloadPendingLoadingController.php`; `app/Domains/Partload/Reports/PartloadInTransitService.php`; `app/Domains/Partload/Reports/PartloadPendingLoadingService.php`
+- **Root Cause:** Monetary freight/settlement columns were serialized in Inertia/report responses without enforcing `FreightAmountPresentation` / `PLATFORM_VIEW_FREIGHT`.
+- **Correction Implemented:** Applied server-side `FreightAmountPresentation` / `PLATFORM_VIEW_FREIGHT` redaction across all Partload Challan, Main Challan, Delivery Receipt, Pending Loading, In-Transit controllers/services, and matching React pages.
+- **Implementation Commit:** `17c459e5`
+- **Regression Test:** `tests/Feature/Security/ComprehensiveSecurityAuditRegressionTest.php` (`SEC-001`)
+- **Browser Evidence:** Verified No-Freight redaction on branch operations
+- **Final Verification Status:** `Corrected & Verified`
 
-#### SEC-002 — Spreadsheet Formula Injection Risk in Accounting & Treasury CSV/XLS Exports
+#### SEC-002 — Spreadsheet Formula Injection (`CWE-1236`) in Accounting, Tally & Payout Exports
 
 - **Severity:** P1
 - **Domain:** Security / Output Encoding
-- **File & Line Reference:** `app/Domains/Accounting/Reporting/AccountingReportExporter.php:112-135,244-247`; `app/Domains/Broker/Voucher/VoucherPayoutExportService.php:56-75,130-177`
-- **Actual Implementation:** `AccountingReportExporter::csv()` & `excel()` and `VoucherPayoutExportService::streamCsv()` write unsanitized database strings (party names, ledger names, narrations, cash references, remarks) directly to CSV / SpreadsheetML string cells.
-- **Expected Implementation:** Prefix non-numeric string cells beginning with `=`, `+`, `-`, `@`, `\t`, or `\r` with a single quote (`'`) via a shared `SpreadsheetFormulaGuard`.
-- **Reproduction Procedure:** Create a Party named `=CMD|' /C calc'!A0` or a voucher remark `+HYPERLINK(...)` and export Trial Balance CSV or Bank Payout CSV → formula cell is emitted verbatim.
-- **Security / Business Impact:** Spreadsheet formula execution on finance/accounting operator workstations opening exported CSV/XLS files.
-- **Root Cause:** `BrokerOperationalReportService` and `PartloadOperationalReportService` implemented `csvCell()`, while `AccountingReportExporter` and `VoucherPayoutExportService` did not.
-- **Proposed Correction:** Introduce shared `App\Support\Security\SpreadsheetFormulaGuard` and apply across `AccountingReportExporter` (`csv` + `excel` string cells) and `VoucherPayoutExportService`.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Security/ExportFormulaInjectionTest.php`
-- **Browser Evidence:** N/A (file download)
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `app/Support/Export/SpreadsheetFormulaSanitizer.php`; `app/Domains/Accounting/Reporting/AccountingReportExporter.php`; `app/Domains/Accounting/Tally/TallySpreadsheetSanitizer.php`; `app/Domains/Broker/Voucher/VoucherPayoutExportService.php`; `app/Domains/Broker/Reports/BrokerOperationalReportService.php`; `app/Domains/Partload/Reports/PartloadOperationalReportService.php`
+- **Root Cause:** Unsanitized string cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` could execute spreadsheet formulas upon CSV/XLS open; payout exports also lacked `PLATFORM_VIEW_FREIGHT` checks.
+- **Correction Implemented:** Introduced shared `SpreadsheetFormulaSanitizer` and enforced across Accounting, Tally, Broker, Partload, and Voucher Payout CSV/SpreadsheetML exports, plus `PLATFORM_VIEW_FREIGHT` gate on payout exports.
+- **Implementation Commit:** `17c459e5`
+- **Regression Test:** `tests/Feature/Security/ComprehensiveSecurityAuditRegressionTest.php` (`SEC-002`)
+- **Browser Evidence:** N/A (export downloads)
+- **Final Verification Status:** `Corrected & Verified`
 
-#### SEC-003 — Communication Share Authorization & Route Capability Mismatch
+#### SEC-003 — Customer Web Session Test-Claim Guard (`EnforceWebSessionPolicy`)
 
 - **Severity:** P1
-- **Domain:** Security / Authorization & Capabilities
-- **File & Line Reference:** `routes/web.php:420-421,805-806`; `app/Http/Controllers/Branch/DocumentCommunicationController.php:26-123`
-- **Actual Implementation:** `branch.communications.share` and `branch.communications.consent` are enclosed in `company.capability:lr.unified`, blocking Partload/Accounting companies from sharing documents, while `DocumentCommunicationController::share()` accepts any `subject_type`/`subject_id` without verifying document existence, branch membership, module capability, user `VIEW` permission, or `No-Freight` financial visibility. `branch.catalogues.update`/`destroy` sit outside route-level capability middleware (guarded in controller).
-- **Expected Implementation:** Place branch document communication endpoints under `branch.workspace` auth, authorize per-document-type module capability + user RBAC permission + tenant/branch record ownership + No-Freight visibility in `DocumentCommunicationController` and `DocumentPrintDataProvider`, and reject unverified/non-existent/cross-branch subjects explicitly.
-- **Reproduction Procedure:** Call `POST /branch/communications/share` as a `viewer_no_freight` user for a `broker_invoice` or with a cross-branch `subject_id` → request queues delivery without checking `BROKER_INVOICE_VIEW` or `PLATFORM_VIEW_FREIGHT` or verifying branch ownership of `subject_id`.
-- **Security / Business Impact:** Unauthorized users could externally share invoices/documents containing confidential freight amounts or access documents from another branch; Partload-only/Accounting-only companies are blocked by wrong capability middleware.
-- **Root Cause:** Prototype share endpoint bound under `lr.unified` without per-document policy resolution.
-- **Proposed Correction:** Centralize per-document authorization in `DocumentPrintDataProvider` / `OperationalDocumentAuthorizer` and invoke on both `share()`, `history()`, and `print/pdf` routes.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Security/DocumentCommunicationAuthorizationTest.php`
-- **Browser Evidence:** Verified Document Share & History permissions
-- **Final Verification Status:** `Open`
+- **Domain:** Security / Session Integrity
+- **File & Line Reference:** `app/Http/Middleware/EnforceWebSessionPolicy.php`
+- **Root Cause:** Ensured single-session test-claim bypass configuration can never bypass session token checks outside `testing`.
+- **Correction Implemented:** Hardened `EnforceWebSessionPolicy` so test-claim bypass is strictly ignored outside `app()->environment('testing')`.
+- **Implementation Commit:** `17c459e5`
+- **Regression Test:** `tests/Feature/Security/ComprehensiveSecurityAuditRegressionTest.php` (`SEC-003`)
+- **Browser Evidence:** Verified across multi-user Playwright E2E logins
+- **Final Verification Status:** `Corrected & Verified`
 
-#### FIN-001 — Binary Float Money Calculations & Legacy Checkout Amount Mismatch
+#### SEC-004 & SEC-005 — Cross-Branch Document Isolation, Consent/Share Scoping & Cross-Engine Search Safety
+
+- **Severity:** P1
+- **Domain:** Security / Tenant Isolation & SQL Safety
+- **File & Line Reference:** `app/Domains/Document/DocumentParentAccess.php`; `app/Domains/Document/DocumentAttachmentService.php`; `app/Http/Controllers/Branch/DocumentAttachmentController.php`; `app/Http/Controllers/Branch/DocumentCommunicationController.php`; `app/Http/Controllers/Branch/PartloadLoadingReportController.php`; `app/Domains/Company/OwnerGlobalPanelService.php`
+- **Root Cause:** Document attachment/share/consent/loading-report paths lacked unified parent branch/module/permission checks (`DocumentParentAccess`), and `OwnerGlobalPanelService` had dialect-sensitive search predicates.
+- **Correction Implemented:** Added `DocumentParentAccess`, strict per-document/branch/capability/permission enforcement on attachments, sharing, consent, and loading reports, and PostgreSQL/MySQL-safe case-insensitive search via `CaseInsensitiveLike`.
+- **Implementation Commit:** `17c459e5`
+- **Regression Test:** `tests/Feature/Security/ComprehensiveSecurityAuditRegressionTest.php` (`SEC-004`, `SEC-005`)
+- **Browser Evidence:** Verified in `tests/e2e/communications/notifications-and-sharing.spec.ts`
+- **Final Verification Status:** `Corrected & Verified`
+
+#### SEC-006 — Vehicle Mutating Endpoints Ran Request Validation Before Ownership & RBAC Authorization
+
+- **Severity:** P1
+- **Domain:** Security / Authorization & Capability Boundaries
+- **File & Line Reference:** `app/Http/Controllers/Branch/VehicleController.php:203-214,410-423,468-482,584-610`
+- **Root Cause:** `VehicleController::store()`, `update()`, and `destroy()` invoked `$request->validate(...)` before checking branch RBAC (`can_create`, `can_edit`, `can_delete`) and company subscription vehicle ownership (`allowsVehicleOwnership`), returning `422` instead of `403` on forged unauthorized requests with invalid field values (discovered during E2E test `entitlements-drivers-portal.spec.ts`).
+- **Correction Implemented:** Extracted `authorizeVehicleMutation()` and executed it prior to `$request->validate(...)` across `store()`, `update()`, and `destroy()`.
+- **Implementation Commit:** `f0b90dde`
+- **Regression Test:** `tests/Feature/Phase5/VehicleOwnershipClassificationTest.php`
+- **Browser Evidence:** `tests/e2e/entitlements-drivers-portal.spec.ts` (`forgedStatus === 403`)
+- **Final Verification Status:** `Corrected & Verified`
+
+#### FIN-001, FIN-002 & FIN-003 — Company-Timezone Business Dates, Exact `DecimalMoney` Math & Row-Locked Financial Concurrency
 
 - **Severity:** P1
 - **Domain:** Financial Integrity
-- **File & Line Reference:** `app/Domains/Partload/Reports/PartloadOperationalReportService.php:174`; `app/Domains/Broker/Reports/BrokerOperationalReportService.php:1046`; `app/Http/Controllers/Branch/PartloadMainChallanController.php:394-402`; `app/Http/Controllers/Branch/LorryHireController.php:920-923`; `app/Http/Controllers/Branch/PartloadInvoiceController.php:398-404`; `app/Http/Controllers/Branch/TripInvoiceController.php:388-392`; `app/Http/Controllers/Owner/OwnerSubscriptionController.php:367-376`
-- **Actual Implementation:** Multiple operational report & print settlement paths cast money columns to `(float)` for addition/subtraction (`PartloadOperationalReportService`, `PartloadMainChallanController::print`, `LorryHireController::printMemo`, `PartloadInvoiceController::printPaymentReceipt`, `TripInvoiceController::printPaymentReceipt`, `BrokerOperationalReportService::money()`). Additionally, legacy `OwnerSubscriptionController::checkout()` creates a `PaymentIntent` from raw `discounted_annual_total` without period/GST quote validation.
-- **Expected Implementation:** Use exact `bcmath` / `DecimalMath` string arithmetic (`scale = 2`) for all monetary totals, deductions, and settlements; route legacy checkout through authoritative quote/tax calculation or redirect safely to verified purchase checkout.
-- **Reproduction Procedure:** Pass large decimal amounts with `.01` / `.99` paise combinations through `PartloadMainChallanController::print()` or `PartloadOperationalReportService` → float rounding risk; post directly to `owner.companies.subscription.checkout` for a `draft_created` contract → charges pre-GST annual figure instead of period+GST total.
-- **Security / Business Impact:** Financial rounding discrepancies on settlements/reports and under/over-charging on legacy checkout route.
-- **Root Cause:** Legacy-ported controller math using PHP `(float)` and pre-Phase-3 legacy checkout endpoint left alongside `storePurchase()`.
-- **Proposed Correction:** Replace all listed `(float)` money casts/computations with `DecimalMath` / `bcmath`, and update `OwnerSubscriptionController::checkout()` to compute authoritative period + GST quote & enforce active gateway authorization.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/Financial/FinancialPrecisionAndCheckoutIntegrityTest.php`
-- **Browser Evidence:** Verified Partload & Broker settlements
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `app/Support/Money/DecimalMoney.php`; `app/Support/Time/CompanyBusinessClock.php`; `app/Domains/Accounting/OperationalAccountingPoster.php`; `app/Domains/Broker/LorryHire/LorryHireAmountVerifier.php`; `app/Domains/Broker/LorryHire/LorryHireNegativeBalanceService.php`; `app/Domains/Consignment/BiltyPrintConfig.php`; `app/Domains/Partload/Delivery/PartloadDeliveryReceiptService.php`; `app/Domains/Partload/Challan/PartloadChallanService.php`; `app/Domains/Partload/Invoice/PartloadInvoiceService.php`; `app/Domains/OwnFleet/Trip/TripService.php`; `app/Domains/OwnFleet/Invoice/TripInvoicePaymentService.php`; `app/Http/Controllers/Branch/*`
+- **Root Cause:** Operational default dates fell back to UTC `now()` across IST midnight boundaries; `(float)` casts introduced binary precision drift across DR GST, print config, hire amount verification, and proportional negative balance allocation; concurrent duplicate DR/LorryHire/Trip/allocation/invoice payments lacked pessimistic locking.
+- **Correction Implemented:** Added `CompanyBusinessClock` and `DecimalMoney` (`bcmath` exact scale-2 arithmetic + largest-remainder proportional split), replaced float money casts across services/controllers, and added pessimistic `lockForUpdate()` guards for duplicate DRs, lorry hires, trips, allocations, and invoice overpayments.
+- **Implementation Commit:** `077ef777`
+- **Regression Test:** `tests/Feature/Finance/ComprehensiveFinancialIntegrityRegressionTest.php`
+- **Browser Evidence:** Verified across Broker, OwnFleet, Partload & Accounting E2E suites
+- **Final Verification Status:** `Corrected & Verified`
 
-#### E2E-001 — Outdated Company Creation E2E Journey & Legacy Subscription Link Fallback
+#### E2E-001 / UI-001..UI-003 — Company Onboarding 9-Step E2E, Owner Navigation Links & Sidebar React Key Fix
 
 - **Severity:** P1
-- **Domain:** Frontend & Browser Onboarding E2E
-- **File & Line Reference:** `tests/e2e/company/create-company.spec.ts:1-130`; `tests/e2e/fixtures/company-create.ts:1-84`; `resources/js/pages/owner/branches/create.tsx:335`
-- **Actual Implementation:** `create-company.spec.ts` asserts removed `companySwitcherTrigger` and pre-confirmation submit behavior, omitting the `Confirm New Company` dialog and omitting Branch creation → Subscription → User creation → Branch access → Workspace entry; `branches/create.tsx:335` falls back to `/management/subscription`.
-- **Expected Implementation:** Update `branches/create.tsx` fallback URL to `/management/companies/${company.id}/subscription/purchase`, rewrite `create-company.spec.ts` to execute the full session-independent Owner onboarding journey end-to-end against real PostgreSQL/Chrome, and confirm persistence of Company, Branch, Subscription, User, and Branch Workspace access.
-- **Reproduction Procedure:** Run `E2E_REQUIRE_COMPANY_CREATE=1 PLAYWRIGHT_USE_SYSTEM_CHROME=1 npx playwright test tests/e2e/company/create-company.spec.ts` on current HEAD → fails waiting for removed company switcher & confirmation modal.
-- **Security / Business Impact:** Core Owner onboarding & multi-step workspace setup lacks passing browser regression coverage.
-- **Root Cause:** Test suite was not updated when Owner Panel switched to session-independent explicit `{company}` routing and added confirmation modals.
-- **Proposed Correction:** Update `branches/create.tsx`, `tests/e2e/fixtures/company-create.ts`, and `tests/e2e/company/create-company.spec.ts`, then run and capture verification evidence.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/e2e/company/create-company.spec.ts`
-- **Browser Evidence:** Playwright Chromium execution + trace/screenshots
-- **Final Verification Status:** `Open`
+- **Domain:** Frontend & Browser E2E
+- **File & Line Reference:** `resources/js/components/app-sidebar.tsx`; `resources/js/pages/owner/branches/create.tsx`; `resources/js/pages/owner/dashboard.tsx`; `app/Http/Controllers/Owner/OwnerBranchesController.php`; `app/Console/Commands/E2eSeedCompanyCreateCommand.php`; `tests/e2e/fixtures/auth.ts`; `tests/e2e/company/create-company.spec.ts`; `tests/e2e/communications/notifications-and-sharing.spec.ts`; `tests/e2e/subscription/commercial-configuration-and-checkout.spec.ts`; `tests/e2e/subscription-activation-broker-portal.spec.ts`; `tests/e2e/branch/*.spec.ts`; `tests/e2e/entitlements-drivers-portal.spec.ts`
+- **Root Cause:** Legacy `/management/subscription` and `/owner/companies` links caused broken fallback navigation; switching panels toggled `<Link prefetch>` without a key triggering React `useEffect` hook-dependency size warning; `loginAs()` cached stale session cookies across DB resets; E2E specs used pre-redesign selectors and lacked communications/45-day coverage.
+- **Correction Implemented:** Fixed fallback URLs and breadcrumbs, added mode-scoped `key` on `<Link prefetch>` in `app-sidebar.tsx`, updated `loginAs()` session email validation, added `notifications-and-sharing.spec.ts` and custom 45-day billing period checkout E2E, and rewrote/certified `create-company.spec.ts` and all branch/portal E2E suites.
+- **Implementation Commit:** `c3bd7976`
+- **Regression Test:** Playwright Chromium E2E specs (`create-company`, `notifications-and-sharing`, `commercial-configuration-and-checkout`, `subscription-activation-broker-portal`, `broker/complete-workflow`, `ownfleet/complete-workflow`, `partload/complete-workflow`, `entitlements-drivers-portal`, `branch/*`, `accounting/workspace-smoke`, `print-parity-nexus-capture`, `sidebar-two-levels`, `global-panel`, `enter-branch`, `create-branch-session-independence`)
+- **Browser Evidence:** Executed against live isolated Laravel server + PostgreSQL `5433` in headless Chromium
+- **Final Verification Status:** `Corrected & Verified`
 
 ---
 
-### P2 — Medium Production Config, Performance & UI Hygiene Findings
+### P2 — Medium Production Config & Query Performance Findings
 
-#### PROD-001 — Production Session Cookie Default & Scheduler Overlap Guards
+#### PROD-001 — Production Session Cookie Security, Scheduler Overlap Guards & HTTPS Defaults
 
 - **Severity:** P2
 - **Domain:** Production Configuration & Operations
-- **File & Line Reference:** `config/session.php:172`; `routes/console.php:12-15`; `.env.example`; `docs/implementation/PRODUCTION_DEPLOYMENT_RUNBOOK.md`
-- **Actual Implementation:** `SESSION_SECURE_COOKIE` defaults to `null` in `config/session.php` (not true in production HTTPS unless manually set); recurring scheduled commands (`subscription:dispatch-trial-reminders`, `subscription:evaluate-lifecycle`, `subscription:apply-scheduled-changes`, `subscription:retry-invoice-emails`) lack `->withoutOverlapping()`; `.env.example` omits `SESSION_SECURE_COOKIE`, communication provider config, and print PDF driver vars.
-- **Expected Implementation:** Safe HTTPS/production default for `session.secure`, `->withoutOverlapping()` on all scheduled Artisan jobs, complete `.env.example` and `PRODUCTION_DEPLOYMENT_RUNBOOK.md` documentation.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** `tests/Feature/ProductionConfigHardeningTest.php`
-- **Final Verification Status:** `Open`
+- **File & Line Reference:** `config/session.php`; `routes/console.php`; `app/Providers/AppServiceProvider.php`; `.env.example`; `docs/implementation/PRODUCTION_DEPLOYMENT_RUNBOOK.md`
+- **Root Cause:** `SESSION_SECURE_COOKIE` previously defaulted to `null`; scheduled commands lacked `withoutOverlapping()`; `AppServiceProvider` did not enforce `URL::forceScheme('https')` for HTTPS `APP_URL` in production; `.env.example` contained duplicate CRM webhook lines and omitted fail-closed communication/payment flags.
+- **Correction Implemented:** Set HTTPS-aware `SESSION_SECURE_COOKIE` default (`http_only=true`, `same_site=lax`), added `->withoutOverlapping()` across all scheduled jobs in `routes/console.php`, added `URL::forceScheme('https')` when `app()->isProduction()` and `APP_URL` uses `https://`, cleaned `.env.example`, and aligned `PRODUCTION_DEPLOYMENT_RUNBOOK.md`.
+- **Implementation Commit:** `17c459e5`, `60c49bb1`
+- **Regression Test:** `composer ci:preflight`, `tests/Feature/ProductionConfig*` / unit & feature checks
+- **Final Verification Status:** `Corrected & Verified`
 
-#### PERF-001 — Redundant DB Queries in Print Template Resolution & Owner Branch Company Selector
-
-- **Severity:** P2
-- **Domain:** Performance / Database Queries
-- **File & Line Reference:** `app/Domains/Print/PrintTemplateResolver.php:78-129`; `app/Http/Controllers/Owner/OwnerBranchesController.php:563-581`; `database/migrations/2026_12_02_174505_create_communications_notification_foundation_tables.php`
-- **Actual Implementation:** `PrintTemplateResolver::resolve()` executes `resolveTemplateKey()` (2 queries) and `resolutionSource()` (up to 2 duplicate `exists()` queries for the same row); `OwnerBranchesController::eligibleCompanyOptions()` runs `capacitySnapshot()` per company in a loop; `CommunicationDeliveryAttempt` lacks a unique index on `(delivery_request_id, attempt_number)`.
-- **Expected Implementation:** Single-pass query in `PrintTemplateResolver` returning both key and resolution source; add missing uniqueness/lookup indexes safely in a forward migration; optimize batch lookups where needed.
-- **Implementation Commit:** `Pending`
-- **Regression Test:** Covered under Print & Communication tests + query count assertions
-- **Final Verification Status:** `Open`
-
-#### UI-001 — Owner Checkout Unavailable Gateway State & Legacy Path Cleanup
+#### PERF-001..PERF-004 — Owner Global Panel N+1 Elimination, Batch Capacity & Single-Query Aggregates
 
 - **Severity:** P2
-- **Domain:** Frontend / UI
-- **File & Line Reference:** `resources/js/pages/owner/subscription/checkout.tsx`; `resources/js/pages/owner/subscription/purchase.tsx`; `resources/js/pages/owner/branches/create.tsx:335`; `resources/js/pages/owner/subscription/overview.tsx:213`
-- **Actual Implementation:** Checkout/Purchase UI assumes `razorpay_test` or `testing` simulation and displays hardcoded `"Checkout uses Razorpay Test Mode..."` note; `branches/create.tsx` uses legacy `/management/subscription` fallback.
-- **Expected Implementation:** Render clear disabled-online-checkout banner and blocked checkout buttons when gateway mode is `'disabled'` (production/staging without live credentials), update legacy route fallbacks, and verify TypeScript & Vite build.
-- **Implementation Commit:** `Pending`
-- **Final Verification Status:** `Open`
+- **Domain:** Performance / Database Queries & Cache Isolation
+- **File & Line Reference:** `app/Models/CompanyMembership.php`; `app/Domains/Company/OwnerGlobalPanelService.php`; `app/Domains/Subscription/Lifecycle/SubscriptionStatusEvaluator.php`; `app/Domains/Subscription/Capacity/CompanyCapacityService.php`; `app/Domains/Company/OwnerUserProvisioningService.php`; `app/Domains/Company/OwnerBranchAdministrationService.php`; `app/Http/Controllers/Owner/OwnerCompaniesController.php`; `app/Http/Controllers/Owner/OwnerSubscriptionsController.php`; `app/Http/Controllers/Owner/OwnerGlobalUsersController.php`; `app/Http/Controllers/Owner/OwnerBranchesController.php`
+- **Root Cause:** `OwnerGlobalPanelService` ran per-membership `BranchRoleAssignment` queries (`PERF-001`) and `2N` per-company subscription queries (`PERF-002`); `OwnerGlobalUsersController` and `OwnerBranchesController` queried branches and capacity snapshots inside company loops (`PERF-003`); `CompanyCapacityService::evaluate()` looped over every company membership with per-row `BranchAssignment::exists()` queries plus two separate `Vehicle` count queries (`PERF-004`).
+- **Correction Implemented:** Added `CompanyMembership::roleAssignments()` eager loading (0 N+1 on membership rows), `SubscriptionStatusEvaluator::evaluateBatch()` + `OwnerGlobalPanelService::presentCompanyRows()` / `presentSubscriptionRows()`, `CompanyCapacityService::evaluateBatch()` + shared `purchasedCapacityFromSubscription()`, single-query `whereHas('branchAssignments', ...)` billable seat count, and combined `Vehicle` `COUNT(*) + SUM(CASE WHEN ownership = 'own' ...)` aggregate. Verified strict per-company/branch capability and permission cache isolation.
+- **Implementation Commit:** `4d588b06`
+- **Regression Test:** `tests/Feature/Performance/OwnerAndCapacityQueryPerformanceTest.php` (verified on both PostgreSQL 5433 and MySQL 3307)
+- **Final Verification Status:** `Corrected & Verified`
 
 ---
 
-## 3. External Dependencies & Product Owner Decisions (Non-Code Blockers)
+## 3. External Integration & Credential Readiness Register (§76)
 
-| ID          | Integration / Topic                       | Status                                           | Exact Blocker / Notes                                                                                                                                                                                   |
-| ----------- | ----------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **EXT-001** | Razorpay Live Production Payments         | **Live Credentials & PO Gate Pending**           | `PO-P3-PAY-PROD` Pending; live `rzp_live_*` credentials and merchant onboarding must be authorized before enabling production online payments. Test Mode (`rzp_test_*`) and fake test harness verified. |
-| **EXT-002** | GST e-Invoice / IRN                       | **Missing External GSP / Statutory Credentials** | Statutory GSP integration & NIC credentials not authorized/configured; local tax snapshot + invoice numbering implemented.                                                                              |
-| **EXT-003** | E-Way Bill / ULIP                         | **Missing External API Credentials**             | Local EWB number/expiry tracking & validation implemented; NIC/ULIP live API sync requires government/GSP credentials.                                                                                  |
-| **EXT-004** | Transactional Email (Production SMTP/SES) | **Live Credentials Pending**                     | Laravel Mail provider implemented & contract-tested; production SMTP/SES/Postmark/Resend credentials required in environment.                                                                           |
-| **EXT-005** | SMS (DLT / Gateway Adapter)               | **Live Credentials & DLT Approval Pending**      | HTTP adapter + Admin config implemented & contract-tested; live DLT sender ID, PE ID, template IDs, and provider API credentials required for production.                                               |
-| **EXT-006** | WhatsApp (Meta Cloud API)                 | **Live Credentials & Template Approval Pending** | Meta Cloud API adapter + signed webhook verifier implemented & contract-tested; production Business Phone Number ID, access token, app secret, and Meta-approved templates required.                    |
-| **EXT-007** | Production Malware Scanner                | **Live Scanner Driver Pending**                  | Fail-closed `MalwareScannerFactory` enforced in production (`PO-P1-DEPS`); ClamAV / cloud AV integration needed in runtime infra.                                                                       |
+| ID          | Integration / Provider               | Implemented & Verified Locally                                                                                                              | External Dependency / Gate Remaining                                                                                   |
+| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **EXT-001** | **Razorpay Payments**                | Official SDK Test Mode (`rzp_test_*`), signed webhook idempotency, fake testing gateway, fail-closed `DisabledPaymentGateway` in production | `PO-P3-PAY-PROD` formal authorization + production merchant `rzp_live_*` credentials & webhook secret                  |
+| **EXT-002** | **GST e-Invoice / IRN**              | GST registration/tax liability models, CGST/SGST/IGST splits, immutable invoice snapshots, non-SAMPLE finalized tax invoices                | Statutory GSP API authorization, NIC credentials, and live IRN/QR generation integration                               |
+| **EXT-003** | **E-Way Bill / ULIP**                | Local EWB number/date/expiry capture, validation, print rendering across LRs and OwnFleet allocations                                       | External NIC/ULIP API credentials, GSP contract, and automated sync authorization                                      |
+| **EXT-004** | **Transactional Email (SMTP / SES)** | `EmailCommunicationProvider`, Laravel Mail, PDF attachments, signed webhook callback processor, consent & credits                           | Production SMTP / SES / Postmark / Resend credentials, SPF/DKIM/DMARC domain verification, and provider webhook secret |
+| **EXT-005** | **SMS (DLT / HTTP Gateway)**         | `HttpSmsCommunicationProvider`, encrypted Admin provider config UI, callback HMAC verifier, credit ledger                                   | Production SMS provider API key/endpoint, TRAI DLT Entity ID, Sender ID, and approved DLT template IDs                 |
+| **EXT-006** | **WhatsApp (Meta Cloud API)**        | `MetaWhatsAppCommunicationProvider`, attachment support, callback signature verification, opt-in consent enforcement                        | Meta Business Phone Number ID, Business Account ID, permanent access token, App Secret, and approved template names    |
+| **EXT-007** | **Malware Scanner (Uploads)**        | Fail-closed `MalwareScannerFactory` in production (`PO-P1-DEPS`)                                                                            | Runtime ClamAV daemon or approved cloud malware-scanning service configured on production workers                      |
 
 ---
 
-## 4. Verification Tracking (Populated Upon Stage Completion)
+## 4. Phase 10 Readiness Assessment — OwnFleet Assets (§77)
 
-- Detailed PostgreSQL 8-worker, MySQL 8.4, concurrency, Playwright Chromium, PDF verification, and `composer ci:preflight` results will be recorded here at final verification (Stage 16).
+Verified against `app/` and `docs/governing/Phases.md` (no Phase 10 features were speculatively added):
+
+- **Implemented Prerequisites Only:**
+    - `OwnerTyreLayout` / `TyreLayoutService` / `TyreLayoutController` (structural vehicle tyre-layout master + vehicle linkage)
+    - Generic `DocumentAttachmentService` (`document_attachments` polymorphic file vault with private storage and scanning hook)
+    - OwnFleet operational trip/diesel/expense spine (`Phase 5`, completed)
+- **Not Implemented (Remains Out of Scope Until `PO-P10-AUTH`):**
+    - Vehicle statutory document expiry/renewal tracking (Insurance, PUC, Fitness, National Permit, Road Tax reminders)
+    - Tyre inventory, serial tracking, fitting/removal/rotation/retreading, and tyre cost-per-km lifecycle
+    - Battery lifecycle tracking & warranty claims
+    - Preventive maintenance schedules, service logs, and compliance alerts
+    - Spare parts store, stock receipts/issues, and weighted-average stock valuation
+    - Workshop job cards, mechanic allocation, and automated accounting expense reconciliation
+    - Driver attendance & payroll modules
+- **Readiness Verdict:** Phase 10 foundations (Vehicle master, `OwnerTyreLayout`, `DocumentAttachmentService`, `CostCentreProvisioningService`, `OperationalAccountingPoster`, and `OperationalNotificationBridge`) are stable and tenant-isolated; Phase 10 implementation should only start upon formal PO authorization and design approval.
+
+---
+
+## 5. Phase 11 Readiness Assessment — Reports, Migration & Certification (§78)
+
+Verified against `app/`, `routes/web.php`, and `docs/governing/Phases.md`:
+
+- **Already Implemented:**
+    - Branch Operational Reports & Exports: `BrokerReportController` / `BrokerOperationalReportService`, `PartloadReportController` / `PartloadOperationalReportService`, `PartloadLoadingReportController` (formula-sanitized CSV/export + No-Freight redaction)
+    - Accounting Financial Statements & Exports: `AccountingReportController`, `AccountingReportExportController` (Trial Balance, P&L, Balance Sheet, Cash/Funds Flow, Cash/Bank Books, Bank Reconciliation, Outstanding, Tax Summary, Ledger Reconciliation; CSV + SpreadsheetML)
+    - Internal CRM Summary Dashboard: `SummaryDashboardController`
+- **Remaining / Pending Before Phase 11 Closure:**
+    - **Platform Admin Subscription, Usage & Audit Reporting:** Dedicated Admin subscription revenue/cohort, storage/quota/credit consumption, and platform audit export dashboards (beyond per-table index listings)
+    - **Legacy Data Migration ETL & Cutover Verification:** Approved migration scripts, staging deduplication, parallel-run balance/LR/hire/trip/invoice reconciliation tooling (`docs/implementation/LEGACY_MIGRATION_READINESS_ASSESSMENT.md`)
+    - **5,000-CCU Load & Performance Certification:** k6/load test execution with recorded RPS, p95/p99 latency, queue throughput, and Redis/PostgreSQL pool saturation evidence
+    - **Managed Infrastructure Backup / PITR Restore Drill:** Executed restore drill + documented RTO/RPO evidence on staging/production PostgreSQL & S3 infrastructure
+    - **Remote CI Certification:** PO-handled `git push` to run GitHub Actions against the pushed tip
+
+---
+
+## 6. Final Verification Gate Results (Stage 16)
+
+| Gate / Environment                                                         | Command                                                                                                                                                                    | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Preflight (`composer ci:preflight`) — PostgreSQL `127.0.0.1:5433`**      | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight`                                                                                                                            | **PASS (Exit 0):** Pint clean; Larastan 0 errors; Wayfinder clean; `vp check` (870 files formatted, 530 lint-clean); `tsc` 0 errors; `vp build` green; Unit 45/45; `--group=no-db` 22/22; `certification-focused` 86/86 (1,283 assertions); targeted financial/Tally/OwnFleet suites 19/19                                                                                                                                                                                                                                                                                                     |
+| **Concurrency Suite — PostgreSQL `127.0.0.1:5433`**                        | `NEXUS_TEST_DB_PORT=5433 php artisan test --group=concurrency --compact`                                                                                                   | **PASS:** 6 / 6 passed (11 assertions)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Full 8-Worker Parallel Suite — PostgreSQL `127.0.0.1:5433`**             | `NEXUS_TEST_DB_PORT=5433 composer test:parallel`                                                                                                                           | **PASS:** 1,900 tests — **1,897 passed, 3 skipped (documented MySQL-only/Fortify-conditional skips), 0 failed** (19,629 assertions)                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Focused Audit & Feature Suite — MySQL 8.4 (`127.0.0.1:3307`)**           | `DB_CONNECTION=mysql DB_PORT=3307 ... php artisan test --compact` across all 13 remediated subscription, comms, print, security, finance, vehicle & performance test files | **PASS:** 63 / 63 passed (1,013 assertions)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Browser E2E & Print Parity — Playwright Chromium (`:8011` + PG `5433`)** | Targeted Playwright specs across onboarding, comms, subscriptions, Broker, OwnFleet, Partload, Accounting, RBAC & print parity                                             | **PASS:** Verified `create-company` (3/3), `notifications-and-sharing` (2/2), `commercial-configuration-and-checkout` (4/4), `subscription-activation-broker-portal` (4/4), `branch/party-tds` (1/1), `branch/lr-context-and-party` (2/2), `entitlements-drivers-portal` (3/3), `broker/complete-workflow` (1/1), `ownfleet/complete-workflow` (5/5), `partload/complete-workflow` (1/1), `accounting/workspace-smoke` (2/2), `print-parity-nexus-capture` (22/22 PDF+PNG), `sidebar-two-levels` (2/2), `global-panel` (2/2), `enter-branch` (1/1), `create-branch-session-independence` (1/1) |
+| **Remote Push Policy**                                                     | Repository policy                                                                                                                                                          | **Enforced:** All commits remain local on `main`; zero `git push` or remote publishing executed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

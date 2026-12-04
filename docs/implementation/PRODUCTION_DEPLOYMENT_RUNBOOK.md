@@ -24,11 +24,12 @@ Do not store production secrets in Git. Use the host secret manager / environmen
 Set and verify (values never committed):
 
 - `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`
-- `APP_URL` (https)
+- `APP_URL` (`https://...` — `AppServiceProvider` enforces `URL::forceScheme('https')` in production when `APP_URL` is HTTPS)
 - `DB_*` PostgreSQL credentials / SSL mode
 - `REDIS_*`, `CACHE_STORE`, `QUEUE_CONNECTION`, `SESSION_DRIVER`
-- `MAIL_*`, SMS/WhatsApp provider keys when approved
-- Razorpay: live keys only after PO-P3-PAY-PROD; otherwise keep test/sandbox gated
+- `SESSION_SECURE_COOKIE` defaults to `true` in `config/session.php` when `APP_ENV=production` or `APP_URL` is HTTPS (`http_only=true`, `same_site=lax`)
+- `MAIL_*`, SMS/WhatsApp provider keys when approved; keep `COMMUNICATIONS_ALLOW_SANDBOX=false` in production (fail-closed)
+- Razorpay: live keys only after `PO-P3-PAY-PROD`; keep `SUBSCRIPTION_ALLOW_FAKE_GATEWAY=false` (fail-closed `DisabledPaymentGateway` in production)
 - GST / e-Invoice / ULIP credentials only when statutory integrations are approved
 
 Session security: secure cookies, HTTPS-only, SameSite as approved architecture.
