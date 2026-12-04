@@ -34,6 +34,8 @@ class CommunicationDeliveryRequest extends Model
         'company_id',
         'event_code',
         'channel',
+        'provider_key',
+        'provider_account_ref',
         'template_id',
         'status',
         'dedupe_key',

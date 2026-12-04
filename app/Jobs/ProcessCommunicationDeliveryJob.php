@@ -56,6 +56,8 @@ final class ProcessCommunicationDeliveryJob implements ShouldQueue
                 'delivery_request_id' => $request->id,
                 'attempt_number' => $attemptNumber,
                 'status' => $result->status->value,
+                'provider_key' => $result->providerKey,
+                'provider_account_ref' => $result->providerAccountRef,
                 'provider_reference' => $result->providerReference,
                 'provider_response' => $result->response,
                 'attempted_at' => now(),
@@ -63,6 +65,8 @@ final class ProcessCommunicationDeliveryJob implements ShouldQueue
 
             $request->update([
                 'status' => $result->status->value,
+                'provider_key' => $result->providerKey ?? $request->provider_key,
+                'provider_account_ref' => $result->providerAccountRef ?? $request->provider_account_ref,
                 'completed_at' => $result->status->isTerminal() ? now() : null,
             ]);
 

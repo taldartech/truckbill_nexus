@@ -46,6 +46,8 @@ final class SandboxWhatsAppCommunicationProvider implements CommunicationProvide
             CommunicationDeliveryStatus::Accepted,
             providerReference: 'sandbox-wa:'.Str::uuid()->toString(),
             response: $pdf !== null ? 'template_accepted|attachment:'.$pdf['filename'] : 'template_accepted',
+            providerKey: 'sandbox_whatsapp',
+            providerAccountRef: 'sandbox_whatsapp',
         );
     }
 }

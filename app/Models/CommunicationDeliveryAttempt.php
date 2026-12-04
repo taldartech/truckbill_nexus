@@ -29,6 +29,8 @@ class CommunicationDeliveryAttempt extends Model
         'delivery_request_id',
         'attempt_number',
         'status',
+        'provider_key',
+        'provider_account_ref',
         'provider_reference',
         'provider_response',
         'attempted_at',

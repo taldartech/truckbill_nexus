@@ -39,6 +39,8 @@ final class SandboxSmsCommunicationProvider implements CommunicationProvider
             CommunicationDeliveryStatus::Accepted,
             providerReference: 'sandbox-sms:'.Str::uuid()->toString(),
             response: json_encode(['segments' => 1], JSON_THROW_ON_ERROR),
+            providerKey: 'sandbox_sms',
+            providerAccountRef: 'sandbox_sms',
         );
     }
 }

@@ -12,5 +12,10 @@ final class CommunicationProviderResult
         public readonly CommunicationDeliveryStatus $status,
         public readonly ?string $providerReference = null,
         public readonly ?string $response = null,
+        public readonly ?string $providerKey = null,
+        public readonly ?string $providerAccountRef = null,
+        public readonly ?string $errorCode = null,
+        public readonly bool $transientFailure = false,
+        public readonly bool $ambiguousOutcome = false,
     ) {}
 }

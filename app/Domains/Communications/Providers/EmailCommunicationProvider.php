@@ -52,6 +52,8 @@ final class EmailCommunicationProvider implements CommunicationProvider
             CommunicationDeliveryStatus::Sent,
             providerReference: 'mail:'.sha1($request->id.$to.$subject),
             response: $pdf !== null ? 'accepted|attachment:'.$pdf['filename'] : 'accepted',
+            providerKey: 'email_webhook',
+            providerAccountRef: (string) config('communications.providers.laravel_mail.account_ref', 'default_mailer'),
         );
     }
 }
