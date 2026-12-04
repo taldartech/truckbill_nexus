@@ -26,6 +26,8 @@ final class DocumentParentTypes
 
     public const COMPANY_RECORD = 'company_record';
 
+    public const VEHICLE_DOCUMENT = 'vehicle_document';
+
     /**
      * @return list<string>
      */
@@ -40,6 +42,7 @@ final class DocumentParentTypes
             self::TRIP,
             self::BROKER_DELIVERY,
             self::COMPANY_RECORD,
+            self::VEHICLE_DOCUMENT,
         ];
     }
 

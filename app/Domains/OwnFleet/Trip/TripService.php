@@ -15,6 +15,7 @@ use App\Domains\OwnFleet\Enums\TripTimingPerformance;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
+use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -279,6 +280,13 @@ final class TripService
 
                     $this->assertVehicleHasNoActiveTrip($company, $vehicle->id);
                     $this->assertVehicleOperationalAvailability($company, $branch, $lockedVehicle, $actor, $payload);
+                    app(VehicleDocumentComplianceService::class)->assertOperationalCompliance(
+                        $company,
+                        $branch,
+                        $lockedVehicle,
+                        $actor,
+                        $payload,
+                    );
 
                     $trip = Trip::query()->create([
                         'id' => (string) Str::uuid(),

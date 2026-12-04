@@ -66,6 +66,7 @@ use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
 use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
+use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
 use App\Http\Controllers\Branch\PartloadDeliveryReceiptController;
@@ -848,6 +849,19 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/vehicle-drivers/{vehicle}/assign', [VehicleDriverController::class, 'assign'])->name('branch.vehicle-drivers.assign');
             Route::post('/vehicle-drivers/{vehicle}/remove', [VehicleDriverController::class, 'remove'])->name('branch.vehicle-drivers.remove');
             Route::post('/driver-advances', [DriverAdvanceController::class, 'store'])->name('branch.driver-advances.store');
+        });
+
+        Route::middleware('company.capability:ownfleet.vehicle_documents')->group(function () {
+            Route::get('/fleet/documents', [VehicleDocumentController::class, 'index'])->name('branch.fleet.documents.index');
+            Route::post('/fleet/documents', [VehicleDocumentController::class, 'store'])->name('branch.fleet.documents.store');
+            Route::get('/fleet/documents/{document}/history', [VehicleDocumentController::class, 'history'])->name('branch.fleet.documents.history');
+            Route::post('/fleet/documents/{document}/renew', [VehicleDocumentController::class, 'renew'])->name('branch.fleet.documents.renew');
+            Route::patch('/fleet/documents/{document}/renewal-pending', [VehicleDocumentController::class, 'renewalPending'])->name('branch.fleet.documents.renewal-pending');
+            Route::patch('/fleet/documents/{document}', [VehicleDocumentController::class, 'update'])->name('branch.fleet.documents.update');
+            Route::delete('/fleet/documents/{document}', [VehicleDocumentController::class, 'destroy'])->name('branch.fleet.documents.destroy');
+            Route::post('/fleet/document-types', [VehicleDocumentController::class, 'storeType'])->name('branch.fleet.document-types.store');
+            Route::patch('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'updateType'])->name('branch.fleet.document-types.update');
+            Route::delete('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'destroyType'])->name('branch.fleet.document-types.destroy');
         });
 
         Route::middleware('company.capability:documents')->group(function () {

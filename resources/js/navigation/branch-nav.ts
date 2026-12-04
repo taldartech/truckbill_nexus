@@ -180,6 +180,13 @@ export function buildBranchNavigation(
             }),
     ]);
 
+    const fleetAssets = filterItems([
+        nav.fleet_documents &&
+            item('Vehicle Documents', '/fleet/documents', FileText, {
+                match: ['/fleet/documents'],
+            }),
+    ]);
+
     const accountingItems = nav.accounting
         ? filterItems([
               item('Accounting Dashboard', '/accounting', LayoutDashboard),
@@ -398,6 +405,15 @@ export function buildBranchNavigation(
             label: 'Fleet Management',
             icon: Truck,
             items: fleet,
+        });
+    }
+
+    if (fleetAssets.length > 0) {
+        categories.push({
+            id: 'fleet-assets',
+            label: 'Fleet Assets',
+            icon: FileText,
+            items: fleetAssets,
         });
     }
 

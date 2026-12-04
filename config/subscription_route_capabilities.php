@@ -47,6 +47,7 @@ return [
         'branch.trip-invoices.index' => 'ownfleet.invoices',
         'branch.vehicle-drivers.index' => 'ownfleet.vehicle_drivers',
         'branch.trips.expenses' => 'ownfleet.trip_expenses',
+        'branch.fleet.documents.index' => 'ownfleet.vehicle_documents',
 
         // Partload
         'branch.partload.bilties.index' => 'partload.lr',

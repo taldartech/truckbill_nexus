@@ -51,6 +51,9 @@ use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Domains\OwnFleet\Trip\TripService;
+use App\Domains\OwnFleetAssets\Documents\VehicleDocumentService;
+use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
+use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
@@ -107,9 +110,11 @@ use App\Models\Trip;
 use App\Models\TripInvoice;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\App;
@@ -923,6 +928,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $catalogues,
                 $fromStation,
                 $toStation,
+            );
+            $this->ensurePhase10VehicleDocumentFixtures(
+                $company,
+                $head,
+                $owner,
+                $vehicleHead,
             );
         }
         TenantContextHolder::clear();
@@ -4153,6 +4164,60 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     settlementKey: 'demo_seed:'.$company->id.':'.$channel->value,
                 );
             }
+        }
+    }
+
+    private function ensurePhase10VehicleDocumentFixtures(
+        Company $company,
+        Branch $branch,
+        User $owner,
+        Vehicle $vehicle,
+    ): void {
+        if (VehicleDocument::query()->where('company_id', $company->id)->exists()) {
+            return;
+        }
+
+        $today = CompanyBusinessClock::now($company)->startOfDay();
+        if ((float) ($vehicle->current_odometer_km ?? 0) < 45200.0) {
+            app(VehicleOdometerService::class)->recordReading(
+                $company,
+                $branch,
+                $vehicle,
+                $owner,
+                45200.0,
+                'local_demo_seed',
+            );
+        }
+
+        $types = app(VehicleDocumentTypeService::class)->listForCompany($owner, $company, $branch);
+        $docs = app(VehicleDocumentService::class);
+
+        $rcType = $types->firstWhere('code', 'registration_certificate');
+        if ($rcType !== null) {
+            $docs->register($owner, $company, $branch, [
+                'vehicle_id' => $vehicle->id,
+                'vehicle_document_type_id' => $rcType->id,
+                'document_number' => 'RC-DEMO-MH12-001',
+                'issuing_authority' => 'RTO Pune',
+                'issue_date' => $today->subYears(2)->toDateString(),
+                'remarks' => 'Demo vehicle registration certificate',
+            ]);
+        }
+
+        $insType = $types->firstWhere('code', 'insurance');
+        if ($insType !== null) {
+            $docs->register($owner, $company, $branch, [
+                'vehicle_id' => $vehicle->id,
+                'vehicle_document_type_id' => $insType->id,
+                'document_number' => 'INS-DEMO-2026-01',
+                'issuing_authority' => 'New India Assurance',
+                'issue_date' => $today->subMonths(11)->toDateString(),
+                'effective_date' => $today->subMonths(11)->toDateString(),
+                'expiry_date' => $today->addDays(20)->toDateString(),
+                'document_amount' => '28500.00',
+                'payment_status' => 'na',
+                'remarks' => 'Demo expiring soon policy',
+            ]);
         }
     }
 

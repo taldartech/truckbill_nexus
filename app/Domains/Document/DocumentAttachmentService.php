@@ -232,6 +232,7 @@ final class DocumentAttachmentService
 
         if ($branchContext !== null
             && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
+            && $attachment->parent_type !== DocumentParentTypes::VEHICLE_DOCUMENT
             && $branch->id !== $branchContext->id) {
             throw new DocumentDomainException('Document does not belong to the active branch.');
         }
@@ -262,6 +263,7 @@ final class DocumentAttachmentService
         if ($branchContext !== null
             && $branch !== null
             && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
+            && $attachment->parent_type !== DocumentParentTypes::VEHICLE_DOCUMENT
             && $branch->id !== $branchContext->id) {
             throw new DocumentDomainException('Document does not belong to the active branch.');
         }
@@ -478,6 +480,11 @@ final class DocumentAttachmentService
             DocumentParentTypes::TRIP => $this->operationalParentExists('trips', $company, $branch, $parentId),
             DocumentParentTypes::BROKER_DELIVERY => $this->operationalParentExists('broker_deliveries', $company, $branch, $parentId),
             DocumentParentTypes::COMPANY_RECORD => $parentId === $company->id,
+            DocumentParentTypes::VEHICLE_DOCUMENT => DB::table('vehicle_documents')
+                ->where('company_id', $company->id)
+                ->where('id', $parentId)
+                ->whereNull('deleted_at')
+                ->exists(),
             default => false,
         };
 

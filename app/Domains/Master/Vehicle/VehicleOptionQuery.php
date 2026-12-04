@@ -5,6 +5,7 @@ namespace App\Domains\Master\Vehicle;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Enums\TripStatus;
+use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Trip;
@@ -97,10 +98,17 @@ final class VehicleOptionQuery
 
         $vehicles = $builder->get();
         $lastOdometerMap = $this->lastOdometerByVehicle($company);
+        /** @var list<string> $vehicleIds */
+        $vehicleIds = array_values(array_map('strval', $vehicles->pluck('id')->all()));
+        if ($selectedId !== null && $selectedId !== '' && ! in_array($selectedId, $vehicleIds, true)) {
+            $vehicleIds[] = $selectedId;
+        }
+        $complianceMap = app(VehicleDocumentComplianceService::class)->evaluateForVehicles($company, $vehicleIds);
+
         $options = [];
         $seen = [];
         foreach ($vehicles as $vehicle) {
-            $options[] = $this->optionPayload($vehicle, $withTripEligibility, $busyVehicleMap, $lastOdometerMap);
+            $options[] = $this->optionPayload($vehicle, $withTripEligibility, $busyVehicleMap, $lastOdometerMap, $complianceMap);
             $seen[$vehicle->id] = true;
         }
 
@@ -133,7 +141,7 @@ final class VehicleOptionQuery
                 ->first();
 
             if ($selected !== null) {
-                array_unshift($options, $this->optionPayload($selected, $withTripEligibility, $busyVehicleMap, $lastOdometerMap));
+                array_unshift($options, $this->optionPayload($selected, $withTripEligibility, $busyVehicleMap, $lastOdometerMap, $complianceMap));
             }
         }
 
@@ -175,6 +183,7 @@ final class VehicleOptionQuery
     /**
      * @param  array<string, bool>  $busyVehicleMap
      * @param  array<string, string>  $lastOdometerMap
+     * @param  array<string, array{warnings: list<string>, blocking_issues: list<string>, expiring_count: int, expired_count: int}>  $complianceMap
      * @return array{
      *     id: string,
      *     registration_number: string,
@@ -194,6 +203,10 @@ final class VehicleOptionQuery
      *     last_odometer_km: string|null,
      *     operational_status?: string|null,
      *     operational_status_label?: string|null,
+     *     document_warnings?: list<string>,
+     *     document_blocking_issues?: list<string>,
+     *     document_expiring_count?: int,
+     *     document_expired_count?: int,
      *     has_active_trip?: bool,
      *     selectable?: bool,
      *     ineligible_reason?: string|null
@@ -204,6 +217,7 @@ final class VehicleOptionQuery
         bool $withTripEligibility = false,
         array $busyVehicleMap = [],
         array $lastOdometerMap = [],
+        array $complianceMap = [],
     ): array {
         $ownership = $vehicle->ownership;
         $owner = $vehicle->ownerParty;
@@ -223,6 +237,13 @@ final class VehicleOptionQuery
         $driverLicenseExpiry = is_array($driverAttrs) && filled($driverAttrs['license_expiry'] ?? null)
             ? (string) $driverAttrs['license_expiry']
             : null;
+
+        $compliance = $complianceMap[$vehicle->id] ?? [
+            'warnings' => [],
+            'blocking_issues' => [],
+            'expiring_count' => 0,
+            'expired_count' => 0,
+        ];
 
         $payload = [
             'id' => $vehicle->id,
@@ -245,18 +266,25 @@ final class VehicleOptionQuery
                 : ($lastOdometerMap[$vehicle->id] ?? null),
             'operational_status' => $vehicle->operational_status->value,
             'operational_status_label' => $vehicle->operational_status->label(),
+            'document_warnings' => $compliance['warnings'],
+            'document_blocking_issues' => $compliance['blocking_issues'],
+            'document_expiring_count' => $compliance['expiring_count'],
+            'document_expired_count' => $compliance['expired_count'],
         ];
 
         if ($withTripEligibility) {
             $hasActiveTrip = $ownership === VehicleOwnership::Own && isset($busyVehicleMap[$vehicle->id]);
             $blockingMaintenance = $ownership === VehicleOwnership::Own && $vehicle->isBlockingMaintenance();
+            $blockingDocs = $ownership === VehicleOwnership::Own && $compliance['blocking_issues'] !== [];
             $payload['has_active_trip'] = $hasActiveTrip;
-            $payload['selectable'] = ! $hasActiveTrip && ! $blockingMaintenance;
+            $payload['selectable'] = ! $hasActiveTrip && ! $blockingMaintenance && ! $blockingDocs;
             $payload['ineligible_reason'] = $hasActiveTrip
                 ? 'Vehicle already has an active OwnFleet Trip.'
                 : ($blockingMaintenance
                     ? 'Vehicle is currently '.$vehicle->operational_status->label().'.'
-                    : null);
+                    : ($blockingDocs
+                        ? 'Expired blocking document(s): '.implode('; ', $compliance['blocking_issues'])
+                        : null));
         }
 
         return $payload;

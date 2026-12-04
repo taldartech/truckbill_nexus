@@ -24,6 +24,7 @@ use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
 use App\Domains\OwnFleet\Enums\TripStatus;
+use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
@@ -386,6 +387,23 @@ final class LorryReceiptService
 
         $normalized = $this->normalizePayload($company, $branch, $payload, forUpdate: false, lockedContext: null);
         $this->assertContextEntitled($company, $normalized['workflow_context']);
+
+        if ($normalized['workflow_context'] === LrWorkflowContext::OwnFleet && $normalized['vehicle_id'] !== null) {
+            $selectedVehicle = Vehicle::query()
+                ->where('company_id', $company->id)
+                ->whereKey($normalized['vehicle_id'])
+                ->whereNull('deleted_at')
+                ->first();
+            if ($selectedVehicle !== null) {
+                app(VehicleDocumentComplianceService::class)->assertOperationalCompliance(
+                    $company,
+                    $branch,
+                    $selectedVehicle,
+                    $actor,
+                    $payload,
+                );
+            }
+        }
 
         $lorryReceipt = $this->auditedTransaction->run(function () use ($company, $branch, $actor, $normalized): LorryReceipt {
             return $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $normalized): LorryReceipt {

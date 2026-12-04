@@ -147,6 +147,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'company', 'title' => 'Company Documents', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::VEHICLE_DOCUMENT => new DocumentContext(
+                title: 'Vehicle Document Attachments',
+                allowedTypes: null,
+                sections: [['key' => 'vehicle_document', 'title' => 'Vehicle Document Files', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

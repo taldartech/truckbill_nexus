@@ -154,6 +154,7 @@ final class DocumentParentAccess
             DocumentParentTypes::LORRY_RECEIPT => PermissionCodes::LR_VIEW,
             DocumentParentTypes::TRIP => PermissionCodes::TRIP_VIEW,
             DocumentParentTypes::BROKER_DELIVERY => PermissionCodes::BROKER_DELIVERY_VIEW,
+            DocumentParentTypes::VEHICLE_DOCUMENT => PermissionCodes::FLEET_DOCUMENT_VIEW,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
     }
@@ -164,6 +165,7 @@ final class DocumentParentAccess
             DocumentParentTypes::LORRY_RECEIPT => PermissionCodes::LR_EDIT,
             DocumentParentTypes::TRIP => PermissionCodes::TRIP_EDIT,
             DocumentParentTypes::BROKER_DELIVERY => PermissionCodes::BROKER_DELIVERY_MANAGE,
+            DocumentParentTypes::VEHICLE_DOCUMENT => PermissionCodes::FLEET_DOCUMENT_MANAGE,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
     }
@@ -194,6 +196,7 @@ final class DocumentParentAccess
             DocumentParentTypes::TRIP => CompanyCapabilities::OWNFLEET_TRIPS,
             DocumentParentTypes::BROKER_DELIVERY => CompanyCapabilities::BROKER_DELIVERIES,
             DocumentParentTypes::COMPANY_RECORD => CompanyCapabilities::DOCUMENTS,
+            DocumentParentTypes::VEHICLE_DOCUMENT => CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS,
             default => throw new DocumentDomainException('Unsupported document parent type.'),
         };
 
