@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Domains\Communications\Webhooks;
 
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
+use App\Models\CommunicationProviderConfig;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use JsonException;
 
 /**
@@ -154,6 +156,22 @@ final class CommunicationCallbackAuthenticator
             $secret = trim((string) config('communications.providers.meta_whatsapp.app_secret', ''));
             $accountRef = trim((string) config('communications.providers.meta_whatsapp.phone_number_id', ''));
 
+            if (Schema::hasTable('communication_provider_configs')) {
+                $dbRow = CommunicationProviderConfig::query()
+                    ->where('provider_key', 'meta_whatsapp')
+                    ->where('is_enabled', true)
+                    ->first();
+                if ($dbRow !== null) {
+                    $creds = is_array($dbRow->credentials_encrypted) ? $dbRow->credentials_encrypted : [];
+                    if ($secret === '') {
+                        $secret = trim((string) ($creds['app_secret'] ?? ''));
+                    }
+                    if ($accountRef === '') {
+                        $accountRef = trim((string) ($dbRow->provider_account_ref ?? $creds['phone_number_id'] ?? ''));
+                    }
+                }
+            }
+
             return [
                 'secret' => $secret,
                 'account_ref' => $accountRef !== '' ? $accountRef : null,
@@ -163,6 +181,22 @@ final class CommunicationCallbackAuthenticator
         if ($providerKey === 'http_sms') {
             $secret = trim((string) config('communications.providers.http_sms.webhook_secret', ''));
             $accountRef = trim((string) config('communications.providers.http_sms.account_ref', ''));
+
+            if (Schema::hasTable('communication_provider_configs')) {
+                $dbRow = CommunicationProviderConfig::query()
+                    ->where('provider_key', 'http_sms')
+                    ->where('is_enabled', true)
+                    ->first();
+                if ($dbRow !== null) {
+                    $creds = is_array($dbRow->credentials_encrypted) ? $dbRow->credentials_encrypted : [];
+                    if ($secret === '') {
+                        $secret = trim((string) ($creds['webhook_secret'] ?? ''));
+                    }
+                    if ($accountRef === '') {
+                        $accountRef = trim((string) ($dbRow->provider_account_ref ?? ''));
+                    }
+                }
+            }
 
             return [
                 'secret' => $secret,

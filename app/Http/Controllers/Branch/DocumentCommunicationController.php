@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Communications\CommunicationConsentException;
+use App\Domains\Communications\CommunicationCreditException;
 use App\Domains\Communications\CommunicationDispatchService;
+use App\Domains\Communications\CommunicationProviderUnavailableException;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Print\DocumentPrintAttachmentService;
@@ -88,7 +91,11 @@ final class DocumentCommunicationController extends Controller
                 creditMicros: $channel->isChargeable() ? 1 : 0,
                 actor: $actor,
             );
-        } catch (\Throwable $exception) {
+        } catch (
+            CommunicationConsentException
+            |CommunicationCreditException
+            |CommunicationProviderUnavailableException $exception
+        ) {
             throw ValidationException::withMessages(['channel' => $exception->getMessage()]);
         }
 

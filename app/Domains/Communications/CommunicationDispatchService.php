@@ -18,6 +18,7 @@ final class CommunicationDispatchService
     public function __construct(
         private readonly CommunicationCreditService $credits,
         private readonly CommunicationConsentService $consent,
+        private readonly CommunicationProviderRegistry $providers = new CommunicationProviderRegistry,
     ) {}
 
     /**
@@ -59,6 +60,13 @@ final class CommunicationDispatchService
             throw new CommunicationConsentException('Recipient consent is required for this channel.');
         }
 
+        $availability = $this->providers->channelAvailability($channel);
+        if (! $availability['available']) {
+            throw new CommunicationProviderUnavailableException(
+                $availability['reason'] ?? 'Communication channel is unavailable in this environment.',
+            );
+        }
+
         return DB::transaction(function () use (
             $company,
             $eventCode,
@@ -69,7 +77,9 @@ final class CommunicationDispatchService
             $normalizedDedupe,
             $creditMicros,
             $actor,
+            $availability,
         ): CommunicationDeliveryRequest {
+            $requestId = Str::uuid()->toString();
             $reservation = ['reservation_id' => Str::uuid()->toString(), 'reserved_micros' => 0];
 
             if ($channel->isChargeable() && $creditMicros > 0) {
@@ -78,15 +88,17 @@ final class CommunicationDispatchService
                     $channel,
                     $creditMicros,
                     'communication_delivery',
-                    $normalizedDedupe,
+                    $requestId,
                     $actor,
                 );
             }
 
             $request = CommunicationDeliveryRequest::query()->create([
+                'id' => $requestId,
                 'company_id' => $company->id,
                 'event_code' => $eventCode,
                 'channel' => $channel->value,
+                'provider_key' => $availability['provider_key'],
                 'template_id' => $templateId,
                 'status' => CommunicationDeliveryStatus::Queued->value,
                 'dedupe_key' => $normalizedDedupe,

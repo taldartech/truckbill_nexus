@@ -177,6 +177,10 @@ export function buildAdminNavigation(options: {
             item('Templates', '/admin/communication-templates', MessageSquare, [
                 '/admin/communication-templates',
             ]),
+        has('internal.settings.view', 'internal.settings.manage') &&
+            item('Providers', '/admin/communication-providers', MessageSquare, [
+                '/admin/communication-providers',
+            ]),
     ]);
 
     if (communications.length > 0) {

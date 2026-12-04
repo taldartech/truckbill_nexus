@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Document\DocumentParentTypes;
+use App\Http\Controllers\Admin\CommunicationProviderController;
 use App\Http\Controllers\Admin\CommunicationTemplateController;
 use App\Http\Controllers\Admin\CompanyEnquiryWebhookController;
 use App\Http\Controllers\Admin\CompanyLifecycleController;
@@ -1099,6 +1100,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-templates.store');
     Route::put('/admin/communication-templates/{communicationTemplate}', [CommunicationTemplateController::class, 'update'])
         ->name('admin.communication-templates.update');
+    Route::get('/admin/communication-providers', [CommunicationProviderController::class, 'index'])
+        ->name('admin.communication-providers.index');
+    Route::put('/admin/communication-providers/{providerKey}', [CommunicationProviderController::class, 'update'])
+        ->name('admin.communication-providers.update');
+    Route::post('/admin/communication-providers/{providerKey}/health', [CommunicationProviderController::class, 'checkHealth'])
+        ->name('admin.communication-providers.health');
     Route::post('/admin/gst-rates', [GstRateController::class, 'store'])
         ->name('admin.gst-rates.store');
     Route::post('/admin/gst-rates/{rate}/deactivate', [GstRateController::class, 'deactivate'])
