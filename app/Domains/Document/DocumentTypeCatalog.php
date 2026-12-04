@@ -159,6 +159,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'inventory_purchase', 'title' => 'Supplier Invoices & Receipts', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::TYRE_ASSET => new DocumentContext(
+                title: 'Tyre Lifecycle & Disposal Documents',
+                allowedTypes: null,
+                sections: [['key' => 'tyre_asset', 'title' => 'Tyre Warranty & Disposal Evidence', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

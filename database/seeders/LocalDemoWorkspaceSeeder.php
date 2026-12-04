@@ -59,6 +59,7 @@ use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
 use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
+use App\Domains\OwnFleetAssets\Tyres\TyreService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
@@ -116,6 +117,7 @@ use App\Models\SubscriptionPromoCode;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
 use App\Models\TripInvoice;
+use App\Models\Tyre;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
@@ -4330,6 +4332,76 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     ],
                 ]);
             }
+        }
+
+        if (! Tyre::query()->where('company_id', $company->id)->exists()) {
+            $tyrePart = SparePart::query()->where('company_id', $company->id)->where('part_code', 'TYR-1000R20')->first()
+                ?? $partService->create($owner, $company, $head, [
+                    'part_code' => 'TYR-1000R20',
+                    'name' => 'MRF Steel Muscle 10.00R20 Radial Tyre',
+                    'category_name' => 'Tyres',
+                    'part_classification' => SparePartClassification::Tyre->value,
+                    'manufacturer' => 'MRF',
+                    'manufacturer_part_number' => 'SM-1000R20',
+                    'unit_of_measurement' => 'piece',
+                    'allows_fractional_qty' => false,
+                    'hsn_code' => '40112010',
+                    'gst_rate_percent' => '28',
+                    'reorder_level' => '2',
+                    'minimum_stock' => '1',
+                    'storage_location' => 'Tyre-Bay-1',
+                ]);
+
+            $tyreService = app(TyreService::class);
+            $tyreOne = $tyreService->registerTyre($owner, $company, $head, [
+                'serial_number' => 'MRF-DEMO-1001',
+                'spare_part_id' => $tyrePart->id,
+                'store_id' => $mainStore->id,
+                'record_store_receipt' => true,
+                'brand' => 'MRF',
+                'model' => 'Steel Muscle',
+                'size' => '10.00R20',
+                'tyre_type' => 'Radial',
+                'purchase_date' => $today,
+                'purchase_cost' => '22500.00',
+                'expected_life_km' => '80000',
+                'initial_tread_depth_mm' => '16.5',
+            ]);
+
+            $ownVehicle = Vehicle::query()
+                ->where('company_id', $company->id)
+                ->where('ownership', VehicleOwnership::Own->value)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->orderBy('registration_number')
+                ->first();
+
+            if ($ownVehicle !== null) {
+                $positions = $tyreService->positionsForVehicle($ownVehicle);
+                $firstPosition = $positions[0]['position_key'] ?? 'FL';
+                $tyreService->install($owner, $company, $head, $tyreOne, $ownVehicle, $firstPosition, [
+                    'installed_at' => $today,
+                    'odometer_km' => '120000',
+                    'condition' => 'New',
+                    'tread_depth_mm' => '16.5',
+                    'remarks' => 'Initial demo tyre fitment',
+                ]);
+            }
+
+            $tyreService->registerTyre($owner, $company, $head, [
+                'serial_number' => 'MRF-DEMO-1002',
+                'spare_part_id' => $tyrePart->id,
+                'store_id' => $mainStore->id,
+                'record_store_receipt' => true,
+                'brand' => 'MRF',
+                'model' => 'Steel Muscle',
+                'size' => '10.00R20',
+                'tyre_type' => 'Radial',
+                'purchase_date' => $today,
+                'purchase_cost' => '22500.00',
+                'expected_life_km' => '80000',
+                'initial_tread_depth_mm' => '16.5',
+            ]);
         }
     }
 

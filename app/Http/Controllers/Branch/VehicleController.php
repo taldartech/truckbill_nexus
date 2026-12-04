@@ -14,7 +14,11 @@ use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Master\Vehicle\VehicleService;
 use App\Domains\OwnFleet\Driver\VehicleDriverAssignmentService;
+use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
+use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
+use App\Domains\OwnFleetAssets\Vehicles\VehicleAssetWorkspaceService;
 use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
@@ -318,6 +322,7 @@ class VehicleController extends Controller
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($vehicle),
+            'assetWorkspace' => app(VehicleAssetWorkspaceService::class)->buildForVehicle($actor, $company, $branch, $vehicle),
             'driverManagement' => $canViewDrivers ? [
                 'can_manage' => $canManageDrivers,
                 'can_create_party' => $this->capabilities->allowsMutate($company, CompanyCapabilities::MASTERS_PARTIES)
@@ -610,6 +615,43 @@ class VehicleController extends Controller
                 abort(403, $this->capabilities->denyMessage($company, $cap));
             }
         }
+    }
+
+    public function updateOdometer(Request $request, Vehicle $vehicle, Company $company, Branch $branch): RedirectResponse
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertVehicle($company, $branch, $vehicle);
+
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        $fleetAccess = app(FleetAssetAccess::class);
+        $allowed = $permissions['can_edit']
+            || $fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_TYRE_MANAGE)
+            || $fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_MAINTENANCE_COMPLETE);
+
+        if (! $allowed) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'odometer_km' => ['required', 'numeric', 'min:0'],
+            'is_meter_correction' => ['sometimes', 'boolean'],
+            'remark' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        app(VehicleOdometerService::class)->recordReading(
+            company: $company,
+            branch: $branch,
+            vehicle: $vehicle,
+            actor: $actor,
+            odometerKm: $data['odometer_km'],
+            eventType: ($data['is_meter_correction'] ?? false) ? 'meter_correction' : 'manual_reading',
+            sourceType: Vehicle::class,
+            sourceId: $vehicle->id,
+            isMeterCorrection: (bool) ($data['is_meter_correction'] ?? false),
+            remark: $data['remark'] ?? 'Manual odometer update',
+        );
+
+        return back()->with('success', "Vehicle odometer updated to {$data['odometer_km']} km.");
     }
 
     private function assertVehicle(Company $company, Branch $branch, Vehicle $vehicle): void

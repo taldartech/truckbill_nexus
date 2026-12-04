@@ -66,12 +66,14 @@ use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
 use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
+use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
 use App\Http\Controllers\Branch\OwnFleetAssets\SparePartController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockAdjustmentController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockRegisterController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockTransferController;
+use App\Http\Controllers\Branch\OwnFleetAssets\TyreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
@@ -784,6 +786,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->middleware('company.capability:masters.vehicles,mutate')
                 ->name('branch.vehicles.edit');
             Route::patch('/vehicles/{vehicle}', [VehicleController::class, 'update'])->name('branch.vehicles.update');
+            Route::post('/vehicles/{vehicle}/odometer', [VehicleController::class, 'updateOdometer'])->name('branch.vehicles.odometer.store');
             Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->name('branch.vehicles.destroy');
         });
 
@@ -868,6 +871,28 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/fleet/document-types', [VehicleDocumentController::class, 'storeType'])->name('branch.fleet.document-types.store');
             Route::patch('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'updateType'])->name('branch.fleet.document-types.update');
             Route::delete('/fleet/document-types/{documentType}', [VehicleDocumentController::class, 'destroyType'])->name('branch.fleet.document-types.destroy');
+        });
+
+        Route::middleware('company.capability:ownfleet.tyres')->group(function () {
+            Route::get('/fleet/tyres', [TyreController::class, 'index'])->name('branch.fleet.tyres.index');
+            Route::post('/fleet/tyres', [TyreController::class, 'store'])->name('branch.fleet.tyres.store');
+            Route::post('/fleet/tyres/install', [TyreController::class, 'install'])->name('branch.fleet.tyres.install');
+            Route::post('/fleet/tyres/replace', [TyreController::class, 'replace'])->name('branch.fleet.tyres.replace');
+            Route::post('/fleet/tyres/rotate', [TyreController::class, 'rotate'])->name('branch.fleet.tyres.rotate');
+            Route::post('/fleet/tyres/{tyre}/remove', [TyreController::class, 'remove'])->name('branch.fleet.tyres.remove');
+            Route::post('/fleet/tyres/{tyre}/transfer', [TyreController::class, 'transfer'])->name('branch.fleet.tyres.transfer');
+            Route::post('/fleet/tyres/{tyre}/retread', [TyreController::class, 'sendRetread'])->name('branch.fleet.tyres.retread');
+            Route::post('/fleet/tyres/retreads/{retread}/receive', [TyreController::class, 'receiveRetread'])->name('branch.fleet.tyres.retreads.receive');
+            Route::post('/fleet/tyres/{tyre}/repair', [TyreController::class, 'repair'])->name('branch.fleet.tyres.repair');
+            Route::post('/fleet/tyres/{tyre}/warranty', [TyreController::class, 'submitWarranty'])->name('branch.fleet.tyres.warranty.store');
+            Route::post('/fleet/tyres/warranty/{claim}/resolve', [TyreController::class, 'resolveWarranty'])->name('branch.fleet.tyres.warranty.resolve');
+            Route::post('/fleet/tyres/{tyre}/dispose', [TyreController::class, 'dispose'])->name('branch.fleet.tyres.dispose');
+            Route::post('/fleet/tyres/catalogues', [TyreController::class, 'storeCatalogue'])->name('branch.fleet.tyres.catalogues.store');
+            Route::patch('/fleet/tyres/catalogues/{catalogue}', [TyreController::class, 'toggleCatalogue'])->name('branch.fleet.tyres.catalogues.toggle');
+        });
+
+        Route::middleware('company.capability:ownfleet.lr')->group(function () {
+            Route::get('/fleet/asset-history', [FleetAssetHistoryController::class, 'index'])->name('branch.fleet.asset-history.index');
         });
 
         Route::middleware('company.capability:ownfleet.inventory')->group(function () {

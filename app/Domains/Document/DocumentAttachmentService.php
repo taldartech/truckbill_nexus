@@ -232,7 +232,7 @@ final class DocumentAttachmentService
 
         if ($branchContext !== null
             && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
-            && ! in_array($attachment->parent_type, [DocumentParentTypes::VEHICLE_DOCUMENT, DocumentParentTypes::INVENTORY_PURCHASE], true)
+            && ! in_array($attachment->parent_type, [DocumentParentTypes::VEHICLE_DOCUMENT, DocumentParentTypes::INVENTORY_PURCHASE, DocumentParentTypes::TYRE_ASSET], true)
             && $branch->id !== $branchContext->id) {
             throw new DocumentDomainException('Document does not belong to the active branch.');
         }
@@ -263,7 +263,7 @@ final class DocumentAttachmentService
         if ($branchContext !== null
             && $branch !== null
             && ! DocumentParentTypes::isMasterParent($attachment->parent_type)
-            && ! in_array($attachment->parent_type, [DocumentParentTypes::VEHICLE_DOCUMENT, DocumentParentTypes::INVENTORY_PURCHASE], true)
+            && ! in_array($attachment->parent_type, [DocumentParentTypes::VEHICLE_DOCUMENT, DocumentParentTypes::INVENTORY_PURCHASE, DocumentParentTypes::TYRE_ASSET], true)
             && $branch->id !== $branchContext->id) {
             throw new DocumentDomainException('Document does not belong to the active branch.');
         }
@@ -486,6 +486,11 @@ final class DocumentAttachmentService
                 ->whereNull('deleted_at')
                 ->exists(),
             DocumentParentTypes::INVENTORY_PURCHASE => DB::table('inventory_purchases')
+                ->where('company_id', $company->id)
+                ->where('id', $parentId)
+                ->whereNull('deleted_at')
+                ->exists(),
+            DocumentParentTypes::TYRE_ASSET => DB::table('tyres')
                 ->where('company_id', $company->id)
                 ->where('id', $parentId)
                 ->whereNull('deleted_at')

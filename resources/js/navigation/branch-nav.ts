@@ -2,9 +2,11 @@ import {
     BookOpen,
     ClipboardList,
     CreditCard,
+    Disc,
     FileSearch,
     FileText,
     Fuel,
+    History,
     Landmark,
     LayoutDashboard,
     MapPin,
@@ -184,6 +186,14 @@ export function buildBranchNavigation(
         nav.fleet_documents &&
             item('Vehicle Documents', '/fleet/documents', FileText, {
                 match: ['/fleet/documents'],
+            }),
+        nav.fleet_tyres &&
+            item('Tyres', '/fleet/tyres', Disc, {
+                match: ['/fleet/tyres'],
+            }),
+        nav.fleet_asset_history &&
+            item('Asset History', '/fleet/asset-history', History, {
+                match: ['/fleet/asset-history'],
             }),
     ]);
 
