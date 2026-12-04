@@ -192,6 +192,8 @@ final class VehicleOptionQuery
      *     default_mileage_km_per_liter: string|null,
      *     fuel_tank_capacity_ltr: string|null,
      *     last_odometer_km: string|null,
+     *     operational_status?: string|null,
+     *     operational_status_label?: string|null,
      *     has_active_trip?: bool,
      *     selectable?: bool,
      *     ineligible_reason?: string|null
@@ -238,14 +240,23 @@ final class VehicleOptionQuery
             'capacity_mt' => $vehicle->capacity_mt !== null ? (string) $vehicle->capacity_mt : null,
             'default_mileage_km_per_liter' => $vehicle->default_mileage_km_per_liter !== null ? (string) $vehicle->default_mileage_km_per_liter : null,
             'fuel_tank_capacity_ltr' => $vehicle->fuel_tank_capacity_ltr !== null ? (string) $vehicle->fuel_tank_capacity_ltr : null,
-            'last_odometer_km' => $lastOdometerMap[$vehicle->id] ?? null,
+            'last_odometer_km' => $vehicle->current_odometer_km !== null
+                ? (string) $vehicle->current_odometer_km
+                : ($lastOdometerMap[$vehicle->id] ?? null),
+            'operational_status' => $vehicle->operational_status->value,
+            'operational_status_label' => $vehicle->operational_status->label(),
         ];
 
         if ($withTripEligibility) {
             $hasActiveTrip = $ownership === VehicleOwnership::Own && isset($busyVehicleMap[$vehicle->id]);
+            $blockingMaintenance = $ownership === VehicleOwnership::Own && $vehicle->isBlockingMaintenance();
             $payload['has_active_trip'] = $hasActiveTrip;
-            $payload['selectable'] = ! $hasActiveTrip;
-            $payload['ineligible_reason'] = $hasActiveTrip ? 'Vehicle already has an active OwnFleet Trip.' : null;
+            $payload['selectable'] = ! $hasActiveTrip && ! $blockingMaintenance;
+            $payload['ineligible_reason'] = $hasActiveTrip
+                ? 'Vehicle already has an active OwnFleet Trip.'
+                : ($blockingMaintenance
+                    ? 'Vehicle is currently '.$vehicle->operational_status->label().'.'
+                    : null);
         }
 
         return $payload;

@@ -132,9 +132,20 @@ final class CoreModuleEntitlementResolver
             return array_values(array_intersect($rawCodes, $eligible));
         }
 
-        if ($this->trialGrantsAllCoreModules($company, $decision)
-            && ((new LifecyclePolicyService)->trialIncludeAccounting())) {
-            return ['accounting'];
+        if ($this->trialGrantsAllCoreModules($company, $decision)) {
+            $trialAddons = [
+                'vehicle_documents',
+                'tyre',
+                'battery',
+                'vehicle_maintenance',
+                'spare_parts_store',
+                'workshop_job_cards',
+            ];
+            if ((new LifecyclePolicyService)->trialIncludeAccounting()) {
+                $trialAddons[] = 'accounting';
+            }
+
+            return $trialAddons;
         }
 
         return [];
@@ -192,8 +203,11 @@ final class CoreModuleEntitlementResolver
 
         $active = $this->activeAddonCodes($company);
         $historical = $this->addonCodesFromSubscription($company, ['active', 'cancelled'], requireActivated: true);
+        $trialHistorical = $historical === [] && CompanySubscriptionTrial::query()->where('company_id', $company->id)->exists()
+            ? ['vehicle_documents', 'tyre', 'battery', 'vehicle_maintenance', 'spare_parts_store', 'workshop_job_cards']
+            : [];
 
-        return array_values(array_unique([...$active, ...$historical]));
+        return array_values(array_unique([...$active, ...$historical, ...$trialHistorical]));
     }
 
     public function isEntitled(Company $company, SubscriptionModule|LrWorkflowContext $module): bool

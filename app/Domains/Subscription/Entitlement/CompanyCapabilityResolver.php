@@ -168,6 +168,24 @@ final class CompanyCapabilityResolver
             || $this->hasHistoricalAccountingVouchers($company)
         );
 
+        $hasVehicleDocuments = $mutationsAllowed && $hasOwnFleet && in_array('vehicle_documents', $activeAddons, true);
+        $hasVehicleDocumentsRead = $hasOwnFleetRead && (in_array('vehicle_documents', $historicalAddons, true) || $hasVehicleDocuments);
+
+        $hasTyres = $mutationsAllowed && $hasOwnFleet && in_array('tyre', $activeAddons, true);
+        $hasTyresRead = $hasOwnFleetRead && (in_array('tyre', $historicalAddons, true) || $hasTyres);
+
+        $hasBatteries = $mutationsAllowed && $hasOwnFleet && in_array('battery', $activeAddons, true);
+        $hasBatteriesRead = $hasOwnFleetRead && (in_array('battery', $historicalAddons, true) || $hasBatteries);
+
+        $hasMaintenance = $mutationsAllowed && $hasOwnFleet && in_array('vehicle_maintenance', $activeAddons, true);
+        $hasMaintenanceRead = $hasOwnFleetRead && (in_array('vehicle_maintenance', $historicalAddons, true) || $hasMaintenance);
+
+        $hasInventory = $mutationsAllowed && $hasOwnFleet && in_array('spare_parts_store', $activeAddons, true);
+        $hasInventoryRead = $hasOwnFleetRead && (in_array('spare_parts_store', $historicalAddons, true) || $hasInventory);
+
+        $hasWorkshopJobCards = $mutationsAllowed && $hasOwnFleet && in_array('workshop_job_cards', $activeAddons, true);
+        $hasWorkshopJobCardsRead = $hasOwnFleetRead && (in_array('workshop_job_cards', $historicalAddons, true) || $hasWorkshopJobCards);
+
         $isReadOnlyLifecycle = in_array($decision['status'], [
             SubscriptionLifecycleStatus::PaidGrace,
             SubscriptionLifecycleStatus::Restricted,
@@ -196,6 +214,12 @@ final class CompanyCapabilityResolver
             CompanyCapabilities::OWNFLEET_TRUCK_TYPES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TYRE_LAYOUTS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_EXPENSE_CATEGORIES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
+            CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS => ['read' => $hasVehicleDocumentsRead, 'mutate' => $hasVehicleDocuments],
+            CompanyCapabilities::OWNFLEET_TYRES => ['read' => $hasTyresRead, 'mutate' => $hasTyres],
+            CompanyCapabilities::OWNFLEET_BATTERIES => ['read' => $hasBatteriesRead, 'mutate' => $hasBatteries],
+            CompanyCapabilities::OWNFLEET_MAINTENANCE => ['read' => $hasMaintenanceRead, 'mutate' => $hasMaintenance],
+            CompanyCapabilities::OWNFLEET_INVENTORY => ['read' => $hasInventoryRead, 'mutate' => $hasInventory],
+            CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS => ['read' => $hasWorkshopJobCardsRead, 'mutate' => $hasWorkshopJobCards],
 
             // Partload
             CompanyCapabilities::PARTLOAD_LR => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
@@ -470,6 +494,54 @@ final class CompanyCapabilityResolver
             'masters_document_types' => $capRead(CompanyCapabilities::MASTERS_DOCUMENT_TYPES) && $perm(PermissionCodes::PLATFORM_VIEW),
             'masters_expense_categories' => $capRead(CompanyCapabilities::OWNFLEET_EXPENSE_CATEGORIES) && $perm(PermissionCodes::PLATFORM_VIEW),
             'masters_package_types' => $capRead(CompanyCapabilities::MASTERS_PACKAGE_TYPES) && $perm(PermissionCodes::PLATFORM_VIEW),
+
+            // Phase 10 OwnFleet Assets, Maintenance, Workshop & Inventory navigation
+            'fleet_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::FLEET_DOCUMENT_VIEW),
+            'fleet_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::FLEET_TYRE_VIEW),
+            'fleet_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::FLEET_BATTERY_VIEW),
+            'fleet_asset_history' => (
+                $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS)
+                || $capRead(CompanyCapabilities::OWNFLEET_TYRES)
+                || $capRead(CompanyCapabilities::OWNFLEET_BATTERIES)
+                || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE)
+            ) && (
+                $perm(PermissionCodes::FLEET_DOCUMENT_VIEW)
+                || $perm(PermissionCodes::FLEET_TYRE_VIEW)
+                || $perm(PermissionCodes::FLEET_BATTERY_VIEW)
+                || $perm(PermissionCodes::FLEET_MAINTENANCE_VIEW)
+            ),
+            'fleet_maintenance' => $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE) && $perm(PermissionCodes::FLEET_MAINTENANCE_VIEW),
+            'fleet_service_schedules' => $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE) && $perm(PermissionCodes::FLEET_MAINTENANCE_VIEW),
+            'fleet_job_cards' => $capRead(CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS)
+                && ($perm(PermissionCodes::FLEET_MAINTENANCE_VIEW) || $perm(PermissionCodes::FLEET_JOB_CARD_CREATE) || $perm(PermissionCodes::FLEET_JOB_CARD_MANAGE)),
+            'fleet_workshops' => ($capRead(CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS) || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE))
+                && ($perm(PermissionCodes::FLEET_MAINTENANCE_VIEW) || $perm(PermissionCodes::FLEET_JOB_CARD_MANAGE)),
+            'fleet_spare_parts' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::FLEET_INVENTORY_VIEW),
+            'fleet_stores' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::FLEET_INVENTORY_VIEW),
+            'fleet_purchases' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
+                && ($perm(PermissionCodes::FLEET_INVENTORY_VIEW) || $perm(PermissionCodes::FLEET_INVENTORY_PURCHASE)),
+            'fleet_stock_register' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::FLEET_INVENTORY_VIEW),
+            'fleet_stock_transfers' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
+                && ($perm(PermissionCodes::FLEET_INVENTORY_VIEW) || $perm(PermissionCodes::FLEET_INVENTORY_TRANSFER)),
+            'fleet_stock_adjustments' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
+                && ($perm(PermissionCodes::FLEET_INVENTORY_VIEW) || $perm(PermissionCodes::FLEET_INVENTORY_ADJUST)),
+            'fleet_reports' => (
+                $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS)
+                || $capRead(CompanyCapabilities::OWNFLEET_TYRES)
+                || $capRead(CompanyCapabilities::OWNFLEET_BATTERIES)
+                || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE)
+                || $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
+            ) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_maintenance' => ($capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE) || $capRead(CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS))
+                && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_vehicle_costs' => $capRead(CompanyCapabilities::OWNFLEET_LR)
+                && $perm(PermissionCodes::FLEET_REPORT_VIEW)
+                && $perm(PermissionCodes::FLEET_EXPENSE_VIEW)
+                && $perm(PermissionCodes::PLATFORM_VIEW_FREIGHT),
+            'fleet_report_inventory' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
         ];
     }
 

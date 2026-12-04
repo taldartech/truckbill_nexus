@@ -43,6 +43,19 @@ final class CompanyCapabilities
 
     public const OWNFLEET_EXPENSE_CATEGORIES = 'ownfleet.expense_categories';
 
+    // OwnFleet Asset Management, Maintenance, Workshop & Inventory (Phase 10)
+    public const OWNFLEET_VEHICLE_DOCUMENTS = 'ownfleet.vehicle_documents';
+
+    public const OWNFLEET_TYRES = 'ownfleet.tyres';
+
+    public const OWNFLEET_BATTERIES = 'ownfleet.batteries';
+
+    public const OWNFLEET_MAINTENANCE = 'ownfleet.maintenance';
+
+    public const OWNFLEET_INVENTORY = 'ownfleet.inventory';
+
+    public const OWNFLEET_WORKSHOP_JOB_CARDS = 'ownfleet.workshop_job_cards';
+
     // Partload module capabilities
     public const PARTLOAD_LR = 'partload.lr';
 
@@ -119,6 +132,12 @@ final class CompanyCapabilities
             self::OWNFLEET_TRUCK_TYPES,
             self::OWNFLEET_TYRE_LAYOUTS,
             self::OWNFLEET_EXPENSE_CATEGORIES,
+            self::OWNFLEET_VEHICLE_DOCUMENTS,
+            self::OWNFLEET_TYRES,
+            self::OWNFLEET_BATTERIES,
+            self::OWNFLEET_MAINTENANCE,
+            self::OWNFLEET_INVENTORY,
+            self::OWNFLEET_WORKSHOP_JOB_CARDS,
             self::PARTLOAD_LR,
             self::PARTLOAD_PENDING_LOADING,
             self::PARTLOAD_IN_TRANSIT,

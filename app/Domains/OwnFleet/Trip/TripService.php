@@ -15,6 +15,7 @@ use App\Domains\OwnFleet\Enums\TripTimingPerformance;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
+use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
@@ -258,7 +259,7 @@ final class TripService
                         ->lockForUpdate()
                         ->firstOrFail();
 
-                    Vehicle::query()
+                    $lockedVehicle = Vehicle::query()
                         ->where('company_id', $company->id)
                         ->whereKey($vehicle->id)
                         ->whereNull('deleted_at')
@@ -277,6 +278,7 @@ final class TripService
                     }
 
                     $this->assertVehicleHasNoActiveTrip($company, $vehicle->id);
+                    $this->assertVehicleOperationalAvailability($company, $branch, $lockedVehicle, $actor, $payload);
 
                     $trip = Trip::query()->create([
                         'id' => (string) Str::uuid(),
@@ -562,6 +564,17 @@ final class TripService
                 );
 
                 $fresh = $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                if ($fresh->vehicle !== null) {
+                    app(VehicleOdometerService::class)->syncFromTripIfHigher(
+                        $company,
+                        $branch,
+                        $fresh->vehicle,
+                        $actor,
+                        $starting,
+                        'trip_dispatch',
+                        $fresh,
+                    );
+                }
                 app(OperationalNotificationBridge::class)->ownFleetTripStarted($company, $branch, $fresh, $actor);
 
                 return $fresh;
@@ -655,6 +668,17 @@ final class TripService
                 );
 
                 $fresh = $locked->fresh(['lorryReceipt', 'vehicle', 'driver']) ?? $locked;
+                if ($fresh->vehicle !== null) {
+                    app(VehicleOdometerService::class)->syncFromTripIfHigher(
+                        $company,
+                        $branch,
+                        $fresh->vehicle,
+                        $actor,
+                        $ending,
+                        'trip_completion',
+                        $fresh,
+                    );
+                }
                 app(OperationalNotificationBridge::class)->ownFleetTripCompleted(
                     $company,
                     $branch,
@@ -897,6 +921,51 @@ final class TripService
                 'vehicle_id' => 'This Own vehicle already has an active Trip (Pending or In Progress).',
             ]);
         }
+    }
+
+    /**
+     * Prevent new Trip allocation for vehicles under blocking maintenance/breakdown unless
+     * explicitly authorized and audited (§51).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertVehicleOperationalAvailability(
+        Company $company,
+        Branch $branch,
+        Vehicle $vehicle,
+        User $actor,
+        array $payload,
+    ): void {
+        if ($vehicle->ownership !== VehicleOwnership::Own || ! $vehicle->isBlockingMaintenance()) {
+            return;
+        }
+
+        $override = filter_var($payload['allow_maintenance_override'] ?? false, FILTER_VALIDATE_BOOL);
+        $canOverride = $this->authorizer->allowsCustomer($actor, PermissionCodes::FLEET_FINANCIAL_APPROVE, $company, $branch)
+            || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS, $company, $branch);
+
+        if (! $override || ! $canOverride) {
+            $statusLabel = $vehicle->operational_status->label();
+            throw ValidationException::withMessages([
+                'vehicle_id' => "Vehicle {$vehicle->registration_number} is currently {$statusLabel} and cannot be allocated to a new Trip.",
+            ]);
+        }
+
+        $remark = trim((string) ($payload['maintenance_override_remark'] ?? ''));
+        if ($remark === '') {
+            throw ValidationException::withMessages([
+                'maintenance_override_remark' => 'An audit remark is required to override blocking vehicle maintenance status.',
+            ]);
+        }
+
+        $this->audit->write(
+            AuditAction::Updated,
+            Vehicle::class,
+            $vehicle->id,
+            remark: 'Audited Trip allocation override while '.$vehicle->operational_status->value.': '.$remark,
+            before: ['operational_status' => $vehicle->operational_status->value],
+            after: ['operational_status' => $vehicle->operational_status->value, 'override_approved' => true],
+        );
     }
 
     /**

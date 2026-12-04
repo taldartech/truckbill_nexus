@@ -63,6 +63,27 @@ export type WorkspaceNavigation = {
     masters_document_types: boolean;
     masters_expense_categories: boolean;
     masters_package_types: boolean;
+    fleet_documents?: boolean;
+    fleet_tyres?: boolean;
+    fleet_batteries?: boolean;
+    fleet_asset_history?: boolean;
+    fleet_maintenance?: boolean;
+    fleet_service_schedules?: boolean;
+    fleet_job_cards?: boolean;
+    fleet_workshops?: boolean;
+    fleet_spare_parts?: boolean;
+    fleet_stores?: boolean;
+    fleet_purchases?: boolean;
+    fleet_stock_register?: boolean;
+    fleet_stock_transfers?: boolean;
+    fleet_stock_adjustments?: boolean;
+    fleet_reports?: boolean;
+    fleet_report_documents?: boolean;
+    fleet_report_tyres?: boolean;
+    fleet_report_batteries?: boolean;
+    fleet_report_maintenance?: boolean;
+    fleet_report_vehicle_costs?: boolean;
+    fleet_report_inventory?: boolean;
 };
 
 export type WorkspaceShare = {

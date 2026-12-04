@@ -66,6 +66,7 @@ use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Models\BankCashAccount;
@@ -689,7 +690,15 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $modules = $companyName === self::COMPANY_A_NAME
             ? ['broker', 'ownfleet', 'partload']
             : ['broker', 'ownfleet'];
-        $addonCodes = $companyName === self::COMPANY_A_NAME ? ['accounting'] : [];
+        $addonCodes = $companyName === self::COMPANY_A_NAME ? [
+            'accounting',
+            'vehicle_documents',
+            'tyre',
+            'battery',
+            'vehicle_maintenance',
+            'spare_parts_store',
+            'workshop_job_cards',
+        ] : [];
         $this->ensureActiveSubscription($contracts, $owner, $company, $modules, $addonCodes);
 
         if ($companyName === self::COMPANY_A_NAME) {
@@ -1009,6 +1018,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::BRANCH_ACCOUNTING_MASTER_MANAGE,
                     PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
                     PermissionCodes::BRANCH_ACCOUNTING_TALLY_EXPORT,
+                    ...PermissionCodes::customerPhase10FleetCatalogue(),
                 ],
             ],
             self::ROLE_OPERATOR => [
@@ -1031,6 +1041,21 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::INVOICE_CREATE,
                     PermissionCodes::PAYMENT_VIEW,
                     PermissionCodes::PAYMENT_CREATE,
+                    PermissionCodes::FLEET_DOCUMENT_VIEW,
+                    PermissionCodes::FLEET_DOCUMENT_MANAGE,
+                    PermissionCodes::FLEET_TYRE_VIEW,
+                    PermissionCodes::FLEET_TYRE_MANAGE,
+                    PermissionCodes::FLEET_BATTERY_VIEW,
+                    PermissionCodes::FLEET_BATTERY_MANAGE,
+                    PermissionCodes::FLEET_MAINTENANCE_VIEW,
+                    PermissionCodes::FLEET_MAINTENANCE_SCHEDULE,
+                    PermissionCodes::FLEET_MAINTENANCE_COMPLETE,
+                    PermissionCodes::FLEET_JOB_CARD_CREATE,
+                    PermissionCodes::FLEET_JOB_CARD_MANAGE,
+                    PermissionCodes::FLEET_INVENTORY_VIEW,
+                    PermissionCodes::FLEET_INVENTORY_ISSUE,
+                    PermissionCodes::FLEET_EXPENSE_VIEW,
+                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
             self::ROLE_VIEWER => [
@@ -1044,6 +1069,13 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::TRIP_VIEW,
                     PermissionCodes::INVOICE_VIEW,
                     PermissionCodes::PAYMENT_VIEW,
+                    PermissionCodes::FLEET_DOCUMENT_VIEW,
+                    PermissionCodes::FLEET_TYRE_VIEW,
+                    PermissionCodes::FLEET_BATTERY_VIEW,
+                    PermissionCodes::FLEET_MAINTENANCE_VIEW,
+                    PermissionCodes::FLEET_INVENTORY_VIEW,
+                    PermissionCodes::FLEET_EXPENSE_VIEW,
+                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
         ];
@@ -1913,18 +1945,45 @@ class LocalDemoWorkspaceSeeder extends Seeder
         array $modules,
         array $addonCodes = [],
     ): void {
-        $hasActive = CompanySubscription::query()
+        $activeSub = CompanySubscription::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
             ->whereNull('deleted_at')
-            ->exists();
-
-        if ($hasActive) {
-            return;
-        }
+            ->first();
 
         $catalogue = app(EffectiveCatalogueResolver::class)->resolveLive();
         if ($catalogue === null) {
+            return;
+        }
+
+        if ($activeSub !== null) {
+            foreach ($addonCodes as $code) {
+                $exists = $activeSub->items()->where('item_type', 'addon')->where('code', $code)->exists();
+                if ($exists) {
+                    continue;
+                }
+                $addon = SubscriptionAddon::query()
+                    ->where('catalogue_version_id', $catalogue->id)
+                    ->where('code', $code)
+                    ->where('is_active', true)
+                    ->first();
+                if ($addon !== null) {
+                    $activeSub->items()->create([
+                        'id' => (string) Str::uuid(),
+                        'item_type' => 'addon',
+                        'addon_id' => $addon->id,
+                        'code' => $addon->code,
+                        'name' => $addon->name,
+                        'quantity' => 1,
+                        'unit_annual_price' => $addon->annual_price,
+                        'parent_mode_snapshot' => $addon->parent_mode,
+                        'required_parent_modules_snapshot' => $addon->required_parent_modules,
+                        'required_parent_addon_codes_snapshot' => $addon->required_parent_addon_codes,
+                    ]);
+                }
+            }
+            CompanyCapabilityResolver::invalidate($company);
+
             return;
         }
 

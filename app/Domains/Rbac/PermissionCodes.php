@@ -193,6 +193,51 @@ final class PermissionCodes
 
     public const BRANCH_ACCOUNTING_TALLY_EXPORT = 'branch.accounting.tally.export';
 
+    // Customer OwnFleet Assets, Maintenance, Workshop & Inventory (Phase 10)
+    public const FLEET_DOCUMENT_VIEW = 'fleet.document.view';
+
+    public const FLEET_DOCUMENT_MANAGE = 'fleet.document.manage';
+
+    public const FLEET_TYRE_VIEW = 'fleet.tyre.view';
+
+    public const FLEET_TYRE_MANAGE = 'fleet.tyre.manage';
+
+    public const FLEET_BATTERY_VIEW = 'fleet.battery.view';
+
+    public const FLEET_BATTERY_MANAGE = 'fleet.battery.manage';
+
+    public const FLEET_MAINTENANCE_VIEW = 'fleet.maintenance.view';
+
+    public const FLEET_MAINTENANCE_SCHEDULE = 'fleet.maintenance.schedule';
+
+    public const FLEET_MAINTENANCE_COMPLETE = 'fleet.maintenance.complete';
+
+    public const FLEET_JOB_CARD_CREATE = 'fleet.job_card.create';
+
+    public const FLEET_JOB_CARD_MANAGE = 'fleet.job_card.manage';
+
+    public const FLEET_SPARE_PART_MANAGE = 'fleet.spare_part.manage';
+
+    public const FLEET_STORE_MANAGE = 'fleet.store.manage';
+
+    public const FLEET_INVENTORY_VIEW = 'fleet.inventory.view';
+
+    public const FLEET_INVENTORY_PURCHASE = 'fleet.inventory.purchase';
+
+    public const FLEET_INVENTORY_ISSUE = 'fleet.inventory.issue';
+
+    public const FLEET_INVENTORY_TRANSFER = 'fleet.inventory.transfer';
+
+    public const FLEET_INVENTORY_ADJUST = 'fleet.inventory.adjust';
+
+    public const FLEET_EXPENSE_VIEW = 'fleet.expense.view';
+
+    public const FLEET_FINANCIAL_APPROVE = 'fleet.financial.approve';
+
+    public const FLEET_REPORT_VIEW = 'fleet.report.view';
+
+    public const FLEET_REPORT_EXPORT = 'fleet.report.export';
+
     // Internal Team Functional Permissions
     public const INTERNAL_CRM_VIEW = 'internal.crm.view';
 
@@ -269,6 +314,7 @@ final class PermissionCodes
             self::customerPhase6Catalogue(),
             self::customerPartloadCatalogue(),
             self::customerAccountingCatalogue(),
+            self::customerPhase10FleetCatalogue(),
         )));
     }
 
@@ -420,6 +466,37 @@ final class PermissionCodes
             self::BRANCH_ACCOUNTING_MASTER_MANAGE,
             self::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
             self::BRANCH_ACCOUNTING_TALLY_EXPORT,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function customerPhase10FleetCatalogue(): array
+    {
+        return [
+            self::FLEET_DOCUMENT_VIEW,
+            self::FLEET_DOCUMENT_MANAGE,
+            self::FLEET_TYRE_VIEW,
+            self::FLEET_TYRE_MANAGE,
+            self::FLEET_BATTERY_VIEW,
+            self::FLEET_BATTERY_MANAGE,
+            self::FLEET_MAINTENANCE_VIEW,
+            self::FLEET_MAINTENANCE_SCHEDULE,
+            self::FLEET_MAINTENANCE_COMPLETE,
+            self::FLEET_JOB_CARD_CREATE,
+            self::FLEET_JOB_CARD_MANAGE,
+            self::FLEET_SPARE_PART_MANAGE,
+            self::FLEET_STORE_MANAGE,
+            self::FLEET_INVENTORY_VIEW,
+            self::FLEET_INVENTORY_PURCHASE,
+            self::FLEET_INVENTORY_ISSUE,
+            self::FLEET_INVENTORY_TRANSFER,
+            self::FLEET_INVENTORY_ADJUST,
+            self::FLEET_EXPENSE_VIEW,
+            self::FLEET_FINANCIAL_APPROVE,
+            self::FLEET_REPORT_VIEW,
+            self::FLEET_REPORT_EXPORT,
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleetAssets\Enums\VehicleOperationalStatus;
 use Database\Factories\VehicleFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,7 +16,9 @@ use Illuminate\Support\Str;
 
 /**
  * @property VehicleOwnership|null $ownership
+ * @property VehicleOperationalStatus $operational_status
  * @property Carbon|null $registration_date
+ * @property Carbon|null $odometer_updated_at
  */
 class Vehicle extends Model
 {
@@ -42,6 +45,10 @@ class Vehicle extends Model
         'default_mileage_km_per_liter',
         'fuel_tank_capacity_ltr',
         'is_active',
+        'operational_status',
+        'current_odometer_km',
+        'odometer_updated_at',
+        'battery_slot_count',
         'ownership',
         'truck_type_id',
         'tyre_layout_id',
@@ -59,6 +66,10 @@ class Vehicle extends Model
             'default_mileage_km_per_liter' => 'decimal:2',
             'fuel_tank_capacity_ltr' => 'decimal:2',
             'ownership' => VehicleOwnership::class,
+            'operational_status' => VehicleOperationalStatus::class,
+            'current_odometer_km' => 'decimal:1',
+            'odometer_updated_at' => 'datetime',
+            'battery_slot_count' => 'integer',
         ];
     }
 
@@ -67,6 +78,9 @@ class Vehicle extends Model
         static::creating(function (self $model): void {
             if (! filled($model->getAttribute('id'))) {
                 $model->setAttribute('id', (string) Str::uuid());
+            }
+            if (! filled($model->getAttribute('operational_status'))) {
+                $model->setAttribute('operational_status', VehicleOperationalStatus::Available->value);
             }
         });
     }
@@ -127,6 +141,19 @@ class Vehicle extends Model
     public function driverAssignments(): HasMany
     {
         return $this->hasMany(VehicleDriverAssignment::class, 'vehicle_id');
+    }
+
+    /**
+     * @return HasMany<VehicleOdometerLog, $this>
+     */
+    public function odometerLogs(): HasMany
+    {
+        return $this->hasMany(VehicleOdometerLog::class, 'vehicle_id');
+    }
+
+    public function isBlockingMaintenance(): bool
+    {
+        return $this->operational_status->blocksNewTripAllocation();
     }
 
     /**
