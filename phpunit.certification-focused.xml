@@ -14,6 +14,15 @@
             <file>tests/Feature/OwnerSubscriptionOverviewCompletenessTest.php</file>
             <file>tests/Feature/OwnerSessionlessUserManagementTest.php</file>
             <file>tests/Feature/CommunicationConsentEnforcementTest.php</file>
+            <file>tests/Feature/Accounting/OperationalAccountingReconciliationStage7Test.php</file>
+            <file>tests/Feature/UnifiedBiltyReconstructionTest.php</file>
+            <file>tests/Feature/CompanyPrd7ProfileTest.php</file>
+            <file>tests/Feature/OwnerBranchAdministrationTest.php</file>
+            <file>tests/Feature/OwnerBranchProfileUpdateTest.php</file>
+            <file>tests/Feature/OwnerGlobalPanelTest.php</file>
+            <file>tests/Feature/Phase2SecurityCertificationTest.php</file>
+            <file>tests/Feature/OwnerGlobalUserCreateTest.php</file>
+            <file>tests/Feature/Phase3FinalEntitlementIntegrationTest.php</file>
         </testsuite>
     </testsuites>
     <php>
