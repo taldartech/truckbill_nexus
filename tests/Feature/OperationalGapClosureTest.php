@@ -145,17 +145,42 @@ test('enquiry lifecycle converts cleanly into broker bilty without duplicate re-
     expect(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(0);
 
     $conversion = app(EnquiryConversionService::class);
-    $preview = $conversion->preview($ctx['company'], $ctx['branch'], $enquiry->fresh());
     $converted = $conversion->convert($ctx['company'], $ctx['branch'], $enquiry->fresh(), $ctx['member'], [
         'workflow_context' => LrWorkflowContext::Broker->value,
-        'vehicle_id' => $marketVehicle->id,
         'idempotency_key' => 'enq-conv-'.$enquiry->id,
-        'vehicles' => collect($preview['suggested_vehicles'])->map(fn (array $v): array => ['goods' => $v['goods']])->all(),
+        'booking_details' => [
+            'billing_customer_party_id' => $customer->id,
+            'consignor_party_id' => $customer->id,
+            'consignee_party_id' => $customer->id,
+            'vehicle_id' => $marketVehicle->id,
+            'goods' => [[
+                'goods_type_id' => $ctx['goodsType']->id,
+                'package_type_id' => $ctx['packageType']->id,
+                'goods_description' => 'Electronics Crates',
+                'package_count' => 12,
+                'actual_weight' => '4500',
+                'charged_weight' => '4500',
+                'freight_rate_type' => 'fixed_amount',
+                'freight_rate' => '24000.00',
+            ]],
+            'lorry_hire_goods_lines' => [[
+                'goods_type_id' => $ctx['goodsType']->id,
+                'goods_description' => 'Agreed transporter hire',
+                'actual_weight' => '4500',
+                'charged_weight' => '4500',
+                'freight_rate_type' => 'fixed_amount',
+                'freight_rate' => '18500.00',
+            ]],
+        ],
     ]);
 
     expect($converted['lorry_receipts'])->toHaveCount(1)
+        ->and($converted['lorry_hires'])->toHaveCount(1)
         ->and($converted['lorry_receipts'][0]->consignor_party_id)->toBe($customer->id)
-        ->and(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(0);
+        ->and((string) $converted['lorry_receipts'][0]->freight_total)->toBe('24000.00')
+        ->and((string) $converted['lorry_hires'][0]->freight_total)->toBe('18500.00')
+        ->and($converted['lorry_hires'][0]->transporter_party_id)->toBe($transporter->id)
+        ->and(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(1);
 });
 
 // Scenario 10: Complete Broker workflow including negative adjustment, voucher settlement, delivery/POD, invoice & receipt.

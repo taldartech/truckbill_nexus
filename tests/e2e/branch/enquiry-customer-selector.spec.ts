@@ -23,7 +23,7 @@ test.describe('Enquiry Customer selector eligibility', () => {
         await expect(
             page.getByText('Customer', { exact: true }).first(),
         ).toBeVisible();
-        await expect(page.getByLabel('Search Customer')).toBeVisible();
+        await expect(page.locator('#customer_party_id-trigger')).toBeVisible();
 
         const customerSelect = page.locator('#customer_party_id');
         await expect(customerSelect).toBeVisible();
