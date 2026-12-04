@@ -51,6 +51,7 @@ use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Domains\OwnFleet\Trip\TripService;
+use App\Domains\OwnFleetAssets\Batteries\BatteryService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
 use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
@@ -79,6 +80,7 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Models\BankCashAccount;
+use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
@@ -4401,6 +4403,85 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'purchase_cost' => '22500.00',
                 'expected_life_km' => '80000',
                 'initial_tread_depth_mm' => '16.5',
+            ]);
+        }
+
+        if (! Battery::query()->where('company_id', $company->id)->exists()) {
+            $batteryPart = SparePart::query()->where('company_id', $company->id)->where('part_code', 'BAT-12V-150AH')->first()
+                ?? $partService->create($owner, $company, $head, [
+                    'part_code' => 'BAT-12V-150AH',
+                    'name' => 'Exide Xpress Heavy Duty 12V 150Ah Battery',
+                    'category_name' => 'Batteries',
+                    'part_classification' => SparePartClassification::Battery->value,
+                    'manufacturer' => 'Exide',
+                    'manufacturer_part_number' => 'EXP-1500',
+                    'unit_of_measurement' => 'piece',
+                    'allows_fractional_qty' => false,
+                    'hsn_code' => '85071000',
+                    'gst_rate_percent' => '28',
+                    'reorder_level' => '2',
+                    'minimum_stock' => '1',
+                    'storage_location' => 'Battery-Rack-1',
+                ]);
+
+            $batteryService = app(BatteryService::class);
+            $batteryOne = $batteryService->registerBattery($owner, $company, $head, [
+                'serial_number' => 'EXD-DEMO-2001',
+                'spare_part_id' => $batteryPart->id,
+                'store_id' => $mainStore->id,
+                'record_store_receipt' => true,
+                'brand' => 'Exide',
+                'model' => 'Xpress 1500',
+                'battery_type' => 'Lead-Acid',
+                'voltage' => '12V',
+                'capacity_ah' => '150Ah',
+                'purchase_date' => $today,
+                'purchase_cost' => '14500.00',
+                'warranty_start_date' => $today,
+                'warranty_expiry_date' => now()->addMonths(24)->toDateString(),
+                'expected_life_months' => 30,
+            ]);
+
+            $ownVehicle = Vehicle::query()
+                ->where('company_id', $company->id)
+                ->where('ownership', VehicleOwnership::Own->value)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->orderBy('registration_number')
+                ->first();
+
+            if ($ownVehicle !== null) {
+                $batteryService->install($owner, $company, $head, $batteryOne, $ownVehicle, 'BAT-1', [
+                    'installed_at' => $today,
+                    'odometer_km' => '120000',
+                    'condition' => 'New',
+                    'remarks' => 'Initial demo battery installation',
+                ]);
+                $batteryService->recordInspection($owner, $company, $head, $batteryOne->fresh() ?? $batteryOne, [
+                    'inspection_date' => $today,
+                    'odometer_km' => '120000',
+                    'voltage_reading' => '12.70',
+                    'condition' => 'Good',
+                    'charging_condition' => 'Alternator Normal',
+                    'next_inspection_date' => now()->addDays(90)->toDateString(),
+                ]);
+            }
+
+            $batteryService->registerBattery($owner, $company, $head, [
+                'serial_number' => 'EXD-DEMO-2002',
+                'spare_part_id' => $batteryPart->id,
+                'store_id' => $mainStore->id,
+                'record_store_receipt' => true,
+                'brand' => 'Exide',
+                'model' => 'Xpress 1500',
+                'battery_type' => 'Lead-Acid',
+                'voltage' => '12V',
+                'capacity_ah' => '150Ah',
+                'purchase_date' => $today,
+                'purchase_cost' => '14500.00',
+                'warranty_start_date' => $today,
+                'warranty_expiry_date' => now()->addMonths(24)->toDateString(),
+                'expected_life_months' => 30,
             ]);
         }
     }

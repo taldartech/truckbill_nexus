@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domains\OwnFleetAssets\Vehicles;
 
+use App\Domains\OwnFleetAssets\Batteries\BatteryService;
 use App\Domains\OwnFleetAssets\Catalogues\FleetAssetCatalogueService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
+use App\Domains\OwnFleetAssets\Enums\BatteryStatus;
 use App\Domains\OwnFleetAssets\Enums\TyreStatus;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
@@ -15,6 +17,9 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\Battery;
+use App\Models\BatteryFitment;
+use App\Models\BatteryLifecycleEvent;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\FleetStore;
@@ -39,6 +44,7 @@ final class VehicleAssetWorkspaceService
         private readonly VehicleOdometerService $odometer = new VehicleOdometerService,
         private readonly VehicleDocumentComplianceService $docCompliance = new VehicleDocumentComplianceService,
         private readonly TyreService $tyres = new TyreService,
+        private readonly BatteryService $batteries = new BatteryService,
         private readonly FleetAssetCatalogueService $catalogues = new FleetAssetCatalogueService,
         private readonly FleetAssetAccess $fleetAccess = new FleetAssetAccess,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
@@ -67,6 +73,10 @@ final class VehicleAssetWorkspaceService
             && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_TYRE_VIEW);
         $canManageTyres = $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TYRES)
             && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_TYRE_MANAGE);
+        $canViewBatteries = $this->capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_BATTERIES)
+            && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_BATTERY_VIEW);
+        $canManageBatteries = $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_BATTERIES)
+            && $this->fleetAccess->hasPermission($actor, $company, $branch, PermissionCodes::FLEET_BATTERY_MANAGE);
 
         $todayCarbon = CarbonImmutable::parse($today);
         $currentOdo = $this->odometer->currentOdometer($vehicle);
@@ -187,7 +197,7 @@ final class VehicleAssetWorkspaceService
                 ])->values()->all()
             : [];
 
-        $stores = $canManageTyres
+        $stores = ($canManageTyres || $canManageBatteries)
             ? FleetStore::query()
                 ->where('company_id', $company->id)
                 ->where('is_active', true)
@@ -201,8 +211,86 @@ final class VehicleAssetWorkspaceService
 
         $tyreCatalogues = $canManageTyres ? $this->catalogues->groupedForDomain($company, 'tyre', true) : [];
 
+        // Battery Slots & Active Fitments
+        $batPositions = $this->batteries->positionsForVehicle($vehicle);
+        $activeBatFitments = $canViewBatteries
+            ? BatteryFitment::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->whereNull('removed_at')
+                ->whereNull('deleted_at')
+                ->with('battery')
+                ->get()
+                ->keyBy('position_key')
+            : collect();
+
+        $batterySlots = [];
+        $batInstalledCount = 0;
+        $totalBatteryInvestment = '0.00';
+
+        foreach ($batPositions as $pos) {
+            /** @var BatteryFitment|null $fit */
+            $fit = $activeBatFitments->get($pos['position_key']);
+            $bat = $fit?->battery;
+            if ($fit !== null && $bat !== null) {
+                $batInstalledCount++;
+                $batAnalytics = $this->batteries->lifecycleAnalytics($bat, $today);
+                $totalBatteryInvestment = bcadd($totalBatteryInvestment, $batAnalytics['total_lifecycle_cost'], 2);
+
+                $batterySlots[] = [
+                    'position_key' => $pos['position_key'],
+                    'label' => $pos['label'],
+                    'occupied' => true,
+                    'fitment' => [
+                        'id' => $fit->id,
+                        'battery_id' => $bat->id,
+                        'internal_number' => $bat->internal_number,
+                        'serial_number' => $bat->serial_number,
+                        'brand' => $bat->brand,
+                        'voltage' => $bat->voltage,
+                        'capacity_ah' => $bat->capacity_ah,
+                        'installed_at' => $fit->installed_at->toDateString(),
+                        'install_odometer_km' => FleetDecimal::scale((string) $fit->install_odometer_km, 1),
+                        'current_condition' => $bat->current_condition,
+                        'warranty_status_label' => $batAnalytics['warranty_status_label'],
+                        'warranty_expiry_date' => $bat->warranty_expiry_date?->toDateString(),
+                    ],
+                ];
+            } else {
+                $batterySlots[] = [
+                    'position_key' => $pos['position_key'],
+                    'label' => $pos['label'],
+                    'occupied' => false,
+                    'fitment' => null,
+                ];
+            }
+        }
+
+        $inStockBatteries = $canManageBatteries
+            ? Battery::query()
+                ->where('company_id', $company->id)
+                ->where('status', BatteryStatus::InStock->value)
+                ->whereNull('deleted_at')
+                ->with('store')
+                ->orderBy('internal_number')
+                ->limit(150)
+                ->get()
+                ->map(static fn (Battery $b): array => [
+                    'id' => $b->id,
+                    'internal_number' => $b->internal_number,
+                    'serial_number' => $b->serial_number,
+                    'brand' => $b->brand,
+                    'voltage' => $b->voltage,
+                    'capacity_ah' => $b->capacity_ah,
+                    'condition' => $b->current_condition,
+                    'store_name' => $b->store !== null ? $b->store->name : 'Unassigned',
+                ])->values()->all()
+            : [];
+
+        $batteryCatalogues = $canManageBatteries ? $this->catalogues->groupedForDomain($company, 'battery', true) : [];
+
         // Chronological Asset Timeline (§14)
-        $timeline = $this->vehicleTimeline($company, $vehicle, $canViewDocs, $canViewTyres, $maySeeAmounts);
+        $timeline = $this->vehicleTimeline($company, $vehicle, $canViewDocs, $canViewTyres, $canViewBatteries, $maySeeAmounts);
 
         return [
             'overview' => [
@@ -223,14 +311,16 @@ final class VehicleAssetWorkspaceService
                     'vacant_count' => count($tyreSlots) - $installedCount,
                 ],
                 'battery_summary' => [
-                    'configured_slots' => (int) $vehicle->battery_slot_count,
-                    'installed_count' => 0,
+                    'configured_slots' => max(1, (int) $vehicle->battery_slot_count),
+                    'installed_count' => $batInstalledCount,
+                    'vacant_count' => count($batterySlots) - $batInstalledCount,
                 ],
                 'open_job_cards_count' => 0,
                 'last_service' => null,
                 'next_service' => null,
                 'maintenance_expense_total' => $this->freightPresentation->presentAmount('0.00', $maySeeAmounts),
                 'tyre_lifecycle_total' => $this->freightPresentation->presentAmount($totalTyreInvestment, $maySeeAmounts),
+                'battery_lifecycle_total' => $this->freightPresentation->presentAmount($totalBatteryInvestment, $maySeeAmounts),
             ],
             'documents' => [
                 'enabled' => $canViewDocs,
@@ -265,6 +355,21 @@ final class VehicleAssetWorkspaceService
                     'rotate' => $canManageTyres ? route('branch.fleet.tyres.rotate', absolute: false) : null,
                 ],
             ],
+            'batteries' => [
+                'enabled' => $canViewBatteries,
+                'can_manage' => $canManageBatteries,
+                'slot_count' => max(1, (int) $vehicle->battery_slot_count),
+                'slots' => $batterySlots,
+                'in_stock_options' => $inStockBatteries,
+                'stores' => $stores,
+                'catalogues' => $batteryCatalogues,
+                'routes' => [
+                    'index' => $canViewBatteries ? route('branch.fleet.batteries.index', ['vehicle_id' => $vehicle->id], absolute: false) : null,
+                    'install' => $canManageBatteries ? route('branch.fleet.batteries.install', absolute: false) : null,
+                    'replace' => $canManageBatteries ? route('branch.fleet.batteries.replace', absolute: false) : null,
+                    'slot_config' => $canManageBatteries ? route('branch.fleet.batteries.vehicle-slots', [$vehicle], absolute: false) : null,
+                ],
+            ],
             'timeline' => $timeline,
             'today' => $today,
             'may_see_amounts' => $maySeeAmounts,
@@ -293,6 +398,7 @@ final class VehicleAssetWorkspaceService
         Vehicle $vehicle,
         bool $includeDocs = true,
         bool $includeTyres = true,
+        bool $includeBatteries = true,
         bool $maySeeAmounts = true,
     ): array {
         $entries = [];
@@ -342,6 +448,30 @@ final class VehicleAssetWorkspaceService
                     'odometer_km' => $ev->odometer_km !== null ? (string) $ev->odometer_km : null,
                     'amount' => $ev->amount !== null ? $this->freightPresentation->presentAmount($ev->amount, $maySeeAmounts) : null,
                     'url' => route('branch.fleet.tyres.index', ['vehicle_id' => $vehicle->id], absolute: false),
+                ];
+            }
+        }
+
+        if ($includeBatteries) {
+            $batEvents = BatteryLifecycleEvent::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicle->id)
+                ->with('battery')
+                ->orderByDesc('event_date')
+                ->orderByDesc('created_at')
+                ->limit(60)
+                ->get();
+
+            foreach ($batEvents as $ev) {
+                $entries[] = [
+                    'id' => 'bat-'.$ev->id,
+                    'category' => 'Battery',
+                    'title' => strtoupper(str_replace('_', ' ', $ev->event_type))." · {$ev->battery->internal_number}",
+                    'description' => $ev->remarks ?? "{$ev->battery->brand} {$ev->battery->voltage} {$ev->battery->capacity_ah}",
+                    'event_date' => $ev->event_date->toDateString(),
+                    'odometer_km' => $ev->odometer_km !== null ? (string) $ev->odometer_km : null,
+                    'amount' => $ev->amount !== null ? $this->freightPresentation->presentAmount($ev->amount, $maySeeAmounts) : null,
+                    'url' => route('branch.fleet.batteries.index', ['vehicle_id' => $vehicle->id], absolute: false),
                 ];
             }
         }

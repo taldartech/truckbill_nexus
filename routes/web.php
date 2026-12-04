@@ -66,6 +66,7 @@ use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
 use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
+use App\Http\Controllers\Branch\OwnFleetAssets\BatteryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
@@ -889,6 +890,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/fleet/tyres/{tyre}/dispose', [TyreController::class, 'dispose'])->name('branch.fleet.tyres.dispose');
             Route::post('/fleet/tyres/catalogues', [TyreController::class, 'storeCatalogue'])->name('branch.fleet.tyres.catalogues.store');
             Route::patch('/fleet/tyres/catalogues/{catalogue}', [TyreController::class, 'toggleCatalogue'])->name('branch.fleet.tyres.catalogues.toggle');
+        });
+
+        Route::middleware('company.capability:ownfleet.batteries')->group(function () {
+            Route::get('/fleet/batteries', [BatteryController::class, 'index'])->name('branch.fleet.batteries.index');
+            Route::post('/fleet/batteries', [BatteryController::class, 'store'])->name('branch.fleet.batteries.store');
+            Route::post('/fleet/batteries/install', [BatteryController::class, 'install'])->name('branch.fleet.batteries.install');
+            Route::post('/fleet/batteries/replace', [BatteryController::class, 'replace'])->name('branch.fleet.batteries.replace');
+            Route::post('/fleet/batteries/{battery}/remove', [BatteryController::class, 'remove'])->name('branch.fleet.batteries.remove');
+            Route::post('/fleet/batteries/{battery}/inspect', [BatteryController::class, 'inspect'])->name('branch.fleet.batteries.inspect');
+            Route::post('/fleet/batteries/{battery}/transfer', [BatteryController::class, 'transfer'])->name('branch.fleet.batteries.transfer');
+            Route::post('/fleet/batteries/{battery}/repair', [BatteryController::class, 'repair'])->name('branch.fleet.batteries.repair');
+            Route::post('/fleet/batteries/{battery}/warranty', [BatteryController::class, 'submitWarranty'])->name('branch.fleet.batteries.warranty.store');
+            Route::post('/fleet/batteries/warranty/{claim}/resolve', [BatteryController::class, 'resolveWarranty'])->name('branch.fleet.batteries.warranty.resolve');
+            Route::post('/fleet/batteries/{battery}/dispose', [BatteryController::class, 'dispose'])->name('branch.fleet.batteries.dispose');
+            Route::patch('/fleet/batteries/vehicles/{vehicle}/slots', [BatteryController::class, 'updateVehicleSlots'])->name('branch.fleet.batteries.vehicle-slots');
+            Route::post('/fleet/batteries/catalogues', [BatteryController::class, 'storeCatalogue'])->name('branch.fleet.batteries.catalogues.store');
+            Route::patch('/fleet/batteries/catalogues/{catalogue}', [BatteryController::class, 'toggleCatalogue'])->name('branch.fleet.batteries.catalogues.toggle');
         });
 
         Route::middleware('company.capability:ownfleet.lr')->group(function () {

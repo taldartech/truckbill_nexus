@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    BatteryCharging,
     Disc,
     FileText,
     Gauge,
@@ -17,6 +18,11 @@ import {
     FbInfoGrid,
     FbInfoItem,
 } from '@/components/fb-detail';
+import {
+    VehicleBatteryPanel,
+    type BatterySlot,
+    type InStockBatteryOption,
+} from '@/components/fleet/vehicle-battery-panel';
 import {
     VehicleTyreLayoutPanel,
     type InStockTyreOption,
@@ -118,10 +124,12 @@ type AssetWorkspace = {
         battery_summary: {
             configured_slots: number;
             installed_count: number;
+            vacant_count?: number;
         };
         open_job_cards_count: number;
         maintenance_expense_total: string | null;
         tyre_lifecycle_total: string | null;
+        battery_lifecycle_total?: string | null;
     };
     documents: {
         enabled: boolean;
@@ -153,6 +161,24 @@ type AssetWorkspace = {
             install: string | null;
             replace: string | null;
             rotate: string | null;
+        };
+    };
+    batteries?: {
+        enabled: boolean;
+        can_manage: boolean;
+        slot_count: number;
+        slots: BatterySlot[];
+        in_stock_options: InStockBatteryOption[];
+        stores: StoreOption[];
+        catalogues: Record<
+            string,
+            Array<{ id: string; name: string; is_active: boolean }>
+        >;
+        routes: {
+            index: string | null;
+            install: string | null;
+            replace: string | null;
+            slot_config: string | null;
         };
     };
     timeline: Array<{
@@ -195,7 +221,12 @@ type Props = {
     };
 };
 
-type WorkspaceTab = 'overview' | 'documents' | 'tyres' | 'timeline';
+type WorkspaceTab =
+    | 'overview'
+    | 'documents'
+    | 'tyres'
+    | 'batteries'
+    | 'timeline';
 
 function humanizeVehicleType(value: string | null): string {
     if (!value) {
@@ -323,6 +354,31 @@ export default function VehicleShow({
                                 )
                             </Button>
                         ) : null}
+                        {assetWorkspace.batteries?.enabled ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    activeTab === 'batteries'
+                                        ? 'primary'
+                                        : 'ghost'
+                                }
+                                onClick={() => setActiveTab('batteries')}
+                            >
+                                <BatteryCharging className="mr-1.5 size-3.5" />
+                                Batteries (
+                                {
+                                    assetWorkspace.overview.battery_summary
+                                        .installed_count
+                                }
+                                /
+                                {
+                                    assetWorkspace.overview.battery_summary
+                                        .configured_slots
+                                }
+                                )
+                            </Button>
+                        ) : null}
                         <Button
                             type="button"
                             size="sm"
@@ -408,7 +464,7 @@ export default function VehicleShow({
                                 </div>
                                 <div className="rounded-lg border border-border bg-card p-3">
                                     <p className="text-xs text-muted-foreground">
-                                        Tyre Fitment Summary
+                                        Tyre &amp; Battery Fitment
                                     </p>
                                     <p className="mt-1 text-sm font-semibold">
                                         {
@@ -420,7 +476,18 @@ export default function VehicleShow({
                                             assetWorkspace.overview.tyre_summary
                                                 .total_slots
                                         }{' '}
-                                        positions fitted
+                                        tyres ·{' '}
+                                        {
+                                            assetWorkspace.overview
+                                                .battery_summary.installed_count
+                                        }{' '}
+                                        /{' '}
+                                        {
+                                            assetWorkspace.overview
+                                                .battery_summary
+                                                .configured_slots
+                                        }{' '}
+                                        batteries
                                     </p>
                                 </div>
                                 <div className="rounded-lg border border-border bg-card p-3">
@@ -856,6 +923,27 @@ export default function VehicleShow({
                         stores={assetWorkspace.tyres.stores}
                         catalogues={assetWorkspace.tyres.catalogues}
                         routes={assetWorkspace.tyres.routes}
+                    />
+                ) : null}
+
+                {activeTab === 'batteries' &&
+                assetWorkspace?.batteries?.enabled ? (
+                    <VehicleBatteryPanel
+                        vehicleId={vehicle.id}
+                        vehicleRegistration={vehicle.registration_number}
+                        currentOdometerKm={
+                            assetWorkspace.overview.current_odometer_km
+                        }
+                        today={today}
+                        canManage={assetWorkspace.batteries.can_manage}
+                        slotCount={assetWorkspace.batteries.slot_count}
+                        slots={assetWorkspace.batteries.slots}
+                        inStockOptions={
+                            assetWorkspace.batteries.in_stock_options
+                        }
+                        stores={assetWorkspace.batteries.stores}
+                        catalogues={assetWorkspace.batteries.catalogues}
+                        routes={assetWorkspace.batteries.routes}
                     />
                 ) : null}
 

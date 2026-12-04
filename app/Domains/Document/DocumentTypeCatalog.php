@@ -165,6 +165,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'tyre_asset', 'title' => 'Tyre Warranty & Disposal Evidence', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::BATTERY_ASSET => new DocumentContext(
+                title: 'Battery Warranty & Disposal Documents',
+                allowedTypes: null,
+                sections: [['key' => 'battery_asset', 'title' => 'Battery Warranty & Disposal Evidence', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

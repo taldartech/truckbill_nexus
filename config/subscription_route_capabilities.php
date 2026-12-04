@@ -49,6 +49,7 @@ return [
         'branch.trips.expenses' => 'ownfleet.trip_expenses',
         'branch.fleet.documents.index' => 'ownfleet.vehicle_documents',
         'branch.fleet.tyres.index' => 'ownfleet.tyres',
+        'branch.fleet.batteries.index' => 'ownfleet.batteries',
         'branch.fleet.asset-history.index' => 'ownfleet.lr',
         'branch.fleet.stores.index' => 'ownfleet.inventory',
         'branch.fleet.spare-parts.index' => 'ownfleet.inventory',

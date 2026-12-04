@@ -1,4 +1,5 @@
 import {
+    BatteryCharging,
     BookOpen,
     ClipboardList,
     CreditCard,
@@ -190,6 +191,10 @@ export function buildBranchNavigation(
         nav.fleet_tyres &&
             item('Tyres', '/fleet/tyres', Disc, {
                 match: ['/fleet/tyres'],
+            }),
+        nav.fleet_batteries &&
+            item('Batteries', '/fleet/batteries', BatteryCharging, {
+                match: ['/fleet/batteries'],
             }),
         nav.fleet_asset_history &&
             item('Asset History', '/fleet/asset-history', History, {

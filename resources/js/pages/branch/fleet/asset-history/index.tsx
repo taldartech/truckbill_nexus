@@ -40,6 +40,10 @@ type Props = {
                 installed_count: number;
                 vacant_count: number;
             };
+            battery_summary?: {
+                configured_slots: number;
+                installed_count: number;
+            };
             upcoming_document: {
                 type_name: string;
                 expiry_date: string | null;
@@ -139,6 +143,22 @@ export default function FleetAssetHistoryIndex({
                                         }{' '}
                                         positions
                                     </p>
+                                    {workspace.overview.battery_summary ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Batteries:{' '}
+                                            {
+                                                workspace.overview
+                                                    .battery_summary
+                                                    .installed_count
+                                            }
+                                            /
+                                            {
+                                                workspace.overview
+                                                    .battery_summary
+                                                    .configured_slots
+                                            }
+                                        </p>
+                                    ) : null}
                                 </div>
                                 <div className="rounded-lg border border-border bg-card p-3">
                                     <p className="text-xs text-muted-foreground">
