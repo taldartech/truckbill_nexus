@@ -7,7 +7,6 @@ namespace App\Domains\Company;
 use App\Domains\Auth\WebSessionService;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Identity\IdentityLifecycleService;
-use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
@@ -223,8 +222,6 @@ final class OwnerUserManagementService
         $this->assertCanOwnerMutateGlobalAccount($owner, $target);
 
         return $this->auditedTransaction->run(function () use ($owner, $target, $remark): User {
-            $ownerBillable = (new LifecyclePolicyService)->ownerIsBillableSeat();
-
             $memberships = CompanyMembership::query()
                 ->where('user_id', $target->id)
                 ->whereNull('deactivated_at')
@@ -237,7 +234,8 @@ final class OwnerUserManagementService
                 if ($company === null) {
                     continue;
                 }
-                if (! $ownerBillable && (int) $target->id === (int) $company->owner_user_id) {
+                $snapshot = $this->provisioning->seatCapacitySnapshot($company);
+                if (! $snapshot['owner_is_billable_seat'] && (int) $target->id === (int) $company->owner_user_id) {
                     continue;
                 }
                 $hasBranchSeat = BranchAssignment::query()
@@ -248,7 +246,6 @@ final class OwnerUserManagementService
                 if (! $hasBranchSeat) {
                     continue;
                 }
-                $snapshot = $this->provisioning->seatCapacitySnapshot($company);
                 if (! $snapshot['seats_unlimited'] && $snapshot['available_user_capacity'] < 1) {
                     throw new CompanyDomainException(
                         'Cannot reactivate user: seat capacity limit reached in '.$company->name.' ('.$snapshot['used_billable_seats'].'/'.$snapshot['seat_limit'].').'

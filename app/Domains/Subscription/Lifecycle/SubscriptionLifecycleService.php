@@ -4,6 +4,7 @@ namespace App\Domains\Subscription\Lifecycle;
 
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
+use App\Domains\Subscription\Contract\ContractSnapshotService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\SubscriptionClock;
@@ -171,7 +172,12 @@ final class SubscriptionLifecycleService
                     throw new SubscriptionDomainException('Subscription cannot be activated from status '.$locked->status);
                 }
 
-                $graceDays = $this->policies->paidGraceDays();
+                $snapshotTerms = is_array($locked->contract_snapshot['lifecycle_terms'] ?? null)
+                    ? $locked->contract_snapshot['lifecycle_terms']
+                    : [];
+                $graceDays = isset($snapshotTerms['paid_grace_days'])
+                    ? max(0, (int) $snapshotTerms['paid_grace_days'])
+                    : $this->policies->paidGraceDays();
                 $before = $locked->toArray();
                 $locked->fill([
                     'status' => 'active',
@@ -180,6 +186,8 @@ final class SubscriptionLifecycleService
                     'grace_ends_on' => $paidThroughDate->addDays($graceDays)->toDateString(),
                     'common_renewal_date' => $locked->common_renewal_date?->toDateString() ?? $paidThroughDate->toDateString(),
                 ]);
+                $locked->contract_snapshot = (new ContractSnapshotService)
+                    ->syncDatesAndGrace($locked, $graceDays, false);
                 $locked->save();
 
                 $this->contracts->writeImmutableSnapshot($locked->load('items'), $actor, 'activated_after_payment');
@@ -235,6 +243,8 @@ final class SubscriptionLifecycleService
                     'cancellation_requested_by' => null,
                     'cancellation_remark' => null,
                 ]);
+                $locked->contract_snapshot = (new ContractSnapshotService)
+                    ->syncDatesAndGrace($locked, $graceDays, true);
                 $locked->save();
 
                 $this->contracts->writeImmutableSnapshot($locked->load('items'), $actor, 'renewed_after_payment');

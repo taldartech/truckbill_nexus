@@ -54,12 +54,59 @@ type ImpactReport = {
         old_price: string | null;
         new_price: string;
     }[];
+    period_price_changes?: {
+        item_type: string;
+        code: string;
+        name: string;
+        billing_period_code: string;
+        old_price: string | null;
+        new_price: string | null;
+    }[];
+    billing_period_changes?: {
+        code: string;
+        name: string;
+        old_discount_percent: string | null;
+        new_discount_percent: string;
+        old_active: boolean | null;
+        new_active: boolean;
+    }[];
+    addon_dependency_changes?: {
+        code: string;
+        name: string;
+        old_dependencies: {
+            parent_mode: string;
+            required_parent_modules: string[];
+            required_parent_addon_codes: string[];
+        } | null;
+        new_dependencies: {
+            parent_mode: string;
+            required_parent_modules: string[];
+            required_parent_addon_codes: string[];
+        };
+    }[];
+    capacity_rule_changes?: {
+        code: string;
+        name: string;
+        resource_type: string;
+        old_quantity: number | null;
+        new_quantity: number;
+        old_strategy: string | null;
+        new_strategy: string;
+    }[];
     discount_rule_changes: {
         code: string;
         name: string;
         old_value: string | null;
         new_value: string;
+        old_enabled?: boolean | null;
+        new_enabled?: boolean;
     }[];
+    contract_protection_summary?: {
+        active_subscriptions_count: number;
+        snapshot_protected_count: number;
+        legacy_contract_count: number;
+        verified_contracts_unaffected: boolean;
+    };
     sample_quotes: {
         scenario: string;
         live_total: string;
@@ -2059,6 +2106,105 @@ function ImpactPreviewDialog({
                                 ))}
                             </ul>
                         </div>
+                    ) : null}
+
+                    {impact.period_price_changes &&
+                    impact.period_price_changes.length > 0 ? (
+                        <div>
+                            <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                Period Price Overrides (
+                                {impact.period_price_changes.length})
+                            </p>
+                            <ul className="space-y-1 text-xs">
+                                {impact.period_price_changes.map((c) => (
+                                    <li
+                                        key={`${c.item_type}-${c.code}-${c.billing_period_code}`}
+                                    >
+                                        {c.name} ({c.billing_period_code}):{' '}
+                                        {c.old_price
+                                            ? formatInr(c.old_price)
+                                            : 'Scaled'}{' '}
+                                        →{' '}
+                                        {c.new_price
+                                            ? formatInr(c.new_price)
+                                            : 'Removed'}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+
+                    {impact.capacity_rule_changes &&
+                    impact.capacity_rule_changes.length > 0 ? (
+                        <div>
+                            <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                Included Capacity Rules (
+                                {impact.capacity_rule_changes.length})
+                            </p>
+                            <ul className="space-y-1 text-xs">
+                                {impact.capacity_rule_changes.map((c) => (
+                                    <li key={c.code}>
+                                        {c.name} ({c.resource_type}):{' '}
+                                        {c.old_quantity ?? 'New'} (
+                                        {c.old_strategy ?? '-'}) →{' '}
+                                        {c.new_quantity} ({c.new_strategy})
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+
+                    {impact.addon_dependency_changes &&
+                    impact.addon_dependency_changes.length > 0 ? (
+                        <div>
+                            <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                Add-on Dependencies (
+                                {impact.addon_dependency_changes.length})
+                            </p>
+                            <ul className="space-y-1 text-xs">
+                                {impact.addon_dependency_changes.map((c) => (
+                                    <li key={c.code}>
+                                        {c.name}:{' '}
+                                        {c.old_dependencies?.parent_mode ??
+                                            'new'}{' '}
+                                        → {c.new_dependencies.parent_mode}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+
+                    {impact.discount_rule_changes.length > 0 ? (
+                        <div>
+                            <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                Discount Rules (
+                                {impact.discount_rule_changes.length})
+                            </p>
+                            <ul className="space-y-1 text-xs">
+                                {impact.discount_rule_changes.map((c) => (
+                                    <li key={c.code}>
+                                        {c.name}: {c.old_value ?? 'New'} →{' '}
+                                        {c.new_value}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
+
+                    {impact.contract_protection_summary ? (
+                        <p className="text-xs text-muted-foreground">
+                            Contract snapshot protection:{' '}
+                            {
+                                impact.contract_protection_summary
+                                    .snapshot_protected_count
+                            }
+                            /
+                            {
+                                impact.contract_protection_summary
+                                    .active_subscriptions_count
+                            }{' '}
+                            active contracts pinned to immutable snapshots.
+                        </p>
                     ) : null}
                 </div>
                 <DialogFooter>

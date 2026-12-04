@@ -33,7 +33,8 @@ final class CommercialCapacityResolver
      *     lr_credits_partload: int,
      *     partload_credits_unlimited: bool,
      *     sms_credits: int,
-     *     sms_credits_unlimited: bool
+     *     sms_credits_unlimited: bool,
+     *     aggregation_strategies: array<string, string>
      * }
      */
     public function resolve(
@@ -93,6 +94,15 @@ final class CommercialCapacityResolver
             'partload_credits_unlimited' => $partloadCredits['unlimited'],
             'sms_credits' => $smsCredits['unlimited'] ? 0 : $smsCredits['quantity'],
             'sms_credits_unlimited' => $smsCredits['unlimited'],
+            'aggregation_strategies' => [
+                'branches' => $branches['strategy'],
+                'users' => $users['strategy'],
+                'storage_gb' => $storage['strategy'],
+                'vehicles' => $vehicles['strategy'],
+                'lr_credits_broker' => $brokerCredits['strategy'],
+                'lr_credits_partload' => $partloadCredits['strategy'],
+                'sms_credits' => $smsCredits['strategy'],
+            ],
         ];
     }
 
@@ -133,7 +143,7 @@ final class CommercialCapacityResolver
     /**
      * @param  Collection<int, SubscriptionIncludedCapacityRule>  $rules
      * @param  Collection<int, SubscriptionPlan>  $plans
-     * @return array{quantity: int, unlimited: bool}
+     * @return array{quantity: int, unlimited: bool, strategy: string}
      */
     private function resolveResource(
         Collection $rules,
@@ -143,40 +153,40 @@ final class CommercialCapacityResolver
     ): array {
         $matching = $rules->where('resource_type', $resourceType);
         if ($matching->isEmpty()) {
-            return ['quantity' => $fallbackQuantity, 'unlimited' => false];
+            return ['quantity' => $fallbackQuantity, 'unlimited' => false, 'strategy' => 'config_default'];
         }
 
         $applicable = $this->filterApplicableRules($rules, $resourceType, $plans);
         if ($applicable->isEmpty()) {
-            return ['quantity' => 0, 'unlimited' => false];
+            return ['quantity' => 0, 'unlimited' => false, 'strategy' => 'none'];
         }
 
         // If a more specific plan/module rule explicitly disables this resource, honor that specificity unless an enabled rule exists at the same or higher specificity.
         $enabled = $applicable->filter(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_enabled);
         if ($enabled->isEmpty()) {
-            return ['quantity' => 0, 'unlimited' => false];
-        }
-
-        if ($enabled->contains(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_unlimited)) {
-            return ['quantity' => 0, 'unlimited' => true];
+            return ['quantity' => 0, 'unlimited' => false, 'strategy' => 'disabled'];
         }
 
         /** @var SubscriptionIncludedCapacityRule $primary */
         $primary = $enabled->first();
         $strategy = (string) $primary->aggregation_strategy;
 
+        if ($enabled->contains(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_unlimited)) {
+            return ['quantity' => 0, 'unlimited' => true, 'strategy' => $strategy];
+        }
+
         return match ($strategy) {
-            'highest' => ['quantity' => max(0, (int) $enabled->max('included_quantity')), 'unlimited' => false],
-            'cumulative' => ['quantity' => max(0, (int) $enabled->sum('included_quantity')), 'unlimited' => false],
-            'module_specific' => ['quantity' => max(0, (int) $primary->included_quantity), 'unlimited' => false],
-            default => ['quantity' => max(0, (int) $primary->included_quantity), 'unlimited' => false],
+            'highest' => ['quantity' => max(0, (int) $enabled->max('included_quantity')), 'unlimited' => false, 'strategy' => $strategy],
+            'cumulative' => ['quantity' => max(0, (int) $enabled->sum('included_quantity')), 'unlimited' => false, 'strategy' => $strategy],
+            'module_specific' => ['quantity' => max(0, (int) $primary->included_quantity), 'unlimited' => false, 'strategy' => $strategy],
+            default => ['quantity' => max(0, (int) $primary->included_quantity), 'unlimited' => false, 'strategy' => $strategy],
         };
     }
 
     /**
      * @param  Collection<int, SubscriptionIncludedCapacityRule>  $rules
      * @param  Collection<int, SubscriptionPlan>  $plans
-     * @return array{quantity: int, unlimited: bool}
+     * @return array{quantity: int, unlimited: bool, strategy: string}
      */
     private function resolvePlanDrivenResource(
         Collection $rules,
@@ -189,26 +199,26 @@ final class CommercialCapacityResolver
         $planSum = (int) $modulePlans->sum(fn (SubscriptionPlan $p): int => max(0, (int) $p->capacity_units));
 
         if ($matching->isEmpty()) {
-            return ['quantity' => $planSum, 'unlimited' => false];
+            return ['quantity' => $planSum, 'unlimited' => false, 'strategy' => 'plan_units'];
         }
 
         $applicable = $this->filterApplicableRules($rules, $resourceType, $plans);
         $enabled = $applicable->filter(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_enabled);
         if ($enabled->isEmpty()) {
-            return ['quantity' => 0, 'unlimited' => false];
+            return ['quantity' => 0, 'unlimited' => false, 'strategy' => 'disabled'];
         }
 
         if ($modulePlans->isEmpty() && $enabled->every(fn (SubscriptionIncludedCapacityRule $r): bool => $r->scope_type === 'module' || $r->scope_type === 'plan')) {
-            return ['quantity' => 0, 'unlimited' => false];
-        }
-
-        if ($enabled->contains(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_unlimited)) {
-            return ['quantity' => 0, 'unlimited' => true];
+            return ['quantity' => 0, 'unlimited' => false, 'strategy' => 'none'];
         }
 
         /** @var SubscriptionIncludedCapacityRule $primary */
         $primary = $enabled->first();
         $strategy = (string) $primary->aggregation_strategy;
+
+        if ($enabled->contains(fn (SubscriptionIncludedCapacityRule $rule): bool => $rule->is_unlimited)) {
+            return ['quantity' => 0, 'unlimited' => true, 'strategy' => $strategy];
+        }
 
         $quantity = match ($strategy) {
             'plan_units' => $planSum + max(0, (int) $primary->included_quantity),
@@ -217,6 +227,6 @@ final class CommercialCapacityResolver
             default => max(0, (int) $primary->included_quantity) > 0 ? (int) $primary->included_quantity : $planSum,
         };
 
-        return ['quantity' => max(0, $quantity), 'unlimited' => false];
+        return ['quantity' => max(0, $quantity), 'unlimited' => false, 'strategy' => $strategy];
     }
 }

@@ -11,6 +11,7 @@ use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
+use App\Domains\Subscription\Contract\ContractSnapshotService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
@@ -114,10 +115,12 @@ final class SubscriptionPurchaseService
         } elseif ($activeSubscription !== null) {
             $preferredCode = (string) $activeSubscription->tenure;
             $activeList = $this->periods->listActive($periodContext);
-            $period = $activeList->firstWhere('code', $preferredCode)
-                ?? $activeList->firstWhere('code', SubscriptionTenure::Yearly->value)
-                ?? $activeList->first()
-                ?? $this->periods->resolveOrFail($preferredCode, $periodContext, allowInactiveFallback: true);
+            $period = $mode === 'upgrade' && $preferredCode !== ''
+                ? $this->periods->resolveOrFail($preferredCode, null, allowInactiveFallback: true)
+                : ($activeList->firstWhere('code', $preferredCode)
+                    ?? $activeList->firstWhere('code', SubscriptionTenure::Yearly->value)
+                    ?? $activeList->first()
+                    ?? $this->periods->resolveOrFail($preferredCode, $periodContext, allowInactiveFallback: true));
         } else {
             $period = $this->periods->resolveOrFail(null, $periodContext);
         }
@@ -360,11 +363,22 @@ final class SubscriptionPurchaseService
                 );
 
                 // Persist addon quantities and capacity metadata cleanly on internal draft.
-                $subscription->loadMissing('items');
+                $period = $this->periods->resolveOrFail($tenureCode, 'initial', allowInactiveFallback: true);
+                $lineItemsByKey = $this->indexQuoteLineItems($quote['line_items'] ?? []);
+
+                $subscription->loadMissing('items.addon');
                 foreach ($subscription->items as $item) {
-                    if ($item->addon_id !== null && isset($addonQuantities[$item->addon_id])) {
-                        $item->forceFill(['quantity' => max(1, (int) $addonQuantities[$item->addon_id])])->save();
-                    }
+                    $qty = ($item->addon_id !== null && isset($addonQuantities[$item->addon_id]))
+                        ? max(1, (int) $addonQuantities[$item->addon_id])
+                        : max(1, (int) ($item->quantity ?? 1));
+                    $line = $lineItemsByKey[(string) ($item->plan_id ?? $item->addon_id ?? $item->code)] ?? null;
+                    $periodPrice = is_array($line) && isset($line['amount'])
+                        ? DecimalMath::of((string) $line['amount'], 2)
+                        : $item->period_price_snapshot;
+                    $item->forceFill([
+                        'quantity' => $qty,
+                        'period_price_snapshot' => $periodPrice,
+                    ])->save();
                 }
 
                 $breakdown = is_array($subscription->pricing_breakdown) ? $subscription->pricing_breakdown : [];
@@ -375,11 +389,18 @@ final class SubscriptionPurchaseService
                 $breakdown['grand_total'] = $quote['total_payable'];
                 $breakdown['billing_period_code'] = $tenureCode;
 
+                $contractSnapshot = (new ContractSnapshotService(
+                    capacityResolver: $this->capacityResolver,
+                    periods: $this->periods,
+                    clock: $this->clock,
+                ))->capture($subscription, $quote, $period, $catalogue, 'initial');
+
                 $subscription->forceFill([
                     'status' => 'pending_payment',
                     'tenure' => $tenureCode,
                     'discounted_annual_total' => (string) $quote['total_payable'],
                     'pricing_breakdown' => $breakdown,
+                    'contract_snapshot' => $contractSnapshot,
                 ])->save();
 
                 return $subscription->fresh('items') ?? $subscription;
@@ -443,6 +464,7 @@ final class SubscriptionPurchaseService
     public function applyVerifiedPaymentModifications(PaymentIntent $intent, CompanySubscription $subscription): void
     {
         $meta = is_array($intent->meta) ? $intent->meta : [];
+        $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
         $planIds = array_values(array_map('strval', $meta['payable_plan_ids'] ?? []));
         $addonIds = array_values(array_map('strval', $meta['payable_addon_ids'] ?? []));
         /** @var array<string, int> $addonQuantities */
@@ -452,22 +474,32 @@ final class SubscriptionPurchaseService
         $locked = CompanySubscription::query()->whereKey($subscription->id)->lockForUpdate()->with(['items.addon'])->firstOrFail();
         $company = Company::query()->whereKey($locked->company_id)->firstOrFail();
 
+        $tenureCode = (string) ($quote['tenure'] ?? $locked->tenure ?? 'yearly');
+        $period = $this->periods->resolveOrFail($tenureCode, null, allowInactiveFallback: true);
+        $lineItemsByKey = $this->indexQuoteLineItems(is_array($quote) ? ($quote['line_items'] ?? []) : []);
+
         if ($planIds !== [] || $addonIds !== []) {
             $plans = SubscriptionPlan::query()->whereIn('id', $planIds)->get()->keyBy('id');
             $addons = SubscriptionAddon::query()->whereIn('id', $addonIds)->get()->keyBy('id');
 
             foreach ($plans as $plan) {
+                $line = $lineItemsByKey[(string) $plan->id] ?? null;
+                $periodPrice = is_array($line) && isset($line['amount'])
+                    ? DecimalMath::of((string) $line['amount'], 2)
+                    : $this->periods->resolvePlanPeriodPrice($plan, $period)['amount'];
+
                 $existingSameModule = $locked->items->firstWhere('module', $plan->module);
                 if ($existingSameModule !== null) {
-                    if ($existingSameModule->plan_id === $plan->id) {
+                    if ($existingSameModule->plan_id === $plan->id && $intent->purpose !== 'renewal') {
                         continue;
                     }
-                    // Plan tier upgrade for the same module: replace snapshot on the item cleanly.
+                    // Plan tier upgrade or explicit renewal for the same module: replace snapshot on the item cleanly.
                     $existingSameModule->forceFill([
                         'plan_id' => $plan->id,
                         'code' => $plan->code,
                         'name' => $plan->name,
                         'annual_price_snapshot' => $plan->annual_price,
+                        'period_price_snapshot' => $periodPrice,
                         'capacity_units_snapshot' => $plan->capacity_units,
                     ])->save();
 
@@ -485,6 +517,7 @@ final class SubscriptionPurchaseService
                     'code' => $plan->code,
                     'name' => $plan->name,
                     'annual_price_snapshot' => $plan->annual_price,
+                    'period_price_snapshot' => $periodPrice,
                     'capacity_units_snapshot' => $plan->capacity_units,
                     'quantity' => 1,
                 ]);
@@ -492,6 +525,10 @@ final class SubscriptionPurchaseService
 
             foreach ($addons as $addon) {
                 $qty = max(1, (int) ($addonQuantities[$addon->id] ?? 1));
+                $line = $lineItemsByKey[(string) $addon->id] ?? null;
+                $periodPrice = is_array($line) && isset($line['amount'])
+                    ? DecimalMath::of((string) $line['amount'], 2)
+                    : $this->periods->resolveAddonPeriodPrice($addon, $period, $qty)['amount'];
 
                 if ($addon->credit_units_per_unit > 0 && in_array($addon->code, ['lr_credits_broker', 'lr_credits_partload'], true)) {
                     $ledgerType = $addon->code === 'lr_credits_broker' ? 'broker' : 'partload';
@@ -510,12 +547,21 @@ final class SubscriptionPurchaseService
 
                 $existingAddon = $locked->items->first(fn (CompanySubscriptionItem $item): bool => ($item->addon_id === $addon->id || $item->code === $addon->code));
                 if ($existingAddon !== null) {
+                    $addonUpdates = [
+                        'addon_id' => $addon->id,
+                        'period_price_snapshot' => $periodPrice,
+                        'storage_bytes_per_unit_snapshot' => (int) $addon->storage_bytes_per_unit > 0 ? (int) $addon->storage_bytes_per_unit : $existingAddon->storage_bytes_per_unit_snapshot,
+                        'credit_units_per_unit_snapshot' => (int) $addon->credit_units_per_unit > 0 ? (int) $addon->credit_units_per_unit : $existingAddon->credit_units_per_unit_snapshot,
+                        'required_parent_modules_snapshot' => $addon->requiredModules(),
+                        'required_parent_addon_codes_snapshot' => $addon->requiredAddonCodes(),
+                        'parent_mode_snapshot' => $addon->parentMode(),
+                    ];
                     if ($addon->is_quantifiable) {
-                        $newQty = $intent->purpose === 'renewal'
+                        $addonUpdates['quantity'] = in_array($intent->purpose, ['subscription_activation', 'renewal'], true)
                             ? $qty
                             : (int) $existingAddon->quantity + $qty;
-                        $existingAddon->forceFill(['quantity' => $newQty])->save();
                     }
+                    $existingAddon->forceFill($addonUpdates)->save();
 
                     continue;
                 }
@@ -531,7 +577,13 @@ final class SubscriptionPurchaseService
                     'code' => $addon->code,
                     'name' => $addon->name,
                     'annual_price_snapshot' => $addon->annual_price,
+                    'period_price_snapshot' => $periodPrice,
                     'capacity_units_snapshot' => null,
+                    'storage_bytes_per_unit_snapshot' => (int) $addon->storage_bytes_per_unit > 0 ? (int) $addon->storage_bytes_per_unit : null,
+                    'credit_units_per_unit_snapshot' => (int) $addon->credit_units_per_unit > 0 ? (int) $addon->credit_units_per_unit : null,
+                    'required_parent_modules_snapshot' => $addon->requiredModules(),
+                    'required_parent_addon_codes_snapshot' => $addon->requiredAddonCodes(),
+                    'parent_mode_snapshot' => $addon->parentMode(),
                     'quantity' => $qty,
                 ]);
             }
@@ -561,9 +613,32 @@ final class SubscriptionPurchaseService
         $breakdown['purchased_branches'] = $extraBranches;
         $breakdown['purchased_seats'] = $extraSeats;
 
+        $catalogueIdForSnapshot = $intent->purpose === 'renewal' && ! empty($quote['catalogue_version_id'])
+            ? (string) $quote['catalogue_version_id']
+            : (string) $locked->catalogue_version_id;
+        $catalogueForSnapshot = SubscriptionCatalogueVersion::query()->find($catalogueIdForSnapshot);
+
+        if ($intent->purpose === 'renewal' && $catalogueForSnapshot !== null) {
+            $locked->catalogue_version_id = $catalogueForSnapshot->id;
+        }
+
+        $snapshotMode = match ($intent->purpose) {
+            'renewal' => 'renewal',
+            'upgrade' => 'upgrade',
+            'addon_add' => 'addon_add',
+            default => 'initial',
+        };
+
+        $contractSnapshot = (new ContractSnapshotService(
+            capacityResolver: $this->capacityResolver,
+            periods: $this->periods,
+            clock: $this->clock,
+        ))->capture($locked, $quote, $period, $catalogueForSnapshot, $snapshotMode);
+
         $locked->forceFill([
             'core_module_count' => $coreModules,
             'pricing_breakdown' => $breakdown,
+            'contract_snapshot' => $contractSnapshot,
         ])->save();
 
         if (in_array($intent->purpose, ['upgrade', 'addon_add'], true)) {
@@ -1761,6 +1836,29 @@ final class SubscriptionPurchaseService
         }
 
         return $catalogue;
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function indexQuoteLineItems(mixed $lineItems): array
+    {
+        $indexed = [];
+        if (! is_array($lineItems)) {
+            return $indexed;
+        }
+
+        foreach ($lineItems as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $key = (string) ($row['item_id'] ?? $row['code'] ?? '');
+            if ($key !== '') {
+                $indexed[$key] = $row;
+            }
+        }
+
+        return $indexed;
     }
 
     private function activeSubscription(Company $company): ?CompanySubscription

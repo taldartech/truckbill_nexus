@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 /**
  * @property CarbonInterface|null $effective_from
  * @property CarbonInterface|null $published_at
+ * @property array<string, mixed>|null $commercial_snapshot
  */
 class SubscriptionCatalogueVersion extends Model
 {
@@ -40,6 +41,7 @@ class SubscriptionCatalogueVersion extends Model
         'published_at',
         'published_by_user_id',
         'publish_remark',
+        'commercial_snapshot',
     ];
 
     protected function casts(): array
@@ -48,6 +50,7 @@ class SubscriptionCatalogueVersion extends Model
             'effective_from' => 'datetime',
             'is_active' => 'boolean',
             'published_at' => 'datetime',
+            'commercial_snapshot' => 'array',
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Catalogue;
 
+use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAddonPeriodPrice;
@@ -201,6 +202,7 @@ final class CommercialCatalogueConfigService
      */
     public function syncPlanPeriodPrices(SubscriptionPlan $plan, array $pricesByPeriodCode, string $remark): void
     {
+        $this->assertCatalogueMutable((string) $plan->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
         $this->tx->run(function () use ($plan, $pricesByPeriodCode, $trimmedRemark): void {
             $this->withPlatformTenant(function () use ($plan, $pricesByPeriodCode, $trimmedRemark): void {
@@ -262,6 +264,7 @@ final class CommercialCatalogueConfigService
      */
     public function syncAddonPeriodPrices(SubscriptionAddon $addon, array $pricesByPeriodCode, string $remark): void
     {
+        $this->assertCatalogueMutable((string) $addon->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
         $this->tx->run(function () use ($addon, $pricesByPeriodCode, $trimmedRemark): void {
             $this->withPlatformTenant(function () use ($addon, $pricesByPeriodCode, $trimmedRemark): void {
@@ -334,6 +337,7 @@ final class CommercialCatalogueConfigService
      */
     public function updateCapacityRule(SubscriptionIncludedCapacityRule $rule, array $data, string $remark): SubscriptionIncludedCapacityRule
     {
+        $this->assertCatalogueMutable((string) $rule->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
         if (! in_array($data['aggregation_strategy'], self::AGGREGATION_STRATEGIES, true)) {
             throw ValidationException::withMessages(['aggregation_strategy' => 'Select a valid aggregation strategy.']);
@@ -385,6 +389,7 @@ final class CommercialCatalogueConfigService
      */
     public function createCapacityRule(SubscriptionCatalogueVersion $catalogue, array $data, string $remark): SubscriptionIncludedCapacityRule
     {
+        $this->assertCatalogueMutable((string) $catalogue->id);
         $trimmedRemark = $this->requireRemark($remark);
         if (! in_array($data['resource_type'], self::RESOURCE_TYPES, true)) {
             throw ValidationException::withMessages(['resource_type' => 'Select a valid capacity resource type.']);
@@ -566,6 +571,7 @@ final class CommercialCatalogueConfigService
      */
     public function createDiscountRule(SubscriptionCatalogueVersion $catalogue, array $data, string $remark): SubscriptionDiscountRule
     {
+        $this->assertCatalogueMutable((string) $catalogue->id);
         $trimmedRemark = $this->requireRemark($remark);
         $name = trim($data['name']);
         $code = isset($data['code']) && trim((string) $data['code']) !== ''
@@ -638,6 +644,7 @@ final class CommercialCatalogueConfigService
      */
     public function updateDiscountRule(SubscriptionDiscountRule $rule, array $data, string $remark): SubscriptionDiscountRule
     {
+        $this->assertCatalogueMutable((string) $rule->catalogue_version_id);
         $trimmedRemark = $this->requireRemark($remark);
 
         return $this->tx->run(fn (): SubscriptionDiscountRule => $this->withPlatformTenant(function () use ($rule, $data, $trimmedRemark): SubscriptionDiscountRule {
@@ -682,6 +689,14 @@ final class CommercialCatalogueConfigService
 
             return $locked;
         }));
+    }
+
+    private function assertCatalogueMutable(string $catalogueVersionId): void
+    {
+        $version = SubscriptionCatalogueVersion::query()->find($catalogueVersionId);
+        if ($version !== null && $version->status === SubscriptionCatalogueVersion::STATUS_ARCHIVED) {
+            throw new SubscriptionDomainException('Archived catalogue versions are immutable and cannot be modified.');
+        }
     }
 
     /**

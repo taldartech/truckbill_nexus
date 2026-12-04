@@ -319,7 +319,17 @@ final class CoreModuleEntitlementResolver
                     continue;
                 }
                 if ($item->addon !== null) {
-                    $addons[$item->addon->code] = $item->addon;
+                    $resolvedAddon = $item->addon;
+                    if ($item->parent_mode_snapshot !== null) {
+                        // Overlay pinned contractual dependency snapshot onto an in-memory clone so
+                        // subsequent catalogue rule edits never revoke already-contracted add-ons.
+                        $clone = clone $resolvedAddon;
+                        $clone->parent_mode = $item->parent_mode_snapshot;
+                        $clone->required_parent_modules = $item->required_parent_modules_snapshot ?? [];
+                        $clone->required_parent_addon_codes = $item->required_parent_addon_codes_snapshot ?? [];
+                        $resolvedAddon = $clone;
+                    }
+                    $addons[$resolvedAddon->code] = $resolvedAddon;
                 } elseif ($item->code !== '') {
                     $fallbackCodes[] = $item->code;
                 }

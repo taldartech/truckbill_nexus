@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property array<string, mixed>|null $pricing_breakdown
+ * @property array<string, mixed>|null $contract_snapshot
  * @property CarbonInterface|null $common_renewal_date
  * @property CarbonInterface|null $activated_at
  * @property CarbonInterface|null $paid_through_date
@@ -42,6 +43,7 @@ class CompanySubscription extends Model
         'list_annual_total',
         'discounted_annual_total',
         'pricing_breakdown',
+        'contract_snapshot',
         'activated_at',
         'paid_through_date',
         'grace_ends_on',
@@ -61,6 +63,7 @@ class CompanySubscription extends Model
             'list_annual_total' => 'decimal:2',
             'discounted_annual_total' => 'decimal:2',
             'pricing_breakdown' => 'array',
+            'contract_snapshot' => 'array',
             'activated_at' => 'datetime',
             'paid_through_date' => 'date',
             'grace_ends_on' => 'date',

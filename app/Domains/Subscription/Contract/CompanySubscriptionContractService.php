@@ -3,6 +3,7 @@
 namespace App\Domains\Subscription\Contract;
 
 use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
+use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Pricing\SubscriptionPricingCalculator;
@@ -36,6 +37,8 @@ final class CompanySubscriptionContractService
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly AddonDependencyResolver $addonDependencies = new AddonDependencyResolver,
+        private readonly BillingPeriodService $periods = new BillingPeriodService,
+        private readonly ?ContractSnapshotService $contractSnapshots = null,
     ) {}
 
     /**
@@ -138,7 +141,10 @@ final class CompanySubscriptionContractService
                 ]);
                 $subscription->save();
 
+                $period = $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
+
                 foreach ($plans as $plan) {
+                    $periodPrice = $this->periods->resolvePlanPeriodPrice($plan, $period)['amount'];
                     CompanySubscriptionItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
@@ -150,11 +156,13 @@ final class CompanySubscriptionContractService
                         'code' => $plan->code,
                         'name' => $plan->name,
                         'annual_price_snapshot' => $plan->annual_price,
+                        'period_price_snapshot' => $periodPrice,
                         'capacity_units_snapshot' => $plan->capacity_units,
                     ]);
                 }
 
                 foreach ($addons as $addon) {
+                    $periodPrice = $this->periods->resolveAddonPeriodPrice($addon, $period, 1)['amount'];
                     CompanySubscriptionItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
@@ -166,9 +174,21 @@ final class CompanySubscriptionContractService
                         'code' => $addon->code,
                         'name' => $addon->name,
                         'annual_price_snapshot' => $addon->annual_price,
+                        'period_price_snapshot' => $periodPrice,
                         'capacity_units_snapshot' => null,
+                        'storage_bytes_per_unit_snapshot' => (int) $addon->storage_bytes_per_unit > 0 ? (int) $addon->storage_bytes_per_unit : null,
+                        'credit_units_per_unit_snapshot' => (int) $addon->credit_units_per_unit > 0 ? (int) $addon->credit_units_per_unit : null,
+                        'required_parent_modules_snapshot' => $addon->requiredModules(),
+                        'required_parent_addon_codes_snapshot' => $addon->requiredAddonCodes(),
+                        'parent_mode_snapshot' => $addon->parentMode(),
                     ]);
                 }
+
+                $snapshotBuilder = $this->contractSnapshots ?? new ContractSnapshotService;
+                $subscription->load('items.addon');
+                $subscription->forceFill([
+                    'contract_snapshot' => $snapshotBuilder->capture($subscription, null, $period, $catalogue, 'initial'),
+                ])->save();
 
                 $this->writeImmutableSnapshot($subscription, $actor, 'draft_created');
 
@@ -330,7 +350,10 @@ final class CompanySubscriptionContractService
                     ->where('company_subscription_id', $locked->id)
                     ->delete();
 
+                $period = $this->periods->resolveOrFail($tenure->value, null, allowInactiveFallback: true);
+
                 foreach ($plans as $plan) {
+                    $periodPrice = $this->periods->resolvePlanPeriodPrice($plan, $period)['amount'];
                     CompanySubscriptionItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
@@ -342,11 +365,13 @@ final class CompanySubscriptionContractService
                         'code' => $plan->code,
                         'name' => $plan->name,
                         'annual_price_snapshot' => $plan->annual_price,
+                        'period_price_snapshot' => $periodPrice,
                         'capacity_units_snapshot' => $plan->capacity_units,
                     ]);
                 }
 
                 foreach ($addons as $addon) {
+                    $periodPrice = $this->periods->resolveAddonPeriodPrice($addon, $period, 1)['amount'];
                     CompanySubscriptionItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
@@ -358,11 +383,21 @@ final class CompanySubscriptionContractService
                         'code' => $addon->code,
                         'name' => $addon->name,
                         'annual_price_snapshot' => $addon->annual_price,
+                        'period_price_snapshot' => $periodPrice,
                         'capacity_units_snapshot' => null,
+                        'storage_bytes_per_unit_snapshot' => (int) $addon->storage_bytes_per_unit > 0 ? (int) $addon->storage_bytes_per_unit : null,
+                        'credit_units_per_unit_snapshot' => (int) $addon->credit_units_per_unit > 0 ? (int) $addon->credit_units_per_unit : null,
+                        'required_parent_modules_snapshot' => $addon->requiredModules(),
+                        'required_parent_addon_codes_snapshot' => $addon->requiredAddonCodes(),
+                        'parent_mode_snapshot' => $addon->parentMode(),
                     ]);
                 }
 
-                $updated = $locked->fresh(['items']) ?? $locked;
+                $updated = $locked->fresh(['items.addon']) ?? $locked;
+                $snapshotBuilder = $this->contractSnapshots ?? new ContractSnapshotService;
+                $updated->forceFill([
+                    'contract_snapshot' => $snapshotBuilder->capture($updated, null, $period, $catalogue, 'initial'),
+                ])->save();
                 $this->writeImmutableSnapshot($updated, $actor, 'draft_updated');
 
                 $this->audit->write(

@@ -11,7 +11,6 @@ use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\Exceptions\RbacDomainException;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
-use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
@@ -184,7 +183,8 @@ final class OwnerUserProvisioningService
      *     seat_limit: int,
      *     used_billable_seats: int,
      *     available_user_capacity: int,
-     *     seats_unlimited: bool
+     *     seats_unlimited: bool,
+     *     owner_is_billable_seat: bool
      * }
      */
     public function seatCapacitySnapshot(Company $company): array
@@ -198,6 +198,7 @@ final class OwnerUserProvisioningService
             'used_billable_seats' => $capacity['used_billable_seats'],
             'available_user_capacity' => $capacity['available_user_capacity'],
             'seats_unlimited' => $capacity['seats_unlimited'],
+            'owner_is_billable_seat' => $capacity['owner_is_billable_seat'],
         ];
     }
 
@@ -320,7 +321,7 @@ final class OwnerUserProvisioningService
 
     private function membershipConsumesBillableSeat(Company $company, CompanyMembership $membership): bool
     {
-        $ownerBillable = (new LifecyclePolicyService)->ownerIsBillableSeat();
+        $ownerBillable = $this->capacity->ownerIsBillableSeatForCompany($company);
 
         if (! $ownerBillable && (int) $membership->user_id === (int) $company->owner_user_id) {
             return false;

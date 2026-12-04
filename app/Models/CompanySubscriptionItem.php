@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
 /**
+ * @property list<string>|null $required_parent_modules_snapshot
+ * @property list<string>|null $required_parent_addon_codes_snapshot
  * @property-read SubscriptionAddon|null $addon
  */
 class CompanySubscriptionItem extends Model
@@ -31,7 +33,13 @@ class CompanySubscriptionItem extends Model
         'code',
         'name',
         'annual_price_snapshot',
+        'period_price_snapshot',
         'capacity_units_snapshot',
+        'storage_bytes_per_unit_snapshot',
+        'credit_units_per_unit_snapshot',
+        'required_parent_modules_snapshot',
+        'required_parent_addon_codes_snapshot',
+        'parent_mode_snapshot',
         'quantity',
     ];
 
@@ -39,7 +47,12 @@ class CompanySubscriptionItem extends Model
     {
         return [
             'annual_price_snapshot' => 'decimal:2',
+            'period_price_snapshot' => 'decimal:2',
             'capacity_units_snapshot' => 'integer',
+            'storage_bytes_per_unit_snapshot' => 'integer',
+            'credit_units_per_unit_snapshot' => 'integer',
+            'required_parent_modules_snapshot' => 'array',
+            'required_parent_addon_codes_snapshot' => 'array',
             'quantity' => 'integer',
         ];
     }

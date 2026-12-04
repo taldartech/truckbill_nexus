@@ -73,14 +73,25 @@ final class CompanyCapacityService
         $base = $this->evaluate($company, $branches, $seats);
 
         $active = $this->activePaidSubscription($company);
-        $catalogue = $this->resolveCatalogueForSubscription($active);
-        $plans = $this->resolvePlansForSubscription($active);
-        $resolved = $this->capacityResolver->resolve($catalogue, $plans, $this->clock->now());
+        $snapshotCap = ($active !== null && is_array($active->contract_snapshot['included_capacity'] ?? null))
+            ? $active->contract_snapshot['included_capacity']
+            : null;
 
-        $baseStorage = $resolved['storage_unlimited']
-            ? 0
-            : $resolved['included_storage_bytes'];
-        $storageLimit = $resolved['storage_unlimited'] ? PHP_INT_MAX : ($baseStorage + $storageBytes);
+        if ($snapshotCap !== null) {
+            $storageUnlimited = (bool) ($snapshotCap['storage_unlimited'] ?? false);
+            $baseStorage = $storageUnlimited ? 0 : (int) ($snapshotCap['included_storage_bytes'] ?? 0);
+        } else {
+            $catalogue = $this->resolveCatalogueForSubscription($active);
+            $plans = $this->resolvePlansForSubscription($active);
+            $resolved = $this->capacityResolver->resolve($catalogue, $plans, $this->clock->now());
+
+            $storageUnlimited = (bool) $resolved['storage_unlimited'];
+            $baseStorage = $storageUnlimited
+                ? 0
+                : $resolved['included_storage_bytes'];
+        }
+
+        $storageLimit = $storageUnlimited ? PHP_INT_MAX : ($baseStorage + $storageBytes);
 
         return array_merge($base, [
             'purchased_storage_bytes' => $storageBytes,
@@ -111,9 +122,11 @@ final class CompanyCapacityService
             } elseif ($code === 'extra_user') {
                 $extraSeats += $qty;
             } elseif ($code === 'extra_storage') {
-                $bytesPerUnit = $item->addon !== null
-                    ? (int) $item->addon->storage_bytes_per_unit
-                    : (5 * SubscriptionCatalogueAdminService::BYTES_PER_GB);
+                $bytesPerUnit = $item->storage_bytes_per_unit_snapshot !== null
+                    ? (int) $item->storage_bytes_per_unit_snapshot
+                    : ($item->addon !== null
+                        ? (int) $item->addon->storage_bytes_per_unit
+                        : (5 * SubscriptionCatalogueAdminService::BYTES_PER_GB));
                 $extraStorage += $qty * max(0, $bytesPerUnit);
             }
         }
@@ -154,18 +167,38 @@ final class CompanyCapacityService
     public function evaluate(Company $company, int $extraPurchasedBranches = 0, int $extraPurchasedSeats = 0): array
     {
         $active = $this->activePaidSubscription($company);
-        $catalogue = $this->resolveCatalogueForSubscription($active);
-        $plans = $this->resolvePlansForSubscription($active);
-        $resolved = $this->capacityResolver->resolve(
-            $catalogue,
-            $plans,
-            CarbonImmutable::instance($this->clock->now()),
-        );
+        $snapshot = $active !== null && is_array($active->contract_snapshot) ? $active->contract_snapshot : null;
+        $snapshotCap = is_array($snapshot['included_capacity'] ?? null) ? $snapshot['included_capacity'] : null;
+        $snapshotTerms = is_array($snapshot['lifecycle_terms'] ?? null) ? $snapshot['lifecycle_terms'] : null;
+
+        if ($snapshotCap !== null) {
+            $resolved = [
+                'included_branches' => (int) ($snapshotCap['included_branches'] ?? 0),
+                'branches_unlimited' => (bool) ($snapshotCap['branches_unlimited'] ?? false),
+                'included_seats' => (int) ($snapshotCap['included_seats'] ?? 0),
+                'seats_unlimited' => (bool) ($snapshotCap['seats_unlimited'] ?? false),
+                'seats_per_included_branch' => (int) ($snapshotCap['seats_per_included_branch'] ?? 3),
+                'included_storage_bytes' => (int) ($snapshotCap['included_storage_bytes'] ?? 0),
+                'storage_unlimited' => (bool) ($snapshotCap['storage_unlimited'] ?? false),
+                'ownfleet_vehicles' => isset($snapshotCap['ownfleet_vehicles']) ? (int) $snapshotCap['ownfleet_vehicles'] : null,
+                'vehicles_unlimited' => (bool) ($snapshotCap['vehicles_unlimited'] ?? false),
+            ];
+        } else {
+            $catalogue = $this->resolveCatalogueForSubscription($active);
+            $plans = $this->resolvePlansForSubscription($active);
+            $resolved = $this->capacityResolver->resolve(
+                $catalogue,
+                $plans,
+                CarbonImmutable::instance($this->clock->now()),
+            );
+        }
 
         $includedBranches = $resolved['included_branches'];
         $includedSeats = $resolved['included_seats'];
         $seatsPerBranch = $resolved['seats_per_included_branch'];
-        $ownerBillable = $this->policies->ownerIsBillableSeat();
+        $ownerBillable = isset($snapshotTerms['owner_is_billable_seat'])
+            ? (bool) $snapshotTerms['owner_is_billable_seat']
+            : $this->policies->ownerIsBillableSeat();
         $purchasedBranches = max(0, $extraPurchasedBranches);
         $purchasedSeats = max(0, $extraPurchasedSeats);
 
@@ -284,6 +317,17 @@ final class CompanyCapacityService
         return SubscriptionPlan::query()->whereIn('id', $planIds)->get();
     }
 
+    public function ownerIsBillableSeatForCompany(Company $company): bool
+    {
+        $active = $this->activePaidSubscription($company);
+        if ($active !== null && is_array($active->contract_snapshot['lifecycle_terms'] ?? null)
+            && array_key_exists('owner_is_billable_seat', $active->contract_snapshot['lifecycle_terms'])) {
+            return (bool) $active->contract_snapshot['lifecycle_terms']['owner_is_billable_seat'];
+        }
+
+        return $this->policies->ownerIsBillableSeat();
+    }
+
     /**
      * @param  array{ownfleet_vehicles: int|null, vehicles_unlimited: bool}  $resolved
      */
@@ -291,6 +335,18 @@ final class CompanyCapacityService
     {
         if ($active === null || $resolved['vehicles_unlimited']) {
             return null;
+        }
+
+        $snapshotCap = is_array($active->contract_snapshot['included_capacity'] ?? null)
+            ? $active->contract_snapshot['included_capacity']
+            : null;
+        if ($snapshotCap !== null) {
+            if ((bool) ($snapshotCap['vehicles_unlimited'] ?? false)) {
+                return null;
+            }
+            if (isset($snapshotCap['ownfleet_vehicles']) && (int) $snapshotCap['ownfleet_vehicles'] > 0) {
+                return (int) $snapshotCap['ownfleet_vehicles'];
+            }
         }
 
         $planSnapshotUnits = 0;
