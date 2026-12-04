@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
@@ -724,8 +725,25 @@ class OwnerSubscriptionController extends Controller
     {
         $company = $this->routeCompany($request);
         $invoice = $this->routeInvoice($request);
-        $this->authorizeOwnerPanel($request, $company, $this->access);
+        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access);
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
+
+        if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
+            $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
+                company: $company,
+                branch: null,
+                subjectType: 'subscription_invoice',
+                subjectId: $invoice->id,
+                actor: $user,
+            );
+
+            $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+            return response($rendered['bytes'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => $disposition.'; filename="'.$rendered['filename'].'"',
+            ]);
+        }
 
         $html = $this->invoiceDocuments->renderHtml($invoice);
         $number = (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id);

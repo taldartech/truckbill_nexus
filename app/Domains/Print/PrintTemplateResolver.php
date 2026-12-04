@@ -10,7 +10,7 @@ use App\Models\Company;
 use App\Models\PrintTemplateConfiguration;
 
 /**
- * Resolution hierarchy: branch override → company default → system default.
+ * Resolution hierarchy: branch override -> company default -> system default.
  */
 final class PrintTemplateResolver
 {
@@ -26,6 +26,8 @@ final class PrintTemplateResolver
      *     template_name: string,
      *     inertia_page: string,
      *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
      *     resolution: string
      * }
      */
@@ -39,9 +41,30 @@ final class PrintTemplateResolver
         $document = $this->registry->document($type);
         $fallbackKey = $systemDefaultKey ?? $document['default'];
 
-        $templateKey = $this->resolveTemplateKey($company, $branch, $type, $fallbackKey);
+        $rows = PrintTemplateConfiguration::query()
+            ->where('company_id', $company->id)
+            ->where('document_type', $type)
+            ->where(function ($query) use ($branch): void {
+                $query->whereNull('branch_id');
+                if ($branch !== null) {
+                    $query->orWhere('branch_id', $branch->id);
+                }
+            })
+            ->get(['branch_id', 'template_key']);
+
+        $branchRow = $branch !== null
+            ? $rows->firstWhere('branch_id', $branch->id)
+            : null;
+        $companyRow = $rows->firstWhere('branch_id', null);
+
+        $templateKey = $branchRow->template_key ?? $companyRow->template_key ?? $fallbackKey;
+        $resolution = $branchRow !== null
+            ? 'branch_override'
+            : ($companyRow !== null ? 'company_default' : 'system_default');
+
         if (! $this->entitlement->templateVisible($company, $type, $templateKey)) {
             $templateKey = $this->firstEntitledTemplateKey($company, $document, $fallbackKey);
+            $resolution = 'system_default';
         }
 
         $definition = $this->registry->templateDefinition($type, $templateKey)
@@ -54,6 +77,8 @@ final class PrintTemplateResolver
                 'description' => '',
                 'inertia_page' => '',
                 'layout_variant' => null,
+                'paper_size' => 'A4',
+                'orientation' => 'portrait',
                 'preview_tone' => 'slate',
             ];
             $templateKey = $definition['key'];
@@ -65,68 +90,50 @@ final class PrintTemplateResolver
             'template_name' => $definition['name'],
             'inertia_page' => $definition['inertia_page'],
             'layout_variant' => $definition['layout_variant'],
-            'resolution' => $this->resolutionSource($company, $branch, $type, $templateKey),
+            'paper_size' => $definition['paper_size'],
+            'orientation' => $definition['orientation'],
+            'resolution' => $resolution,
         ];
     }
 
-    private function resolveTemplateKey(
+    /**
+     * @return array{
+     *     document_type: string,
+     *     template_key: string,
+     *     template_name: string,
+     *     inertia_page: string,
+     *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
+     *     resolution: string
+     * }
+     */
+    public function resolveWithPreview(
         Company $company,
         ?Branch $branch,
-        string $documentType,
-        string $systemDefault,
-    ): string {
-        if ($branch !== null) {
-            $branchRow = PrintTemplateConfiguration::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->where('document_type', $documentType)
-                ->first();
-
-            if ($branchRow !== null) {
-                return $branchRow->template_key;
+        string|PrintDocumentType $documentType,
+        ?string $previewKey = null,
+        ?string $systemDefaultKey = null,
+    ): array {
+        $type = $this->registry->normalizeType($documentType);
+        $cleanPreview = $previewKey !== null ? trim($previewKey) : '';
+        if ($cleanPreview !== '') {
+            $definition = $this->registry->templateDefinition($type, $cleanPreview);
+            if ($definition !== null && $this->entitlement->templateVisible($company, $type, $cleanPreview)) {
+                return [
+                    'document_type' => $type,
+                    'template_key' => $definition['key'],
+                    'template_name' => $definition['name'],
+                    'inertia_page' => $definition['inertia_page'],
+                    'layout_variant' => $definition['layout_variant'],
+                    'paper_size' => $definition['paper_size'],
+                    'orientation' => $definition['orientation'],
+                    'resolution' => 'preview_override',
+                ];
             }
         }
 
-        $companyRow = PrintTemplateConfiguration::query()
-            ->where('company_id', $company->id)
-            ->whereNull('branch_id')
-            ->where('document_type', $documentType)
-            ->first();
-
-        if ($companyRow !== null) {
-            return $companyRow->template_key;
-        }
-
-        return $systemDefault;
-    }
-
-    private function resolutionSource(
-        Company $company,
-        ?Branch $branch,
-        string $documentType,
-        string $templateKey,
-    ): string {
-        if ($branch !== null) {
-            $exists = PrintTemplateConfiguration::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->where('document_type', $documentType)
-                ->where('template_key', $templateKey)
-                ->exists();
-
-            if ($exists) {
-                return 'branch_override';
-            }
-        }
-
-        $companyExists = PrintTemplateConfiguration::query()
-            ->where('company_id', $company->id)
-            ->whereNull('branch_id')
-            ->where('document_type', $documentType)
-            ->where('template_key', $templateKey)
-            ->exists();
-
-        return $companyExists ? 'company_default' : 'system_default';
+        return $this->resolve($company, $branch, $type, $systemDefaultKey);
     }
 
     /**
@@ -136,7 +143,16 @@ final class PrintTemplateResolver
      *     description: string,
      *     default: string,
      *     branch_overridable: bool,
-     *     templates: list<array{key: string, name: string, description: string, inertia_page: string, layout_variant: string|null, preview_tone: string}>
+     *     templates: list<array{
+     *         key: string,
+     *         name: string,
+     *         description: string,
+     *         inertia_page: string,
+     *         layout_variant: string|null,
+     *         paper_size: string,
+     *         orientation: string,
+     *         preview_tone: string
+     *     }>
      * }  $document
      */
     private function firstEntitledTemplateKey(Company $company, array $document, string $fallbackKey): string

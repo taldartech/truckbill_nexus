@@ -569,6 +569,9 @@ final class PartloadInvoiceService
         $cgst = '0.00';
         $sgst = '0.00';
         $igst = '0.00';
+        $cgstRate = '0.0000';
+        $sgstRate = '0.0000';
+        $igstRate = '0.0000';
         $supplyType = null;
 
         if ($taxableForGst) {
@@ -579,10 +582,13 @@ final class PartloadInvoiceService
 
             if ($intraState) {
                 $halfRate = bcdiv($ratePercent, '2', 4);
+                $cgstRate = $halfRate;
+                $sgstRate = $halfRate;
                 $cgst = bcmul($taxableTotal, bcdiv($halfRate, '100', 6), 2);
                 $sgst = bcmul($taxableTotal, bcdiv($halfRate, '100', 6), 2);
                 $gstAmount = bcadd($cgst, $sgst, 2);
             } else {
+                $igstRate = $ratePercent;
                 $igst = bcmul($taxableTotal, bcdiv($ratePercent, '100', 6), 2);
                 $gstAmount = $igst;
             }
@@ -596,12 +602,23 @@ final class PartloadInvoiceService
             'gst_amount' => $gstAmount,
             'invoice_total' => $invoiceTotal,
             'snapshot' => array_merge($snapshot, [
+                'rate_percent' => $ratePercent,
                 'registration_type' => $registration?->value,
                 'tax_liability' => $taxLiability->value,
+                'supplier_name' => $company->name,
+                'supplier_gstin' => $effective->gstin,
+                'supplier_pan' => $company->pan,
+                'supplier_address' => implode(', ', array_filter([$company->registered_address, $company->city, $company->state, $company->pin])),
+                'supplier_state' => $effective->supplierState,
+                'supplier_state_gst_code' => $effective->supplierStateGstCode,
                 'supply_type' => $supplyType,
+                'cgst_rate' => $cgstRate,
+                'sgst_rate' => $sgstRate,
+                'igst_rate' => $igstRate,
                 'cgst_amount' => $cgst,
                 'sgst_amount' => $sgst,
                 'igst_amount' => $igst,
+                'gst_amount' => $gstAmount,
             ]),
         ];
     }

@@ -40,6 +40,7 @@ type Props = {
     urls: {
         invoice: string;
         payments: string;
+        pdf?: string;
     };
     printTemplate?: PrintTemplateProps | null;
 };
@@ -67,6 +68,7 @@ export default function PaymentReceiptPrint({
                     secondaryLabel="Customer Receipts"
                     printLabel="Print Receipt"
                     templateName={printTemplate?.template_name}
+                    pdfDownloadUrl={urls?.pdf}
                 />
 
                 <div

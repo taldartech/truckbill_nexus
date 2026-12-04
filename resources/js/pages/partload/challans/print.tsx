@@ -58,7 +58,7 @@ type Props = {
             freight_payment_term: string | null;
         }>;
     };
-    urls: { show: string };
+    urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
 
@@ -79,6 +79,7 @@ export default function PartloadChallanPrint({
                 printTemplate={printTemplate}
                 backHref={urls.show}
                 printLabel="Print Challan"
+                pdfDownloadUrl={urls.pdf}
             >
                 <PartloadLegacyCompanyHeader
                     company={company}

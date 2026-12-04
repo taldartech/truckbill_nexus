@@ -323,6 +323,7 @@ class AccountingVoucherController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.vouchers.index', absolute: false),
                 'reverse' => route('branch.accounting.vouchers.reverse', $accountingVoucher, absolute: false),
+                'pdf' => route('branch.documents.pdf', ['accounting_voucher', $accountingVoucher->id], absolute: false),
             ],
             'printTemplate' => $this->resolvedPrintTemplateForRequest($request, $company, $branch, PrintDocumentType::AccountingVoucher),
         ]);

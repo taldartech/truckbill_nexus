@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
+import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import {
@@ -82,6 +83,7 @@ type ShellProps = {
     backHref: string;
     backLabel?: string;
     printLabel?: string;
+    pdfDownloadUrl?: string | null;
     className?: string;
     showToolbar?: boolean;
 };
@@ -92,6 +94,7 @@ export function PartloadLegacyPrintShell({
     backHref,
     backLabel = 'Back',
     printLabel = 'Print',
+    pdfDownloadUrl,
     className = 'mx-auto max-w-5xl space-y-4 p-6 print:max-w-none print:p-0',
     showToolbar = true,
 }: ShellProps) {
@@ -112,9 +115,22 @@ export function PartloadLegacyPrintShell({
                     <Button asChild variant="secondary">
                         <Link href={backHref}>{backLabel}</Link>
                     </Button>
-                    <Button type="button" onClick={() => window.print()}>
-                        {printLabel}
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        {pdfDownloadUrl ? (
+                            <Button asChild variant="outline">
+                                <a
+                                    href={pdfDownloadUrl}
+                                    data-testid="download-document-pdf"
+                                >
+                                    <Download className="mr-1.5 size-4" />
+                                    Download PDF
+                                </a>
+                            </Button>
+                        ) : null}
+                        <Button type="button" onClick={() => window.print()}>
+                            {printLabel}
+                        </Button>
+                    </div>
                 </div>
             ) : null}
             {content}

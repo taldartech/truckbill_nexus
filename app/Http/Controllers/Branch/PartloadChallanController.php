@@ -414,6 +414,7 @@ class PartloadChallanController extends Controller
                 'challan' => $this->detailPayload($challan),
                 'urls' => [
                     'show' => route('branch.partload.challans.show', $challan, absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_challan', $challan->id], absolute: false),
                 ],
             ],
         );

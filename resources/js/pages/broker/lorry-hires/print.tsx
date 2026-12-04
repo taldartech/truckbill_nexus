@@ -71,7 +71,7 @@ type Props = {
             status: string;
         }>;
     };
-    urls?: { show?: string };
+    urls?: { show?: string; pdf?: string };
     sampleBanner?: string | null;
     printTemplate?: PrintTemplateProps | null;
 };
@@ -104,6 +104,7 @@ export default function LorryHirePrint({
                     backLabel="Back to Lorry Hire"
                     printLabel="Print Challan"
                     templateName={printTemplate?.template_name}
+                    pdfDownloadUrl={urls?.pdf}
                 />
 
                 <div

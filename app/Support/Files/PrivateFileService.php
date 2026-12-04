@@ -368,6 +368,33 @@ class PrivateFileService
     }
 
     /**
+     * Read a Company-owned stored file's raw bytes after validating tenant scope and malware scan completion.
+     *
+     * @return array{mime: string, contents: string}|null
+     */
+    public function readCompanyFileBytes(StoredFile $file, string $companyId): ?array
+    {
+        if ($file->company_id !== $companyId || ! $file->isDownloadable()) {
+            return null;
+        }
+
+        $disk = Storage::disk($file->disk);
+        if (! $disk->exists($file->path)) {
+            return null;
+        }
+
+        $contents = $disk->get($file->path);
+        if ($contents === null) {
+            return null;
+        }
+
+        return [
+            'mime' => $file->mime_type ?: 'image/png',
+            'contents' => $contents,
+        ];
+    }
+
+    /**
      * Deletes a replaced file's object then metadata. Safe to retry while pending_cleanup is true.
      * Filesystem deletion is intentionally outside any DB transaction that could roll back.
      */

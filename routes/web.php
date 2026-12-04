@@ -55,6 +55,7 @@ use App\Http\Controllers\Branch\CatalogueController;
 use App\Http\Controllers\Branch\CustomerInvoiceController;
 use App\Http\Controllers\Branch\DocumentAttachmentController;
 use App\Http\Controllers\Branch\DocumentCommunicationController;
+use App\Http\Controllers\Branch\DocumentPdfController;
 use App\Http\Controllers\Branch\DriverAdvanceController;
 use App\Http\Controllers\Branch\DriverMasterController;
 use App\Http\Controllers\Branch\EnquiryController;
@@ -389,6 +390,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/settings/branch', BranchSettingsController::class)->name('branch.settings');
         Route::get('/company/logo', [BranchSettingsController::class, 'logo'])->name('branch.company.logo');
         Route::get('/company/signature', [BranchSettingsController::class, 'signature'])->name('branch.company.signature');
+        Route::get('/print/{subjectType}/{subjectId}/pdf', DocumentPdfController::class)->name('branch.documents.pdf');
 
         Route::middleware('company.capability:enquiries')->group(function () {
             Route::get('/enquiries', [EnquiryController::class, 'index'])->name('branch.enquiries.index');

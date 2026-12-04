@@ -19,8 +19,8 @@ final class OperationalCommunicationMail extends Mailable
     public function __construct(
         private readonly string $mailSubject,
         private readonly string $body,
-        private readonly ?string $attachmentFilename = null,
-        private readonly ?string $attachmentPdfBytes = null,
+        public readonly ?string $attachmentFilename = null,
+        public readonly ?string $attachmentPdfBytes = null,
     ) {}
 
     public function envelope(): Envelope

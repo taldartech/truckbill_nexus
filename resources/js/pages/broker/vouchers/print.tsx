@@ -56,7 +56,7 @@ type Props = {
             }>;
         } | null;
     };
-    urls?: { show?: string };
+    urls?: { show?: string; pdf?: string };
     sampleBanner?: string | null;
     printTemplate?: PrintTemplateProps | null;
 };
@@ -81,6 +81,7 @@ export default function VoucherPaymentPrint({
                     backLabel="Back to Voucher"
                     printLabel="Print Voucher"
                     templateName={printTemplate?.template_name}
+                    pdfDownloadUrl={urls?.pdf}
                 />
 
                 <div

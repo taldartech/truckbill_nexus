@@ -729,6 +729,7 @@ class LorryReceiptController extends Controller
                 'lorryReceipt' => $this->detailPayload($lorryReceipt, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.lorry-receipts.show', [$lorryReceipt], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['lorry_receipt', $lorryReceipt->id], absolute: false),
                 ],
             ],
         );

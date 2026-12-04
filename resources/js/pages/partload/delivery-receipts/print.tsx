@@ -55,7 +55,7 @@ type Props = {
             packages: number | null;
         } | null;
     };
-    urls: { show: string };
+    urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
 
@@ -82,6 +82,7 @@ export default function PartloadDeliveryReceiptPrint({
                 printTemplate={printTemplate}
                 backHref={urls.show}
                 printLabel="Print Delivery Receipt"
+                pdfDownloadUrl={urls.pdf}
                 className="mx-auto max-w-4xl space-y-4 p-6 print:max-w-none print:p-0"
             >
                 <PartloadLegacyCompanyHeader

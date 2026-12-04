@@ -93,6 +93,14 @@ export default function InvoicePreview({
                         <Button asChild variant="outline" size="sm">
                             <Link href={links.invoices}>Back to invoices</Link>
                         </Button>
+                        <Button asChild variant="outline" size="sm">
+                            <a
+                                href={`${links.download}${links.download.includes('?') ? '&' : '?'}format=pdf`}
+                                data-testid="download-subscription-invoice-pdf"
+                            >
+                                Download PDF
+                            </a>
+                        </Button>
                         <Button asChild size="sm">
                             <a
                                 href={links.download}

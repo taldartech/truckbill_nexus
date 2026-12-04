@@ -353,6 +353,7 @@ class PartloadDeliveryReceiptController extends Controller
                 'deliveryReceipt' => $this->detailPayload($company, $dr),
                 'urls' => [
                     'show' => route('branch.partload.delivery-receipts.show', $dr, absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_delivery_receipt', $dr->id], absolute: false),
                 ],
             ],
         );

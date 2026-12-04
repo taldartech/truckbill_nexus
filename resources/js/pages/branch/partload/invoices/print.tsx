@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
     PartloadLegacyCompanyHeader,
@@ -88,6 +88,7 @@ type Props = {
     urls: {
         show: string;
         index: string;
+        pdf?: string;
     };
     sampleBanner?: string | null;
     printTemplate?: PrintTemplateProps;
@@ -368,19 +369,29 @@ export default function PartloadInvoicePrint({
                     <Link href={urls.index}>All Partload Invoices</Link>
                 </Button>
             </div>
-            <Button
-                type="button"
-                size="sm"
-                className={
-                    legacy
-                        ? undefined
-                        : 'bg-[#2FB36F] text-white hover:bg-[#279960]'
-                }
-                onClick={() => window.print()}
-            >
-                <Printer className="mr-1.5 size-4" />
-                Print Invoice
-            </Button>
+            <div className="flex items-center gap-2">
+                {urls.pdf ? (
+                    <Button asChild variant="outline" size="sm">
+                        <a href={urls.pdf} data-testid="download-document-pdf">
+                            <Download className="mr-1.5 size-4" />
+                            Download PDF
+                        </a>
+                    </Button>
+                ) : null}
+                <Button
+                    type="button"
+                    size="sm"
+                    className={
+                        legacy
+                            ? undefined
+                            : 'bg-[#2FB36F] text-white hover:bg-[#279960]'
+                    }
+                    onClick={() => window.print()}
+                >
+                    <Printer className="mr-1.5 size-4" />
+                    Print Invoice
+                </Button>
+            </div>
         </div>
     );
 

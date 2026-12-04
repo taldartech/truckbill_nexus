@@ -25,6 +25,8 @@ final class PrintTemplateRegistry
      *         description: string,
      *         inertia_page: string,
      *         layout_variant: string|null,
+     *         paper_size: string,
+     *         orientation: string,
      *         preview_tone: string
      *     }>
      * }>
@@ -64,6 +66,8 @@ final class PrintTemplateRegistry
      *         description: string,
      *         inertia_page: string,
      *         layout_variant: string|null,
+     *         paper_size: string,
+     *         orientation: string,
      *         preview_tone: string
      *     }>
      * }
@@ -97,6 +101,8 @@ final class PrintTemplateRegistry
      *     description: string,
      *     inertia_page: string,
      *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
      *     preview_tone: string
      * }|null
      */
@@ -120,6 +126,8 @@ final class PrintTemplateRegistry
      *     description: string,
      *     inertia_page: string,
      *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
      *     preview_tone: string
      * }>
      */
@@ -135,12 +143,17 @@ final class PrintTemplateRegistry
                 continue;
             }
 
+            $paper = strtoupper((string) ($row['paper_size'] ?? 'A4'));
+            $orientation = strtolower((string) ($row['orientation'] ?? 'portrait'));
+
             $templates[] = [
                 'key' => (string) $row['key'],
                 'name' => (string) ($row['name'] ?? $row['key']),
                 'description' => (string) ($row['description'] ?? ''),
                 'inertia_page' => (string) ($row['inertia_page'] ?? ''),
                 'layout_variant' => isset($row['layout_variant']) ? (string) $row['layout_variant'] : null,
+                'paper_size' => in_array($paper, ['A4', 'A5'], true) ? $paper : 'A4',
+                'orientation' => in_array($orientation, ['portrait', 'landscape'], true) ? $orientation : 'portrait',
                 'preview_tone' => (string) ($row['preview_tone'] ?? 'slate'),
             ];
         }

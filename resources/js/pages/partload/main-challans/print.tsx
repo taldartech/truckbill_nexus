@@ -67,7 +67,7 @@ type Props = {
         remark: string | null;
         lines: ChildLine[];
     };
-    urls: { show: string };
+    urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
 
@@ -90,6 +90,7 @@ export default function PartloadMainChallanPrint({
                 printTemplate={printTemplate}
                 backHref={urls.show}
                 printLabel="Print Main Challan"
+                pdfDownloadUrl={urls.pdf}
                 className={isManifest ? 'mx-auto max-w-6xl' : undefined}
             >
                 <PartloadLegacyCompanyHeader

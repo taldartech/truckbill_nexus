@@ -4,6 +4,8 @@ export type PrintTemplateProps = {
     template_name: string;
     inertia_page: string;
     layout_variant: string | null;
+    paper_size?: string;
+    orientation?: string;
     resolution: string;
 };
 
@@ -67,6 +69,12 @@ export function printLayoutDataAttributes(
         'data-print-document': printTemplate.document_type,
         'data-print-template': printTemplate.template_key,
         'data-print-resolution': printTemplate.resolution,
+        ...(printTemplate.paper_size
+            ? { 'data-print-paper': printTemplate.paper_size }
+            : {}),
+        ...(printTemplate.orientation
+            ? { 'data-print-orientation': printTemplate.orientation }
+            : {}),
         ...(printTemplate.layout_variant
             ? { 'data-print-variant': printTemplate.layout_variant }
             : {}),

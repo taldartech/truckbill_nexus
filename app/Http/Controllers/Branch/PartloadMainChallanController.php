@@ -433,6 +433,7 @@ class PartloadMainChallanController extends Controller
                 ]),
                 'urls' => [
                     'show' => route('branch.partload.main-challans.show', $main, absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_main_challan', $main->id], absolute: false),
                 ],
             ],
         );

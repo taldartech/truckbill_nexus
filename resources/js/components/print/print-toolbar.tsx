@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
     secondaryLabel?: string;
     printLabel?: string;
     templateName?: string | null;
+    pdfDownloadUrl?: string | null;
 };
 
 export function PrintToolbar({
@@ -18,6 +19,7 @@ export function PrintToolbar({
     secondaryLabel,
     printLabel = 'Print',
     templateName,
+    pdfDownloadUrl,
 }: Props) {
     return (
         <div
@@ -44,15 +46,29 @@ export function PrintToolbar({
                     </span>
                 ) : null}
             </div>
-            <Button
-                type="button"
-                size="sm"
-                className="bg-[#2FB36F] text-white hover:bg-[#23965C]"
-                onClick={() => window.print()}
-            >
-                <Printer className="mr-1.5 size-4" />
-                {printLabel}
-            </Button>
+            <div className="flex items-center gap-2">
+                {pdfDownloadUrl ? (
+                    <Button asChild variant="outline" size="sm">
+                        <a
+                            href={pdfDownloadUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            <Download className="mr-1.5 size-4" />
+                            Download PDF
+                        </a>
+                    </Button>
+                ) : null}
+                <Button
+                    type="button"
+                    size="sm"
+                    className="bg-[#2FB36F] text-white hover:bg-[#23965C]"
+                    onClick={() => window.print()}
+                >
+                    <Printer className="mr-1.5 size-4" />
+                    {printLabel}
+                </Button>
+            </div>
         </div>
     );
 }

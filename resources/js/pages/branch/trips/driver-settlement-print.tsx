@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { formatAmount, formatAmountInWords } from '@/lib/display-format';
@@ -44,6 +45,7 @@ type Props = {
         expenses?: string;
         lr_show?: string;
         show?: string;
+        pdf?: string;
     };
     printTemplate?: PrintTemplateProps;
 };
@@ -85,13 +87,26 @@ export default function DriverSettlementPrint({
                             </Button>
                         ) : null}
                     </div>
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => window.print()}
-                    >
-                        Print Settlement
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        {urls.pdf ? (
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={urls.pdf}
+                                    data-testid="download-document-pdf"
+                                >
+                                    <Download className="mr-1.5 size-4" />
+                                    Download PDF
+                                </a>
+                            </Button>
+                        ) : null}
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => window.print()}
+                        >
+                            Print Settlement
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="rounded-xl border border-border bg-white p-6 shadow-xs print:border-0 print:shadow-none">

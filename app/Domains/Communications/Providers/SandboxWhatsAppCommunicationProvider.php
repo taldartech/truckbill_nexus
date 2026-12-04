@@ -9,6 +9,7 @@ use App\Domains\Communications\Contracts\CommunicationProviderResult;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Models\CommunicationDeliveryRequest;
 use Illuminate\Support\Str;
 
@@ -40,7 +41,18 @@ final class SandboxWhatsAppCommunicationProvider implements CommunicationProvide
             );
         }
 
-        $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
+        try {
+            $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
+        } catch (DocumentPrintException $e) {
+            return new CommunicationProviderResult(
+                CommunicationDeliveryStatus::Failed,
+                response: $e->getMessage(),
+                providerKey: 'sandbox_whatsapp',
+                providerAccountRef: 'sandbox_whatsapp',
+                errorCode: 'attachment_'.$e->reasonCode,
+                transientFailure: false,
+            );
+        }
 
         return new CommunicationProviderResult(
             CommunicationDeliveryStatus::Accepted,

@@ -457,6 +457,7 @@ class PartloadBiltyController extends Controller
                 'lorryReceipt' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.partload.bilties.show', [$lorryReceipt], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_bilty', $lorryReceipt->id], absolute: false),
                 ],
             ],
             'partload',

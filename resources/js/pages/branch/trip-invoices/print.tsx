@@ -95,6 +95,7 @@ type Props = {
     urls?: {
         show?: string;
         index?: string;
+        pdf?: string;
     };
     sampleBanner?: string | null;
     printTemplate?: PrintTemplateProps | null;
@@ -150,6 +151,7 @@ export default function TripInvoicePrint({
                     secondaryLabel="All Invoices"
                     printLabel={isReceipt ? 'Print Receipt' : 'Print Invoice'}
                     templateName={printTemplate?.template_name}
+                    pdfDownloadUrl={urls?.pdf}
                 />
 
                 <div

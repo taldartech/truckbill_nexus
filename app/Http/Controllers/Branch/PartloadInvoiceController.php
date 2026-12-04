@@ -271,6 +271,9 @@ class PartloadInvoiceController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $snapshotGstin = data_get($invoice->gst_rate_snapshot, 'supplier_gstin');
+        $snapshotName = data_get($invoice->gst_rate_snapshot, 'supplier_name');
+        $snapshotPan = data_get($invoice->gst_rate_snapshot, 'supplier_pan');
+        $snapshotAddress = data_get($invoice->gst_rate_snapshot, 'supplier_address');
         $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
@@ -331,10 +334,10 @@ class PartloadInvoiceController extends Controller
                     ])->values()->all(),
                 ],
                 'company' => [
-                    'name' => $company->name,
+                    'name' => filled($snapshotName) ? (string) $snapshotName : $company->name,
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
-                    'pan' => $company->pan,
-                    'registered_address' => $company->registered_address,
+                    'pan' => filled($snapshotPan) ? (string) $snapshotPan : $company->pan,
+                    'registered_address' => filled($snapshotAddress) ? (string) $snapshotAddress : $company->registered_address,
                     'city' => $company->city,
                     'state' => $company->state,
                     'mobile' => $company->mobile,
@@ -359,6 +362,7 @@ class PartloadInvoiceController extends Controller
                 'urls' => [
                     'show' => route('branch.partload.invoices.show', [$invoice], absolute: false),
                     'index' => route('branch.partload.invoices.index', absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_invoice', $invoice->id], absolute: false),
                 ],
                 'sampleBanner' => $this->taxInvoicePresentation->printBanner(
                     $company,
@@ -449,6 +453,7 @@ class PartloadInvoiceController extends Controller
                 'urls' => [
                     'invoice' => route('branch.partload.invoices.show', [$partloadInvoice], absolute: false),
                     'payments' => route('branch.payments.index', absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['partload_invoice_payment', $payment->id], absolute: false),
                 ],
             ],
             preserveFallbackPage: true,

@@ -984,6 +984,7 @@ class LorryHireController extends Controller
                 ],
                 'urls' => [
                     'show' => route('branch.broker.lorry-hires.show', [$hire], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['memo_pod', $hire->id], absolute: false),
                 ],
             ],
             preserveFallbackPage: true,
@@ -1055,6 +1056,7 @@ class LorryHireController extends Controller
                 ]),
                 'urls' => [
                     'show' => route('branch.broker.lorry-hires.show', [$hire], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['lorry_hire', $hire->id], absolute: false),
                 ],
                 'sampleBanner' => $hire->status === LorryHireStatus::Cancelled
                     ? 'Cancelled lorry hire — void for operational settlement.'

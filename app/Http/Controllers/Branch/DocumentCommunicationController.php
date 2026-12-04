@@ -11,12 +11,15 @@ use App\Domains\Communications\CommunicationProviderUnavailableException;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\DocumentPrintDataProvider;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\CommunicationConsent;
 use App\Models\CommunicationTemplate;
 use App\Models\Company;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,6 +48,15 @@ final class DocumentCommunicationController extends Controller
 
         $channel = CommunicationChannel::from($validated['channel']);
 
+        if (in_array($validated['subject_type'], ['accounting_voucher', 'driver_settlement', 'trip'], true)) {
+            throw ValidationException::withMessages([
+                'subject_type' => 'Confidential internal accounting and driver settlement documents cannot be externally shared via communication channels.',
+            ]);
+        }
+
+        $maySeeFreight = (int) $actor->id === (int) $company->owner_user_id
+            || app(FreightAmountPresentation::class)->viewerMaySeeFreight($actor, $company, $branch);
+
         $payload = array_filter([
             'to_email' => $validated['to_email'] ?? null,
             'to_mobile' => $validated['to_mobile'] ?? null,
@@ -60,6 +72,19 @@ final class DocumentCommunicationController extends Controller
             $validated['document_label'],
         );
         if ($attachmentMeta !== null) {
+            try {
+                app(DocumentPrintDataProvider::class)->build(
+                    company: $company,
+                    branch: $branch,
+                    subjectType: $validated['subject_type'],
+                    subjectId: $validated['subject_id'],
+                    actor: $actor,
+                    forceHideFreight: ! $maySeeFreight,
+                );
+            } catch (DocumentPrintException $exception) {
+                throw ValidationException::withMessages(['subject_id' => $exception->getMessage()]);
+            }
+
             $payload['attachment_branch_id'] = $attachmentMeta['branch_id'];
             $payload['attachment_subject_type'] = $attachmentMeta['subject_type'];
             $payload['attachment_subject_id'] = $attachmentMeta['subject_id'];
@@ -67,6 +92,8 @@ final class DocumentCommunicationController extends Controller
             $payload['attachment_template_key'] = $attachmentMeta['template_key'];
             $payload['attachment_template_name'] = $attachmentMeta['template_name'];
             $payload['attachment_resolution'] = $attachmentMeta['resolution'];
+            $payload['attachment_actor_user_id'] = $actor->id;
+            $payload['attachment_hide_freight'] = ! $maySeeFreight;
         }
 
         $templateId = $validated['template_id'] ?? null;

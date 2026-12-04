@@ -10,6 +10,7 @@ use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Models\CommunicationDeliveryRequest;
 use Illuminate\Support\Facades\Mail;
 
@@ -39,7 +40,19 @@ final class EmailCommunicationProvider implements CommunicationProvider
 
         $subject = (string) ($payload['subject'] ?? 'TruckBill notification');
         $body = (string) ($payload['body'] ?? '');
-        $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
+
+        try {
+            $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
+        } catch (DocumentPrintException $e) {
+            return new CommunicationProviderResult(
+                CommunicationDeliveryStatus::Failed,
+                response: $e->getMessage(),
+                providerKey: 'email_webhook',
+                providerAccountRef: (string) config('communications.providers.laravel_mail.account_ref', 'default_mailer'),
+                errorCode: 'attachment_'.$e->reasonCode,
+                transientFailure: false,
+            );
+        }
 
         Mail::to($to)->send(new OperationalCommunicationMail(
             $subject,

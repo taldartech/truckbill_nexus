@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Billing;
 
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Mail\SubscriptionInvoiceMail;
 use App\Models\Company;
@@ -299,6 +300,11 @@ HTML;
             $presentation = $this->presentation($invoice);
             $productionIssuance = (bool) ($presentation['is_approved'] ?? false)
                 && (bool) ($presentation['configured'] ?? false);
+            $pdf = app(DocumentPrintAttachmentService::class)->buildPdfForDelivery($company->id, [
+                'attachment_subject_type' => 'subscription_invoice',
+                'attachment_subject_id' => $invoice->id,
+                'subject' => (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
+            ]);
 
             Mail::to($owner->email)->send(new SubscriptionInvoiceMail(
                 companyName: $company->name,
@@ -306,6 +312,8 @@ HTML;
                 htmlBody: $html,
                 invoiceId: $invoice->id,
                 productionIssuance: $productionIssuance,
+                attachmentFilename: $pdf['filename'] ?? null,
+                attachmentPdfBase64: isset($pdf['bytes']) && $pdf['bytes'] !== '' ? base64_encode($pdf['bytes']) : null,
             ));
 
             return $this->invoices->recordEmailAttempt($invoice, true);

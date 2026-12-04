@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Branch\Concerns;
 
 use App\Domains\Print\Enums\PrintDocumentType;
-use App\Domains\Print\PrintTemplateRegistry;
 use App\Domains\Print\PrintTemplateResolver;
 use App\Models\Branch;
 use App\Models\Company;
@@ -22,6 +21,8 @@ trait ResolvesBranchPrintTemplate
      *     template_name: string,
      *     inertia_page: string,
      *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
      *     resolution: string
      * }
      */
@@ -44,6 +45,8 @@ trait ResolvesBranchPrintTemplate
      *     template_name: string,
      *     inertia_page: string,
      *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
      *     resolution: string
      * }
      */
@@ -59,24 +62,13 @@ trait ResolvesBranchPrintTemplate
             $previewKey = trim($request->string('template')->toString());
         }
 
-        if ($previewKey !== '') {
-            $definition = app(PrintTemplateRegistry::class)->templateDefinition(
-                $documentType->value,
-                $previewKey,
-            );
-            if ($definition !== null) {
-                return [
-                    'document_type' => $documentType->value,
-                    'template_key' => $definition['key'],
-                    'template_name' => $definition['name'],
-                    'inertia_page' => $definition['inertia_page'],
-                    'layout_variant' => $definition['layout_variant'],
-                    'resolution' => 'preview_override',
-                ];
-            }
-        }
-
-        return $this->resolvedPrintTemplate($company, $branch, $documentType, $systemDefaultKey);
+        return app(PrintTemplateResolver::class)->resolveWithPreview(
+            $company,
+            $branch,
+            $documentType,
+            $previewKey !== '' ? $previewKey : null,
+            $systemDefaultKey,
+        );
     }
 
     /**

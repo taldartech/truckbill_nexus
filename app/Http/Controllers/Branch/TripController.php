@@ -265,6 +265,7 @@ class TripController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $props = $this->tripExpenseWorkspaceProps($actor, $company, $branch, $trip, $maySeeFreight);
         $props['urls']['expenses'] = route('branch.trips.expenses', [$trip], absolute: false);
+        $props['urls']['pdf'] = route('branch.documents.pdf', ['driver_settlement', $trip->id], absolute: false);
 
         return $this->renderPrintPage(
             'branch/trips/driver-settlement-print',

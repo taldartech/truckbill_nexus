@@ -453,6 +453,7 @@ class TransporterVoucherController extends Controller
                 'voucher' => $detail,
                 'urls' => [
                     'show' => route('branch.broker.vouchers.show', [$voucher], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['transporter_voucher', $voucher->id], absolute: false),
                 ],
                 'sampleBanner' => null,
             ],

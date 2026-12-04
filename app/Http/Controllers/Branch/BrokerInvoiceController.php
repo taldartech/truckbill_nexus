@@ -306,6 +306,9 @@ class BrokerInvoiceController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $snapshotGstin = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_gstin');
+        $snapshotName = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_name');
+        $snapshotPan = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_pan');
+        $snapshotAddress = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_address');
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
@@ -322,11 +325,11 @@ class BrokerInvoiceController extends Controller
             [
                 'invoice' => $this->detailPayload($brokerInvoice, $maySeeFreight),
                 'company' => [
-                    'name' => $company->name,
-                    // Prefer issued snapshot GSTIN so later Branch GST changes never rewrite prints.
+                    'name' => filled($snapshotName) ? (string) $snapshotName : $company->name,
+                    // Prefer issued snapshot details so later Company/Branch updates never rewrite prints.
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
-                    'pan' => $company->pan,
-                    'registered_address' => $company->registered_address,
+                    'pan' => filled($snapshotPan) ? (string) $snapshotPan : $company->pan,
+                    'registered_address' => filled($snapshotAddress) ? (string) $snapshotAddress : $company->registered_address,
                     'city' => $company->city,
                     'state' => $company->state,
                     'pin' => $company->pin,
@@ -354,6 +357,7 @@ class BrokerInvoiceController extends Controller
                 'urls' => [
                     'show' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
                     'index' => route('branch.invoices.index', ['source' => 'broker'], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['broker_invoice', $brokerInvoice->id], absolute: false),
                 ],
                 'sampleBanner' => $this->taxInvoicePresentation->printBanner(
                     $company,
@@ -541,6 +545,7 @@ class BrokerInvoiceController extends Controller
                 'urls' => [
                     'invoice' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
                     'payments' => route('branch.payments.index', absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['broker_invoice_payment', $payment->id], absolute: false),
                 ],
             ],
             preserveFallbackPage: true,

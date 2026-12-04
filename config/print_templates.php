@@ -18,6 +18,8 @@ use App\Domains\Print\Enums\PrintDocumentType;
  *         description: string,
  *         inertia_page: string,
  *         layout_variant: string|null,
+ *         paper_size?: string,
+ *         orientation?: string,
  *         preview_tone: string
  *     }>
  * }>
@@ -204,6 +206,8 @@ return [
                     'description' => 'Compact customer payment acknowledgement slip.',
                     'inertia_page' => 'broker/invoices/payment-receipt-print',
                     'layout_variant' => 'compact',
+                    'paper_size' => 'A5',
+                    'orientation' => 'portrait',
                     'preview_tone' => 'emerald',
                 ],
                 [
@@ -260,6 +264,8 @@ return [
                     'description' => 'Wide manifest table for hub operations.',
                     'inertia_page' => 'partload/main-challans/print',
                     'layout_variant' => 'manifest',
+                    'paper_size' => 'A4',
+                    'orientation' => 'landscape',
                     'preview_tone' => 'purple',
                 ],
             ],
@@ -380,6 +386,8 @@ return [
                     'description' => 'Truck-first grouping for yard copies.',
                     'inertia_page' => 'partload/loading-reports/print',
                     'layout_variant' => 'truck',
+                    'paper_size' => 'A4',
+                    'orientation' => 'landscape',
                     'preview_tone' => 'yellow',
                 ],
             ],

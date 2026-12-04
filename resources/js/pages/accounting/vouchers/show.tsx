@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { AccountingVoucherReversalDialog } from '@/components/accounting/accounting-confirmation-dialogs';
 import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
@@ -51,7 +51,7 @@ type Props = {
     permissions?: {
         can_reverse?: boolean;
     };
-    urls: { index: string; reverse?: string };
+    urls: { index: string; reverse?: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
 
@@ -100,6 +100,17 @@ export default function AccountingVoucherShow({
                                     <Badge variant="outline">
                                         {voucher.status}
                                     </Badge>
+                                ) : null}
+                                {urls.pdf ? (
+                                    <Button asChild size="sm" variant="outline">
+                                        <a
+                                            href={urls.pdf}
+                                            data-testid="download-document-pdf"
+                                        >
+                                            <Download className="mr-1.5 size-4" />
+                                            Download PDF
+                                        </a>
+                                    </Button>
                                 ) : null}
                                 <Button
                                     type="button"

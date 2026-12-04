@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
@@ -132,7 +133,7 @@ type Props = {
     lorryReceipt: LorryReceipt;
     copies?: PrintCopy[];
     gstSummary?: GstSummary | null;
-    urls: { show: string };
+    urls: { show: string; pdf?: string };
     printTemplate?: PrintTemplateProps;
 };
 
@@ -583,6 +584,17 @@ export default function LorryReceiptPrint({
                                 With freight
                             </button>
                         </div>
+                        {urls.pdf ? (
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={urls.pdf}
+                                    data-testid="download-document-pdf"
+                                >
+                                    <Download className="mr-1.5 size-4" />
+                                    Download PDF
+                                </a>
+                            </Button>
+                        ) : null}
                         <Button type="button" onClick={() => window.print()}>
                             Print
                         </Button>

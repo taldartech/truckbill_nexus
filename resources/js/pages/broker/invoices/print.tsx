@@ -97,6 +97,7 @@ type Props = {
     urls?: {
         show?: string;
         index?: string;
+        pdf?: string;
     };
     sampleBanner?: string | null;
     printTemplate?: PrintTemplateProps | null;
@@ -265,6 +266,7 @@ export default function BrokerInvoicePrint({
             secondaryLabel="All Invoices"
             printLabel="Print Invoice"
             templateName={printTemplate?.template_name}
+            pdfDownloadUrl={urls?.pdf}
         />
     );
 

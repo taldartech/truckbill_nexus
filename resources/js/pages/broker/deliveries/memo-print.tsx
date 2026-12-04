@@ -59,7 +59,7 @@ type Props = {
             freight_amount: string | null;
         }>;
     };
-    urls?: { show?: string };
+    urls?: { show?: string; pdf?: string };
     printTemplate?: PrintTemplateProps | null;
 };
 
@@ -90,6 +90,7 @@ export default function BrokerMemoPrint({
                     backLabel="Back to Lorry Hire"
                     printLabel="Print Memo / POD"
                     templateName={printTemplate?.template_name}
+                    pdfDownloadUrl={urls?.pdf}
                 />
 
                 <div

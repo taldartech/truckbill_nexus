@@ -303,6 +303,9 @@ class TripInvoiceController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $snapshotGstin = data_get($tripInvoice->gst_rate_snapshot, 'supplier_gstin');
+        $snapshotName = data_get($tripInvoice->gst_rate_snapshot, 'supplier_name');
+        $snapshotPan = data_get($tripInvoice->gst_rate_snapshot, 'supplier_pan');
+        $snapshotAddress = data_get($tripInvoice->gst_rate_snapshot, 'supplier_address');
 
         return $this->renderPrintPage(
             'branch/trip-invoices/print',
@@ -312,11 +315,11 @@ class TripInvoiceController extends Controller
             [
                 'invoice' => $this->presentInvoiceDetail($tripInvoice, $maySeeFreight),
                 'company' => [
-                    'name' => $company->name,
-                    // Prefer issued snapshot GSTIN so later Branch GST changes never rewrite prints.
+                    'name' => filled($snapshotName) ? (string) $snapshotName : $company->name,
+                    // Prefer issued snapshot details so later Company/Branch updates never rewrite prints.
                     'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
-                    'pan' => $company->pan,
-                    'registered_address' => $company->registered_address,
+                    'pan' => filled($snapshotPan) ? (string) $snapshotPan : $company->pan,
+                    'registered_address' => filled($snapshotAddress) ? (string) $snapshotAddress : $company->registered_address,
                     'city' => $company->city,
                     'state' => $company->state,
                     'pin' => $company->pin,
@@ -336,6 +339,7 @@ class TripInvoiceController extends Controller
                 'urls' => [
                     'show' => route('branch.trip-invoices.show', [$tripInvoice], absolute: false),
                     'index' => route('branch.invoices.index', ['source' => 'own_fleet'], absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['trip_invoice', $tripInvoice->id], absolute: false),
                 ],
                 'sampleBanner' => $this->taxInvoiceScreenBanner($company, $branch, $tripInvoice),
             ],
@@ -413,6 +417,7 @@ class TripInvoiceController extends Controller
                 'urls' => [
                     'invoice' => route('branch.trip-invoices.show', [$tripInvoice], absolute: false),
                     'payments' => route('branch.payments.index', absolute: false),
+                    'pdf' => route('branch.documents.pdf', ['trip_invoice_payment', $payment->id], absolute: false),
                 ],
             ],
             preserveFallbackPage: true,

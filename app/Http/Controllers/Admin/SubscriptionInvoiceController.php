@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
@@ -253,13 +254,30 @@ class SubscriptionInvoiceController extends Controller
 
     public function download(Request $request, SubscriptionInvoice $invoice): HttpResponse
     {
-        $this->internalAuth->authorizeAnyOrAbort($request, [
+        $actor = $this->internalAuth->authorizeAnyOrAbort($request, [
             'internal.subscription_billing.view',
             'internal.subscription_billing.manage',
         ]);
 
         if (! $invoice->isApprovedForCustomer()) {
             abort(403, 'Subscription invoice must be approved before download.');
+        }
+
+        if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
+            $company = Company::query()->whereKey($invoice->company_id)->firstOrFail();
+            $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
+                company: $company,
+                branch: null,
+                subjectType: 'subscription_invoice',
+                subjectId: $invoice->id,
+                actor: $actor,
+            );
+            $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+            return response($rendered['bytes'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => $disposition.'; filename="'.$rendered['filename'].'"',
+            ]);
         }
 
         $html = $this->documents->renderHtml($invoice);
