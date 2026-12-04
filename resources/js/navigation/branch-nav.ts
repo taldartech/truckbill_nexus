@@ -218,6 +218,14 @@ export function buildBranchNavigation(
                     match: ['/fleet/service-schedules'],
                 },
             ),
+        nav.fleet_job_cards &&
+            item('Job Cards', '/fleet/job-cards', ClipboardList, {
+                match: ['/fleet/job-cards'],
+            }),
+        nav.fleet_workshops &&
+            item('Workshops', '/fleet/workshops', Landmark, {
+                match: ['/fleet/workshops'],
+            }),
     ]);
 
     const storesInventory = filterItems([

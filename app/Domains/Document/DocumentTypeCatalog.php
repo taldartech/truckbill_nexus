@@ -177,6 +177,12 @@ final class DocumentTypeCatalog
                 sections: [['key' => 'vehicle_maintenance', 'title' => 'Vendor Invoices, Inspection & Breakdown Evidence', 'types' => null]],
                 retired: false,
             ),
+            DocumentParentTypes::JOB_CARD => new DocumentContext(
+                title: 'Job Card Invoices & Workshop Evidence',
+                allowedTypes: null,
+                sections: [['key' => 'job_card', 'title' => 'Workshop Estimates, Vendor Invoices & Photos', 'types' => null]],
+                retired: false,
+            ),
             default => new DocumentContext(
                 title: 'Documents',
                 allowedTypes: [],

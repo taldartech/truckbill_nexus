@@ -70,6 +70,7 @@ use App\Http\Controllers\Branch\OwnFleetAssets\BatteryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
+use App\Http\Controllers\Branch\OwnFleetAssets\JobCardController;
 use App\Http\Controllers\Branch\OwnFleetAssets\MaintenanceController;
 use App\Http\Controllers\Branch\OwnFleetAssets\ServiceScheduleController;
 use App\Http\Controllers\Branch\OwnFleetAssets\SparePartController;
@@ -78,6 +79,7 @@ use App\Http\Controllers\Branch\OwnFleetAssets\StockRegisterController;
 use App\Http\Controllers\Branch\OwnFleetAssets\StockTransferController;
 use App\Http\Controllers\Branch\OwnFleetAssets\TyreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
+use App\Http\Controllers\Branch\OwnFleetAssets\WorkshopController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
 use App\Http\Controllers\Branch\PartloadDeliveryReceiptController;
@@ -924,6 +926,27 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/fleet/service-schedules', [ServiceScheduleController::class, 'index'])->name('branch.fleet.service-schedules.index');
             Route::post('/fleet/service-schedules', [ServiceScheduleController::class, 'store'])->name('branch.fleet.service-schedules.store');
             Route::post('/fleet/service-schedules/{schedule}/cancel', [ServiceScheduleController::class, 'cancel'])->name('branch.fleet.service-schedules.cancel');
+        });
+
+        Route::middleware('company.capability:ownfleet.workshop_job_cards')->group(function () {
+            Route::get('/fleet/workshops', [WorkshopController::class, 'index'])->name('branch.fleet.workshops.index');
+            Route::post('/fleet/workshops', [WorkshopController::class, 'store'])->name('branch.fleet.workshops.store');
+            Route::patch('/fleet/workshops/{workshop}', [WorkshopController::class, 'toggle'])->name('branch.fleet.workshops.toggle');
+
+            Route::get('/fleet/job-cards', [JobCardController::class, 'index'])->name('branch.fleet.job-cards.index');
+            Route::post('/fleet/job-cards', [JobCardController::class, 'store'])->name('branch.fleet.job-cards.store');
+            Route::get('/fleet/job-cards/{jobCard}', [JobCardController::class, 'show'])->name('branch.fleet.job-cards.show');
+            Route::post('/fleet/job-cards/{jobCard}/start', [JobCardController::class, 'start'])->name('branch.fleet.job-cards.start');
+            Route::post('/fleet/job-cards/{jobCard}/tasks', [JobCardController::class, 'storeTask'])->name('branch.fleet.job-cards.tasks.store');
+            Route::post('/fleet/job-cards/{jobCard}/tasks/{task}/complete', [JobCardController::class, 'completeTask'])->name('branch.fleet.job-cards.tasks.complete');
+            Route::post('/fleet/job-cards/{jobCard}/parts', [JobCardController::class, 'storePart'])->name('branch.fleet.job-cards.parts.store');
+            Route::post('/fleet/job-cards/{jobCard}/parts/{item}/return', [JobCardController::class, 'returnPart'])->name('branch.fleet.job-cards.parts.return');
+            Route::post('/fleet/job-cards/{jobCard}/labour', [JobCardController::class, 'storeLabour'])->name('branch.fleet.job-cards.labour.store');
+            Route::post('/fleet/job-cards/{jobCard}/assets', [JobCardController::class, 'storeAssetOperation'])->name('branch.fleet.job-cards.assets.store');
+            Route::post('/fleet/job-cards/{jobCard}/complete', [JobCardController::class, 'complete'])->name('branch.fleet.job-cards.complete');
+            Route::post('/fleet/job-cards/{jobCard}/cancel', [JobCardController::class, 'cancel'])->name('branch.fleet.job-cards.cancel');
+            Route::get('/fleet/job-cards/{jobCard}/print', [JobCardController::class, 'print'])->name('branch.fleet.job-cards.print');
+            Route::get('/fleet/job-cards/{jobCard}/pdf', [JobCardController::class, 'pdf'])->name('branch.fleet.job-cards.pdf');
         });
 
         Route::middleware('company.capability:ownfleet.lr')->group(function () {

@@ -36,6 +36,8 @@ final class DocumentParentTypes
 
     public const VEHICLE_MAINTENANCE = 'vehicle_maintenance';
 
+    public const JOB_CARD = 'job_card';
+
     /**
      * @return list<string>
      */
@@ -55,6 +57,7 @@ final class DocumentParentTypes
             self::TYRE_ASSET,
             self::BATTERY_ASSET,
             self::VEHICLE_MAINTENANCE,
+            self::JOB_CARD,
         ];
     }
 

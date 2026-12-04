@@ -14,6 +14,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\JobCard;
 use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
 use App\Models\Party;
@@ -296,10 +297,20 @@ final class TripExpenseService
             $maintSum = VehicleMaintenanceRecord::query()
                 ->where('company_id', $trip->company_id)
                 ->where('trip_id', $trip->id)
+                ->whereNull('job_card_id')
                 ->where('status', '!=', 'cancelled')
                 ->whereNull('deleted_at')
                 ->sum('total_cost');
             $maintenanceCost = $this->storedDecimal((string) $maintSum, 2);
+        }
+        if (Schema::hasTable('job_cards')) {
+            $jcSum = JobCard::query()
+                ->where('company_id', $trip->company_id)
+                ->where('trip_id', $trip->id)
+                ->where('status', '!=', 'cancelled')
+                ->whereNull('deleted_at')
+                ->sum('actual_total_cost');
+            $maintenanceCost = bcadd($maintenanceCost, $this->storedDecimal((string) $jcSum, 2), 2);
         }
 
         $totalExpenses = bcadd(bcadd($diesel, $other, 2), $maintenanceCost, 2);

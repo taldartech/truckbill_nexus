@@ -55,6 +55,7 @@ use App\Domains\OwnFleetAssets\Batteries\BatteryService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
 use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
+use App\Domains\OwnFleetAssets\Enums\WorkshopType;
 use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
 use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
@@ -64,6 +65,8 @@ use App\Domains\OwnFleetAssets\Maintenance\ServiceScheduleService;
 use App\Domains\OwnFleetAssets\Maintenance\VehicleMaintenanceService;
 use App\Domains\OwnFleetAssets\Odometer\VehicleOdometerService;
 use App\Domains\OwnFleetAssets\Tyres\TyreService;
+use App\Domains\OwnFleetAssets\Workshop\JobCardService;
+use App\Domains\OwnFleetAssets\Workshop\WorkshopService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
@@ -101,6 +104,7 @@ use App\Models\FleetStore;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
 use App\Models\InventoryPurchase;
+use App\Models\JobCard;
 use App\Models\LinkedBiltyGroup;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
@@ -129,6 +133,7 @@ use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleMaintenanceRecord;
+use App\Models\Workshop;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -4547,6 +4552,44 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     'last_service_date' => $today,
                     'last_service_odometer_km' => '120000',
                 ]);
+            }
+        }
+
+        if (! Workshop::query()->where('company_id', $company->id)->exists()) {
+            $workshopService = app(WorkshopService::class);
+            $internalWs = $workshopService->create($owner, $company, $head, [
+                'code' => 'HO-WS',
+                'name' => 'Head Office Workshop',
+                'workshop_type' => WorkshopType::Internal->value,
+                'associated_store_id' => $mainStore->id,
+                'contact_person' => 'Workshop Supervisor',
+                'contact_phone' => '9822001122',
+            ]);
+
+            if (! JobCard::query()->where('company_id', $company->id)->exists()) {
+                $ownVehicle = Vehicle::query()
+                    ->where('company_id', $company->id)
+                    ->where('ownership', VehicleOwnership::Own->value)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->orderBy('registration_number')
+                    ->first();
+
+                if ($ownVehicle !== null) {
+                    app(JobCardService::class)->create($owner, $company, $head, [
+                        'vehicle_id' => $ownVehicle->id,
+                        'workshop_id' => $internalWs->id,
+                        'workflow_type' => 'preventive',
+                        'reported_issues' => 'Demo Job Card — periodic greasing and filter inspection',
+                        'opening_odometer_km' => (string) ($ownVehicle->current_odometer_km ?? '120000'),
+                        'start_date' => $today,
+                        'assigned_to_name' => 'Workshop Bay 1',
+                        'tasks' => [
+                            ['task_title' => 'Inspect air filter'],
+                            ['task_title' => 'Chassis greasing'],
+                        ],
+                    ]);
+                }
             }
         }
     }

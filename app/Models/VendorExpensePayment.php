@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  * @property string|null $trip_expense_id
  * @property string|null $inventory_purchase_id
  * @property string|null $maintenance_record_id
+ * @property string|null $job_card_id
  * @property CarbonInterface $payment_date
  * @property string $amount
  * @property string $payment_mode
@@ -37,6 +38,7 @@ class VendorExpensePayment extends Model
         'trip_expense_id',
         'inventory_purchase_id',
         'maintenance_record_id',
+        'job_card_id',
         'payment_date',
         'amount',
         'payment_mode',
@@ -85,5 +87,11 @@ class VendorExpensePayment extends Model
     public function maintenanceRecord(): BelongsTo
     {
         return $this->belongsTo(VehicleMaintenanceRecord::class, 'maintenance_record_id');
+    }
+
+    /** @return BelongsTo<JobCard, $this> */
+    public function jobCard(): BelongsTo
+    {
+        return $this->belongsTo(JobCard::class, 'job_card_id');
     }
 }
