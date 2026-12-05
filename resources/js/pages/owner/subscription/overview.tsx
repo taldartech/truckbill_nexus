@@ -132,6 +132,24 @@ type Props = {
         balance: string;
         unit: string;
     }[];
+    feature_entitlements: {
+        code: string;
+        name: string;
+        status: 'included' | 'purchased' | 'available' | 'suspended' | 'expired';
+        parent_modules: string[];
+    }[];
+    usage_cards: {
+        key: string;
+        label: string;
+        used: number | null;
+        limit: number | null;
+        remaining: number | null;
+        unlimited: boolean;
+        percent_used: number | null;
+        alert: boolean;
+        block: boolean;
+        upgrade_hint: string;
+    }[];
     entitlement_note: string;
     payment_gate_note: string;
     links: {
@@ -162,6 +180,8 @@ export default function SubscriptionOverview({
     scheduled_changes,
     cancellation,
     credit_summary,
+    feature_entitlements = [],
+    usage_cards = [],
     entitlement_note,
     payment_gate_note,
     links,
@@ -475,41 +495,182 @@ export default function SubscriptionOverview({
                         </dl>
                     </div>
                 </section>
-                <section className="space-y-2 rounded-xl border border-border bg-card p-3 shadow-xs">
-                    <h2 className="text-sm font-semibold">
-                        Quotas (Broker / Partload)
-                    </h2>
-                    {quotas.length === 0 ? (
+                <section className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-semibold">
+                            Subscription Usage
+                        </h2>
+                        {canManage ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href={links.purchase}>
+                                    Purchase capacity / credits
+                                </Link>
+                            </Button>
+                        ) : null}
+                    </div>
+                    {usage_cards.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                            No quota counters allocated yet.
+                            No metered usage is allocated for this company yet.
                         </p>
                     ) : (
-                        <ul className="grid gap-3 sm:grid-cols-2">
-                            {quotas.map((quota) => (
-                                <li
-                                    key={quota.id}
-                                    className="rounded-lg border border-border/70 p-3 text-sm"
-                                >
-                                    <p className="font-medium">
-                                        {quota.quota_type}
-                                    </p>
-                                    <p className="text-muted-foreground">
-                                        Included {quota.included_units} · Used{' '}
-                                        {quota.used_units} · Available{' '}
-                                        {quota.available_units}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        Period {quota.period_start || '—'} →{' '}
-                                        {quota.period_end || '—'} ·{' '}
-                                        {formatPercent(quota.percent_used)}
-                                        {quota.alert ? ' · alert' : ''}
-                                        {quota.block ? ' · block' : ''}
-                                    </p>
-                                </li>
-                            ))}
+                        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                            {usage_cards.map((card) => {
+                                const barWidth = card.unlimited
+                                    ? 0
+                                    : Math.min(
+                                          100,
+                                          Math.max(0, card.percent_used ?? 0),
+                                      );
+                                const tone = card.block
+                                    ? 'bg-destructive'
+                                    : card.alert
+                                      ? 'bg-amber-500'
+                                      : 'bg-emerald-600';
+                                return (
+                                    <li
+                                        key={card.key}
+                                        className="rounded-lg border border-border/70 p-3 text-sm"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <p className="font-medium">
+                                                {card.label}
+                                            </p>
+                                            {card.block ? (
+                                                <span className="text-xs text-destructive">
+                                                    Exhausted
+                                                </span>
+                                            ) : card.alert ? (
+                                                <span className="text-xs text-amber-700">
+                                                    Approaching limit
+                                                </span>
+                                            ) : card.unlimited ? (
+                                                <span className="text-xs text-muted-foreground">
+                                                    Unlimited
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        <p className="mt-1 text-muted-foreground">
+                                            {card.used != null
+                                                ? `${formatQuantity(card.used)}${
+                                                      card.unlimited
+                                                          ? ' used'
+                                                          : ` / ${formatQuantity(card.limit ?? 0)} used`
+                                                  }`
+                                                : card.remaining != null
+                                                  ? `${formatQuantity(card.remaining)} available`
+                                                  : '—'}
+                                        </p>
+                                        {!card.unlimited &&
+                                        card.limit != null ? (
+                                            <>
+                                                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                                                    <div
+                                                        className={`h-full ${tone}`}
+                                                        style={{
+                                                            width: `${barWidth}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    Remaining{' '}
+                                                    {formatQuantity(
+                                                        card.remaining ?? 0,
+                                                    )}
+                                                    {card.percent_used != null
+                                                        ? ` · Utilization ${formatPercent(card.percent_used)}`
+                                                        : ''}
+                                                </p>
+                                            </>
+                                        ) : null}
+                                        {canManage &&
+                                        (card.block || card.alert) ? (
+                                            <Button
+                                                asChild
+                                                size="sm"
+                                                variant="outline"
+                                                className="mt-2"
+                                            >
+                                                <Link href={links.purchase}>
+                                                    {card.upgrade_hint}
+                                                </Link>
+                                            </Button>
+                                        ) : null}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
+                    {quotas.length > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                            Quota periods:{' '}
+                            {quotas
+                                .map(
+                                    (q) =>
+                                        `${q.quota_type} ${q.period_start || '—'}→${q.period_end || '—'}`,
+                                )
+                                .join(' · ')}
+                        </p>
+                    ) : null}
                 </section>
+                {feature_entitlements.length > 0 ? (
+                    <section className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-xs">
+                        <h2 className="text-sm font-semibold">
+                            Features &amp; Add-ons
+                        </h2>
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                            {(
+                                [
+                                    ['purchased', 'Purchased Add-ons'],
+                                    ['available', 'Available Add-ons'],
+                                    ['suspended', 'Suspended Add-ons'],
+                                    ['expired', 'Expired Add-ons'],
+                                ] as const
+                            ).map(([status, title]) => {
+                                const items = feature_entitlements.filter(
+                                    (f) => f.status === status,
+                                );
+                                return (
+                                    <div
+                                        key={status}
+                                        className="rounded-lg border border-border/70 p-3"
+                                    >
+                                        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                            {title}
+                                        </h3>
+                                        {items.length === 0 ? (
+                                            <p className="mt-2 text-sm text-muted-foreground">
+                                                None
+                                            </p>
+                                        ) : (
+                                            <ul className="mt-2 space-y-2 text-sm">
+                                                {items.map((item) => (
+                                                    <li
+                                                        key={item.code}
+                                                        className="flex items-start justify-between gap-2"
+                                                    >
+                                                        <span>{item.name}</span>
+                                                        {canManage &&
+                                                        status ===
+                                                            'available' ? (
+                                                            <Link
+                                                                href={
+                                                                    links.purchase
+                                                                }
+                                                                className="text-xs underline-offset-2 hover:underline"
+                                                            >
+                                                                Purchase
+                                                            </Link>
+                                                        ) : null}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                ) : null}
                 {scheduled_changes.length > 0 ? (
                     <section className="space-y-3 rounded-xl border border-border p-4">
                         <h2 className="font-semibold">Scheduled changes</h2>

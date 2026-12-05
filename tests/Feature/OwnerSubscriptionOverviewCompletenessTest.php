@@ -53,11 +53,27 @@ test('owner subscription overview exposes capacity lifecycle modules and billing
                 ->has('available_modules')
                 ->has('recent_payments')
                 ->has('recent_invoices')
+                ->has('usage_cards')
+                ->has('feature_entitlements')
                 ->where('catalogue.code', fn ($code): bool => is_string($code) && $code !== '');
 
-            $available = collect($page->toArray()['props']['available_modules'])->pluck('module')->all();
+            $props = $page->toArray()['props'];
+            $available = collect($props['available_modules'])->pluck('module')->all();
             expect($available)->not->toContain(SubscriptionModule::Broker->value);
             expect($available)->toContain(SubscriptionModule::OwnFleet->value);
+
+            $features = collect($props['feature_entitlements']);
+            $lorryHire = $features->firstWhere('code', 'lorry_hire_voucher');
+            $invoice = $features->firstWhere('code', 'invoice');
+            expect($lorryHire)->not->toBeNull()
+                ->and($lorryHire['status'])->toBe('available')
+                ->and($invoice)->not->toBeNull()
+                ->and($invoice['status'])->toBe('available');
+
+            $usageKeys = collect($props['usage_cards'])->pluck('key')->all();
+            expect($usageKeys)->toContain('branches')
+                ->and($usageKeys)->toContain('seats')
+                ->and($usageKeys)->toContain('storage');
         });
 
     expect(session()->get('management.company'))->toBeNull();

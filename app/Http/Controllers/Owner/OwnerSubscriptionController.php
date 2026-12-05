@@ -256,6 +256,25 @@ class OwnerSubscriptionController extends Controller
             'subscriptions' => $subscriptions->map(fn (CompanySubscription $s): array => $this->subscriptionPayload($s))->values()->all(),
             'available_modules' => $this->availableModulesPayload($catalogue, $active),
             'suspended_addons' => app(CoreModuleEntitlementResolver::class)->suspendedAddonDetails($company),
+            'feature_entitlements' => $this->featureEntitlementsPayload($company, $catalogue),
+            'usage_cards' => $this->usageCardsPayload(
+                company: $company,
+                capacity: $capacity,
+                storage: [
+                    'allocated_bytes' => $allocationBytes > 0 ? $allocationBytes : null,
+                    'used_bytes' => $storage['counted_bytes'],
+                    'remaining_bytes' => $allocationBytes > 0
+                        ? max(0, $allocationBytes - $storage['counted_bytes'])
+                        : null,
+                    'percent_of_allocation' => $storage['percent_of_allocation'],
+                    'alert' => $storage['alert'],
+                    'block' => $storage['block'],
+                    'unlimited' => (bool) ($capacity['storage_unlimited'] ?? false),
+                ],
+                quotas: $this->quotaPayloads($quotaCounters),
+                credits: $ledgers,
+                vehicleCapacity: $vehicleCapacity,
+            ),
             'lifecycle' => [
                 'status' => $entitlement['status']->value,
                 'company_admin_active' => $entitlement['company_admin_active'],
@@ -1292,11 +1311,250 @@ class OwnerSubscriptionController extends Controller
             'storage_gb' => 'GB storage',
             'sms' => 'SMS credits',
             'whatsapp' => 'WhatsApp credits',
+            'email' => 'Email credits',
             'capacity' => 'Capacity units',
             'broker' => 'Broker credits',
             'partload' => 'Partload credits',
             default => $ledgerType.' units',
         };
+    }
+
+    /**
+     * Feature add-on status relative to purchased parent modules.
+     *
+     * @return list<array{code: string, name: string, status: string, parent_modules: list<string>}>
+     */
+    private function featureEntitlementsPayload(Company $company, ?SubscriptionCatalogueVersion $catalogue): array
+    {
+        if ($catalogue === null) {
+            return [];
+        }
+
+        $modules = app(CoreModuleEntitlementResolver::class);
+        $activeModules = array_map(
+            static fn ($m): string => $m->value,
+            $modules->entitledModules($company),
+        );
+        $historicalModules = array_map(
+            static fn ($m): string => $m->value,
+            $modules->historicalModules($company),
+        );
+        $relevantModules = array_values(array_unique([...$activeModules, ...$historicalModules]));
+        if ($relevantModules === []) {
+            return [];
+        }
+
+        $purchased = $modules->activeAddonCodes($company);
+        $suspendedCodes = array_column($modules->suspendedAddonDetails($company), 'code');
+        $historicalAddons = $modules->historicalAddonCodes($company);
+
+        $rows = [];
+        $addons = SubscriptionAddon::query()
+            ->where('catalogue_version_id', $catalogue->id)
+            ->where('addon_type', 'feature')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->get();
+
+        foreach ($addons as $addon) {
+            $parents = $addon->requiredModules();
+            if ($parents !== [] && array_intersect($parents, $relevantModules) === []) {
+                continue;
+            }
+
+            $status = 'available';
+            if (in_array($addon->code, $suspendedCodes, true)) {
+                $status = 'suspended';
+            } elseif (in_array($addon->code, $purchased, true)) {
+                $status = 'purchased';
+            } elseif (in_array($addon->code, $historicalAddons, true) && ! in_array($addon->code, $purchased, true)) {
+                $status = 'expired';
+            }
+
+            $rows[] = [
+                'code' => $addon->code,
+                'name' => $addon->name,
+                'status' => $status,
+                'parent_modules' => $parents,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $capacity
+     * @param  array<string, mixed>  $storage
+     * @param  list<array<string, mixed>>  $quotas
+     * @param  Collection<int, SubscriptionCreditLedger>  $credits
+     * @return list<array<string, mixed>>
+     */
+    private function usageCardsPayload(
+        Company $company,
+        array $capacity,
+        array $storage,
+        array $quotas,
+        Collection $credits,
+        ?int $vehicleCapacity,
+    ): array {
+        $modules = app(CoreModuleEntitlementResolver::class);
+        $activeModules = array_map(
+            static fn ($m): string => $m->value,
+            $modules->entitledModules($company),
+        );
+        $historicalModules = array_map(
+            static fn ($m): string => $m->value,
+            $modules->historicalModules($company),
+        );
+        $hasBroker = in_array('broker', $activeModules, true) || in_array('broker', $historicalModules, true);
+        $hasPartload = in_array('partload', $activeModules, true) || in_array('partload', $historicalModules, true);
+        $hasOwnFleet = in_array('ownfleet', $activeModules, true) || in_array('ownfleet', $historicalModules, true);
+
+        $cards = [];
+
+        foreach ($quotas as $quota) {
+            $type = (string) ($quota['quota_type'] ?? '');
+            $label = match (true) {
+                str_contains($type, 'broker') => 'Broker Bilty Credits',
+                str_contains($type, 'partload') => 'Partload Bilty Credits',
+                default => str_replace('_', ' ', ucfirst($type)),
+            };
+            if (str_contains($type, 'broker') && ! $hasBroker) {
+                continue;
+            }
+            if (str_contains($type, 'partload') && ! $hasPartload) {
+                continue;
+            }
+
+            $used = (float) ($quota['used_units'] ?? 0);
+            $limit = (float) ($quota['included_units'] ?? 0);
+            $remaining = (float) ($quota['available_units'] ?? max(0, $limit - $used));
+            $cards[] = $this->usageCard(
+                key: 'quota_'.$type,
+                label: $label,
+                used: $used,
+                limit: $limit,
+                remaining: $remaining,
+                unlimited: false,
+                alert: (bool) ($quota['alert'] ?? false),
+                block: (bool) ($quota['block'] ?? false),
+                upgradeHint: 'Purchase Bilty Credits',
+            );
+        }
+
+        $cards[] = $this->usageCard(
+            key: 'branches',
+            label: 'Branch Capacity',
+            used: (float) ($capacity['used_branches'] ?? 0),
+            limit: (float) ($capacity['branch_limit'] ?? 0),
+            remaining: (float) ($capacity['available_branch_slots'] ?? 0),
+            unlimited: false,
+            alert: (int) ($capacity['available_branch_slots'] ?? 0) <= 1,
+            block: (int) ($capacity['available_branch_slots'] ?? 0) <= 0,
+            upgradeHint: 'Add Branch Capacity',
+        );
+
+        $cards[] = $this->usageCard(
+            key: 'seats',
+            label: 'User Seats',
+            used: (float) ($capacity['used_billable_seats'] ?? 0),
+            limit: (float) ($capacity['seat_limit'] ?? 0),
+            remaining: (float) ($capacity['available_seat_slots'] ?? 0),
+            unlimited: false,
+            alert: (int) ($capacity['available_seat_slots'] ?? 0) <= 1,
+            block: (int) ($capacity['available_seat_slots'] ?? 0) <= 0,
+            upgradeHint: 'Add User Seats',
+        );
+
+        if ($hasOwnFleet) {
+            $usedVehicles = (float) ($capacity['used_vehicles'] ?? 0);
+            $unlimitedVehicles = $vehicleCapacity === null && (bool) ($capacity['vehicles_unlimited'] ?? false);
+            $limitVehicles = $unlimitedVehicles ? null : (float) ($vehicleCapacity ?? $capacity['vehicle_limit'] ?? 0);
+            $remainingVehicles = $unlimitedVehicles
+                ? null
+                : max(0, (float) ($limitVehicles ?? 0) - $usedVehicles);
+            $cards[] = $this->usageCard(
+                key: 'vehicles',
+                label: 'OwnFleet Vehicle Capacity',
+                used: $usedVehicles,
+                limit: $limitVehicles,
+                remaining: $remainingVehicles,
+                unlimited: $unlimitedVehicles,
+                alert: ! $unlimitedVehicles && $remainingVehicles !== null && $remainingVehicles <= 1,
+                block: ! $unlimitedVehicles && $remainingVehicles !== null && $remainingVehicles <= 0,
+                upgradeHint: 'Add Vehicle Capacity',
+            );
+        }
+
+        $storageUnlimited = (bool) ($storage['unlimited'] ?? false)
+            || (($storage['allocated_bytes'] ?? null) === null && (bool) ($capacity['storage_unlimited'] ?? false));
+        $usedBytes = (float) ($storage['used_bytes'] ?? 0);
+        $allocBytes = $storage['allocated_bytes'] ?? null;
+        $cards[] = $this->usageCard(
+            key: 'storage',
+            label: 'Document Storage',
+            used: $usedBytes,
+            limit: $storageUnlimited ? null : (float) ($allocBytes ?? 0),
+            remaining: $storageUnlimited ? null : (float) ($storage['remaining_bytes'] ?? 0),
+            unlimited: $storageUnlimited,
+            alert: (bool) ($storage['alert'] ?? false),
+            block: (bool) ($storage['block'] ?? false),
+            upgradeHint: 'Increase Storage',
+        );
+
+        foreach ($credits as $ledger) {
+            $balance = (float) $ledger->balance;
+            $cards[] = $this->usageCard(
+                key: 'credit_'.$ledger->ledger_type.'_'.($ledger->service_key ?? 'default'),
+                label: $this->creditUnitLabel((string) $ledger->ledger_type),
+                used: null,
+                limit: null,
+                remaining: $balance,
+                unlimited: false,
+                alert: $balance <= 0,
+                block: $balance < 0,
+                upgradeHint: 'Purchase Service Credits',
+                availableOnly: $balance,
+            );
+        }
+
+        return $cards;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function usageCard(
+        string $key,
+        string $label,
+        ?float $used,
+        ?float $limit,
+        ?float $remaining,
+        bool $unlimited,
+        bool $alert,
+        bool $block,
+        string $upgradeHint,
+        ?float $availableOnly = null,
+    ): array {
+        $percent = null;
+        if (! $unlimited && $limit !== null && $limit > 0 && $used !== null) {
+            $percent = round(($used / $limit) * 100, 2);
+        } elseif (! $unlimited && $limit !== null && $limit <= 0) {
+            $percent = $used !== null && $used > 0 ? 100.0 : 0.0;
+        }
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'used' => $used,
+            'limit' => $unlimited ? null : $limit,
+            'remaining' => $availableOnly ?? $remaining,
+            'unlimited' => $unlimited,
+            'percent_used' => $percent,
+            'alert' => $alert,
+            'block' => $block,
+            'upgrade_hint' => $upgradeHint,
+        ];
     }
 
     /**
