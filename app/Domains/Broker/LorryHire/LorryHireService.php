@@ -17,6 +17,8 @@ use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -806,6 +808,11 @@ final class LorryHireService
 
         if (! $this->entitlements->isEntitled($company, SubscriptionModule::Broker)) {
             throw new BrokerDomainException('Broker module is not entitled for this company.');
+        }
+
+        $capabilities = app(CompanyCapabilityResolver::class);
+        if (! $capabilities->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE)) {
+            throw new BrokerDomainException($capabilities->denyMessage($company, CompanyCapabilities::BROKER_LORRY_HIRE));
         }
     }
 

@@ -189,4 +189,31 @@ final class CompanyCapabilities
 
         return 'this module';
     }
+
+    /**
+     * Human-readable feature add-on label when a capability requires a purchased add-on
+     * beyond the parent core module, or null when the capability is base-module scope.
+     */
+    public static function requiredAddonLabel(string $capability): ?string
+    {
+        return match ($capability) {
+            self::BROKER_LORRY_HIRE,
+            self::BROKER_VOUCHERS,
+            self::BROKER_DAILY_PAYMENTS,
+            self::BROKER_BOOK_BALANCE => 'Lorry Hire / Voucher',
+            self::BROKER_INVOICES => 'Broker Invoice',
+            self::PARTLOAD_CHALLANS,
+            self::PARTLOAD_MAIN_CHALLANS => 'Challan / Main Challan',
+            self::PARTLOAD_INWARDS,
+            self::PARTLOAD_DELIVERY_RECEIPTS => 'Inward / Delivery Receipt',
+            self::OWNFLEET_VEHICLE_DOCUMENTS => 'Vehicle Documents',
+            self::OWNFLEET_TYRES => 'Tyre Management',
+            self::OWNFLEET_BATTERIES => 'Battery Management',
+            self::OWNFLEET_MAINTENANCE => 'Vehicle Maintenance',
+            self::OWNFLEET_INVENTORY => 'Spare Parts / Stores',
+            self::OWNFLEET_WORKSHOP_JOB_CARDS => 'Workshops / Job Cards',
+            self::ACCOUNTING => 'Accounting',
+            default => null,
+        };
+    }
 }

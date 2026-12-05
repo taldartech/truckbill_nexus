@@ -39,7 +39,7 @@ if (! function_exists('partloadWorkspace')) {
      * @param  list<string>  $addonCodes
      * @return array<string, mixed>
      */
-    function partloadWorkspace(array $addonCodes = []): array
+    function partloadWorkspace(array $addonCodes = ['challan_main_challan', 'inward_dr']): array
     {
         $ctx = tripWorkspace([SubscriptionModule::Partload->value], $addonCodes);
         partloadGrantPermissions();

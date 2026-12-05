@@ -168,6 +168,21 @@ final class CompanyCapabilityResolver
             || $this->hasHistoricalAccountingVouchers($company)
         );
 
+        // Broker feature add-ons (separately priced — never implied by Broker module alone).
+        $hasLorryHireVoucher = $mutationsAllowed && $hasBroker && in_array('lorry_hire_voucher', $activeAddons, true);
+        $hasLorryHireVoucherRead = $hasBrokerRead && (in_array('lorry_hire_voucher', $historicalAddons, true) || $hasLorryHireVoucher);
+
+        $hasBrokerInvoiceAddon = $mutationsAllowed && $hasBroker && in_array('invoice', $activeAddons, true);
+        $hasBrokerInvoiceAddonRead = $hasBrokerRead && (in_array('invoice', $historicalAddons, true) || $hasBrokerInvoiceAddon);
+
+        // Partload feature add-ons.
+        $hasChallanAddon = $mutationsAllowed && $hasPartload && in_array('challan_main_challan', $activeAddons, true);
+        $hasChallanAddonRead = $hasPartloadRead && (in_array('challan_main_challan', $historicalAddons, true) || $hasChallanAddon);
+
+        $hasInwardDrAddon = $mutationsAllowed && $hasPartload && in_array('inward_dr', $activeAddons, true);
+        $hasInwardDrAddonRead = $hasPartloadRead && (in_array('inward_dr', $historicalAddons, true) || $hasInwardDrAddon);
+
+        // OwnFleet Phase 10 fleet-asset add-ons.
         $hasVehicleDocuments = $mutationsAllowed && $hasOwnFleet && in_array('vehicle_documents', $activeAddons, true);
         $hasVehicleDocumentsRead = $hasOwnFleetRead && (in_array('vehicle_documents', $historicalAddons, true) || $hasVehicleDocuments);
 
@@ -186,6 +201,16 @@ final class CompanyCapabilityResolver
         $hasWorkshopJobCards = $mutationsAllowed && $hasOwnFleet && in_array('workshop_job_cards', $activeAddons, true);
         $hasWorkshopJobCardsRead = $hasOwnFleetRead && (in_array('workshop_job_cards', $historicalAddons, true) || $hasWorkshopJobCards);
 
+        // Module-scoped invoicing: Broker requires the invoice add-on; OwnFleet/Partload include base invoicing.
+        $hasBrokerInvoices = $hasBrokerInvoiceAddon;
+        $hasBrokerInvoicesRead = $hasBrokerInvoiceAddonRead;
+        $hasOwnFleetInvoices = $mutationsAllowed && $hasOwnFleet;
+        $hasOwnFleetInvoicesRead = $hasOwnFleetRead;
+        $hasPartloadInvoices = $mutationsAllowed && $hasPartload;
+        $hasPartloadInvoicesRead = $hasPartloadRead;
+        $hasAnyCustomerInvoices = $hasBrokerInvoices || $hasOwnFleetInvoices || $hasPartloadInvoices;
+        $hasAnyCustomerInvoicesRead = $hasBrokerInvoicesRead || $hasOwnFleetInvoicesRead || $hasPartloadInvoicesRead;
+
         $isReadOnlyLifecycle = in_array($decision['status'], [
             SubscriptionLifecycleStatus::PaidGrace,
             SubscriptionLifecycleStatus::Restricted,
@@ -194,22 +219,22 @@ final class CompanyCapabilityResolver
 
         /** @var array<string, array{read: bool, mutate: bool}> $capabilities */
         $capabilities = [
-            // Broker
+            // Broker (base: LR/deliveries/linked; hire/voucher/invoice require purchased add-ons)
             CompanyCapabilities::BROKER_LR => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
-            CompanyCapabilities::BROKER_LORRY_HIRE => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
-            CompanyCapabilities::BROKER_VOUCHERS => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
-            CompanyCapabilities::BROKER_DAILY_PAYMENTS => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
+            CompanyCapabilities::BROKER_LORRY_HIRE => ['read' => $hasLorryHireVoucherRead, 'mutate' => $hasLorryHireVoucher],
+            CompanyCapabilities::BROKER_VOUCHERS => ['read' => $hasLorryHireVoucherRead, 'mutate' => $hasLorryHireVoucher],
+            CompanyCapabilities::BROKER_DAILY_PAYMENTS => ['read' => $hasLorryHireVoucherRead, 'mutate' => $hasLorryHireVoucher],
             CompanyCapabilities::BROKER_DELIVERIES => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
             CompanyCapabilities::BROKER_LINKED_BILTIES => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
-            CompanyCapabilities::BROKER_BOOK_BALANCE => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
-            CompanyCapabilities::BROKER_INVOICES => ['read' => $hasBrokerRead, 'mutate' => $mutationsAllowed && $hasBroker],
+            CompanyCapabilities::BROKER_BOOK_BALANCE => ['read' => $hasLorryHireVoucherRead, 'mutate' => $hasLorryHireVoucher],
+            CompanyCapabilities::BROKER_INVOICES => ['read' => $hasBrokerInvoicesRead, 'mutate' => $hasBrokerInvoices],
 
             // OwnFleet
             CompanyCapabilities::OWNFLEET_LR => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TRIPS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TRIP_EXPENSES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_DIESEL => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
-            CompanyCapabilities::OWNFLEET_INVOICES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
+            CompanyCapabilities::OWNFLEET_INVOICES => ['read' => $hasOwnFleetInvoicesRead, 'mutate' => $hasOwnFleetInvoices],
             CompanyCapabilities::OWNFLEET_VEHICLE_DRIVERS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TRUCK_TYPES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TYRE_LAYOUTS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
@@ -221,16 +246,16 @@ final class CompanyCapabilityResolver
             CompanyCapabilities::OWNFLEET_INVENTORY => ['read' => $hasInventoryRead, 'mutate' => $hasInventory],
             CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS => ['read' => $hasWorkshopJobCardsRead, 'mutate' => $hasWorkshopJobCards],
 
-            // Partload
+            // Partload (base: LR/pipeline; challan/inward/DR require purchased add-ons)
             CompanyCapabilities::PARTLOAD_LR => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
             CompanyCapabilities::PARTLOAD_PENDING_LOADING => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
             CompanyCapabilities::PARTLOAD_IN_TRANSIT => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
             CompanyCapabilities::PARTLOAD_PENDING_DELIVERY => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
-            CompanyCapabilities::PARTLOAD_CHALLANS => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
-            CompanyCapabilities::PARTLOAD_MAIN_CHALLANS => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
-            CompanyCapabilities::PARTLOAD_INWARDS => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
-            CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
-            CompanyCapabilities::PARTLOAD_INVOICES => ['read' => $hasPartloadRead, 'mutate' => $mutationsAllowed && $hasPartload],
+            CompanyCapabilities::PARTLOAD_CHALLANS => ['read' => $hasChallanAddonRead, 'mutate' => $hasChallanAddon],
+            CompanyCapabilities::PARTLOAD_MAIN_CHALLANS => ['read' => $hasChallanAddonRead, 'mutate' => $hasChallanAddon],
+            CompanyCapabilities::PARTLOAD_INWARDS => ['read' => $hasInwardDrAddonRead, 'mutate' => $hasInwardDrAddon],
+            CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS => ['read' => $hasInwardDrAddonRead, 'mutate' => $hasInwardDrAddon],
+            CompanyCapabilities::PARTLOAD_INVOICES => ['read' => $hasPartloadInvoicesRead, 'mutate' => $hasPartloadInvoices],
 
             // Vehicle ownership
             CompanyCapabilities::VEHICLE_OWNERSHIP_OWN => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
@@ -245,12 +270,12 @@ final class CompanyCapabilityResolver
                 'mutate' => $mutationsAllowed && ($hasBroker || $hasOwnFleet),
             ],
             CompanyCapabilities::CUSTOMER_INVOICES => [
-                'read' => $hasBrokerRead || $hasOwnFleetRead || $hasPartloadRead,
-                'mutate' => $mutationsAllowed && ($hasBroker || $hasOwnFleet || $hasPartload),
+                'read' => $hasAnyCustomerInvoicesRead,
+                'mutate' => $hasAnyCustomerInvoices,
             ],
             CompanyCapabilities::CUSTOMER_PAYMENTS => [
-                'read' => $hasBrokerRead || $hasOwnFleetRead || $hasPartloadRead,
-                'mutate' => $mutationsAllowed && ($hasBroker || $hasOwnFleet || $hasPartload),
+                'read' => $hasAnyCustomerInvoicesRead,
+                'mutate' => $hasAnyCustomerInvoices,
             ],
             CompanyCapabilities::ENQUIRIES => ['read' => $hasAnyCoreRead, 'mutate' => $mutationsAllowed && $hasAnyCore],
             CompanyCapabilities::ACCOUNTING => ['read' => $hasAccountingRead, 'mutate' => $hasAccounting],
@@ -354,7 +379,7 @@ final class CompanyCapabilityResolver
         ];
 
         $canTransporter = $this->allowsRead($company, CompanyCapabilities::BROKER_LR)
-            || $this->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
+            || $this->allowsRead($company, CompanyCapabilities::PARTLOAD_LR)
             || $this->allowsRead($company, CompanyCapabilities::ENQUIRIES);
         if ($canTransporter) {
             $roles[] = PartyRoleType::Transporter;
@@ -390,9 +415,23 @@ final class CompanyCapabilityResolver
         }
 
         $module = CompanyCapabilities::moduleLabel($capability);
+        $addon = CompanyCapabilities::requiredAddonLabel($capability);
 
         if ($resolved['lifecycle_status'] === SubscriptionLifecycleStatus::None->value) {
             return 'No active subscription covers this Company. Activate a subscription plan to continue.';
+        }
+
+        $activeModules = $resolved['active_modules'] ?? [];
+        $parentActive = match (true) {
+            str_starts_with($capability, 'broker.') => in_array('broker', $activeModules, true),
+            str_starts_with($capability, 'ownfleet.') => in_array('ownfleet', $activeModules, true),
+            str_starts_with($capability, 'partload.') => in_array('partload', $activeModules, true),
+            $capability === CompanyCapabilities::ACCOUNTING => true,
+            default => false,
+        };
+
+        if ($addon !== null && $parentActive) {
+            return "The {$addon} add-on is not included in this Company's subscription. Purchase the add-on to continue.";
         }
 
         if ($module !== 'this module') {
@@ -430,11 +469,11 @@ final class CompanyCapabilityResolver
             'create_bilty' => $capMutate(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_CREATE),
             'partload_bilties' => $canPartload && $perm(PermissionCodes::LR_VIEW),
             'partload_create_bilty' => $canPartload && $capMutate(CompanyCapabilities::PARTLOAD_LR) && $perm(PermissionCodes::LR_CREATE),
-            'partload_inwards' => $canPartload && $perm(PermissionCodes::PARTLOAD_INWARD_VIEW),
+            'partload_inwards' => $capRead(CompanyCapabilities::PARTLOAD_INWARDS) && $perm(PermissionCodes::PARTLOAD_INWARD_VIEW),
             'partload_reports' => $canPartload && (
                 $perm(PermissionCodes::LR_VIEW)
-                || $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW)
-                || $perm(PermissionCodes::PARTLOAD_DR_VIEW)
+                || ($capRead(CompanyCapabilities::PARTLOAD_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW))
+                || ($capRead(CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS) && $perm(PermissionCodes::PARTLOAD_DR_VIEW))
             ),
             'broker_lorry_hires' => $capRead(CompanyCapabilities::BROKER_LORRY_HIRE) && $perm(PermissionCodes::BROKER_LORRY_HIRE_VIEW),
             'broker_vouchers' => $capRead(CompanyCapabilities::BROKER_VOUCHERS) && $perm(PermissionCodes::BROKER_VOUCHER_VIEW),
@@ -442,29 +481,29 @@ final class CompanyCapabilityResolver
             'broker_linked_bilties' => $capRead(CompanyCapabilities::BROKER_LINKED_BILTIES) && $perm(PermissionCodes::BROKER_LINKED_BILTY_VIEW),
             'broker_transporter_balances' => $capRead(CompanyCapabilities::BROKER_BOOK_BALANCE) && $perm(PermissionCodes::BROKER_BOOK_BALANCE_VIEW),
             'broker_reports' => $canBrokerLr && (
-                $perm(PermissionCodes::BROKER_LORRY_HIRE_VIEW)
-                || $perm(PermissionCodes::BROKER_VOUCHER_VIEW)
-                || $perm(PermissionCodes::BROKER_INVOICE_VIEW)
-                || $perm(PermissionCodes::LR_VIEW)
+                $perm(PermissionCodes::LR_VIEW)
+                || ($capRead(CompanyCapabilities::BROKER_LORRY_HIRE) && $perm(PermissionCodes::BROKER_LORRY_HIRE_VIEW))
+                || ($capRead(CompanyCapabilities::BROKER_VOUCHERS) && $perm(PermissionCodes::BROKER_VOUCHER_VIEW))
+                || ($capRead(CompanyCapabilities::BROKER_INVOICES) && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
             ),
             'customer_invoices' => $capRead(CompanyCapabilities::CUSTOMER_INVOICES)
                 && (($canOwnFleet && $perm(PermissionCodes::INVOICE_VIEW))
-                    || ($canBrokerLr && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
+                    || ($capRead(CompanyCapabilities::BROKER_INVOICES) && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
                     || ($canPartload && ($perm(PermissionCodes::INVOICE_VIEW) || $perm(PermissionCodes::PARTLOAD_DR_VIEW)))),
             'customer_payments' => $capRead(CompanyCapabilities::CUSTOMER_PAYMENTS)
                 && (($canOwnFleet && $perm(PermissionCodes::PAYMENT_VIEW))
-                    || ($canBrokerLr && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
+                    || ($capRead(CompanyCapabilities::BROKER_INVOICES) && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
                     || ($canPartload && ($perm(PermissionCodes::PAYMENT_VIEW) || $perm(PermissionCodes::PARTLOAD_DR_VIEW)))),
             'enquiries' => $capRead(CompanyCapabilities::ENQUIRIES) && $perm(PermissionCodes::ENQUIRY_VIEW),
             'ownfleet_vehicle_drivers' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DRIVERS)
                 && ($perm(PermissionCodes::TRIP_VIEW) || $perm(PermissionCodes::PLATFORM_VIEW)),
             'partload_pending_loading' => $canPartload && $perm(PermissionCodes::LR_VIEW),
-            'partload_loading_reports' => $canPartload && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
-            'partload_in_transit' => $canPartload && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
-            'partload_pending_delivery' => $canPartload && $perm(PermissionCodes::PARTLOAD_INWARD_VIEW),
-            'partload_delivery_receipts' => $canPartload && $perm(PermissionCodes::PARTLOAD_DR_VIEW),
-            'partload_challans' => $canPartload && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
-            'partload_main_challans' => $canPartload && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
+            'partload_loading_reports' => $capRead(CompanyCapabilities::PARTLOAD_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
+            'partload_in_transit' => $capRead(CompanyCapabilities::PARTLOAD_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
+            'partload_pending_delivery' => $capRead(CompanyCapabilities::PARTLOAD_INWARDS) && $perm(PermissionCodes::PARTLOAD_INWARD_VIEW),
+            'partload_delivery_receipts' => $capRead(CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS) && $perm(PermissionCodes::PARTLOAD_DR_VIEW),
+            'partload_challans' => $capRead(CompanyCapabilities::PARTLOAD_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
+            'partload_main_challans' => $capRead(CompanyCapabilities::PARTLOAD_MAIN_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
             'partload_invoices' => $canPartload
                 && $capRead(CompanyCapabilities::PARTLOAD_INVOICES)
                 && ($perm(PermissionCodes::INVOICE_VIEW) || $perm(PermissionCodes::PARTLOAD_DR_VIEW)),

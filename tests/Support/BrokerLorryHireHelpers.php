@@ -243,7 +243,7 @@ if (! function_exists('brokerWorkspace')) {
      * @param  list<string>  $addonCodes
      * @return array<string, mixed>
      */
-    function brokerWorkspace(array $addonCodes = []): array
+    function brokerWorkspace(array $addonCodes = ['lorry_hire_voucher']): array
     {
         brokerGrantLorryHirePermissions();
 

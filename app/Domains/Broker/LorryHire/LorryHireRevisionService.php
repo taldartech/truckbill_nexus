@@ -12,6 +12,8 @@ use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -265,6 +267,11 @@ final class LorryHireRevisionService
         }
 
         if (! $this->entitlements->isEntitled($company, SubscriptionModule::Broker)) {
+            return null;
+        }
+
+        $capabilities = app(CompanyCapabilityResolver::class);
+        if (! $capabilities->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE)) {
             return null;
         }
 
@@ -731,6 +738,11 @@ final class LorryHireRevisionService
         $this->entitlementGate->assertBranchMutationAllowed($company);
         if (! $this->entitlements->isEntitled($company, SubscriptionModule::Broker)) {
             throw new BrokerDomainException('Broker module is not entitled for this company.');
+        }
+
+        $capabilities = app(CompanyCapabilityResolver::class);
+        if (! $capabilities->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE)) {
+            throw new BrokerDomainException($capabilities->denyMessage($company, CompanyCapabilities::BROKER_LORRY_HIRE));
         }
 
         if ($hire->status === LorryHireStatus::Cancelled) {

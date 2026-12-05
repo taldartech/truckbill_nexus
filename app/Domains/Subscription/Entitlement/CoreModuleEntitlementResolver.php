@@ -133,19 +133,7 @@ final class CoreModuleEntitlementResolver
         }
 
         if ($this->trialGrantsAllCoreModules($company, $decision)) {
-            $trialAddons = [
-                'vehicle_documents',
-                'tyre',
-                'battery',
-                'vehicle_maintenance',
-                'spare_parts_store',
-                'workshop_job_cards',
-            ];
-            if ((new LifecyclePolicyService)->trialIncludeAccounting()) {
-                $trialAddons[] = 'accounting';
-            }
-
-            return $trialAddons;
+            return $this->trialFeatureAddonCodes();
         }
 
         return [];
@@ -204,7 +192,10 @@ final class CoreModuleEntitlementResolver
         $active = $this->activeAddonCodes($company);
         $historical = $this->addonCodesFromSubscription($company, ['active', 'cancelled'], requireActivated: true);
         $trialHistorical = $historical === [] && CompanySubscriptionTrial::query()->where('company_id', $company->id)->exists()
-            ? ['vehicle_documents', 'tyre', 'battery', 'vehicle_maintenance', 'spare_parts_store', 'workshop_job_cards']
+            ? array_values(array_filter(
+                $this->trialFeatureAddonCodes(),
+                static fn (string $code): bool => $code !== 'accounting',
+            ))
             : [];
 
         return array_values(array_unique([...$active, ...$historical, ...$trialHistorical]));
@@ -470,5 +461,34 @@ final class CoreModuleEntitlementResolver
         $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
 
         return $this->clock->now()->lessThanOrEqualTo($ends);
+    }
+
+    /**
+     * Feature add-ons unlocked during an active first-company trial.
+     * Trial must not leak into paid-only coverage after conversion to a narrower plan.
+     *
+     * @return list<string>
+     */
+    private function trialFeatureAddonCodes(): array
+    {
+        $codes = [
+            'lorry_hire_voucher',
+            'invoice',
+            'advanced_expense',
+            'challan_main_challan',
+            'inward_dr',
+            'vehicle_documents',
+            'tyre',
+            'battery',
+            'vehicle_maintenance',
+            'spare_parts_store',
+            'workshop_job_cards',
+        ];
+
+        if ((new LifecyclePolicyService)->trialIncludeAccounting()) {
+            $codes[] = 'accounting';
+        }
+
+        return $codes;
     }
 }

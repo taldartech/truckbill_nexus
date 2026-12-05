@@ -205,12 +205,12 @@ function matrixActivateCompany(
     CompanyCapabilityResolver::invalidate($company);
 }
 
-test('broker purchase activates immediately without invoice approval and restores all broker navigation and operations for owner', function () {
+test('broker plan only activates base bilty workflow without lorry hire voucher or invoice add-ons', function () {
     matrixSeedBillingAndGeo();
 
     $workspace = app(CompanyWorkspaceService::class);
     $owner = User::factory()->customer()->create(['password' => Hash::make('secret-123')]);
-    $firstCompany = $workspace->createCompany($owner, 'First Trial Co');
+    $workspace->createCompany($owner, 'First Trial Co');
     $company = $workspace->createCompany($owner, 'Sahyadri Broker Co');
     $branch = $company->branches()->firstOrFail();
 
@@ -285,13 +285,13 @@ test('broker purchase activates immediately without invoice approval and restore
             ->where('workspace.navigation.enquiries', true)
             ->where('workspace.navigation.bilty_register', true)
             ->where('workspace.navigation.create_bilty', true)
-            ->where('workspace.navigation.broker_lorry_hires', true)
-            ->where('workspace.navigation.broker_vouchers', true)
-            ->where('workspace.navigation.broker_daily_payments', true)
+            ->where('workspace.navigation.broker_lorry_hires', false)
+            ->where('workspace.navigation.broker_vouchers', false)
+            ->where('workspace.navigation.broker_daily_payments', false)
             ->where('workspace.navigation.broker_linked_bilties', true)
-            ->where('workspace.navigation.broker_transporter_balances', true)
-            ->where('workspace.navigation.customer_invoices', true)
-            ->where('workspace.navigation.customer_payments', true)
+            ->where('workspace.navigation.broker_transporter_balances', false)
+            ->where('workspace.navigation.customer_invoices', false)
+            ->where('workspace.navigation.customer_payments', false)
             ->where('workspace.navigation.masters_parties', true)
             ->where('workspace.navigation.masters_drivers', true)
             ->where('workspace.navigation.masters_vehicles', true)
@@ -373,8 +373,8 @@ test('broker purchase activates immediately without invoice approval and restore
     ])->assertStatus(403);
 
     $vehicle = Vehicle::query()->where('company_id', $company->id)->where('registration_number', 'MH12BR0001')->firstOrFail();
-    $fromStation = Station::factory()->create(['owner_user_id' => $owner->id, 'name' => 'Pune Depot', 'is_active' => true]);
-    $toStation = Station::factory()->create(['owner_user_id' => $owner->id, 'name' => 'Mumbai Port', 'is_active' => true]);
+    Station::factory()->create(['owner_user_id' => $owner->id, 'name' => 'Pune Depot', 'is_active' => true]);
+    Station::factory()->create(['owner_user_id' => $owner->id, 'name' => 'Mumbai Port', 'is_active' => true]);
     $goodsType = OwnerCatalogueItem::factory()->create([
         'owner_user_id' => $owner->id,
         'catalogue_type' => OwnerCatalogueType::GoodsType->value,
@@ -390,10 +390,205 @@ test('broker purchase activates immediately without invoice approval and restore
         'is_active' => true,
     ]);
 
-    // Real Broker operational workflow: Enquiry -> Bilty -> Lorry Hire -> Voucher -> Registers / Invoices / Balances.
+    // Base Broker workflow: Enquiry + Bilty only — no hire/voucher/invoice.
     $this->get(route('branch.enquiries.index'))->assertOk();
     $this->get(route('branch.lorry-receipts.index'))->assertOk();
     $this->get(route('branch.lorry-receipts.create'))->assertOk();
+    $this->get(route('branch.broker.linked-bilties.index'))->assertOk();
+
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $vehicle->id,
+        'number_mode' => 'auto',
+        'lr_date' => now()->toDateString(),
+        'from_text' => 'Pune',
+        'to_text' => 'Mumbai',
+        'billing_customer_party_id' => $customer->id,
+        'consignor_party_id' => $customer->id,
+        'consignee_party_id' => $customer->id,
+        'intended_payee_type' => 'owner',
+        'intended_payee_party_id' => $transporter->id,
+        'goods' => [[
+            'goods_type_id' => $goodsType->id,
+            'package_type_id' => $packageType->id,
+            'goods_description' => 'CNC Lathe',
+            'package_count' => 2,
+            'actual_weight' => 2500,
+            'charged_weight' => 2500,
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => 24000,
+            'goods_value' => 450000,
+        ]],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $lr = LorryReceipt::query()->where('company_id', $company->id)->firstOrFail();
+    expect($lr->workflow_context)->toBe(LrWorkflowContext::Broker);
+
+    // Separately priced add-on surfaces remain denied without purchase.
+    foreach ([
+        'branch.broker.lorry-hires.index',
+        'branch.broker.vouchers.index',
+        'branch.broker.daily-payments.index',
+        'branch.broker.transporter-balances.index',
+        'branch.ftl-invoices.create',
+        'branch.invoices.index',
+        'branch.payments.index',
+    ] as $blockedRoute) {
+        $this->get(route($blockedRoute))->assertStatus(403);
+    }
+    $this->get(route('branch.broker.invoices.create'))->assertStatus(403);
+    $this->get(route('branch.broker.invoices.index'))->assertStatus(403);
+
+    $this->post(route('branch.broker.lorry-hires.store-from-lr', ['lorryReceipt' => $lr]), [
+        'transporter_party_id' => $transporter->id,
+        'goods_lines' => [[
+            'lr_goods_row_id' => $lr->goodsRows()->firstOrFail()->id,
+            'rate_type' => FreightRateType::FixedAmount->value,
+            'rate' => 18000,
+        ]],
+    ])->assertStatus(403);
+
+    expect(LorryHire::query()->where('company_id', $company->id)->exists())->toBeFalse();
+
+    // Unsubscribed OwnFleet, Partload & Accounting routes remain 403.
+    foreach ([
+        'branch.trips.index',
+        'branch.vehicle-drivers.index',
+        'branch.trip-invoices.index',
+        'branch.partload.challans.index',
+        'branch.accounting.vouchers.index',
+    ] as $blockedRoute) {
+        $this->get(route($blockedRoute))->assertStatus(403);
+    }
+});
+
+test('broker with purchased lorry hire voucher and invoice add-ons unlocks hire voucher and invoice operations', function () {
+    matrixSeedBillingAndGeo();
+
+    $workspace = app(CompanyWorkspaceService::class);
+    $owner = User::factory()->customer()->create(['password' => Hash::make('secret-123')]);
+    $workspace->createCompany($owner, 'First Trial Co');
+    $company = $workspace->createCompany($owner, 'Addon Broker Co');
+    $branch = $company->branches()->firstOrFail();
+
+    $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
+    $brokerPlan = SubscriptionPlan::query()
+        ->where('catalogue_version_id', $catalogue->id)
+        ->where('module', SubscriptionModule::Broker->value)
+        ->where('is_active', true)
+        ->orderBy('sort_order')
+        ->firstOrFail();
+    $lorryHireAddon = SubscriptionAddon::query()
+        ->where('catalogue_version_id', $catalogue->id)
+        ->where('code', 'lorry_hire_voucher')
+        ->firstOrFail();
+    $invoiceAddon = SubscriptionAddon::query()
+        ->where('catalogue_version_id', $catalogue->id)
+        ->where('code', 'invoice')
+        ->firstOrFail();
+
+    matrixLoginAs($owner);
+
+    $this->post(route('owner.companies.subscription.store', ['company' => $company]), [
+        'plan_ids' => [$brokerPlan->id],
+        'addon_ids' => [$lorryHireAddon->id, $invoiceAddon->id],
+        'tenure' => SubscriptionTenure::Yearly->value,
+        'mode' => 'initial',
+    ])->assertRedirect();
+
+    $intent = PaymentIntent::query()
+        ->where('company_id', $company->id)
+        ->latest('created_at')
+        ->firstOrFail();
+
+    $this->post(route('owner.companies.subscription.checkout.simulate', [
+        'company' => $company,
+        'intent' => $intent,
+    ]))->assertRedirect(route('owner.companies.subscription.purchase', $company));
+
+    $this->post(route('workspace.context.branch', ['company' => $company, 'branch' => $branch]))
+        ->assertRedirect(route('branch.dashboard', absolute: false));
+
+    $this->get(route('branch.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('workspace.capabilities.active_modules', ['broker'])
+            ->where('workspace.navigation.broker_lorry_hires', true)
+            ->where('workspace.navigation.broker_vouchers', true)
+            ->where('workspace.navigation.broker_daily_payments', true)
+            ->where('workspace.navigation.broker_transporter_balances', true)
+            ->where('workspace.navigation.customer_invoices', true)
+            ->where('workspace.navigation.customer_payments', true)
+        );
+
+    $geo = geographyIdsFor('Maharashtra', 'Pune');
+
+    $this->post(route('branch.parties.store'), [
+        'name' => 'Addon Billing Customer',
+        'contact_number' => '9811100011',
+        'state_id' => $geo['state_id'],
+        'city_id' => $geo['city_id'],
+        'pan' => 'AAACB1111C',
+        'gstin' => '27AAACB1111C1Z5',
+        'is_gst_applicable' => true,
+        'roles' => [
+            ['role' => PartyRoleType::Customer->value],
+            ['role' => PartyRoleType::Consignor->value],
+            ['role' => PartyRoleType::Consignee->value],
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $this->post(route('branch.parties.store'), [
+        'name' => 'Addon Roadlines Transporter',
+        'contact_number' => '9811100012',
+        'state_id' => $geo['state_id'],
+        'city_id' => $geo['city_id'],
+        'pan' => 'AAACT2222C',
+        'is_gst_applicable' => false,
+        'roles' => [
+            [
+                'role' => PartyRoleType::TruckOwner->value,
+                'attributes' => [
+                    'pan_status' => 'active',
+                    'declaration' => true,
+                    'goods_vehicles_count' => 2,
+                ],
+            ],
+            [
+                'role' => PartyRoleType::Transporter->value,
+                'attributes' => [
+                    'pan_status' => 'active',
+                    'declaration' => true,
+                    'goods_vehicles_count' => 2,
+                ],
+            ],
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $customer = Party::query()->where('company_id', $company->id)->where('name', 'Addon Billing Customer')->firstOrFail();
+    $transporter = Party::query()->where('company_id', $company->id)->where('name', 'Addon Roadlines Transporter')->firstOrFail();
+
+    $this->post(route('branch.vehicles.store'), [
+        'registration_number' => 'MH12BR0002',
+        'ownership' => VehicleOwnership::Market->value,
+        'owner_party_id' => $transporter->id,
+    ])->assertRedirect();
+
+    $vehicle = Vehicle::query()->where('company_id', $company->id)->where('registration_number', 'MH12BR0002')->firstOrFail();
+    $goodsType = OwnerCatalogueItem::factory()->create([
+        'owner_user_id' => $owner->id,
+        'catalogue_type' => OwnerCatalogueType::GoodsType->value,
+        'name' => 'Machinery',
+        'code' => 'MACH2',
+        'is_active' => true,
+    ]);
+    $packageType = OwnerCatalogueItem::factory()->create([
+        'owner_user_id' => $owner->id,
+        'catalogue_type' => OwnerCatalogueType::PackageType->value,
+        'name' => 'Crate',
+        'code' => 'CRATE2',
+        'is_active' => true,
+    ]);
 
     $this->post(route('branch.lorry-receipts.store'), [
         'form_mode' => 'truck',
@@ -422,7 +617,6 @@ test('broker purchase activates immediately without invoice approval and restore
 
     $lr = LorryReceipt::query()->where('company_id', $company->id)->firstOrFail();
     $lr->load('goodsRows');
-    expect($lr->workflow_context)->toBe(LrWorkflowContext::Broker);
 
     $this->post(route('branch.broker.lorry-hires.store-from-lr', ['lorryReceipt' => $lr]), [
         'transporter_party_id' => $transporter->id,
@@ -444,12 +638,10 @@ test('broker purchase activates immediately without invoice approval and restore
 
     expect(TransporterVoucher::query()->where('company_id', $company->id)->where('lorry_hire_id', $hire->id)->exists())->toBeTrue();
 
-    // All remaining Broker & shared GET surfaces respond 200 OK (and legacy /broker/invoices redirects to unified /invoices?source=broker).
     foreach ([
         'branch.broker.lorry-hires.index',
         'branch.broker.vouchers.index',
         'branch.broker.daily-payments.index',
-        'branch.broker.linked-bilties.index',
         'branch.broker.transporter-balances.index',
         'branch.ftl-invoices.create',
         'branch.invoices.index',
@@ -461,17 +653,6 @@ test('broker purchase activates immediately without invoice approval and restore
         ->assertRedirect(route('branch.ftl-invoices.create'));
     $this->get(route('branch.broker.invoices.index'))
         ->assertRedirect(route('branch.invoices.index', ['source' => 'broker']));
-
-    // Unsubscribed OwnFleet, Partload & Accounting routes remain 403.
-    foreach ([
-        'branch.trips.index',
-        'branch.vehicle-drivers.index',
-        'branch.trip-invoices.index',
-        'branch.partload.challans.index',
-        'branch.accounting.vouchers.index',
-    ] as $blockedRoute) {
-        $this->get(route($blockedRoute))->assertStatus(403);
-    }
 });
 
 test('abandoned draft or pending_payment contract does not mask an active paid subscription', function () {
@@ -481,7 +662,7 @@ test('abandoned draft or pending_payment contract does not mask an active paid s
     $company = $workspace->createCompany($owner, 'Precedence Broker Co');
     $branch = $company->branches()->firstOrFail();
 
-    matrixActivateCompany($owner, $company, [SubscriptionModule::Broker->value]);
+    matrixActivateCompany($owner, $company, [SubscriptionModule::Broker->value], ['lorry_hire_voucher']);
 
     // Simulate a newer abandoned checkout left in pending_payment / draft.
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
@@ -572,8 +753,23 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Broker->value],
             'addons' => [],
             'broker' => true,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => false,
+            'partload_challan' => false,
+            'accounting' => false,
+            'mutate' => true,
+        ],
+        'broker_with_hire_and_invoice' => [
+            'modules' => [SubscriptionModule::Broker->value],
+            'addons' => ['lorry_hire_voucher', 'invoice'],
+            'broker' => true,
+            'broker_hire' => true,
+            'broker_invoice' => true,
+            'ownfleet' => false,
+            'partload' => false,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -581,8 +777,11 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::OwnFleet->value],
             'addons' => [],
             'broker' => false,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => true,
             'partload' => false,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -590,8 +789,23 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Partload->value],
             'addons' => [],
             'broker' => false,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => true,
+            'partload_challan' => false,
+            'accounting' => false,
+            'mutate' => true,
+        ],
+        'partload_with_challan' => [
+            'modules' => [SubscriptionModule::Partload->value],
+            'addons' => ['challan_main_challan'],
+            'broker' => false,
+            'broker_hire' => false,
+            'broker_invoice' => false,
+            'ownfleet' => false,
+            'partload' => true,
+            'partload_challan' => true,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -599,8 +813,11 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
             'addons' => [],
             'broker' => true,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => true,
             'partload' => false,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -608,8 +825,11 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::Partload->value],
             'addons' => [],
             'broker' => true,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => true,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -617,8 +837,11 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value, SubscriptionModule::Partload->value],
             'addons' => [],
             'broker' => true,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => true,
             'partload' => true,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => true,
         ],
@@ -626,30 +849,39 @@ test('subscription combination matrix enforces exact navigation and route access
             'modules' => [SubscriptionModule::Broker->value],
             'addons' => ['accounting'],
             'broker' => true,
+            'broker_hire' => false,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => false,
+            'partload_challan' => false,
             'accounting' => true,
             'mutate' => true,
         ],
         'paid_grace_broker' => [
             'modules' => [SubscriptionModule::Broker->value],
-            'addons' => [],
+            'addons' => ['lorry_hire_voucher'],
             'paidThrough' => CarbonImmutable::parse('2026-11-20'),
             'graceEndsOn' => CarbonImmutable::parse('2026-11-30'),
             'broker' => true,
+            'broker_hire' => true,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => false,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => false,
         ],
         'expired_broker' => [
             'modules' => [SubscriptionModule::Broker->value],
-            'addons' => [],
+            'addons' => ['lorry_hire_voucher'],
             'paidThrough' => CarbonImmutable::parse('2026-11-01'),
             'graceEndsOn' => CarbonImmutable::parse('2026-11-11'),
             'broker' => true,
+            'broker_hire' => true,
+            'broker_invoice' => false,
             'ownfleet' => false,
             'partload' => false,
+            'partload_challan' => false,
             'accounting' => false,
             'mutate' => false,
         ],
@@ -670,17 +902,18 @@ test('subscription combination matrix enforces exact navigation and route access
         foreach ([$owner, $ctx['member']] as $actor) {
             $nav = $resolver->navigationForUser($actor, $ctx['company'], $ctx['branch'], $authorizer);
             $hasFtl = $spec['broker'] || $spec['ownfleet'];
+            $hasCustomerInvoices = $spec['broker_invoice'] || $spec['ownfleet'] || $spec['partload'];
 
             expect($nav['bilty_register'])->toBe($hasFtl, "{$label}: bilty_register")
                 ->and($nav['create_bilty'])->toBe($hasFtl && $spec['mutate'], "{$label}: create_bilty")
                 ->and($nav['partload_bilties'])->toBe($spec['partload'], "{$label}: partload_bilties")
                 ->and($nav['partload_create_bilty'])->toBe($spec['partload'] && $spec['mutate'], "{$label}: partload_create_bilty")
                 ->and($nav['enquiries'])->toBeTrue("{$label}: enquiries")
-                ->and($nav['customer_invoices'])->toBeTrue("{$label}: customer_invoices")
-                ->and($nav['customer_payments'])->toBeTrue("{$label}: customer_payments")
-                ->and($nav['broker_lorry_hires'])->toBe($spec['broker'], "{$label}: broker_lorry_hires")
+                ->and($nav['customer_invoices'])->toBe($hasCustomerInvoices, "{$label}: customer_invoices")
+                ->and($nav['customer_payments'])->toBe($hasCustomerInvoices, "{$label}: customer_payments")
+                ->and($nav['broker_lorry_hires'])->toBe($spec['broker_hire'], "{$label}: broker_lorry_hires")
                 ->and($nav['ownfleet_vehicle_drivers'])->toBe($spec['ownfleet'], "{$label}: ownfleet_vehicle_drivers")
-                ->and($nav['partload_challans'])->toBe($spec['partload'], "{$label}: partload_challans")
+                ->and($nav['partload_challans'])->toBe($spec['partload_challan'], "{$label}: partload_challans")
                 ->and($nav['accounting'])->toBe($spec['accounting'], "{$label}: accounting");
         }
 
@@ -698,10 +931,10 @@ test('subscription combination matrix enforces exact navigation and route access
             $this->get(route('branch.lorry-receipts.index'))->assertStatus(403);
             $this->get(route('branch.partload.bilties.index'))->assertOk();
         }
-        $spec['broker']
+        $spec['broker_hire']
             ? $this->get(route('branch.broker.lorry-hires.index'))->assertOk()
             : $this->get(route('branch.broker.lorry-hires.index'))->assertStatus(403);
-        $spec['partload']
+        $spec['partload_challan']
             ? $this->get(route('branch.partload.challans.index'))->assertOk()
             : $this->get(route('branch.partload.challans.index'))->assertStatus(403);
         $spec['accounting']
@@ -757,7 +990,7 @@ test('company switching and mid-term upgrade refresh capabilities and navigation
 
     $companyB = $workspace->createCompany($owner, 'Company B Broker');
     $branchB = $companyB->branches()->firstOrFail();
-    matrixActivateCompany($owner, $companyB, [SubscriptionModule::Broker->value]);
+    matrixActivateCompany($owner, $companyB, [SubscriptionModule::Broker->value], ['lorry_hire_voucher']);
 
     matrixLoginAs($owner);
 

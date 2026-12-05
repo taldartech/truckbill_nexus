@@ -13,6 +13,8 @@ use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -360,6 +362,11 @@ final class PartloadInwardService
 
         if (! $this->entitlements->isEntitled($company, SubscriptionModule::Partload)) {
             throw new PartloadAuthorizationException('Partload module is not entitled for this company.');
+        }
+
+        $capabilities = app(CompanyCapabilityResolver::class);
+        if (! $capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)) {
+            throw new PartloadAuthorizationException($capabilities->denyMessage($company, CompanyCapabilities::PARTLOAD_INWARDS));
         }
     }
 

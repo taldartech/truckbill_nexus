@@ -807,12 +807,14 @@ class LorryReceiptController extends Controller
             'can_cancel' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CANCEL),
             'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
             'can_view_freight' => $maySeeFreight,
-            'can_create_lorry_hire' => $this->customerAllows(
-                $actor,
-                $company,
-                $branch,
-                PermissionCodes::BROKER_LORRY_HIRE_CREATE,
-            ),
+            'can_create_lorry_hire' => app(CompanyCapabilityResolver::class)
+                ->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE)
+                && $this->customerAllows(
+                    $actor,
+                    $company,
+                    $branch,
+                    PermissionCodes::BROKER_LORRY_HIRE_CREATE,
+                ),
             'can_manage_expenses' => $this->customerAllows(
                 $actor,
                 $company,

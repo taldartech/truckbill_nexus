@@ -55,7 +55,7 @@ afterEach(function () {
  * @param  list<string>  $addonCodes
  * @return array<string, mixed>
  */
-function ftlWorkspace(array $addonCodes = []): array
+function ftlWorkspace(array $addonCodes = ['lorry_hire_voucher', 'invoice']): array
 {
     $ctx = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value], $addonCodes);
     tripActivate($ctx['company'], $ctx['branch']);
