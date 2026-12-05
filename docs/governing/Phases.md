@@ -150,6 +150,8 @@ In-app centre, recipient rules, templates, SMS/WhatsApp/Email adapters, callback
 
 Vehicle Documents, Tyres, Batteries, Maintenance, Spare Parts/Store, Workshop/Job Cards, uploads, inventory and accounting. Exit: lifecycle history, weighted-average valuation, stock reconciliation, no duplicate expenses.
 
+**Local implementation status (5 December 2026):** Complete under Product Owner single-assignment directive — see `docs/implementation/PHASE_10_CERTIFICATION_REPORT.md` (final HEAD `aec6371f`). Remote CI certification remains pending Product Owner push. Phase 11 not started.
+
 ## Phase 11 — Reports, migration and certification
 
 Operational, financial, subscription, usage and audit reports. Legacy data migration only after new platform ready. Security, load, backup/restore, recovery and release certification. Exit: migration reconciliation signoff; tenant tests; financial reconciliation; 5,000 concurrent workload with documented RPS/latency; restore drill; no unresolved critical/high security issues; rollback/support runbooks.
