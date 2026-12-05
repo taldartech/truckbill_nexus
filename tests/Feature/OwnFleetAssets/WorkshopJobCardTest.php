@@ -208,6 +208,7 @@ it('cancels job card reversing issued parts and serves workshops/job-cards Inert
         'store_id' => $s['store']->id,
         'spare_part_id' => $s['filter']->id,
         'quantity' => '3',
+        'reserve_only' => true,
     ]);
 
     $service->cancel($s['owner'], $s['company'], $s['branch'], $jc->fresh() ?? $jc, 'Opened against wrong vehicle');

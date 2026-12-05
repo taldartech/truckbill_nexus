@@ -534,10 +534,15 @@ final class JobCardController extends Controller
         }
         $data = $request->validate([
             'cancelled_reason' => ['required', 'string', 'max:500'],
+            'force' => ['sometimes', 'boolean'],
+            'corrective_note' => ['nullable', 'string', 'max:1000', 'required_if:force,true'],
         ]);
-        $this->jobCards->cancel($actor, $company, $branch, $jobCard, $data['cancelled_reason']);
+        $this->jobCards->cancel($actor, $company, $branch, $jobCard, $data['cancelled_reason'], [
+            'force' => (bool) ($data['force'] ?? false),
+            'corrective_note' => $data['corrective_note'] ?? null,
+        ]);
 
-        return back()->with('success', "Job Card {$jobCard->job_card_number} cancelled with inventory reversal.");
+        return back()->with('success', "Job Card {$jobCard->job_card_number} cancelled.");
     }
 
     public function print(Request $request, JobCard $jobCard, Company $company, Branch $branch): Response

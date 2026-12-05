@@ -54,6 +54,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -292,17 +293,19 @@ final class JobCardService
     public function startWork(User $actor, Company $company, Branch $branch, JobCard $jobCard): JobCard
     {
         $this->assertManageable($actor, $company, $branch, $jobCard);
-        if ($jobCard->status->isTerminal()) {
-            throw ValidationException::withMessages(['status' => 'Cannot start a terminal Job Card.']);
-        }
 
-        return $this->auditedTransaction->run(function () use ($jobCard): JobCard {
-            $before = $jobCard->toArray();
-            $jobCard->forceFill(['status' => JobCardStatus::InProgress->value])->save();
-            $this->audit->write(AuditAction::Updated, JobCard::class, $jobCard->id, remark: 'Job Card started', before: $before, after: $jobCard->toArray());
-            $this->syncVehicleOperationalStatus($jobCard->vehicle()->firstOrFail());
+        return $this->auditedTransaction->run(function () use ($company, $jobCard): JobCard {
+            $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+            if ($locked->status->isTerminal()) {
+                throw ValidationException::withMessages(['status' => 'Cannot start a terminal Job Card.']);
+            }
 
-            return $jobCard;
+            $before = $locked->toArray();
+            $locked->forceFill(['status' => JobCardStatus::InProgress->value])->save();
+            $this->audit->write(AuditAction::Updated, JobCard::class, $locked->id, remark: 'Job Card started', before: $before, after: $locked->toArray());
+            $this->syncVehicleOperationalStatus($locked->vehicle()->firstOrFail());
+
+            return $locked;
         });
     }
 
@@ -312,12 +315,14 @@ final class JobCardService
     public function addTask(User $actor, Company $company, Branch $branch, JobCard $jobCard, array $payload): JobCardTask
     {
         $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
 
-        $seq = ((int) JobCardTask::query()->where('job_card_id', $jobCard->id)->whereNull('deleted_at')->max('sequence_no')) + 1;
+        return $this->auditedTransaction->run(function () use ($actor, $company, $jobCard, $payload): JobCardTask {
+            $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+            $this->assertNotFinanciallyLocked($locked);
 
-        return $this->auditedTransaction->run(function () use ($actor, $company, $jobCard, $payload, $seq): JobCardTask {
-            return $this->createTaskRow($actor, $company, $jobCard, $payload, $seq);
+            $seq = ((int) JobCardTask::query()->where('job_card_id', $locked->id)->whereNull('deleted_at')->max('sequence_no')) + 1;
+
+            return $this->createTaskRow($actor, $company, $locked, $payload, $seq);
         });
     }
 
@@ -327,27 +332,37 @@ final class JobCardService
     public function completeTask(User $actor, Company $company, Branch $branch, JobCard $jobCard, JobCardTask $task, array $payload): JobCardTask
     {
         $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
         if ($task->job_card_id !== $jobCard->id) {
             throw ValidationException::withMessages(['task' => 'Task does not belong to this Job Card.']);
         }
-        if ($task->status === JobCardTaskStatus::Completed && $jobCard->is_financially_finalized) {
-            throw ValidationException::withMessages(['task' => 'Completed tasks cannot be changed after financial finalization.']);
-        }
 
-        return $this->auditedTransaction->run(function () use ($actor, $task, $payload): JobCardTask {
-            $before = $task->toArray();
-            $task->forceFill([
+        return $this->auditedTransaction->run(function () use ($actor, $company, $jobCard, $task, $payload): JobCardTask {
+            $lockedJobCard = $this->lockJobCardForUpdate($company, $jobCard->id);
+            $this->assertNotFinanciallyLocked($lockedJobCard);
+
+            $lockedTask = JobCardTask::query()
+                ->where('job_card_id', $lockedJobCard->id)
+                ->whereNull('deleted_at')
+                ->whereKey($task->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTask->status === JobCardTaskStatus::Completed && $lockedJobCard->is_financially_finalized) {
+                throw ValidationException::withMessages(['task' => 'Completed tasks cannot be changed after financial finalization.']);
+            }
+
+            $before = $lockedTask->toArray();
+            $lockedTask->forceFill([
                 'status' => JobCardTaskStatus::Completed->value,
-                'observations' => filled($payload['observations'] ?? null) ? trim((string) $payload['observations']) : $task->observations,
-                'actual_work_done' => filled($payload['actual_work_done'] ?? null) ? trim((string) $payload['actual_work_done']) : $task->actual_work_done,
-                'actual_hours' => filled($payload['actual_hours'] ?? null) ? FleetDecimal::scale((string) $payload['actual_hours'], 2) : $task->actual_hours,
+                'observations' => filled($payload['observations'] ?? null) ? trim((string) $payload['observations']) : $lockedTask->observations,
+                'actual_work_done' => filled($payload['actual_work_done'] ?? null) ? trim((string) $payload['actual_work_done']) : $lockedTask->actual_work_done,
+                'actual_hours' => filled($payload['actual_hours'] ?? null) ? FleetDecimal::scale((string) $payload['actual_hours'], 2) : $lockedTask->actual_hours,
                 'completed_at' => CarbonImmutable::now(),
                 'completed_by_user_id' => (int) $actor->id,
             ])->save();
-            $this->audit->write(AuditAction::Updated, JobCardTask::class, $task->id, remark: "Completed task [{$task->task_title}]", before: $before, after: $task->toArray());
+            $this->audit->write(AuditAction::Updated, JobCardTask::class, $lockedTask->id, remark: "Completed task [{$lockedTask->task_title}]", before: $before, after: $lockedTask->toArray());
 
-            return $task;
+            return $lockedTask;
         });
     }
 
@@ -359,7 +374,6 @@ final class JobCardService
     public function issuePart(User $actor, Company $company, Branch $branch, JobCard $jobCard, array $payload): JobCardPartItem
     {
         $resolvedBranch = $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
         $this->fleetAccess->assertCapabilityAndPermission($actor, $company, $resolvedBranch, PermissionCodes::FLEET_INVENTORY_ISSUE, 'spare_parts_inventory', true);
 
         /** @var FleetStore $store */
@@ -376,6 +390,9 @@ final class JobCardService
 
         return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $store, $part, $qty, $reserveOnly, $issueDate, $payload): JobCardPartItem {
             return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $store, $part, $qty, $reserveOnly, $issueDate, $payload): JobCardPartItem {
+                $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+                $this->assertNotFinanciallyLocked($locked);
+
                 $reservation = $this->stockLedger->reserve(
                     $actor,
                     $company,
@@ -384,15 +401,15 @@ final class JobCardService
                     $part,
                     $qty,
                     JobCard::class,
-                    $jobCard->id,
-                    "Reserved for {$jobCard->job_card_number}",
+                    $locked->id,
+                    "Reserved for {$locked->job_card_number}",
                 );
 
                 $item = JobCardPartItem::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,
                     'branch_id' => $resolvedBranch->id,
-                    'job_card_id' => $jobCard->id,
+                    'job_card_id' => $locked->id,
                     'store_id' => $store->id,
                     'spare_part_id' => $part->id,
                     'stock_reservation_id' => $reservation->id,
@@ -418,19 +435,19 @@ final class JobCardService
                         quantity: $qty,
                         transactionDate: $issueDate,
                         sourceType: JobCard::class,
-                        sourceId: $jobCard->id,
-                        sourceDocumentNumber: $jobCard->job_card_number,
-                        remarks: "Issued to {$jobCard->job_card_number}",
+                        sourceId: $locked->id,
+                        sourceDocumentNumber: $locked->job_card_number,
+                        remarks: "Issued to {$locked->job_card_number}",
                         reservationId: $reservation->id,
                     );
 
-                    $trip = $jobCard->trip_id !== null
-                        ? Trip::query()->where('company_id', $company->id)->whereKey($jobCard->trip_id)->first()
+                    $trip = $locked->trip_id !== null
+                        ? Trip::query()->where('company_id', $company->id)->whereKey($locked->trip_id)->first()
                         : null;
                     $this->accounting->postStockConsumption(
                         movement: $movement,
                         actor: $actor,
-                        vehicleId: $jobCard->vehicle_id,
+                        vehicleId: $locked->vehicle_id,
                         trip: $trip,
                     );
 
@@ -444,12 +461,12 @@ final class JobCardService
                     ])->save();
                 }
 
-                if ($jobCard->status === JobCardStatus::Pending) {
-                    $jobCard->forceFill(['status' => JobCardStatus::InProgress->value])->save();
+                if ($locked->status === JobCardStatus::Pending) {
+                    $locked->forceFill(['status' => JobCardStatus::InProgress->value])->save();
                 }
 
-                $this->recalculateCosts($jobCard);
-                $this->audit->write(AuditAction::Created, JobCardPartItem::class, $item->id, remark: "Parts for {$jobCard->job_card_number}", after: $item->toArray());
+                $this->recalculateCosts($locked);
+                $this->audit->write(AuditAction::Created, JobCardPartItem::class, $item->id, remark: "Parts for {$locked->job_card_number}", after: $item->toArray());
 
                 return $item->fresh(['sparePart', 'store']) ?? $item;
             });
@@ -464,15 +481,13 @@ final class JobCardService
     public function returnPart(User $actor, Company $company, Branch $branch, JobCard $jobCard, JobCardPartItem $item, array $payload): JobCardPartItem
     {
         $resolvedBranch = $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
         if ($item->job_card_id !== $jobCard->id) {
             throw ValidationException::withMessages(['item' => 'Part line does not belong to this Job Card.']);
         }
 
         $qty = FleetDecimal::scale((string) $payload['quantity'], 3);
-        $returnable = bcsub(FleetDecimal::scale((string) $item->issued_qty, 3), FleetDecimal::scale((string) $item->returned_qty, 3), 3);
-        if (bccomp($qty, '0.000', 3) !== 1 || bccomp($qty, $returnable, 3) === 1) {
-            throw ValidationException::withMessages(['quantity' => "Return quantity must be between 0.001 and {$returnable}."]);
+        if (bccomp($qty, '0.000', 3) !== 1) {
+            throw ValidationException::withMessages(['quantity' => 'Return quantity must be greater than zero.']);
         }
 
         /** @var FleetStore $store */
@@ -483,6 +498,24 @@ final class JobCardService
 
         return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $item, $store, $part, $qty, $issueDate, $payload): JobCardPartItem {
             return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $item, $store, $part, $qty, $issueDate, $payload): JobCardPartItem {
+                $lockedJobCard = $this->lockJobCardForUpdate($company, $jobCard->id);
+                $this->assertNotFinanciallyLocked($lockedJobCard);
+
+                $lockedItem = JobCardPartItem::query()
+                    ->where('job_card_id', $lockedJobCard->id)
+                    ->whereKey($item->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $returnable = bcsub(
+                    FleetDecimal::scale((string) $lockedItem->issued_qty, 3),
+                    FleetDecimal::scale((string) $lockedItem->returned_qty, 3),
+                    3,
+                );
+                if (bccomp($qty, $returnable, 3) === 1) {
+                    throw ValidationException::withMessages(['quantity' => "Return quantity must be between 0.001 and {$returnable}."]);
+                }
+
                 $movement = $this->stockLedger->postInbound(
                     actor: $actor,
                     company: $company,
@@ -491,39 +524,39 @@ final class JobCardService
                     part: $part,
                     transactionType: StockTransactionType::JobCardReturn,
                     quantity: $qty,
-                    unitCost: FleetDecimal::scale((string) $item->unit_cost, 6),
+                    unitCost: FleetDecimal::scale((string) $lockedItem->unit_cost, 6),
                     transactionDate: $issueDate,
                     sourceType: JobCard::class,
-                    sourceId: $jobCard->id,
-                    sourceDocumentNumber: $jobCard->job_card_number,
-                    remarks: filled($payload['remarks'] ?? null) ? trim((string) $payload['remarks']) : "Returned from {$jobCard->job_card_number}",
+                    sourceId: $lockedJobCard->id,
+                    sourceDocumentNumber: $lockedJobCard->job_card_number,
+                    remarks: filled($payload['remarks'] ?? null) ? trim((string) $payload['remarks']) : "Returned from {$lockedJobCard->job_card_number}",
                 );
 
-                $trip = $jobCard->trip_id !== null
-                    ? Trip::query()->where('company_id', $company->id)->whereKey($jobCard->trip_id)->first()
+                $trip = $lockedJobCard->trip_id !== null
+                    ? Trip::query()->where('company_id', $company->id)->whereKey($lockedJobCard->trip_id)->first()
                     : null;
                 $this->accounting->postStockReturn(
                     movement: $movement,
                     actor: $actor,
-                    vehicleId: $jobCard->vehicle_id,
+                    vehicleId: $lockedJobCard->vehicle_id,
                     trip: $trip,
                 );
 
-                $newReturned = bcadd(FleetDecimal::scale((string) $item->returned_qty, 3), $qty, 3);
-                $newConsumed = bcsub(FleetDecimal::scale((string) $item->issued_qty, 3), $newReturned, 3);
-                $newTotal = FleetDecimal::round(bcmul($newConsumed, FleetDecimal::scale((string) $item->unit_cost, 6), 10), 2);
+                $newReturned = bcadd(FleetDecimal::scale((string) $lockedItem->returned_qty, 3), $qty, 3);
+                $newConsumed = bcsub(FleetDecimal::scale((string) $lockedItem->issued_qty, 3), $newReturned, 3);
+                $newTotal = FleetDecimal::round(bcmul($newConsumed, FleetDecimal::scale((string) $lockedItem->unit_cost, 6), 10), 2);
 
-                $item->forceFill([
+                $lockedItem->forceFill([
                     'returned_qty' => $newReturned,
                     'consumed_qty' => $newConsumed,
                     'total_cost' => $newTotal,
                     'return_movement_id' => $movement->id,
                 ])->save();
 
-                $this->recalculateCosts($jobCard);
-                $this->audit->write(AuditAction::Updated, JobCardPartItem::class, $item->id, remark: "Returned {$qty} to store from {$jobCard->job_card_number}", after: $item->toArray());
+                $this->recalculateCosts($lockedJobCard);
+                $this->audit->write(AuditAction::Updated, JobCardPartItem::class, $lockedItem->id, remark: "Returned {$qty} to store from {$lockedJobCard->job_card_number}", after: $lockedItem->toArray());
 
-                return $item;
+                return $lockedItem;
             });
         });
     }
@@ -534,7 +567,6 @@ final class JobCardService
     public function addLabourCharge(User $actor, Company $company, Branch $branch, JobCard $jobCard, array $payload): JobCardLabourCharge
     {
         $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
 
         $type = (string) $payload['charge_type'];
         if (! in_array($type, ['internal_labour', 'external_labour', 'external_service', 'other'], true)) {
@@ -551,10 +583,13 @@ final class JobCardService
         }
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $jobCard, $type, $estimated, $actual, $isEstimate, $vendorId, $payload): JobCardLabourCharge {
+            $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+            $this->assertNotFinanciallyLocked($locked);
+
             $charge = JobCardLabourCharge::query()->create([
                 'id' => (string) Str::uuid(),
                 'company_id' => $company->id,
-                'job_card_id' => $jobCard->id,
+                'job_card_id' => $locked->id,
                 'charge_type' => $type,
                 'description' => trim((string) $payload['description']),
                 'technician_or_vendor_name' => filled($payload['technician_or_vendor_name'] ?? null) ? trim((string) $payload['technician_or_vendor_name']) : null,
@@ -567,8 +602,8 @@ final class JobCardService
                 'created_by_user_id' => (int) $actor->id,
             ]);
 
-            $this->recalculateCosts($jobCard);
-            $this->audit->write(AuditAction::Created, JobCardLabourCharge::class, $charge->id, remark: "Labour/service on {$jobCard->job_card_number}", after: $charge->toArray());
+            $this->recalculateCosts($locked);
+            $this->audit->write(AuditAction::Created, JobCardLabourCharge::class, $charge->id, remark: "Labour/service on {$locked->job_card_number}", after: $charge->toArray());
 
             return $charge;
         });
@@ -582,15 +617,18 @@ final class JobCardService
     public function performAssetOperation(User $actor, Company $company, Branch $branch, JobCard $jobCard, array $payload): JobCardAssetOperation
     {
         $resolvedBranch = $this->assertManageable($actor, $company, $branch, $jobCard);
-        $this->assertNotFinanciallyLocked($jobCard);
 
         $domain = (string) $payload['asset_domain'];
         $op = (string) $payload['operation_type'];
-        $vehicle = $jobCard->vehicle()->firstOrFail();
         $odo = FleetDecimal::scale((string) ($payload['odometer_km'] ?? $jobCard->opening_odometer_km), 1);
 
-        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $vehicle, $domain, $op, $odo, $payload): JobCardAssetOperation {
-            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $vehicle, $domain, $op, $odo, $payload): JobCardAssetOperation {
+        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $domain, $op, $odo, $payload): JobCardAssetOperation {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $domain, $op, $odo, $payload): JobCardAssetOperation {
+                $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+                $this->assertNotFinanciallyLocked($locked);
+
+                /** @var Vehicle $vehicle */
+                $vehicle = $locked->vehicle()->firstOrFail();
                 $assetId = (string) $payload['asset_id'];
                 $secondaryId = filled($payload['secondary_asset_id'] ?? null) ? (string) $payload['secondary_asset_id'] : null;
                 $position = (string) ($payload['position_key'] ?? '');
@@ -737,7 +775,7 @@ final class JobCardService
                 $bridge = JobCardAssetOperation::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,
-                    'job_card_id' => $jobCard->id,
+                    'job_card_id' => $locked->id,
                     'asset_domain' => $domain,
                     'operation_type' => $op,
                     'asset_id' => $assetId,
@@ -765,46 +803,50 @@ final class JobCardService
     public function complete(User $actor, Company $company, Branch $branch, JobCard $jobCard, array $payload, array $files = []): JobCard
     {
         $resolvedBranch = $this->assertManageable($actor, $company, $branch, $jobCard, PermissionCodes::FLEET_MAINTENANCE_COMPLETE);
-        if ($jobCard->status === JobCardStatus::Completed) {
-            throw ValidationException::withMessages(['status' => 'Job Card is already completed.']);
-        }
-        if ($jobCard->status === JobCardStatus::Cancelled) {
-            throw ValidationException::withMessages(['status' => 'Cancelled Job Cards cannot be completed.']);
-        }
-
-        $openTasks = JobCardTask::query()
-            ->where('job_card_id', $jobCard->id)
-            ->whereNull('deleted_at')
-            ->whereNotIn('status', [JobCardTaskStatus::Completed->value, JobCardTaskStatus::Skipped->value])
-            ->count();
-        if ($openTasks > 0 && ! (bool) ($payload['force_incomplete_tasks'] ?? false)) {
-            throw ValidationException::withMessages(['tasks' => 'Complete or skip all maintenance tasks before Job Card completion.']);
-        }
-
-        $unreturned = JobCardPartItem::query()
-            ->where('job_card_id', $jobCard->id)
-            ->whereColumn('reserved_qty', '>', 'issued_qty')
-            ->count();
-        if ($unreturned > 0) {
-            throw ValidationException::withMessages(['parts' => 'Release or issue all reserved spare parts before completion.']);
-        }
-
         $closingOdo = FleetDecimal::scale((string) $payload['closing_odometer_km'], 1);
-        $vehicle = $jobCard->vehicle()->firstOrFail();
-        $current = $this->odometer->currentOdometer($vehicle);
-        if ($current !== null && bccomp($closingOdo, $current, 1) === -1) {
-            throw ValidationException::withMessages(['closing_odometer_km' => "Closing odometer ({$closingOdo}) cannot be below vehicle odometer ({$current})."]);
-        }
         $completedDate = CarbonImmutable::parse((string) ($payload['completed_date'] ?? CompanyBusinessClock::today($company)))->toDateString();
 
-        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $vehicle, $closingOdo, $completedDate, $payload, $files): JobCard {
-            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $vehicle, $closingOdo, $completedDate, $payload, $files): JobCard {
+        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $closingOdo, $completedDate, $payload, $files): JobCard {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $closingOdo, $completedDate, $payload, $files): JobCard {
+                $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
+
+                if ($locked->status === JobCardStatus::Completed) {
+                    throw ValidationException::withMessages(['status' => 'Job Card is already completed.']);
+                }
+                if ($locked->status === JobCardStatus::Cancelled) {
+                    throw ValidationException::withMessages(['status' => 'Cancelled Job Cards cannot be completed.']);
+                }
+
+                $openTasks = JobCardTask::query()
+                    ->where('job_card_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->whereNotIn('status', [JobCardTaskStatus::Completed->value, JobCardTaskStatus::Skipped->value])
+                    ->count();
+                if ($openTasks > 0 && ! (bool) ($payload['force_incomplete_tasks'] ?? false)) {
+                    throw ValidationException::withMessages(['tasks' => 'Complete or skip all maintenance tasks before Job Card completion.']);
+                }
+
+                $unreturned = JobCardPartItem::query()
+                    ->where('job_card_id', $locked->id)
+                    ->whereColumn('reserved_qty', '>', 'issued_qty')
+                    ->count();
+                if ($unreturned > 0) {
+                    throw ValidationException::withMessages(['parts' => 'Release or issue all reserved spare parts before completion.']);
+                }
+
+                /** @var Vehicle $vehicle */
+                $vehicle = $locked->vehicle()->firstOrFail();
+                $current = $this->odometer->currentOdometer($vehicle);
+                if ($current !== null && bccomp($closingOdo, $current, 1) === -1) {
+                    throw ValidationException::withMessages(['closing_odometer_km' => "Closing odometer ({$closingOdo}) cannot be below vehicle odometer ({$current})."]);
+                }
+
                 // Finalize any estimated-only charges that now have actual amounts
                 foreach ((array) ($payload['finalize_charges'] ?? []) as $row) {
                     if (! is_array($row) || ! filled($row['id'] ?? null)) {
                         continue;
                     }
-                    $charge = JobCardLabourCharge::query()->where('job_card_id', $jobCard->id)->whereKey((string) $row['id'])->first();
+                    $charge = JobCardLabourCharge::query()->where('job_card_id', $locked->id)->whereKey((string) $row['id'])->first();
                     if ($charge === null) {
                         continue;
                     }
@@ -815,20 +857,22 @@ final class JobCardService
                 }
 
                 if (filled($payload['vendor_invoice_number'] ?? null)) {
-                    $jobCard->forceFill([
+                    $locked->forceFill([
                         'vendor_invoice_number' => trim((string) $payload['vendor_invoice_number']),
                         'vendor_invoice_date' => filled($payload['vendor_invoice_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['vendor_invoice_date'])->toDateString()
                             : $completedDate,
-                        'warranty_months' => isset($payload['warranty_months']) ? max(0, (int) $payload['warranty_months']) : $jobCard->warranty_months,
-                        'warranty_notes' => filled($payload['warranty_notes'] ?? null) ? trim((string) $payload['warranty_notes']) : $jobCard->warranty_notes,
+                        'warranty_months' => isset($payload['warranty_months']) ? max(0, (int) $payload['warranty_months']) : $locked->warranty_months,
+                        'warranty_notes' => filled($payload['warranty_notes'] ?? null) ? trim((string) $payload['warranty_notes']) : $locked->warranty_notes,
                     ])->save();
                 }
 
-                $this->recalculateCosts($jobCard->fresh() ?? $jobCard);
+                $this->lockJobCardPartItems($locked->id);
+                $locked = $locked->fresh() ?? $locked;
+                $this->recalculateCosts($locked);
 
                 // Release leftover active reservations
-                foreach ($jobCard->partItems()->with('stockReservation')->get() as $item) {
+                foreach ($locked->partItems()->with('stockReservation')->get() as $item) {
                     if ($item->stockReservation !== null && $item->stockReservation->status === 'active') {
                         $this->stockLedger->releaseReservation($actor, $company, $resolvedBranch, $item->stockReservation, 'Released on Job Card completion');
                         $item->forceFill(['reserved_qty' => '0.000'])->save();
@@ -843,14 +887,14 @@ final class JobCardService
                     $vehicle,
                     $completedDate,
                     $closingOdo,
-                    $jobCard->serviceSchedule,
-                    $jobCard->id,
+                    $locked->serviceSchedule,
+                    $locked->id,
                     $scheduleNext,
                     is_array($payload['next_service'] ?? null) ? $payload['next_service'] : [],
                 );
 
-                $before = $jobCard->toArray();
-                $jobCard->forceFill([
+                $before = $locked->toArray();
+                $locked->forceFill([
                     'status' => JobCardStatus::Completed->value,
                     'completed_date' => $completedDate,
                     'closing_odometer_km' => $closingOdo,
@@ -867,10 +911,10 @@ final class JobCardService
                     odometerKm: $closingOdo,
                     eventType: 'job_card_complete',
                     sourceType: JobCard::class,
-                    sourceId: $jobCard->id,
-                    remark: "Job Card {$jobCard->job_card_number} completion",
+                    sourceId: $locked->id,
+                    remark: "Job Card {$locked->job_card_number} completion",
                 );
-                $this->recordFinancialSettlementIfApplicable($actor, $company, $resolvedBranch, $jobCard->fresh() ?? $jobCard, $completedDate, $payload);
+                $this->recordFinancialSettlementIfApplicable($actor, $company, $resolvedBranch, $locked->fresh() ?? $locked, $completedDate, $payload);
                 $this->syncVehicleOperationalStatus($vehicle);
 
                 foreach ($files as $file) {
@@ -879,82 +923,132 @@ final class JobCardService
                         company: $company,
                         branch: $resolvedBranch,
                         parentType: DocumentParentTypes::JOB_CARD,
-                        parentId: $jobCard->id,
+                        parentId: $locked->id,
                         upload: $file,
                         documentType: 'workshop_invoice',
                         label: 'Job Card Completion Document',
-                        remark: "Uploaded on completion of {$jobCard->job_card_number}",
+                        remark: "Uploaded on completion of {$locked->job_card_number}",
                     );
                 }
 
-                $this->audit->write(AuditAction::Updated, JobCard::class, $jobCard->id, remark: "Completed Job Card {$jobCard->job_card_number}", before: $before, after: $jobCard->toArray());
+                $this->audit->write(AuditAction::Updated, JobCard::class, $locked->id, remark: "Completed Job Card {$locked->job_card_number}", before: $before, after: $locked->toArray());
 
-                return $jobCard->fresh(['tasks', 'partItems', 'labourCharges', 'assetOperations', 'nextServiceSchedule']) ?? $jobCard;
+                return $locked->fresh(['tasks', 'partItems', 'labourCharges', 'assetOperations', 'nextServiceSchedule']) ?? $locked;
             });
         });
     }
 
-    public function cancel(User $actor, Company $company, Branch $branch, JobCard $jobCard, string $reason): JobCard
+    /**
+     * @param  array{force?: bool, corrective_note?: string|null}  $payload
+     */
+    public function cancel(User $actor, Company $company, Branch $branch, JobCard $jobCard, string $reason, array $payload = []): JobCard
     {
         $resolvedBranch = $this->assertManageable($actor, $company, $branch, $jobCard);
-        if ($jobCard->status === JobCardStatus::Cancelled) {
-            return $jobCard;
-        }
         if (trim($reason) === '') {
             throw ValidationException::withMessages(['cancelled_reason' => 'Cancellation remarks are mandatory.']);
         }
 
-        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $reason): JobCard {
-            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $reason): JobCard {
-                $today = CompanyBusinessClock::today($company);
+        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $jobCard, $reason, $payload): JobCard {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $jobCard, $reason, $payload): JobCard {
+                $locked = $this->lockJobCardForUpdate($company, $jobCard->id);
 
-                foreach ($jobCard->partItems()->with(['sparePart', 'store', 'stockReservation'])->get() as $item) {
-                    if ($item->stockReservation !== null && $item->stockReservation->status === 'active') {
-                        $this->stockLedger->releaseReservation($actor, $company, $resolvedBranch, $item->stockReservation, 'Released on Job Card cancellation');
-                    }
-
-                    $returnable = bcsub(FleetDecimal::scale((string) $item->issued_qty, 3), FleetDecimal::scale((string) $item->returned_qty, 3), 3);
-                    if (bccomp($returnable, '0.000', 3) === 1) {
-                        $movement = $this->stockLedger->postInbound(
-                            actor: $actor,
-                            company: $company,
-                            branch: $resolvedBranch,
-                            store: $item->store,
-                            part: $item->sparePart,
-                            transactionType: StockTransactionType::JobCardReturn,
-                            quantity: $returnable,
-                            unitCost: FleetDecimal::scale((string) $item->unit_cost, 6),
-                            transactionDate: $today,
-                            sourceType: JobCard::class,
-                            sourceId: $jobCard->id,
-                            sourceDocumentNumber: $jobCard->job_card_number,
-                            remarks: "Reversal on cancel {$jobCard->job_card_number}",
-                        );
-                        $item->forceFill([
-                            'returned_qty' => bcadd(FleetDecimal::scale((string) $item->returned_qty, 3), $returnable, 3),
-                            'consumed_qty' => '0.000',
-                            'total_cost' => '0.00',
-                            'return_movement_id' => $movement->id,
-                            'reserved_qty' => '0.000',
-                        ])->save();
-                    }
+                if ($locked->status === JobCardStatus::Cancelled) {
+                    return $locked;
                 }
 
-                $before = $jobCard->toArray();
-                $this->accounting->reverseJobCard($jobCard, $actor, "Cancelled Job Card: {$reason}");
-                $jobCard->forceFill([
+                if ($locked->status === JobCardStatus::Completed || $locked->is_financially_finalized) {
+                    throw ValidationException::withMessages([
+                        'job_card' => 'Completed or financially finalized Job Cards cannot be cancelled. Use authorized correction or reversal instead.',
+                    ]);
+                }
+
+                $hasAssetOps = JobCardAssetOperation::query()->where('job_card_id', $locked->id)->exists();
+                $forceCancel = (bool) ($payload['force'] ?? false);
+                if ($hasAssetOps && ! $forceCancel) {
+                    throw ValidationException::withMessages([
+                        'asset_operations' => 'Reverse tyre/battery asset operations before cancelling this Job Card, or submit an authorized force cancellation.',
+                    ]);
+                }
+                if ($forceCancel && trim((string) ($payload['corrective_note'] ?? '')) === '') {
+                    throw ValidationException::withMessages([
+                        'corrective_note' => 'A corrective note is required when force-cancelling a Job Card with asset operations.',
+                    ]);
+                }
+
+                $today = CompanyBusinessClock::today($company);
+                $cancelRemark = trim($reason);
+                if ($forceCancel) {
+                    $cancelRemark .= ' | Force cancel corrective note: '.trim((string) $payload['corrective_note']);
+                }
+
+                foreach ($locked->partItems()->with(['sparePart', 'store', 'stockReservation'])->orderBy('id')->lockForUpdate()->get() as $item) {
+                    if ($item->stockReservation !== null && $item->stockReservation->status === 'active') {
+                        $this->stockLedger->releaseReservation($actor, $company, $resolvedBranch, $item->stockReservation, 'Released on Job Card cancellation');
+                        $item->forceFill(['reserved_qty' => '0.000'])->save();
+                    }
+
+                    $returnable = $this->unusedIssuedReturnableQty($item);
+                    if (bccomp($returnable, '0.000', 3) !== 1) {
+                        continue;
+                    }
+
+                    $movement = $this->stockLedger->postInbound(
+                        actor: $actor,
+                        company: $company,
+                        branch: $resolvedBranch,
+                        store: $item->store,
+                        part: $item->sparePart,
+                        transactionType: StockTransactionType::JobCardReturn,
+                        quantity: $returnable,
+                        unitCost: FleetDecimal::scale((string) $item->unit_cost, 6),
+                        transactionDate: $today,
+                        sourceType: JobCard::class,
+                        sourceId: $locked->id,
+                        sourceDocumentNumber: $locked->job_card_number,
+                        remarks: "Returned unused parts on cancel {$locked->job_card_number}",
+                    );
+
+                    $trip = $locked->trip_id !== null
+                        ? Trip::query()->where('company_id', $company->id)->whereKey($locked->trip_id)->first()
+                        : null;
+                    $this->accounting->postStockReturn(
+                        movement: $movement,
+                        actor: $actor,
+                        vehicleId: $locked->vehicle_id,
+                        trip: $trip,
+                    );
+
+                    $newReturned = bcadd(FleetDecimal::scale((string) $item->returned_qty, 3), $returnable, 3);
+                    $newConsumed = bcsub(FleetDecimal::scale((string) $item->issued_qty, 3), $newReturned, 3);
+                    $newTotal = FleetDecimal::round(bcmul($newConsumed, FleetDecimal::scale((string) $item->unit_cost, 6), 10), 2);
+
+                    $item->forceFill([
+                        'returned_qty' => $newReturned,
+                        'consumed_qty' => $newConsumed,
+                        'total_cost' => $newTotal,
+                        'return_movement_id' => $movement->id,
+                        'reserved_qty' => '0.000',
+                    ])->save();
+                }
+
+                $before = $locked->toArray();
+                $this->accounting->reverseJobCard($locked, $actor, "Cancelled Job Card: {$cancelRemark}");
+                $locked->forceFill([
                     'status' => JobCardStatus::Cancelled->value,
-                    'cancelled_reason' => trim($reason),
+                    'cancelled_reason' => $cancelRemark,
                     'cancelled_at' => CarbonImmutable::now(),
                     'actual_parts_cost' => '0.00',
+                    'actual_internal_labour_cost' => '0.00',
+                    'actual_external_service_cost' => '0.00',
+                    'actual_other_cost' => '0.00',
                     'actual_total_cost' => '0.00',
                     'is_financially_finalized' => false,
                 ])->save();
 
-                $this->syncVehicleOperationalStatus($jobCard->vehicle()->firstOrFail());
-                $this->audit->write(AuditAction::Updated, JobCard::class, $jobCard->id, remark: "Cancelled Job Card: {$reason}", before: $before, after: $jobCard->toArray());
+                $this->syncVehicleOperationalStatus($locked->vehicle()->firstOrFail());
+                $this->audit->write(AuditAction::Updated, JobCard::class, $locked->id, remark: "Cancelled Job Card: {$cancelRemark}", before: $before, after: $locked->toArray());
 
-                return $jobCard;
+                return $locked;
             });
         });
     }
@@ -1070,6 +1164,40 @@ final class JobCardService
         ];
     }
 
+    private function lockJobCardForUpdate(Company $company, string $jobCardId): JobCard
+    {
+        /** @var JobCard $locked */
+        $locked = JobCard::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->whereKey($jobCardId)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        return $locked;
+    }
+
+    /**
+     * @return Collection<int, JobCardPartItem>
+     */
+    private function lockJobCardPartItems(string $jobCardId): Collection
+    {
+        return JobCardPartItem::query()
+            ->where('job_card_id', $jobCardId)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+    }
+
+    private function unusedIssuedReturnableQty(JobCardPartItem $item): string
+    {
+        $issued = FleetDecimal::scale((string) $item->issued_qty, 3);
+        $returned = FleetDecimal::scale((string) $item->returned_qty, 3);
+        $consumed = FleetDecimal::scale((string) $item->consumed_qty, 3);
+
+        return bcsub(bcsub($issued, $returned, 3), $consumed, 3);
+    }
+
     private function assertManageable(User $actor, Company $company, Branch $branch, JobCard $jobCard, string $permission = PermissionCodes::FLEET_JOB_CARD_MANAGE): Branch
     {
         $resolved = $this->fleetAccess->assertCapabilityAndPermission(
@@ -1081,9 +1209,7 @@ final class JobCardService
             requireMutation: true,
         );
 
-        if ($jobCard->company_id !== $company->id) {
-            throw ValidationException::withMessages(['job_card' => 'Job Card does not belong to this company.']);
-        }
+        $this->fleetAccess->assertJobCardAccessible($actor, $company, $resolved, $jobCard);
 
         return $resolved;
     }
