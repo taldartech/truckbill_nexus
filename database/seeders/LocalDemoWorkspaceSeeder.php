@@ -718,6 +718,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ? ['broker', 'ownfleet', 'partload']
             : ['broker', 'ownfleet'];
         $addonCodes = $companyName === self::COMPANY_A_NAME ? [
+            'lorry_hire_voucher',
+            'invoice',
+            'challan_main_challan',
+            'inward_dr',
             'accounting',
             'vehicle_documents',
             'tyre',
@@ -725,7 +729,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'vehicle_maintenance',
             'spare_parts_store',
             'workshop_job_cards',
-        ] : [];
+        ] : [
+            'lorry_hire_voucher',
+            'invoice',
+        ];
         $this->ensureActiveSubscription($contracts, $owner, $company, $modules, $addonCodes);
 
         if ($companyName === self::COMPANY_A_NAME) {
@@ -1177,7 +1184,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $branchAssignment = $this->ensureBranchAssignment($workspace, $membership, $head);
         $this->ensureBranchRole($rbac, $owner, $membership, $head, $branchAssignment, self::ROLE_MANAGER);
 
-        $this->ensureActiveSubscription($contracts, $owner, $company, ['broker']);
+        $this->ensureActiveSubscription($contracts, $owner, $company, ['broker'], ['lorry_hire_voucher']);
 
         Auth::login($owner);
         $access->activateContext($owner, $company, $head);
