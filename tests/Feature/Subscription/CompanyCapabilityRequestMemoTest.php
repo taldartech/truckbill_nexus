@@ -146,7 +146,7 @@ test('permission generation bump within an active request scope returns freshly 
 });
 
 test('company switching within one request scope resolves each company capabilities independently', function () {
-    $broker = tripWorkspace([SubscriptionModule::Broker->value]);
+    $broker = tripWorkspace([SubscriptionModule::Broker->value], ['lorry_hire_voucher']);
     $ownFleet = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     $resolver = app(CompanyCapabilityResolver::class);
     app(RequestScopedMemo::class)->activate();

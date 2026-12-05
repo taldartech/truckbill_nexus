@@ -37,6 +37,10 @@ function subscriptionCombinationDatasets(): array
             'modules' => [SubscriptionModule::Broker->value],
             'addons' => [],
         ],
+        'SUB-01b broker + lorry hire voucher' => [
+            'modules' => [SubscriptionModule::Broker->value],
+            'addons' => ['lorry_hire_voucher'],
+        ],
         'SUB-02 ownfleet only' => [
             'modules' => [SubscriptionModule::OwnFleet->value],
             'addons' => [],
@@ -44,6 +48,10 @@ function subscriptionCombinationDatasets(): array
         'SUB-03 partload only' => [
             'modules' => [SubscriptionModule::Partload->value],
             'addons' => [],
+        ],
+        'SUB-03b partload + challan' => [
+            'modules' => [SubscriptionModule::Partload->value],
+            'addons' => ['challan_main_challan'],
         ],
         'SUB-04 broker + ownfleet' => [
             'modules' => [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
@@ -90,20 +98,24 @@ function subscriptionCombinationDatasets(): array
 
 /**
  * @param  list<string>  $modules
+ * @param  list<string>  $addons
  * @return array<string, bool>
  */
-function expectedNavigationFlags(array $modules): array
+function expectedNavigationFlags(array $modules, array $addons = []): array
 {
     $set = array_flip($modules);
+    $addonSet = array_flip($addons);
 
     $hasFtl = isset($set['broker']) || isset($set['ownfleet']);
+    $hasHire = isset($set['broker']) && isset($addonSet['lorry_hire_voucher']);
+    $hasChallan = isset($set['partload']) && isset($addonSet['challan_main_challan']);
 
     return [
         'bilty_register' => $hasFtl,
-        'broker_lorry_hires' => isset($set['broker']),
-        'broker_vouchers' => isset($set['broker']),
+        'broker_lorry_hires' => $hasHire,
+        'broker_vouchers' => $hasHire,
         'partload_bilties' => isset($set['partload']),
-        'partload_challans' => isset($set['partload']),
+        'partload_challans' => $hasChallan,
         'ownfleet_vehicle_drivers' => isset($set['ownfleet']),
         'masters_truck_types' => isset($set['ownfleet']),
         'accounting' => false,
@@ -135,7 +147,7 @@ test('subscription combination matrix aligns navigation flags and blocks cross-m
     rbacHttpAs($ctx['owner'], ['company' => $ctx['company'], 'branch' => $ctx['branch']]);
     tripGrantMany('customer.admin', [PermissionCodes::PLATFORM_VIEW]);
 
-    $expected = expectedNavigationFlags($modules);
+    $expected = expectedNavigationFlags($modules, $addons);
     if (in_array('accounting', $addons, true)) {
         tripGrantMany('customer.admin', [
             PermissionCodes::BRANCH_ACCOUNTING_VIEW,
@@ -156,9 +168,10 @@ test('subscription combination matrix aligns navigation flags and blocks cross-m
         });
 
     $resolver = app(CompanyCapabilityResolver::class);
+    $hasHireAddon = in_array('lorry_hire_voucher', $addons, true);
 
     expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::BROKER_LORRY_HIRE))
-        ->toBe(in_array(SubscriptionModule::Broker->value, $modules, true));
+        ->toBe(in_array(SubscriptionModule::Broker->value, $modules, true) && $hasHireAddon);
     expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::OWNFLEET_TRIPS))
         ->toBe(in_array(SubscriptionModule::OwnFleet->value, $modules, true));
     expect($resolver->allowsRead($ctx['company'], CompanyCapabilities::PARTLOAD_LR))
@@ -200,6 +213,8 @@ test('subscription combination HTTP denies cross-module indexes', function (arra
     $hasPartload = in_array(SubscriptionModule::Partload->value, $modules, true);
     $hasFtl = $hasBroker || $hasOwnFleet;
     $hasAccounting = in_array('accounting', $addons, true);
+    $hasHireAddon = in_array('lorry_hire_voucher', $addons, true);
+    $hasChallanAddon = in_array('challan_main_challan', $addons, true);
 
     $assertAccess = function (string $routeName, bool $allowed): void {
         $response = test()->get(route($routeName));
@@ -211,8 +226,8 @@ test('subscription combination HTTP denies cross-module indexes', function (arra
     };
 
     $assertAccess('branch.lorry-receipts.index', $hasFtl);
-    $assertAccess('branch.broker.lorry-hires.index', $hasBroker);
-    $assertAccess('branch.partload.challans.index', $hasPartload);
+    $assertAccess('branch.broker.lorry-hires.index', $hasBroker && $hasHireAddon);
+    $assertAccess('branch.partload.challans.index', $hasPartload && $hasChallanAddon);
     $assertAccess('branch.vehicle-drivers.index', $hasOwnFleet);
     $assertAccess('branch.accounting.vouchers.index', $hasAccounting);
 })->with('subscription_combinations');
