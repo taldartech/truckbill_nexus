@@ -995,7 +995,7 @@ final class JobCardService
                 $today = CompanyBusinessClock::today($company);
                 $cancelRemark = trim($reason);
                 if ($forceCancel) {
-                    $cancelRemark .= ' | Force cancel corrective note: '.trim((string) $payload['corrective_note']);
+                    $cancelRemark .= ' | Force cancel corrective note: '.trim((string) ($payload['corrective_note'] ?? ''));
                 }
 
                 foreach ($locked->partItems()->with(['sparePart', 'store', 'stockReservation'])->orderBy('id')->lockForUpdate()->get() as $item) {
@@ -1206,6 +1206,9 @@ final class JobCardService
             ->get();
     }
 
+    /**
+     * @return numeric-string
+     */
     private function unusedIssuedReturnableQty(JobCardPartItem $item): string
     {
         $issued = FleetDecimal::scale((string) $item->issued_qty, 3);

@@ -154,6 +154,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function documentExpiry(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null): array
@@ -192,6 +193,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function tyreRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
@@ -211,6 +213,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function batteryRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
@@ -268,6 +271,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function maintenanceRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
@@ -354,6 +358,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function inventoryReport(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
@@ -438,6 +443,7 @@ final class FleetAssetReportService
      * VendorExpensePayment rows are settlements of already-recognized expenses — excluded.
      *
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function vehicleCostAnalysis(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null): array
@@ -519,7 +525,7 @@ final class FleetAssetReportService
                 2,
             );
             $operating = FleetDecimal::scale(bcsub($gross, $recovery, 2), 2);
-            $fleetOperating = bcadd($fleetOperating, $operating, 2);
+            $fleetOperating = FleetDecimal::scale(bcadd(FleetDecimal::scale($fleetOperating, 2), $operating, 2), 2);
 
             $periodKm = $periodKmByVehicle[$v->id] ?? null;
             $cpk = ($periodKm !== null && bccomp($periodKm, '0.0', 1) === 1)
@@ -629,7 +635,7 @@ final class FleetAssetReportService
                 continue;
             }
 
-            $categoryName = strtolower((string) ($expense->category?->name ?? ''));
+            $categoryName = strtolower((string) (($expense->category !== null ? $expense->category->name : null) ?? ''));
             if ($categoryName !== '' && (str_contains($categoryName, 'fastag') || str_contains($categoryName, 'toll'))) {
                 $out[$vehicleId]['fastag'] = bcadd($out[$vehicleId]['fastag'], $amount, 2);
 
@@ -1019,6 +1025,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return Builder<VehicleDocument>
      */
     private function documentExpiryQuery(Company $company, array $filters, ?array $accessibleBranchIds): Builder
@@ -1064,6 +1071,9 @@ final class FleetAssetReportService
         return $query;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapDocumentRow(VehicleDocument $doc, CarbonImmutable $todayImmutable): array
     {
         $vehicle = $doc->vehicle;
@@ -1082,6 +1092,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportDocumentExpiry(Company $company, array $filters, ?array $accessibleBranchIds): array
@@ -1111,6 +1122,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return Builder<Tyre>
      */
     private function tyreRegisterQuery(Company $company, array $filters, ?array $accessibleBranchIds): Builder
@@ -1152,6 +1164,9 @@ final class FleetAssetReportService
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapTyreRow(Tyre $tyre, bool $canViewFinancial): array
     {
         $km = FleetDecimal::scale($tyre->cumulative_km, 1);
@@ -1178,6 +1193,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportTyreRegister(Company $company, array $filters, ?array $accessibleBranchIds, bool $canViewFinancial): array
@@ -1199,6 +1215,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return Builder<Battery>
      */
     private function batteryRegisterQuery(Company $company, array $filters, ?array $accessibleBranchIds): Builder
@@ -1224,6 +1241,9 @@ final class FleetAssetReportService
         return $query;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapBatteryRow(Battery $battery, bool $canViewFinancial): array
     {
         $cost = bcsub(
@@ -1247,6 +1267,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportBatteryRegister(Company $company, array $filters, ?array $accessibleBranchIds, bool $canViewFinancial): array
@@ -1273,6 +1294,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportMaintenanceRegister(Company $company, array $filters, ?array $accessibleBranchIds, bool $canViewFinancial): array
@@ -1365,6 +1387,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportInventoryReport(Company $company, array $filters, ?array $accessibleBranchIds, bool $canViewFinancial): array
@@ -1441,6 +1464,7 @@ final class FleetAssetReportService
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
      * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, summary: array<string, mixed>}
      */
     private function exportVehicleCostAnalysis(Company $company, array $filters, ?array $accessibleBranchIds): array
@@ -1534,7 +1558,7 @@ final class FleetAssetReportService
                 2,
             );
             $operating = FleetDecimal::scale(bcsub($gross, $recovery, 2), 2);
-            $fleetOperating = bcadd($fleetOperating, $operating, 2);
+            $fleetOperating = FleetDecimal::scale(bcadd(FleetDecimal::scale($fleetOperating, 2), $operating, 2), 2);
 
             $periodKm = $periodKmByVehicle[$v->id] ?? null;
             $cpk = ($periodKm !== null && bccomp($periodKm, '0.0', 1) === 1)
@@ -1624,15 +1648,18 @@ final class FleetAssetReportService
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapJobCardRow(JobCard $jc, bool $canViewFinancial): array
     {
         return [
             'job_card_number' => $jc->job_card_number,
-            'vehicle_number' => $jc->vehicle?->registration_number ?? '—',
-            'workshop' => $jc->workshop?->name ?? '—',
+            'vehicle_number' => $jc->vehicle !== null ? $jc->vehicle->registration_number : '—',
+            'workshop' => $jc->workshop !== null ? $jc->workshop->name : '—',
             'status' => $jc->status->value,
-            'start_date' => $jc->start_date !== null ? $jc->start_date->toDateString() : null,
-            'completed_date' => $jc->completed_date !== null ? $jc->completed_date->toDateString() : null,
+            'start_date' => $jc->start_date->toDateString(),
+            'completed_date' => $jc->completed_date?->toDateString(),
             'actual_total_cost' => $canViewFinancial ? FleetDecimal::scale($jc->actual_total_cost ?? '0', 2) : null,
         ];
     }
@@ -1729,6 +1756,9 @@ final class FleetAssetReportService
         return $movementFilters;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapStockMovementRow(StockMovement $movement, bool $canViewFinancial): array
     {
         $part = $movement->sparePart;
@@ -1809,6 +1839,9 @@ final class FleetAssetReportService
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapStockTransferRow(StockTransfer $transfer, bool $canViewFinancial): array
     {
         $lineCount = $transfer->relationLoaded('items') ? $transfer->items->count() : 0;
@@ -1816,8 +1849,8 @@ final class FleetAssetReportService
         return [
             'transfer_number' => $transfer->transfer_number,
             'transfer_date' => $transfer->transfer_date->toDateString(),
-            'source_store' => $transfer->sourceStore?->name ?? '—',
-            'destination_store' => $transfer->destinationStore?->name ?? '—',
+            'source_store' => $transfer->sourceStore !== null ? $transfer->sourceStore->name : '—',
+            'destination_store' => $transfer->destinationStore !== null ? $transfer->destinationStore->name : '—',
             'status' => $transfer->status->value,
             'line_count' => (string) $lineCount,
             'value_hint' => $canViewFinancial ? 'see ledger' : null,
@@ -1885,6 +1918,9 @@ final class FleetAssetReportService
         ];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function mapStockAdjustmentRow(StockAdjustment $adjustment, bool $canViewFinancial): array
     {
         $lineCount = $adjustment->relationLoaded('items') ? $adjustment->items->count() : 0;
@@ -1892,7 +1928,7 @@ final class FleetAssetReportService
         return [
             'adjustment_number' => $adjustment->adjustment_number,
             'count_date' => $adjustment->count_date->toDateString(),
-            'store' => $adjustment->store?->name ?? '—',
+            'store' => $adjustment->store !== null ? $adjustment->store->name : '—',
             'status' => $adjustment->status,
             'reason' => $adjustment->reason,
             'line_count' => (string) $lineCount,

@@ -74,7 +74,7 @@ final class FleetAssetAccountingPoster
 
         $state = app(AccountingActivationLifecycleService::class)->ensureCutoverState($company);
 
-        return $state->activated_at !== null && $state->last_expired_at === null;
+        return $state->last_expired_at === null;
     }
 
     /**
@@ -91,7 +91,7 @@ final class FleetAssetAccountingPoster
             ->where('company_id', $company->id)
             ->first();
 
-        if ($state === null || $state->cutover_date === null) {
+        if ($state === null) {
             return false;
         }
 

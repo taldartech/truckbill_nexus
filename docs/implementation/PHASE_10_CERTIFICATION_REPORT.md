@@ -3,7 +3,8 @@
 **Authorization:** Product Owner Directive — Complete Phase 10 Single-Assignment Execution (Parts A–W, §§1–154), 5 December 2026.  
 **Initial Local HEAD (Enquiry preserved):** `b4b65971dab843eadb50a21d28614b4f5321769d`  
 **Remote `origin/main` Baseline:** `16dc2674304326f9cb6a64f5530f4cd64a253794` (GitHub Actions #195)  
-**Final Local HEAD:** `c01c161064543b2109069ca6ae5a37e91b1fdf17` (docs acceptance registers; certification code `aec6371f`)  
+**Stage 1–11 Final Local HEAD (pre-corrective):** `811623cf09609eca1b7cd033aaa25d1efefc4d70` (remote CI #196)  
+**Corrective certification:** see `PHASE_10_FINAL_CORRECTIVE_ACCEPTANCE.md`  
 **Push status:** No push performed (absolute no-push policy).
 
 ---
@@ -50,29 +51,36 @@
 
 ## 3. Engineering Verification Results
 
-| Gate                                                  | Result                                                                          |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| PostgreSQL OwnFleetAssets (`:5433`)                   | **32 / 32 passed**, 677 assertions                                              |
-| MySQL 8.4 OwnFleetAssets (`:3307`)                    | **32 / 32 passed**, 677 assertions                                              |
-| MySQL `migrate:fresh` (Phase 10 short FK/index names) | **Pass**                                                                        |
-| Certification-focused 8-worker parallel               | **118 / 118 passed**, 1,996 assertions                                          |
-| Playwright Chromium fleet workspace                   | **1 / 1 passed** (~50s); evidence under `storage/app/e2e/phase10-fleet-assets/` |
-| Larastan (Stage 10 Reporting/Reminders/Controller)    | **0 errors**                                                                    |
-| Pint                                                  | Pass                                                                            |
-| Vite production build                                 | Pass                                                                            |
-| `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`)   | See final preflight log / exit code in acceptance close-out                     |
+| Gate                                                  | Result                                                                                                               |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL OwnFleetAssets (`:5433`)                   | **32 / 32 passed**, 677 assertions                                                                                   |
+| MySQL 8.4 OwnFleetAssets (`:3307`)                    | **32 / 32 passed**, 677 assertions                                                                                   |
+| MySQL `migrate:fresh` (Phase 10 short FK/index names) | **Pass**                                                                                                             |
+| Certification-focused 8-worker parallel               | **118 / 118 passed**, 1,996 assertions                                                                               |
+| Playwright Chromium navigation smoke                  | **1 / 1** `fleet-assets-phase10.spec.ts`; evidence `storage/app/e2e/phase10-fleet-assets/`                           |
+| Playwright operational transactions                   | **5 / 5** `fleet-assets-phase10-transactions.spec.ts`; evidence `storage/app/e2e/phase10-fleet-assets-transactions/` |
+| Larastan                                              | **0 errors** (corrective pass)                                                                                       |
+| Pint                                                  | Pass                                                                                                                 |
+| Vite production build                                 | Pass                                                                                                                 |
+| `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`)   | See `PHASE_10_FINAL_CORRECTIVE_ACCEPTANCE.md`                                                                        |
+
+**Coverage distinction:** Stage 11 originally certified **navigation smoke** only. Corrective Part J adds **actual operational browser journeys**. Backend Feature coverage and concurrency tests are separate from browser evidence.
 
 ---
 
 ## 4. Browser Evidence
 
-Screenshots captured under `storage/app/e2e/phase10-fleet-assets/`:
+### Navigation smoke (`storage/app/e2e/phase10-fleet-assets/`)
 
 - Vehicle Documents, Tyre Management, Battery Management
 - Maintenance Register, Service Schedules, Workshops, Job Cards
 - Spare Parts, Stores, Purchase Register, Stock Register / Transfers / Adjustments
 - Fleet Reports (Vehicle Operating Cost, Inventory)
 - Vehicle Asset Overview
+
+### Operational transactions (`storage/app/e2e/phase10-fleet-assets-transactions/`)
+
+- P10-01…P10-07 journey folders with before/after screenshots from real UI mutations
 
 ---
 

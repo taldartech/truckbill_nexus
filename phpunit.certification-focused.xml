@@ -34,6 +34,13 @@
             <file>tests/Feature/OwnFleetAssets/FleetAssetAccountingTest.php</file>
             <file>tests/Feature/OwnFleetAssets/FleetAssetReportsAndRemindersTest.php</file>
             <file>tests/Feature/OwnFleetAssets/FleetAssetConcurrencyAndCertificationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/VehicleOperatingCostReconciliationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/FleetAssetBranchStoreAuthorizationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/JobCardConcurrencyTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/JobCardCancellationIntegrityTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/StockLedgerDateAndReservationConcurrencyTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/PurchaseReturnValuationAndTransferTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/FleetAssetReportExportScalabilityTest.php</file>
         </testsuite>
     </testsuites>
     <php>

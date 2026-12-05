@@ -1246,7 +1246,10 @@ final class TyreService
                     $balance = $part !== null
                         ? $this->stockLedger->getBalanceSnapshot($company, $store, $part)
                         : null;
-                    $physicalQty = FleetDecimal::scale((string) ($balance?->physical_qty ?? '0'), 3);
+                    $physicalQty = FleetDecimal::scale(
+                        (string) ($balance !== null ? $balance->physical_qty : '0'),
+                        3,
+                    );
                     $shouldReceiptStock = $lockedRetread->store_stock_deducted_on_dispatch
                         || bccomp($physicalQty, '0.000', 3) !== 1;
 

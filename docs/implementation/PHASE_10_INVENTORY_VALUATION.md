@@ -72,3 +72,8 @@
     1. Target source document (`InventoryPurchase` / `JobCard` / `StockTransfer` / `Tyre` / `Battery`).
     2. `StoreStockBalance` row(s) ordered by `(store_id, spare_part_id)` to avoid deadlocks.
 - Verified with concurrent PostgreSQL `:5433` worker tests in Stage 11.
+
+## Corrective pass (post CI #196)
+
+- Stock date/backdate revalidated under balance lock; reservation consumption bound to owning Job Card / maintenance source.
+- Transfer receipt preserves dispatched `total_value_snapshot`; receipt cannot precede dispatch.

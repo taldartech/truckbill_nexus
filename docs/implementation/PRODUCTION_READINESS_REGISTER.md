@@ -60,8 +60,15 @@ Legitimate skips on PostgreSQL (not failures): MySQL-only legacy index repair (`
 
 Known unverified journey: `tests/e2e/company/create-company.spec.ts` still expects the removed company switcher and a pre-confirmation create flow; it is not part of CI (CI runs `auth/login.smoke.spec.ts`) and was not exercised as certification evidence.
 
+## Phase 10 corrective certification (post CI #196)
+
+Local corrective pass against baseline `811623cf` completed (vehicle operating cost, branch/store auth, job-card concurrency/cancel, stock date/reservation, purchase-return/transfer valuation, scalable exports, accounting cutover gate, enquiry multi-vehicle freight, operational Playwright + CI workflow stages). See `PHASE_10_FINAL_CORRECTIVE_ACCEPTANCE.md`.
+
+Remaining for Phase 10 remote close-out: Product Owner push to run Actions MySQL OwnFleetAssets + Playwright transaction jobs.
+
 ## Remaining external dependencies
 
 1. Live Razorpay merchant credentials & production gateway activation (`PO-P3-PAY-PROD` Pending).
 2. Statutory GST e-Invoice / IRN live integration where mandated.
 3. Remote GitHub Actions execution (user handles remote `git push` per local no-push policy).
+4. **PO-P10-ENQ-MV-FREIGHT** — multi-vehicle transporter hire allocation policy (even split vs mandatory per-vehicle).

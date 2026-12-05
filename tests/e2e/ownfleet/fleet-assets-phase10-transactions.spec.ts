@@ -53,7 +53,9 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         });
         await expect(registerDialog).toBeVisible();
 
-        await selectFreeOwnVehicleInSelect(registerDialog.locator('#reg-vehicle'));
+        await selectFreeOwnVehicleInSelect(
+            registerDialog.locator('#reg-vehicle'),
+        );
         await selectNativeOptionMatching(
             registerDialog.locator('#reg-type'),
             /Pollution Under Control/i,
@@ -64,9 +66,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             .fill('E2E Pollution Testing Centre');
         await registerDialog.locator('#reg-issue').fill(todayIsoDate());
         await registerDialog.locator('#reg-effective').fill(todayIsoDate());
-        await registerDialog
-            .locator('#reg-expiry')
-            .fill(addYearsIsoDate(1));
+        await registerDialog.locator('#reg-expiry').fill(addYearsIsoDate(1));
         await registerDialog.locator('#reg-remarks').fill(`E2E PUC ${runId}`);
         await registerDialog.locator('#reg-file').setInputFiles(e2eTinyPng);
         await registerDialog
@@ -86,7 +86,10 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         ).toBe(true);
         await capturePhase10Evidence(page, scenario, '02-after-register');
 
-        const docRow = page.locator('tr').filter({ hasText: docNumber }).first();
+        const docRow = page
+            .locator('tr')
+            .filter({ hasText: docNumber })
+            .first();
         await docRow
             .getByRole('button', { name: 'Renew', exact: true })
             .click();
@@ -95,9 +98,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         });
         await expect(renewDialog).toBeVisible();
         await renewDialog.locator('#renew-no').fill(renewedNumber);
-        await renewDialog
-            .locator('#renew-exp')
-            .fill(addYearsIsoDate(2));
+        await renewDialog.locator('#renew-exp').fill(addYearsIsoDate(2));
         await renewDialog
             .getByRole('button', { name: 'Confirm & Renew Document' })
             .click();
@@ -137,9 +138,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             name: /Register Physical Tyre/i,
         });
         await expect(registerDialog).toBeVisible();
-        await registerDialog
-            .getByPlaceholder(/MRF-2026-0001/i)
-            .fill(serial);
+        await registerDialog.getByPlaceholder(/MRF-2026-0001/i).fill(serial);
         await registerDialog
             .getByRole('button', { name: 'Register Tyre', exact: true })
             .click();
@@ -208,9 +207,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             .locator('..')
             .locator('input');
         await odometerInput.fill(nextE2eOdometerKm());
-        await entryDialog
-            .getByPlaceholder(/Engine oil/i)
-            .fill(workDescription);
+        await entryDialog.getByPlaceholder(/Engine oil/i).fill(workDescription);
 
         await entryDialog
             .getByRole('button', { name: 'Review & Save' })
@@ -219,7 +216,9 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             name: 'Confirm Maintenance Record',
         });
         await expect(confirmDialog).toBeVisible();
-        await expect(confirmDialog.getByText(/Complete immediately/i)).toBeVisible();
+        await expect(
+            confirmDialog.getByText(/Complete immediately/i),
+        ).toBeVisible();
         await confirmDialog
             .getByRole('button', { name: 'Confirm & Save' })
             .click();
@@ -259,7 +258,9 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         await capturePhase10Evidence(page, scenario, '01-before');
 
         await page.getByTestId('job-card-create').click();
-        const createDialog = page.getByRole('dialog', { name: 'Create Job Card' });
+        const createDialog = page.getByRole('dialog', {
+            name: 'Create Job Card',
+        });
         await expect(createDialog).toBeVisible();
         await selectFreeOwnVehicleInSelect(
             page.getByTestId('job-card-vehicle'),
@@ -276,8 +277,12 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         await expect(page).toHaveURL(/\/fleet\/job-cards\/[0-9a-f-]+$/, {
             timeout: 30_000,
         });
-        const jobCardHeading = await page.getByRole('heading', { level: 1 }).innerText();
-        const jobCardNumber = jobCardHeading.replace(/^Job Card\s+/i, '').trim();
+        const jobCardHeading = await page
+            .getByRole('heading', { level: 1 })
+            .innerText();
+        const jobCardNumber = jobCardHeading
+            .replace(/^Job Card\s+/i, '')
+            .trim();
         expect(jobCardNumber.length).toBeGreaterThan(0);
         await capturePhase10Evidence(page, scenario, '02-after-create');
 
@@ -313,9 +318,9 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             name: 'Complete Job Card',
         });
         await expect(completeDialog).toBeVisible();
-        await page.getByTestId('job-card-closing-odo').fill(
-            String(Number(openingOdo) + 40),
-        );
+        await page
+            .getByTestId('job-card-closing-odo')
+            .fill(String(Number(openingOdo) + 40));
         await page.getByTestId('job-card-schedule-next').uncheck();
         await page.getByTestId('job-card-complete-save').click();
 
@@ -341,10 +346,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
 
         await loginAndEnterOwnFleetBranch(page);
         await page.goto('/fleet/purchases', { waitUntil: 'networkidle' });
-        await expectFleetWorkspaceHeading(
-            page,
-            /Purchase Register|Purchases/i,
-        );
+        await expectFleetWorkspaceHeading(page, /Purchase Register|Purchases/i);
         await capturePhase10Evidence(page, scenario, '01-before');
 
         await page.getByRole('button', { name: 'Record Purchase' }).click();
@@ -358,9 +360,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             .locator('..')
             .locator('input')
             .fill(invoiceNumber);
-        const firstLine = purchaseDialog
-            .locator('.grid.grid-cols-12')
-            .first();
+        const firstLine = purchaseDialog.locator('.grid.grid-cols-12').first();
         await selectNativeOptionMatching(
             firstLine.locator('select'),
             /ENG-OIL-15W40/i,

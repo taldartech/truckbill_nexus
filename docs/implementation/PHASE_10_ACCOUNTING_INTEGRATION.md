@@ -37,3 +37,8 @@ Every rupee of operational expenditure is recognized in General Ledger **at most
 ## 3. Tally Prime Integration (§105)
 
 - Every posted Phase 10 `AccountingVoucher` uses standard `AccountingVoucherType` (`Purchase`, `Payment`, `Journal`, `DebitNote`, `CreditNote`) with system/party `GlLedger` and `CostCentre` links, so `TallyExportService` & `TallyVoucherQuery` export them cleanly with zero duplicate vouchers.
+
+## Corrective pass (post CI #196)
+
+- Auto-post requires Accounting entitlement **and** active cutover state (`ensureCutoverState`); `isPostableOperationalDate` rejects pre-cutover operational dates (historical catch-up remains explicit).
+- Purchase returns persist supplier credit vs capped inventory reduction (`valuation_difference_amount`) with write-off treatment when variance > 0.

@@ -59,3 +59,7 @@ This register records the authoritative state machines, physical identity invari
 - **Quick Maintenance & Detailed Job Card Convergence:** Both workflows persist an authoritative `VehicleMaintenance` record in the maintenance register, share the same stock ledger, asset lifecycle services, and accounting poster.
 - **Job Card States:** `pending` → `in_progress` → `completed`, with optional `awaiting_parts`, `on_hold`, and `cancelled` (with mandatory remark and full stock/accounting reversal).
 - **Mandatory Next Service Prompt:** Completion of Quick Maintenance or a Job Card includes optional-by-choice scheduling (`schedule_next_service`) calculating `next_due_date` (`completed_date + interval_days`) and/or `next_due_odometer_km` (`completed_odometer + interval_km`) per task schedule without overwriting unrelated schedules.
+
+## Corrective pass (post CI #196)
+
+- Job Card cancel restores only unused issued quantities; completed/financially finalized cards require authorized correction; asset operations need force + corrective note.

@@ -67,9 +67,7 @@ export async function releaseInstalledE2eTyreSlot(page: Page): Promise<void> {
     await removeDialog
         .locator('input[type="number"]')
         .fill(nextE2eOdometerKm());
-    await removeDialog
-        .getByRole('button', { name: 'Confirm Removal' })
-        .click();
+    await removeDialog.getByRole('button', { name: 'Confirm Removal' }).click();
     await expect(removeDialog).toBeHidden({ timeout: 30_000 });
 }
 
