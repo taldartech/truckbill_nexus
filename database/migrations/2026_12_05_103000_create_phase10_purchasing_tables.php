@@ -120,23 +120,34 @@ return new class extends Migration
 
         Schema::create('inventory_purchase_return_items', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            $table->foreignUuid('inventory_purchase_return_id')->constrained('inventory_purchase_returns')->cascadeOnDelete();
-            $table->foreignUuid('inventory_purchase_item_id')->constrained('inventory_purchase_items')->restrictOnDelete();
-            $table->foreignUuid('spare_part_id')->constrained('spare_parts')->restrictOnDelete();
+            $table->uuid('inventory_purchase_return_id');
+            $table->uuid('inventory_purchase_item_id');
+            $table->uuid('spare_part_id');
             $table->decimal('quantity', 15, 3);
             $table->decimal('unit_cost', 16, 6);
             $table->decimal('gst_rate_percent', 6, 3)->default(0);
             $table->decimal('gst_amount', 14, 2)->default(0);
             $table->decimal('line_total', 14, 2);
-            $table->foreignUuid('stock_movement_id')->nullable()->constrained('stock_movements')->nullOnDelete();
+            $table->uuid('stock_movement_id')->nullable();
             $table->timestamps();
+
+            $table->foreign('inventory_purchase_return_id', 'inv_pr_items_return_fk')
+                ->references('id')->on('inventory_purchase_returns')->cascadeOnDelete();
+            $table->foreign('inventory_purchase_item_id', 'inv_pr_items_item_fk')
+                ->references('id')->on('inventory_purchase_items')->restrictOnDelete();
+            $table->foreign('spare_part_id', 'inv_pr_items_part_fk')
+                ->references('id')->on('spare_parts')->restrictOnDelete();
+            $table->foreign('stock_movement_id', 'inv_pr_items_mov_fk')
+                ->references('id')->on('stock_movements')->nullOnDelete();
 
             $table->index(['inventory_purchase_return_id', 'spare_part_id'], 'inv_pr_items_parent_part_idx');
         });
 
         Schema::table('vendor_expense_payments', function (Blueprint $table) {
-            $table->foreignUuid('inventory_purchase_id')->nullable()->after('trip_expense_id')->constrained('inventory_purchases')->nullOnDelete();
+            $table->uuid('inventory_purchase_id')->nullable()->after('trip_expense_id');
             $table->uuid('maintenance_record_id')->nullable()->after('inventory_purchase_id');
+            $table->foreign('inventory_purchase_id', 'vep_inv_purchase_fk')
+                ->references('id')->on('inventory_purchases')->nullOnDelete();
             $table->index(['company_id', 'inventory_purchase_id'], 'vep_co_inv_purchase_idx');
             $table->index(['company_id', 'maintenance_record_id'], 'vep_co_maintenance_idx');
         });
@@ -147,8 +158,8 @@ return new class extends Migration
         Schema::table('vendor_expense_payments', function (Blueprint $table) {
             $table->dropIndex('vep_co_inv_purchase_idx');
             $table->dropIndex('vep_co_maintenance_idx');
-            $table->dropConstrainedForeignId('inventory_purchase_id');
-            $table->dropColumn('maintenance_record_id');
+            $table->dropForeign('vep_inv_purchase_fk');
+            $table->dropColumn(['inventory_purchase_id', 'maintenance_record_id']);
         });
 
         Schema::dropIfExists('inventory_purchase_return_items');

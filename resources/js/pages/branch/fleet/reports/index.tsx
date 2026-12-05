@@ -17,15 +17,15 @@ type Props = {
         view: string;
     };
     columns: Array<{ key: string; label: string }>;
-    rows: {
-        data: Array<Record<string, string | number | null>>;
-        meta: {
-            current_page: number;
-            last_page: number;
-            total: number;
-            per_page: number;
+    rows?: {
+        data?: Array<Record<string, string | number | null>>;
+        meta?: {
+            current_page?: number;
+            last_page?: number;
+            total?: number;
+            per_page?: number;
         };
-    };
+    } | null;
     summary: Record<string, string | number>;
     can_export: boolean;
     links: {
@@ -44,6 +44,16 @@ export default function FleetReportsIndex({
     can_export,
     links,
 }: Props) {
+    const safeRows = {
+        data: Array.isArray(rows?.data) ? rows.data : [],
+        meta: {
+            current_page: rows?.meta?.current_page ?? 1,
+            last_page: rows?.meta?.last_page ?? 1,
+            total: rows?.meta?.total ?? 0,
+            per_page: rows?.meta?.per_page ?? 25,
+        },
+    };
+
     const filterForm = useForm({
         report,
         search: filters.search ?? '',
@@ -111,7 +121,7 @@ export default function FleetReportsIndex({
             </div>
 
             <AppIndexListCard
-                title={`${report_options.find((o) => o.value === report)?.label ?? 'Report'} (${rows.meta.total})`}
+                title={`${report_options.find((o) => o.value === report)?.label ?? 'Report'} (${safeRows.meta.total})`}
                 toolbar={
                     <form
                         className="flex flex-wrap items-end gap-2"
@@ -178,7 +188,7 @@ export default function FleetReportsIndex({
                         {String(summary.closing_stock_value)}
                     </p>
                 ) : null}
-                {rows.data.length === 0 ? (
+                {safeRows.data.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                         No rows for this report.
                     </p>
@@ -195,7 +205,7 @@ export default function FleetReportsIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.data.map((row, idx) => (
+                                {safeRows.data.map((row, idx) => (
                                     <tr
                                         key={idx}
                                         className="border-t"
@@ -217,7 +227,7 @@ export default function FleetReportsIndex({
                 )}
                 <TablePagination
                     baseUrl={links.index}
-                    meta={rows.meta}
+                    meta={safeRows.meta}
                     query={{
                         report,
                         search: filters.search || undefined,

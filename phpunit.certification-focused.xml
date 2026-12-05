@@ -23,6 +23,17 @@
             <file>tests/Feature/Phase2SecurityCertificationTest.php</file>
             <file>tests/Feature/OwnerGlobalUserCreateTest.php</file>
             <file>tests/Feature/Phase3FinalEntitlementIntegrationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/Phase10FoundationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/InventoryValuationTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/VehicleDocumentsTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/TyreLifecycleTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/BatteryLifecycleTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/VehicleMaintenanceSchedulingTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/WorkshopJobCardTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/InventoryPurchasingTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/FleetAssetAccountingTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/FleetAssetReportsAndRemindersTest.php</file>
+            <file>tests/Feature/OwnFleetAssets/FleetAssetConcurrencyAndCertificationTest.php</file>
         </testsuite>
     </testsuites>
     <php>

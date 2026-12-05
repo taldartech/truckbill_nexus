@@ -25,8 +25,8 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['company_id', 'is_active']);
-            $table->index(['company_id', 'code']);
+            $table->index(['company_id', 'is_active'], 'vdt_co_active_idx');
+            $table->index(['company_id', 'code'], 'vdt_co_code_idx');
         });
 
         Schema::create('vehicle_documents', function (Blueprint $table) {
@@ -60,10 +60,10 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['company_id', 'vehicle_id', 'is_current']);
-            $table->index(['company_id', 'vehicle_document_type_id', 'is_current']);
-            $table->index(['company_id', 'is_current', 'expiry_date']);
-            $table->index(['root_document_id', 'version']);
+            $table->index(['company_id', 'vehicle_id', 'is_current'], 'vd_co_veh_current_idx');
+            $table->index(['company_id', 'vehicle_document_type_id', 'is_current'], 'vd_co_type_current_idx');
+            $table->index(['company_id', 'is_current', 'expiry_date'], 'vd_co_current_expiry_idx');
+            $table->index(['root_document_id', 'version'], 'vd_root_version_idx');
         });
 
         Schema::table('vehicle_documents', function (Blueprint $table) {
@@ -92,7 +92,7 @@ return new class extends Migration
                 ['vehicle_document_id', 'lead_days', 'scheduled_for_date'],
                 'veh_doc_reminder_dedupe_unique',
             );
-            $table->index(['company_id', 'scheduled_for_date']);
+            $table->index(['company_id', 'scheduled_for_date'], 'vdrl_co_sched_idx');
         });
     }
 

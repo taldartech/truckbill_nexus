@@ -21,8 +21,8 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['company_id', 'branch_id', 'is_active']);
-            $table->index(['company_id', 'store_code']);
+            $table->index(['company_id', 'branch_id', 'is_active'], 'fleet_stores_co_br_active_idx');
+            $table->index(['company_id', 'store_code'], 'fleet_stores_co_code_idx');
         });
 
         Schema::create('spare_parts', function (Blueprint $table) {
@@ -51,9 +51,9 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['company_id', 'is_active', 'part_classification']);
-            $table->index(['company_id', 'part_code']);
-            $table->index(['company_id', 'manufacturer_part_number']);
+            $table->index(['company_id', 'is_active', 'part_classification'], 'spare_parts_co_active_class_idx');
+            $table->index(['company_id', 'part_code'], 'spare_parts_co_code_idx');
+            $table->index(['company_id', 'manufacturer_part_number'], 'spare_parts_co_mfr_pn_idx');
         });
 
         Schema::create('store_stock_balances', function (Blueprint $table) {
@@ -70,7 +70,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['store_id', 'spare_part_id'], 'store_stock_balance_unique');
-            $table->index(['company_id', 'spare_part_id']);
+            $table->index(['company_id', 'spare_part_id'], 'store_stock_bal_co_part_idx');
         });
 
         Schema::create('stock_movements', function (Blueprint $table) {
@@ -138,7 +138,7 @@ return new class extends Migration
             $table->softDeletes();
 
             $table->unique(['company_id', 'transfer_number'], 'stock_transfers_number_unique');
-            $table->index(['company_id', 'status', 'transfer_date']);
+            $table->index(['company_id', 'status', 'transfer_date'], 'stock_xfer_co_status_date_idx');
         });
 
         Schema::create('stock_transfer_items', function (Blueprint $table) {
@@ -167,7 +167,7 @@ return new class extends Migration
             $table->softDeletes();
 
             $table->unique(['company_id', 'adjustment_number'], 'stock_adjustments_number_unique');
-            $table->index(['company_id', 'store_id', 'count_date']);
+            $table->index(['company_id', 'store_id', 'count_date'], 'stock_adj_co_store_date_idx');
         });
 
         Schema::create('stock_adjustment_items', function (Blueprint $table) {
