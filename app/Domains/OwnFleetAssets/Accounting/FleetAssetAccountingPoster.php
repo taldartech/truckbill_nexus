@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\OwnFleetAssets\Accounting;
 
+use App\Domains\Accounting\AccountingActivationLifecycleService;
 use App\Domains\Accounting\AccountingPeriodService;
 use App\Domains\Accounting\ChartOfAccountsBootstrapService;
 use App\Domains\Accounting\CostCentreProvisioningService;
@@ -18,6 +19,7 @@ use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\AccountingActivationState;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
@@ -58,10 +60,51 @@ final class FleetAssetAccountingPoster
         private readonly OperationalAccountingPoster $operational = new OperationalAccountingPoster,
     ) {}
 
+    /**
+     * Auto-post only when Accounting subscription is mutable and activation cutover
+     * state is active (not expired). Purchasing Accounting does not authorize silent
+     * historical inventory reposting — dates before cutover stay for explicit catch-up.
+     */
     public function shouldAutoPost(Company $company): bool
     {
-        return app(CompanyCapabilityResolver::class)
-            ->allowsMutate($company, CompanyCapabilities::ACCOUNTING);
+        if (! app(CompanyCapabilityResolver::class)
+            ->allowsMutate($company, CompanyCapabilities::ACCOUNTING)) {
+            return false;
+        }
+
+        $state = app(AccountingActivationLifecycleService::class)->ensureCutoverState($company);
+
+        return $state->activated_at !== null && $state->last_expired_at === null;
+    }
+
+    /**
+     * Operational source dates before cutover must not auto-post into GL
+     * (opening stock / historical inventory is handled by cutover / catch-up).
+     */
+    public function isPostableOperationalDate(Company $company, string $transactionDate): bool
+    {
+        if (! $this->shouldAutoPost($company)) {
+            return false;
+        }
+
+        $state = AccountingActivationState::query()
+            ->where('company_id', $company->id)
+            ->first();
+
+        if ($state === null || $state->cutover_date === null) {
+            return false;
+        }
+
+        return $transactionDate >= $state->cutover_date->toDateString();
+    }
+
+    private function mayAutoPost(Company $company, string $transactionDate, bool $allowBypass): bool
+    {
+        if ($allowBypass) {
+            return true;
+        }
+
+        return $this->isPostableOperationalDate($company, $transactionDate);
     }
 
     public function hasPostedLink(Company $company, string $sourceType, string $sourceId, ?string $purpose = null): bool
@@ -81,7 +124,7 @@ final class FleetAssetAccountingPoster
     public function postInventoryPurchaseReceived(InventoryPurchase $purchase, User $actor, bool $allowBypass = false): void
     {
         $company = Company::query()->findOrFail($purchase->company_id);
-        if (! $allowBypass && ! $this->shouldAutoPost($company)) {
+        if (! $this->mayAutoPost($company, $purchase->receipt_date->toDateString(), $allowBypass)) {
             return;
         }
 
