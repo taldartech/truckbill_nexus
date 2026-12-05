@@ -22,6 +22,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Time\CompanyBusinessClock;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -239,8 +240,15 @@ final class StockTransferService
                 );
 
                 $day = $receiptDate !== null && $receiptDate !== ''
-                    ? $receiptDate
+                    ? CarbonImmutable::parse($receiptDate)->toDateString()
                     : CompanyBusinessClock::today($company);
+
+                $dispatchDay = CarbonImmutable::parse($locked->transfer_date)->toDateString();
+                if ($day < $dispatchDay) {
+                    throw ValidationException::withMessages([
+                        'receipt_date' => "Transfer receipt date ({$day}) cannot precede dispatch date ({$dispatchDay}).",
+                    ]);
+                }
 
                 foreach ($locked->items as $item) {
                     /** @var SparePart $part */
@@ -259,6 +267,7 @@ final class StockTransferService
                         sourceId: $locked->id,
                         sourceDocumentNumber: $locked->transfer_number,
                         remarks: "Received transfer from [{$locked->sourceStore->store_code}] {$locked->sourceStore->name}",
+                        explicitLineTotal: (string) $item->total_value_snapshot,
                     );
 
                     $item->received_quantity = $item->quantity;

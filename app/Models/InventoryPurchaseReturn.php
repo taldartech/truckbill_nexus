@@ -22,6 +22,8 @@ use Illuminate\Support\Str;
  * @property string $return_number
  * @property CarbonImmutable $return_date
  * @property string $subtotal_amount
+ * @property string $inventory_value_amount
+ * @property string $valuation_difference_amount
  * @property string $cgst_amount
  * @property string $sgst_amount
  * @property string $igst_amount
@@ -52,6 +54,8 @@ class InventoryPurchaseReturn extends Model
         'return_number',
         'return_date',
         'subtotal_amount',
+        'inventory_value_amount',
+        'valuation_difference_amount',
         'cgst_amount',
         'sgst_amount',
         'igst_amount',
@@ -71,6 +75,8 @@ class InventoryPurchaseReturn extends Model
             'return_date' => 'date',
             'settlement_type' => PurchaseReturnSettlementType::class,
             'subtotal_amount' => 'decimal:2',
+            'inventory_value_amount' => 'decimal:4',
+            'valuation_difference_amount' => 'decimal:4',
             'cgst_amount' => 'decimal:2',
             'sgst_amount' => 'decimal:2',
             'igst_amount' => 'decimal:2',

@@ -1106,11 +1106,13 @@ final class TyreService
                     throw ValidationException::withMessages(['tyre_id' => 'Remove installed tyre or select a non-disposed stock/repair tyre before sending for retread.']);
                 }
 
-                // If leaving store stock, deduct from SKU ledger cleanly
+                // If leaving store stock, deduct from SKU ledger cleanly (same physical tyre — receipt must not double-count).
+                $storeStockDeducted = false;
                 if ($locked->status === TyreStatus::InStock && $locked->spare_part_id !== null && $locked->store_id !== null) {
                     $store = FleetStore::query()->where('company_id', $company->id)->find($locked->store_id);
                     $part = SparePart::query()->where('company_id', $company->id)->find($locked->spare_part_id);
                     if ($store !== null && $part !== null) {
+                        $storeStockDeducted = true;
                         $this->stockLedger->postOutbound(
                             actor: $actor,
                             company: $company,
@@ -1143,6 +1145,7 @@ final class TyreService
                         ? CarbonImmutable::parse((string) $payload['expected_return_date'])->toDateString()
                         : null,
                     'dispatch_condition' => $cond,
+                    'store_stock_deducted_on_dispatch' => $storeStockDeducted,
                     'status' => 'dispatched',
                     'remarks' => filled($payload['remarks'] ?? null) ? trim((string) $payload['remarks']) : null,
                     'created_by_user_id' => (int) $actor->id,
@@ -1240,7 +1243,14 @@ final class TyreService
 
                 if ($tyre->spare_part_id !== null) {
                     $part = SparePart::query()->where('company_id', $company->id)->find($tyre->spare_part_id);
-                    if ($part !== null) {
+                    $balance = $part !== null
+                        ? $this->stockLedger->getBalanceSnapshot($company, $store, $part)
+                        : null;
+                    $physicalQty = FleetDecimal::scale((string) ($balance?->physical_qty ?? '0'), 3);
+                    $shouldReceiptStock = $lockedRetread->store_stock_deducted_on_dispatch
+                        || bccomp($physicalQty, '0.000', 3) !== 1;
+
+                    if ($part !== null && $shouldReceiptStock) {
                         $this->stockLedger->postInbound(
                             actor: $actor,
                             company: $company,

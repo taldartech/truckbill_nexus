@@ -767,6 +767,8 @@ final class InventoryPurchaseService
 
                 $subtotal = '0.00';
                 $totalGst = '0.00';
+                $inventoryValueTotal = '0.0000';
+                $valuationDifferenceTotal = '0.0000';
                 $linePayloads = [];
 
                 foreach ($rawItems as $idx => $input) {
@@ -799,6 +801,8 @@ final class InventoryPurchaseService
                         : FleetDecimal::round(bcdiv(bcmul($lineNet, $gstPct, 10), '100', 10), 2);
                     $lineTotal = bcadd($lineNet, $lineGst, 2);
 
+                    $purchaseLineInventoryValue = FleetDecimal::round(bcmul($qty, $unitCost, 10), 4);
+
                     $movement = $this->stockLedger->postOutbound(
                         actor: $actor,
                         company: $company,
@@ -815,6 +819,12 @@ final class InventoryPurchaseService
                         explicitUnitCost: $unitCost,
                     );
 
+                    $inventoryValueRemoved = FleetDecimal::scale((string) $movement->total_value, 4);
+                    $lineValuationDifference = bcsub($purchaseLineInventoryValue, $inventoryValueRemoved, 4);
+                    if (bccomp($lineValuationDifference, '0.0000', 4) === -1) {
+                        $lineValuationDifference = '0.0000';
+                    }
+
                     $item->returned_quantity = bcadd(FleetDecimal::scale((string) $item->returned_quantity, 3), $qty, 3);
                     $item->save();
 
@@ -825,6 +835,8 @@ final class InventoryPurchaseService
                         'spare_part_id' => $part->id,
                         'quantity' => $qty,
                         'unit_cost' => $unitCost,
+                        'inventory_value_amount' => $inventoryValueRemoved,
+                        'valuation_difference_amount' => $lineValuationDifference,
                         'gst_rate_percent' => $gstPct,
                         'gst_amount' => $lineGst,
                         'line_total' => $lineTotal,
@@ -833,6 +845,8 @@ final class InventoryPurchaseService
 
                     $subtotal = bcadd($subtotal, $lineNet, 2);
                     $totalGst = bcadd($totalGst, $lineGst, 2);
+                    $inventoryValueTotal = bcadd($inventoryValueTotal, $inventoryValueRemoved, 4);
+                    $valuationDifferenceTotal = bcadd($valuationDifferenceTotal, $lineValuationDifference, 4);
                 }
 
                 [$cgst, $sgst, $igst] = $this->splitGst($lockedPurchase->gst_type, $totalGst);
@@ -848,6 +862,8 @@ final class InventoryPurchaseService
                     'return_number' => $returnNumber,
                     'return_date' => $returnDate,
                     'subtotal_amount' => $subtotal,
+                    'inventory_value_amount' => $inventoryValueTotal,
+                    'valuation_difference_amount' => $valuationDifferenceTotal,
                     'cgst_amount' => $cgst,
                     'sgst_amount' => $sgst,
                     'igst_amount' => $igst,

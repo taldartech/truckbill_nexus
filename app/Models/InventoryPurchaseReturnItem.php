@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
  * @property string $spare_part_id
  * @property string $quantity
  * @property string $unit_cost
+ * @property string $inventory_value_amount
+ * @property string $valuation_difference_amount
  * @property string $gst_rate_percent
  * @property string $gst_amount
  * @property string $line_total
@@ -33,6 +35,8 @@ class InventoryPurchaseReturnItem extends Model
         'spare_part_id',
         'quantity',
         'unit_cost',
+        'inventory_value_amount',
+        'valuation_difference_amount',
         'gst_rate_percent',
         'gst_amount',
         'line_total',
@@ -44,6 +48,8 @@ class InventoryPurchaseReturnItem extends Model
         return [
             'quantity' => 'decimal:3',
             'unit_cost' => 'decimal:6',
+            'inventory_value_amount' => 'decimal:4',
+            'valuation_difference_amount' => 'decimal:4',
             'gst_rate_percent' => 'decimal:3',
             'gst_amount' => 'decimal:2',
             'line_total' => 'decimal:2',

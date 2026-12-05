@@ -171,7 +171,8 @@ final class FleetAssetAccountingPoster
             return;
         }
 
-        $inventoryValue = $this->money($return->subtotal_amount);
+        $inventoryValue = $this->money($return->inventory_value_amount ?? $return->subtotal_amount);
+        $valuationDifference = $this->money($return->valuation_difference_amount ?? '0');
         $cgst = $this->money($return->cgst_amount);
         $sgst = $this->money($return->sgst_amount);
         $igst = $this->money($return->igst_amount);
@@ -182,8 +183,18 @@ final class FleetAssetAccountingPoster
 
         $lines = [
             ['gl_ledger_id' => $payable->id, 'debit_amount' => $total, 'credit_amount' => $zero, 'narration' => 'Purchase return '.$return->return_number],
-            ['gl_ledger_id' => $inventory->id, 'debit_amount' => $zero, 'credit_amount' => $inventoryValue, 'narration' => 'Return inventory'],
+            ['gl_ledger_id' => $inventory->id, 'debit_amount' => $zero, 'credit_amount' => $inventoryValue, 'narration' => 'Return inventory at weighted-average value'],
         ];
+
+        if (bccomp($valuationDifference, '0', 2) === 1) {
+            $writeOff = $this->ledgers->requireByName($company, 'Stock Adjustment & Write-off');
+            $lines[] = [
+                'gl_ledger_id' => $writeOff->id,
+                'debit_amount' => $valuationDifference,
+                'credit_amount' => $zero,
+                'narration' => 'Purchase return valuation difference (original cost vs inventory)',
+            ];
+        }
 
         if (bccomp($cgst, '0', 2) === 1) {
             $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input CGST')->id, 'debit_amount' => $zero, 'credit_amount' => $cgst, 'narration' => 'Reverse Input CGST'];

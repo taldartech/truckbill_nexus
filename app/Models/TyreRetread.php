@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $expected_return_date
  * @property CarbonImmutable|null $received_date
  * @property string $dispatch_condition
+ * @property bool $store_stock_deducted_on_dispatch
  * @property string|null $received_condition
  * @property string $retread_cost
  * @property int|null $warranty_months
@@ -48,6 +49,7 @@ class TyreRetread extends Model
         'expected_return_date',
         'received_date',
         'dispatch_condition',
+        'store_stock_deducted_on_dispatch',
         'received_condition',
         'retread_cost',
         'warranty_months',
@@ -65,6 +67,7 @@ class TyreRetread extends Model
             'expected_return_date' => 'date',
             'received_date' => 'date',
             'retread_cost' => 'decimal:2',
+            'store_stock_deducted_on_dispatch' => 'boolean',
             'warranty_months' => 'integer',
             'warranty_km' => 'decimal:1',
         ];
