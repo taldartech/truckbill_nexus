@@ -331,7 +331,7 @@ final class EnquiryConversionService
         $this->assertAllocationsReconcile($enquiry, array_values($vehicles));
 
         $customerFreights = $this->resolveMultiVehicleCustomerFreights($payload, count($vehicles));
-        $hireFreights = $this->splitTransporterAgreedAcrossVehicles($preferred, count($vehicles));
+        $hireFreights = $this->splitTransporterAgreedAcrossVehicles($preferred, count($vehicles), $payload);
         $remark = trim((string) ($payload['remark'] ?? 'Enquiry converted to Bilties and Lorry Hires.'));
 
         return $this->auditedTransaction->run(function () use (
@@ -735,11 +735,46 @@ final class EnquiryConversionService
     }
 
     /**
+     * Allocate finalized transporter agreed freight across multi-vehicle conversion.
+     *
+     * When the quotation (or conversion payload) supplies explicit per-vehicle hire
+     * amounts that reconcile to the finalized agreed total, those amounts are used.
+     * Otherwise the total is split evenly — **Pending PO decision**
+     * (`PO-P10-ENQ-MV-FREIGHT`): whether unequal commercial allocations are required
+     * as a mandatory conversion input versus even split of a single agreed total.
+     *
+     * @param  array<string, mixed>  $payload
      * @return list<string>
      */
-    private function splitTransporterAgreedAcrossVehicles(EnquiryQuotation $preferred, int $n): array
+    private function splitTransporterAgreedAcrossVehicles(EnquiryQuotation $preferred, int $n, array $payload = []): array
     {
         $agreed = $this->decimalMoney($preferred->agreed_freight ?? $preferred->quoted_freight);
+
+        $vehicles = is_array($payload['vehicles'] ?? null) ? array_values($payload['vehicles']) : [];
+        $explicit = [];
+        foreach ($vehicles as $vehicleRow) {
+            if (! is_array($vehicleRow)) {
+                continue;
+            }
+            $hire = $vehicleRow['transporter_freight'] ?? $vehicleRow['hire_freight'] ?? null;
+            if (is_numeric($hire) && bccomp($this->decimalMoney($hire), '0.00', 2) === 1) {
+                $explicit[] = $this->decimalMoney($hire);
+            }
+        }
+
+        if (count($explicit) === $n) {
+            $sum = '0.00';
+            foreach ($explicit as $part) {
+                $sum = bcadd($sum, $part, 2);
+            }
+            if (bccomp($sum, $agreed, 2) === 0) {
+                return $explicit;
+            }
+
+            throw ValidationException::withMessages([
+                'vehicles' => "Per-vehicle transporter freight ({$sum}) must equal finalized agreed freight ({$agreed}).",
+            ]);
+        }
 
         return $this->splitDecimalEvenly($agreed, $n);
     }
