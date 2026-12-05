@@ -38,6 +38,7 @@ type Props = {
     enquiry: EnquiryWorkspaceData;
     convertUrl: string;
     review: CombinedConversionReview;
+    includeLorryHire?: boolean;
 };
 
 function generateIdempotencyKey(): string {
@@ -56,6 +57,7 @@ export function CombinedConversionDialog({
     enquiry,
     convertUrl,
     review,
+    includeLorryHire = true,
 }: Props) {
     const [idempotencyKey, setIdempotencyKey] = useState(
         generateIdempotencyKey,
@@ -108,10 +110,15 @@ export function CombinedConversionDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Confirm Create Bilty & Lorry Hire</DialogTitle>
+                    <DialogTitle>
+                        {includeLorryHire
+                            ? 'Confirm Create Bilty & Lorry Hire'
+                            : 'Confirm Create Bilty'}
+                    </DialogTitle>
                     <DialogDescription>
-                        Both the Broker Bilty and Lorry Hire will be created
-                        atomically in a single transaction and linked to{' '}
+                        {includeLorryHire
+                            ? 'Both the Broker Bilty and Lorry Hire will be created atomically in a single transaction and linked to '
+                            : 'The Broker Bilty will be created and linked to '}
                         <strong>{enquiry.enquiry_number}</strong>.
                     </DialogDescription>
                 </DialogHeader>
@@ -228,67 +235,70 @@ export function CombinedConversionDialog({
                         </div>
                     </div>
 
-                    <div className="rounded-lg border p-3">
-                        <div className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                            Lorry Hire & Financial Summary
-                        </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            <div>
-                                <span className="text-xs text-muted-foreground">
-                                    Finalized Transporter
-                                </span>
-                                <div className="font-semibold">
-                                    {review.transporterName}
-                                </div>
+                    {includeLorryHire ? (
+                        <div className="rounded-lg border p-3">
+                            <div className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                Lorry Hire & Financial Summary
                             </div>
-                            <div>
-                                <span className="text-xs text-muted-foreground">
-                                    Agency Payee (Inherited)
-                                </span>
-                                <div className="font-medium">
-                                    {review.payeeName}
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                <div>
+                                    <span className="text-xs text-muted-foreground">
+                                        Finalized Transporter
+                                    </span>
+                                    <div className="font-semibold">
+                                        {review.transporterName}
+                                    </div>
                                 </div>
+                                <div>
+                                    <span className="text-xs text-muted-foreground">
+                                        Agency Payee (Inherited)
+                                    </span>
+                                    <div className="font-medium">
+                                        {review.payeeName}
+                                    </div>
+                                </div>
+                                {review.canViewFreight ? (
+                                    <>
+                                        <div>
+                                            <span className="text-xs text-muted-foreground">
+                                                Agreed Transporter Freight
+                                            </span>
+                                            <div className="font-semibold">
+                                                {formatInr(
+                                                    review.transporterFreightTotal,
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span className="text-xs text-muted-foreground">
+                                                Applicable TDS %
+                                            </span>
+                                            <div className="font-medium">
+                                                {review.tdsPercent}%
+                                            </div>
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <span className="text-xs text-muted-foreground">
+                                                Estimated Gross Profit / Loss
+                                            </span>
+                                            <div
+                                                className={
+                                                    review.estimatedGrossProfit >=
+                                                    0
+                                                        ? 'text-base font-semibold text-emerald-700'
+                                                        : 'text-base font-semibold text-destructive'
+                                                }
+                                            >
+                                                {formatInr(
+                                                    review.estimatedGrossProfit,
+                                                )}
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : null}
                             </div>
-                            {review.canViewFreight ? (
-                                <>
-                                    <div>
-                                        <span className="text-xs text-muted-foreground">
-                                            Agreed Transporter Freight
-                                        </span>
-                                        <div className="font-semibold">
-                                            {formatInr(
-                                                review.transporterFreightTotal,
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span className="text-xs text-muted-foreground">
-                                            Applicable TDS %
-                                        </span>
-                                        <div className="font-medium">
-                                            {review.tdsPercent}%
-                                        </div>
-                                    </div>
-                                    <div className="sm:col-span-2">
-                                        <span className="text-xs text-muted-foreground">
-                                            Estimated Gross Profit / Loss
-                                        </span>
-                                        <div
-                                            className={
-                                                review.estimatedGrossProfit >= 0
-                                                    ? 'text-base font-semibold text-emerald-700'
-                                                    : 'text-base font-semibold text-destructive'
-                                            }
-                                        >
-                                            {formatInr(
-                                                review.estimatedGrossProfit,
-                                            )}
-                                        </div>
-                                    </div>
-                                </>
-                            ) : null}
                         </div>
-                    </div>
+                    ) : null}
                 </div>
 
                 <DialogFooter className="gap-2">
@@ -310,7 +320,9 @@ export function CombinedConversionDialog({
                         ) : (
                             <CheckCircle2 className="mr-2 size-4" />
                         )}
-                        Create Bilty & Lorry Hire
+                        {includeLorryHire
+                            ? 'Create Bilty & Lorry Hire'
+                            : 'Create Bilty'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

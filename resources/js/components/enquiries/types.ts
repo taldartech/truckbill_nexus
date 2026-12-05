@@ -250,7 +250,7 @@ export type BookingReadinessState = {
         customer_and_goods: BookingReadinessSection;
         vehicle_and_driver: BookingReadinessSection;
         bilty_freight: BookingReadinessSection;
-        lorry_hire_freight: BookingReadinessSection;
+        lorry_hire_freight?: BookingReadinessSection;
     };
     missing_fields: Array<BookingMissingFieldItem | string>;
     suggested_transporter_request_fields?: string[];
@@ -291,6 +291,7 @@ export type BookingDetailsPayload = {
     } | null;
     draft: BookingDetailsDraft | null;
     readiness: BookingReadinessState | null;
+    requires_lorry_hire?: boolean;
     requestable_fields?: { key: string; label: string }[];
     financial_summary: {
         visible: boolean;

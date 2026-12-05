@@ -328,14 +328,19 @@ export function BookingDetailsSection({
                       'complete',
               )
             : customerFreightTotal > 0;
-        const hireFreightOk = !capabilities.view_freight
-            ? Boolean(
-                  bookingDetails.readiness?.sections.lorry_hire_freight
-                      .complete ??
-                  bookingDetails.readiness?.sections.lorry_hire_freight.status?.toLowerCase() ===
-                      'complete',
-              )
-            : transporterFreightTotal > 0;
+        const requireHire =
+            bookingDetails.requires_lorry_hire !== false &&
+            capabilities.create_lorry_hire;
+        const hireFreightOk = !requireHire
+            ? true
+            : !capabilities.view_freight
+              ? Boolean(
+                    bookingDetails.readiness?.sections.lorry_hire_freight
+                        ?.complete ??
+                        bookingDetails.readiness?.sections.lorry_hire_freight?.status?.toLowerCase() ===
+                            'complete',
+                )
+              : transporterFreightTotal > 0;
 
         return {
             customer_and_goods: customerOk,
@@ -343,7 +348,10 @@ export function BookingDetailsSection({
             bilty_freight: biltyFreightOk,
             lorry_hire_freight: hireFreightOk,
             all_ready:
-                customerOk && vehicleOk && biltyFreightOk && hireFreightOk,
+                customerOk &&
+                vehicleOk &&
+                biltyFreightOk &&
+                (!requireHire || hireFreightOk),
         };
     }, [
         customerPartyId,
@@ -352,12 +360,14 @@ export function BookingDetailsSection({
         biltyGoods,
         vehicleId,
         capabilities.view_freight,
+        capabilities.create_lorry_hire,
         customerFreightTotal,
         transporterFreightTotal,
+        bookingDetails.requires_lorry_hire,
         bookingDetails.readiness?.sections.bilty_freight.complete,
         bookingDetails.readiness?.sections.bilty_freight.status,
-        bookingDetails.readiness?.sections.lorry_hire_freight.complete,
-        bookingDetails.readiness?.sections.lorry_hire_freight.status,
+        bookingDetails.readiness?.sections.lorry_hire_freight?.complete,
+        bookingDetails.readiness?.sections.lorry_hire_freight?.status,
     ]);
 
     const buildDraftPayload = () => ({
@@ -473,12 +483,15 @@ export function BookingDetailsSection({
         return null;
     }
 
-    const canCreateCombined =
+    const requireLorryHire =
+        bookingDetails.requires_lorry_hire !== false &&
+        capabilities.create_lorry_hire;
+    const canConvert =
         liveReadiness.all_ready &&
         capabilities.convert &&
         capabilities.create_bilty &&
-        capabilities.create_lorry_hire &&
-        capabilities.broker_entitled;
+        capabilities.broker_entitled &&
+        (!requireLorryHire || capabilities.create_lorry_hire);
 
     const effectiveTdsPercent =
         tdsOverrideRate.trim() !== ''
@@ -542,8 +555,11 @@ export function BookingDetailsSection({
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                         Prefilled from Enquiry, Customer Master, and Finalized
-                        Quotation. Complete pending fields to create Bilty &
-                        Lorry Hire together.
+                        Quotation. Complete pending fields to{' '}
+                        {requireLorryHire
+                            ? 'create Bilty & Lorry Hire together'
+                            : 'create the Bilty'}
+                        .
                     </p>
                 </div>
 
@@ -581,11 +597,13 @@ export function BookingDetailsSection({
                     <Button
                         type="button"
                         size="sm"
-                        disabled={!canCreateCombined}
+                        disabled={!canConvert}
                         onClick={() => setConvertOpen(true)}
                     >
                         <Truck className="mr-1.5 size-3.5" />
-                        Create Bilty & Lorry Hire
+                        {requireLorryHire
+                            ? 'Create Bilty & Lorry Hire'
+                            : 'Create Bilty'}
                     </Button>
                 </div>
             </div>
@@ -602,7 +620,12 @@ export function BookingDetailsSection({
                     Object.keys(READINESS_LABELS) as Array<
                         keyof typeof READINESS_LABELS
                     >
-                ).map((key) => {
+                )
+                    .filter(
+                        (key) =>
+                            key !== 'lorry_hire_freight' || requireLorryHire,
+                    )
+                    .map((key) => {
                     const ok = liveReadiness[key];
                     return (
                         <div
@@ -1132,8 +1155,8 @@ export function BookingDetailsSection({
                 ) : null}
             </div>
 
-            {/* Lorry Hire Details & Financial Summary (Redacted for No-Freight View) */}
-            {capabilities.view_freight ? (
+            {/* Lorry Hire Details & Financial Summary (requires purchased add-on) */}
+            {requireLorryHire && capabilities.view_freight ? (
                 <div className="space-y-4 rounded-lg border p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold">
@@ -1401,6 +1424,7 @@ export function BookingDetailsSection({
                     enquiry={enquiry}
                     convertUrl={masters.urls.convert}
                     review={conversionReview}
+                    includeLorryHire={requireLorryHire}
                 />
             ) : null}
         </section>

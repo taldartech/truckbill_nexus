@@ -31,6 +31,8 @@ use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
@@ -598,7 +600,10 @@ class EnquiryController extends Controller
         $canFinalizeTransporter = $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::QUOTATION_SELECT, $company, $branch);
         $canConvert = $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::ENQUIRY_CONVERT, $company, $branch);
         $canCreateBilty = $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_CREATE, $company, $branch);
-        $canCreateLorryHire = $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_LORRY_HIRE_CREATE, $company, $branch);
+        $lorryHireSubscribed = app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE);
+        $canCreateLorryHire = $lorryHireSubscribed && (
+            $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_LORRY_HIRE_CREATE, $company, $branch)
+        );
         $brokerEntitled = app(CoreModuleEntitlementResolver::class)->isEntitled($company, SubscriptionModule::Broker);
 
         if ($request->expectsJson()) {

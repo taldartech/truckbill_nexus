@@ -4,7 +4,7 @@
 | ----------- | ------------------------------------------------------------------- |
 | ADR ID      | ADR-016                                                             |
 | Title       | Combined Broker Enquiry Conversion (Bilty & Lorry Hire)             |
-| Status      | Accepted                                                            |
+| Status      | Accepted (amended 2026-12-05 for subscription-dependent conversion) |
 | Date        | 2026-12-04                                                          |
 | Supersedes  | ADR-014 (Broker enquiry workflow Bilty-only conversion restriction) |
 | Accepted by | Product Owner (Enquiry Reconstruction Directive, 4 December 2026)   |
@@ -17,14 +17,14 @@ With Broker Lorry Hire, Voucher Payments, Memo/POD delivery, Freight Adjustments
 
 ## Decision
 
-1. **Combined Broker Conversion:** Finalized Broker enquiry conversion (`EnquiryConversionService`) creates **both** operational records atomically inside a single database transaction (`AuditedTransaction`):
-    - **Bilty** (`LorryReceipt` via `LorryReceiptService::create`)
-    - **Lorry Hire** (`LorryHire` via `LorryHireService::createForLorryReceipt`) linked back through `enquiry_conversion_lorry_receipts.lorry_hire_id`.
-2. **All-or-Nothing Atomicity:** If Lorry Hire creation or validation fails, the Bilty, conversion linkage, enquiry status transition, and outbox dispatches roll back cleanly without leaving an unintended partial Bilty or `Converted` enquiry.
-3. **Finalized Transporter → Agency Payee Inheritance:** The finalized quotation's Transporter (`PartyRoleType::Transporter`) is inherited as the Broker Agency Payee (`intended_payee_type = agency`, `intended_payee_party_id = finalized.transporter_party_id`). Truck Owner remains bound to Vehicle Master relationships (`PartyRoleType::TruckOwner`), and no redundant Payee selector is exposed on Enquiry Lorry Hire details.
-4. **Freight Separation:** Customer receivable freight (`LorryReceipt`) and Transporter payable freight (`LorryHire`, initialized from the finalized quotation's `agreed_freight ?? quoted_freight`) remain strictly separate; transporter quotations never populate Customer Freight automatically.
-5. **Lifecycle & Readiness Gate:** Broker enquiries advance through `New → Quotation Requested → Quotations Received → Transporter Finalized → Booking Details Pending → Converted` (plus exceptional `On Hold`, `Cancelled`, `Rejected`). `Converted` is persisted only when both Bilty and Lorry Hire exist.
-6. **Preservation of Other Workflows:** OwnFleet enquiries continue converting to `LorryReceipt` (and embedded OwnFleet `Trip`) without forcing Lorry Hire creation; Partload enquiries preserve their independent intake and conversion rules. Unrelated approved conversion rules (whole-enquiry conversion, idempotency, row locking, tenant isolation, permission checks, and multi-vehicle Option C allocation) remain unchanged.
+1. **Subscription-dependent Broker Conversion:** Finalized Broker enquiry conversion is gated by the purchased commercial catalogue, not only the Broker core module:
+    - **With purchased `lorry_hire_voucher`:** atomically creates **Bilty** + **Lorry Hire** (ADR-016 combined path).
+    - **Without that add-on:** creates the entitled **Bilty only** (no Hire, no hire financials). UI shows **Create Bilty** and readiness omits hire freight. Entitlements are revalidated at submission.
+2. **All-or-Nothing Atomicity (combined path):** If Lorry Hire creation or validation fails, the Bilty, conversion linkage, enquiry status transition, and outbox dispatches roll back cleanly without leaving an unintended partial Bilty or `Converted` enquiry.
+3. **Finalized Transporter → Agency Payee Inheritance:** The finalized quotation's Transporter (`PartyRoleType::Transporter`) is inherited as the Broker Agency Payee when Hire is created (`intended_payee_type = agency`). Truck Owner remains bound to Vehicle Master relationships.
+4. **Freight Separation:** Customer receivable freight (`LorryReceipt`) and Transporter payable freight (`LorryHire`) remain strictly separate when Hire is entitled; transporter quotations never populate Customer Freight automatically.
+5. **Lifecycle & Readiness Gate:** Broker enquiries advance through `New → Quotation Requested → Quotations Received → Transporter Finalized → Booking Details Pending → Converted`. For hire-entitled companies, conversion readiness includes hire freight; for base-plan companies, bilty readiness alone is sufficient.
+6. **Preservation of Other Workflows:** OwnFleet / Partload conversion rules unchanged. Unrelated approved conversion rules (whole-enquiry conversion, idempotency, locking, tenant isolation, multi-vehicle Option C) remain.
 
 ## Alternatives
 

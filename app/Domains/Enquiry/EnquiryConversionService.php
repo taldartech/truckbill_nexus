@@ -15,6 +15,8 @@ use App\Domains\Enquiry\Exceptions\EnquiryConflictException;
 use App\Domains\Enquiry\Exceptions\EnquiryDomainException;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -44,9 +46,10 @@ use Illuminate\Validation\ValidationException;
 /**
  * Enquiry-to-Operations conversion.
  *
- * - Broker single-vehicle workflow (ADR-016): atomically creates Bilty + Lorry Hire together
+ * - Broker with Lorry Hire/Voucher add-on (ADR-016): atomically creates Bilty + Lorry Hire together
  *   using finalized Transporter Agency payee and separate Customer vs Transporter freight.
- * - Multi-vehicle Broker Option C allocation: pairs each created Broker Bilty with its Lorry Hire.
+ * - Broker without that add-on: creates entitled Bilty only (no Hire / hire financials).
+ * - Multi-vehicle Broker Option C allocation: pairs each created Broker Bilty with its Lorry Hire when entitled.
  * - OwnFleet / Partload workflows: preserved cleanly without forcing Lorry Hires.
  */
 final class EnquiryConversionService
@@ -148,14 +151,155 @@ final class EnquiryConversionService
         }
 
         if ($workflowContext === LrWorkflowContext::Broker) {
-            return $this->convertBroker($company, $branch, $enquiry, $actor, $payload, $idempotencyKey, $preferred);
+            if ($this->brokerLorryHireEntitled($company)) {
+                return $this->convertBroker($company, $branch, $enquiry, $actor, $payload, $idempotencyKey, $preferred);
+            }
+
+            return $this->convertBrokerBiltyOnly($company, $branch, $enquiry, $actor, $payload, $idempotencyKey, $preferred);
         }
 
         return $this->convertNonBroker($company, $branch, $enquiry, $actor, $payload, $workflowContext, $idempotencyKey);
     }
 
     /**
-     * Reconstructed Broker combined conversion: validates full booking readiness,
+     * Broker base-plan conversion: creates entitled Bilty only (no Lorry Hire).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{conversion: EnquiryConversion, lorry_receipts: list<LorryReceipt>, lorry_hires: list<LorryHire>}
+     */
+    private function convertBrokerBiltyOnly(
+        Company $company,
+        Branch $branch,
+        Enquiry $enquiry,
+        User $actor,
+        array $payload,
+        ?string $idempotencyKey,
+        ?EnquiryQuotation $preferred,
+    ): array {
+        $this->assertBrokerEntitled($company);
+
+        if ($preferred === null) {
+            throw ValidationException::withMessages(['conversion' => 'A finalized transporter quotation is required before conversion.']);
+        }
+
+        $hasVehicleAllocations = isset($payload['vehicles'])
+            && is_array($payload['vehicles'])
+            && (int) $enquiry->vehicle_quantity > 1;
+
+        if ($hasVehicleAllocations) {
+            return $this->convertNonBroker(
+                $company,
+                $branch,
+                $enquiry,
+                $actor,
+                $payload,
+                LrWorkflowContext::Broker,
+                $idempotencyKey,
+            );
+        }
+
+        $overrideDraft = is_array($payload['booking_details'] ?? null) ? $payload['booking_details'] : null;
+        $booking = $this->bookingDetails()->resolveValidatedBookingForConversion(
+            $company,
+            $branch,
+            $enquiry,
+            $actor,
+            $overrideDraft,
+        );
+
+        $remark = trim((string) ($payload['remark'] ?? 'Enquiry converted to Bilty.'));
+        if ($remark === '') {
+            $remark = 'Enquiry converted to Bilty.';
+        }
+
+        return $this->auditedTransaction->run(function () use (
+            $company,
+            $branch,
+            $enquiry,
+            $actor,
+            $booking,
+            $idempotencyKey,
+            $remark,
+            $overrideDraft,
+        ): array {
+            return $this->withTenant($company, $branch, function () use (
+                $company,
+                $branch,
+                $enquiry,
+                $actor,
+                $booking,
+                $idempotencyKey,
+                $remark,
+                $overrideDraft,
+            ): array {
+                /** @var Enquiry $locked */
+                $locked = Enquiry::query()->whereKey($enquiry->id)->lockForUpdate()->firstOrFail();
+
+                if ($idempotencyKey !== null) {
+                    $existingByKey = EnquiryConversion::query()
+                        ->where('company_id', $company->id)
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->first();
+                    if ($existingByKey !== null) {
+                        return [
+                            'conversion' => $existingByKey->load('lorryReceiptLinks'),
+                            'lorry_receipts' => $this->lrsForConversion($existingByKey),
+                            'lorry_hires' => $this->hiresForConversion($existingByKey),
+                        ];
+                    }
+                }
+
+                $this->assertNotAlreadyConverted($locked);
+
+                $finalized = $booking['finalized_quotation'];
+                $conversion = EnquiryConversion::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_id' => $locked->id,
+                    'workflow_context' => LrWorkflowContext::Broker->value,
+                    'finalized_quotation_id' => $finalized->id,
+                    'idempotency_key' => $idempotencyKey,
+                    'converted_by_user_id' => $actor->id,
+                    'converted_at' => now(),
+                ]);
+
+                $lr = $this->lorryReceipts->create($company, $branch, $actor, $booking['lr_payload']);
+
+                EnquiryConversionLorryReceipt::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'enquiry_conversion_id' => $conversion->id,
+                    'lorry_receipt_id' => $lr->id,
+                    'lorry_hire_id' => null,
+                    'position' => 1,
+                ]);
+
+                if ($overrideDraft !== null) {
+                    $locked->forceFill(['booking_details' => $booking['draft']])->save();
+                }
+
+                $this->completeConversionLifecycle(
+                    company: $company,
+                    branch: $branch,
+                    locked: $locked,
+                    conversion: $conversion,
+                    actor: $actor,
+                    createdLrs: [$lr],
+                    createdHires: [],
+                    remark: $remark,
+                );
+
+                return [
+                    'conversion' => $conversion->load('lorryReceiptLinks'),
+                    'lorry_receipts' => [$lr],
+                    'lorry_hires' => [],
+                ];
+            });
+        });
+    }
+
+    /**
+     * Broker combined conversion: validates full booking readiness,
      * creates Bilty + Lorry Hire atomically, links both records, and marks Enquiry Converted.
      *
      * @param  array<string, mixed>  $payload
@@ -674,6 +818,7 @@ final class EnquiryConversionService
         }
 
         if ($context === LrWorkflowContext::Broker
+            && $this->brokerLorryHireEntitled($company)
             && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_LORRY_HIRE_CREATE, $company, $branch)) {
             throw new EnquiryAuthorizationException('Not authorized to create Broker Lorry Hires.');
         }
@@ -690,6 +835,11 @@ final class EnquiryConversionService
         if (! $this->entitlements->isEntitled($company, SubscriptionModule::Broker)) {
             throw new EnquiryAuthorizationException('Broker subscription entitlement is required for Broker enquiry booking conversion.');
         }
+    }
+
+    private function brokerLorryHireEntitled(Company $company): bool
+    {
+        return app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE);
     }
 
     private function assertNotAlreadyConverted(Enquiry $locked): void

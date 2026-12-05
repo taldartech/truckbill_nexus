@@ -23,6 +23,8 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Models\Branch;
 use App\Models\CommunicationTemplate;
@@ -108,8 +110,9 @@ final class EnquiryBookingDetailsService
             return null;
         }
 
+        $requireLorryHire = $this->requiresLorryHireAddon($company);
         $prefilled = $this->mergePrefilledDraft($company, $branch, $enquiry, $finalized);
-        $readiness = $this->evaluateReadiness($company, $branch, $enquiry, $finalized, $prefilled);
+        $readiness = $this->evaluateReadiness($company, $branch, $enquiry, $finalized, $prefilled, $requireLorryHire);
         $financialSummary = $this->computeFinancialSummary(
             company: $company,
             branch: $branch,
@@ -162,12 +165,18 @@ final class EnquiryBookingDetailsService
             'draft' => $this->redactDraftForViewer($prefilled, $maySeeFreight),
             'readiness' => $readiness,
             'financial_summary' => $financialSummary,
+            'requires_lorry_hire' => $requireLorryHire,
             'pending_details_requested_at' => $enquiry->pending_details_requested_at?->toIso8601String(),
             'requestable_fields' => collect(self::TRANSPORTER_REQUESTABLE_FIELD_LABELS)
                 ->map(fn (string $label, string $key): array => ['key' => $key, 'label' => $label])
                 ->values()
                 ->all(),
         ];
+    }
+
+    public function requiresLorryHireAddon(Company $company): bool
+    {
+        return app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::BROKER_LORRY_HIRE);
     }
 
     /**
@@ -589,11 +598,13 @@ final class EnquiryBookingDetailsService
             $draft = $this->mergePrefilledDraft($company, $branch, $enquiry, $finalized);
         }
 
-        $readiness = $this->evaluateReadiness($company, $branch, $enquiry, $finalized, $draft);
+        $requireLorryHire = $this->requiresLorryHireAddon($company);
+        $readiness = $this->evaluateReadiness($company, $branch, $enquiry, $finalized, $draft, $requireLorryHire);
         if (! $readiness['ready_for_conversion']) {
+            $actionLabel = $requireLorryHire ? 'creating Bilty & Lorry Hire' : 'creating Bilty';
             $errors = [];
             foreach ($readiness['missing_fields'] as $missing) {
-                $errors[$missing['key']] = $missing['label'].' is required before creating Bilty & Lorry Hire.';
+                $errors[$missing['key']] = $missing['label'].' is required before '.$actionLabel.'.';
             }
             throw ValidationException::withMessages($errors);
         }
@@ -666,7 +677,9 @@ final class EnquiryBookingDetailsService
         Enquiry $enquiry,
         EnquiryQuotation $finalized,
         array $draft,
+        ?bool $requireLorryHire = null,
     ): array {
+        $requireLorryHire ??= $this->requiresLorryHireAddon($company);
         $missing = [];
 
         $billingCustomerId = $this->optionalUuid($draft['billing_customer_party_id'] ?? null);
@@ -805,55 +818,59 @@ final class EnquiryBookingDetailsService
             $driverSuggested = false;
         }
 
-        $hireLines = is_array($draft['lorry_hire_goods_lines'] ?? null) ? $draft['lorry_hire_goods_lines'] : [];
-        $transporterFreightTotal = '0.00';
-        foreach ($goods as $idx => $row) {
-            $line = $hireLines[$idx] ?? null;
-            $hireRateType = is_array($line) ? FreightRateType::tryFrom((string) ($line['rate_type'] ?? '')) : null;
-            $hireRate = is_array($line) ? ($line['rate'] ?? null) : null;
-            if ($hireRateType === null || $hireRate === null || ! is_numeric($hireRate) || bccomp(DecimalMoney::normalize((string) $hireRate, 2), '0.00', 2) < 0) {
+        if ($requireLorryHire) {
+            $hireLines = is_array($draft['lorry_hire_goods_lines'] ?? null) ? $draft['lorry_hire_goods_lines'] : [];
+            $transporterFreightTotal = '0.00';
+            foreach ($goods as $idx => $row) {
+                $line = $hireLines[$idx] ?? null;
+                $hireRateType = is_array($line) ? FreightRateType::tryFrom((string) ($line['rate_type'] ?? '')) : null;
+                $hireRate = is_array($line) ? ($line['rate'] ?? null) : null;
+                if ($hireRateType === null || $hireRate === null || ! is_numeric($hireRate) || bccomp(DecimalMoney::normalize((string) $hireRate, 2), '0.00', 2) < 0) {
+                    $missing[] = [
+                        'key' => 'lorry_hire_goods_lines.'.$idx.'.rate',
+                        'label' => 'Transporter Hire Rate (Row '.($idx + 1).')',
+                        'section' => 'lorry_hire_freight',
+                        'transporter_requestable' => false,
+                    ];
+
+                    continue;
+                }
+
+                if (is_array($row) && is_numeric($row['actual_weight'] ?? null)) {
+                    $hireFreightLine = DecimalMoney::normalize($this->hireCalculations->goodsLineFreight([
+                        'rate_type' => $hireRateType,
+                        'rate' => (string) $hireRate,
+                        'package_count' => $row['package_count'] ?? null,
+                        'actual_weight' => $row['actual_weight'],
+                        'charged_weight' => $row['charged_weight'] ?? $row['actual_weight'],
+                        'rate_semantics' => $row['rate_semantics'] ?? FreightRateSemantics::WeightMt->value,
+                    ]), 2);
+                    $transporterFreightTotal = bcadd($transporterFreightTotal, $hireFreightLine, 2);
+                }
+            }
+
+            if (bccomp($transporterFreightTotal, '0.00', 2) <= 0) {
                 $missing[] = [
-                    'key' => 'lorry_hire_goods_lines.'.$idx.'.rate',
-                    'label' => 'Transporter Hire Rate (Row '.($idx + 1).')',
+                    'key' => 'transporter_freight_total',
+                    'label' => 'Agreed Transporter Hire Freight',
                     'section' => 'lorry_hire_freight',
                     'transporter_requestable' => false,
                 ];
-
-                continue;
             }
 
-            if (is_array($row) && is_numeric($row['actual_weight'] ?? null)) {
-                $hireFreightLine = DecimalMoney::normalize($this->hireCalculations->goodsLineFreight([
-                    'rate_type' => $hireRateType,
-                    'rate' => (string) $hireRate,
-                    'package_count' => $row['package_count'] ?? null,
-                    'actual_weight' => $row['actual_weight'],
-                    'charged_weight' => $row['charged_weight'] ?? $row['actual_weight'],
-                    'rate_semantics' => $row['rate_semantics'] ?? FreightRateSemantics::WeightMt->value,
-                ]), 2);
-                $transporterFreightTotal = bcadd($transporterFreightTotal, $hireFreightLine, 2);
+            if (! $this->hasVisiblePartyWithRole($company, $branch, $finalized->transporter_party_id, PartyRoleType::Transporter)) {
+                $missing[] = [
+                    'key' => 'finalized_transporter',
+                    'label' => 'Active Finalized Transporter',
+                    'section' => 'lorry_hire_freight',
+                    'transporter_requestable' => false,
+                ];
             }
         }
 
-        if (bccomp($transporterFreightTotal, '0.00', 2) <= 0) {
-            $missing[] = [
-                'key' => 'transporter_freight_total',
-                'label' => 'Agreed Transporter Hire Freight',
-                'section' => 'lorry_hire_freight',
-                'transporter_requestable' => false,
-            ];
-        }
-
-        if (! $this->hasVisiblePartyWithRole($company, $branch, $finalized->transporter_party_id, PartyRoleType::Transporter)) {
-            $missing[] = [
-                'key' => 'finalized_transporter',
-                'label' => 'Active Finalized Transporter',
-                'section' => 'lorry_hire_freight',
-                'transporter_requestable' => false,
-            ];
-        }
-
-        $sectionKeys = ['customer_and_goods', 'vehicle_and_driver', 'bilty_freight', 'lorry_hire_freight'];
+        $sectionKeys = $requireLorryHire
+            ? ['customer_and_goods', 'vehicle_and_driver', 'bilty_freight', 'lorry_hire_freight']
+            : ['customer_and_goods', 'vehicle_and_driver', 'bilty_freight'];
         $sections = [];
         foreach ($sectionKeys as $sec) {
             $secMissing = array_values(array_filter($missing, fn (array $m): bool => $m['section'] === $sec));
