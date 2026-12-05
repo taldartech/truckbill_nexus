@@ -3,7 +3,7 @@
 **Authorization:** Product Owner Directive — Complete Phase 10 Single-Assignment Execution (Parts A–W, §§1–154), 5 December 2026.  
 **Initial Local HEAD (Enquiry preserved):** `b4b65971dab843eadb50a21d28614b4f5321769d`  
 **Remote `origin/main` Baseline:** `16dc2674304326f9cb6a64f5530f4cd64a253794` (GitHub Actions #195)  
-**Final Local HEAD:** `a77d013a6ce5a0e4dbaa36f02a9033c04900367e` (docs acceptance registers; certification code `aec6371f`)  
+**Final Local HEAD:** `c01c161064543b2109069ca6ae5a37e91b1fdf17` (docs acceptance registers; certification code `aec6371f`)  
 **Push status:** No push performed (absolute no-push policy).
 
 ---
