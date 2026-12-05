@@ -24,6 +24,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -53,6 +54,17 @@ final class StockTransferService
             'spare_parts_inventory',
         );
 
+        return $this->transfersQuery($actor, $company, $filters)
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<StockTransfer>
+     */
+    public function transfersQuery(User $actor, Company $company, array $filters = []): Builder
+    {
         $accessible = $this->fleetAccess->accessibleBranchIds($actor, $company);
 
         return StockTransfer::query()
@@ -77,9 +89,7 @@ final class StockTransferService
                 $q->where(fn ($sub) => $sub->where('source_store_id', $sid)->orWhere('destination_store_id', $sid));
             })
             ->orderByDesc('transfer_date')
-            ->orderByDesc('created_at')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('created_at');
     }
 
     /**

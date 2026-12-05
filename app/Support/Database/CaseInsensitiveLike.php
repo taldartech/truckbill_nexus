@@ -68,7 +68,7 @@ final class CaseInsensitiveLike
         $driver = DB::connection()->getDriverName();
 
         if ($driver === 'pgsql') {
-            return '%'.$escaped.'%';
+            return '%'.mb_strtolower($escaped, 'UTF-8').'%';
         }
 
         return '%'.mb_strtolower($escaped, 'UTF-8').'%';

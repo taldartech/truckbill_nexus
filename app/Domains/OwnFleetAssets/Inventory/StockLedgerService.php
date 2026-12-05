@@ -28,6 +28,7 @@ use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -664,6 +665,19 @@ final class StockLedgerService
             'spare_parts_inventory',
         );
 
+        return $this->movementHistoryQuery($actor, $company, $filters)
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * Authorized stock movement query (for paginated screens and chunked exports).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return Builder<StockMovement>
+     */
+    public function movementHistoryQuery(User $actor, Company $company, array $filters = []): Builder
+    {
         $accessibleBranchIds = $this->fleetAccess->accessibleBranchIds($actor, $company);
 
         return StockMovement::query()
@@ -682,10 +696,15 @@ final class StockLedgerService
             ->when(isset($filters['transaction_type']) && filled($filters['transaction_type']), fn ($q) => $q->where('stock_movements.transaction_type', (string) $filters['transaction_type']))
             ->when(isset($filters['from_date']) && filled($filters['from_date']), fn ($q) => $q->whereDate('stock_movements.transaction_date', '>=', (string) $filters['from_date']))
             ->when(isset($filters['to_date']) && filled($filters['to_date']), fn ($q) => $q->whereDate('stock_movements.transaction_date', '<=', (string) $filters['to_date']))
+            ->when(! empty($filters['consumption_only']), function ($q): void {
+                $q->whereIn('stock_movements.transaction_type', [
+                    StockTransactionType::JobCardIssue->value,
+                    StockTransactionType::DirectMaintenanceIssue->value,
+                    StockTransactionType::AssetInstallation->value,
+                ]);
+            })
             ->orderByDesc('stock_movements.transaction_date')
-            ->orderByDesc('stock_movements.created_at')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('stock_movements.created_at');
     }
 
     public function getBalanceSnapshot(Company $company, FleetStore $store, SparePart $part): ?StoreStockBalance

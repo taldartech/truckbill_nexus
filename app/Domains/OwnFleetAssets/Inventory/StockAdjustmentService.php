@@ -25,6 +25,7 @@ use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -55,15 +56,34 @@ final class StockAdjustmentService
             'spare_parts_inventory',
         );
 
+        return $this->adjustmentsQuery($actor, $company, $filters)
+            ->paginate($perPage)
+            ->withQueryString();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<StockAdjustment>
+     */
+    public function adjustmentsQuery(User $actor, Company $company, array $filters = []): Builder
+    {
+        $accessibleBranchIds = $this->fleetAccess->accessibleBranchIds($actor, $company);
+
         return StockAdjustment::query()
             ->where('company_id', $company->id)
-            ->with(['store:id,store_code,name', 'items.sparePart:id,part_code,name,unit_of_measurement'])
+            ->with(['store:id,store_code,name,branch_id', 'items.sparePart:id,part_code,name,unit_of_measurement'])
+            ->when($accessibleBranchIds !== null, function ($q) use ($accessibleBranchIds): void {
+                $q->where(function ($outer) use ($accessibleBranchIds): void {
+                    $outer->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds)
+                        ->orWhereHas('store', function ($store) use ($accessibleBranchIds): void {
+                            $store->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+                        });
+                });
+            })
             ->when(isset($filters['store_id']) && filled($filters['store_id']), fn ($q) => $q->where('store_id', (string) $filters['store_id']))
             ->when(isset($filters['status']) && filled($filters['status']), fn ($q) => $q->where('status', (string) $filters['status']))
             ->orderByDesc('count_date')
-            ->orderByDesc('created_at')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->orderByDesc('created_at');
     }
 
     /**

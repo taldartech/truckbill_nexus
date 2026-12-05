@@ -54,6 +54,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
@@ -97,6 +98,16 @@ final class JobCardService
             requireMutation: false,
         );
 
+        return $this->jobCardsQuery($actor, $company, $resolvedBranch, $filters)
+            ->paginate(max(1, min(100, (int) ($filters['per_page'] ?? 25))));
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<JobCard>
+     */
+    public function jobCardsQuery(User $actor, Company $company, Branch $resolvedBranch, array $filters = []): Builder
+    {
         $accessibleBranches = $this->fleetAccess->accessibleBranchIds($actor, $company);
 
         $query = JobCard::query()
@@ -106,7 +117,7 @@ final class JobCardService
 
         if ($accessibleBranches !== null) {
             $query->whereIn('branch_id', $accessibleBranches);
-        } elseif ($branch !== null) {
+        } else {
             $query->where('branch_id', $resolvedBranch->id);
         }
 
@@ -129,8 +140,7 @@ final class JobCardService
         }
 
         return $query->orderByDesc('start_date')
-            ->orderByDesc('created_at')
-            ->paginate(max(1, min(100, (int) ($filters['per_page'] ?? 25))));
+            ->orderByDesc('created_at');
     }
 
     public function findForCompany(Company $company, string $jobCardId): JobCard

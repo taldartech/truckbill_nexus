@@ -25,7 +25,7 @@ afterEach(function (): void {
 test('fleet asset reports render document tyre maintenance inventory and vehicle cost views', function (): void {
     $ctx = tripWorkspace(
         [SubscriptionModule::OwnFleet->value],
-        ['vehicle_documents', 'tyre', 'battery', 'vehicle_maintenance', 'spare_parts_store'],
+        ['vehicle_documents', 'tyre', 'battery', 'vehicle_maintenance', 'spare_parts_store', 'workshop_job_cards'],
     );
     $owner = $ctx['owner'];
     /** @var Company $company */
@@ -34,7 +34,18 @@ test('fleet asset reports render document tyre maintenance inventory and vehicle
 
     $service = app(FleetAssetReportService::class);
 
-    foreach (['documents', 'tyres', 'batteries', 'maintenance', 'inventory', 'vehicle_costs'] as $report) {
+    foreach ([
+        'documents',
+        'tyres',
+        'batteries',
+        'maintenance',
+        'job_cards',
+        'inventory',
+        'stock_movements',
+        'stock_transfers',
+        'stock_adjustments',
+        'vehicle_costs',
+    ] as $report) {
         $built = $service->build($owner, $company, $branch, $report, [], 25);
         expect($built)->toHaveKeys(['rows', 'columns', 'summary'])
             ->and($built['columns'])->not->toBeEmpty();
