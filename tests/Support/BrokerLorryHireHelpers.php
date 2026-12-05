@@ -243,11 +243,14 @@ if (! function_exists('brokerWorkspace')) {
      * @param  list<string>  $addonCodes
      * @return array<string, mixed>
      */
-    function brokerWorkspace(array $addonCodes = ['lorry_hire_voucher']): array
+    function brokerWorkspace(array $addonCodes = []): array
     {
         brokerGrantLorryHirePermissions();
 
-        return tripWorkspace([SubscriptionModule::Broker->value], $addonCodes);
+        // Callers that pass only ['accounting'] still need hire/voucher for Broker operational fixtures.
+        $addons = array_values(array_unique(array_merge(['lorry_hire_voucher'], $addonCodes)));
+
+        return tripWorkspace([SubscriptionModule::Broker->value], $addons);
     }
 }
 

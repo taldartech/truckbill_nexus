@@ -39,9 +39,11 @@ if (! function_exists('partloadWorkspace')) {
      * @param  list<string>  $addonCodes
      * @return array<string, mixed>
      */
-    function partloadWorkspace(array $addonCodes = ['challan_main_challan', 'inward_dr']): array
+    function partloadWorkspace(array $addonCodes = []): array
     {
-        $ctx = tripWorkspace([SubscriptionModule::Partload->value], $addonCodes);
+        // Callers that pass only ['accounting'] still need Challan/Inward for Partload operational fixtures.
+        $addons = array_values(array_unique(array_merge(['challan_main_challan', 'inward_dr'], $addonCodes)));
+        $ctx = tripWorkspace([SubscriptionModule::Partload->value], $addons);
         partloadGrantPermissions();
 
         $customer = app(PartyService::class)->create(
