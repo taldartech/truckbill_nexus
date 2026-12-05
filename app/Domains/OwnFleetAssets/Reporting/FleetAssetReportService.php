@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domains\OwnFleetAssets\Reporting;
 
+use App\Domains\OwnFleetAssets\Enums\JobCardStatus;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\JobCard;
 use App\Models\StoreStockBalance;
 use App\Models\TripExpense;
 use App\Models\Tyre;
@@ -17,11 +19,14 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleMaintenanceRecord;
+use App\Models\VehicleOdometerLog;
 use App\Models\VehicleServiceSchedule;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Phase 10 fleet asset operational reports (§106–§112).
@@ -415,85 +420,577 @@ final class FleetAssetReportService
     }
 
     /**
-     * Vehicle operating cost combines trip expenses + maintenance totals without double-counting
-     * inventory purchase costs (consumption already in maintenance parts_cost).
+     * Authoritative vehicle operating cost (P10-FIN-001).
+     *
+     * Actual operating expenses are summed once by stable source identity:
+     * - TripExpense rows (diesel / FASTag / other trip expenses)
+     * - Completed VehicleMaintenanceRecord where no Job Card owns the work
+     * - Completed JobCard.actual_total_cost (workshop path)
+     * - VehicleDocument paid amounts (renewals / fees)
+     * - Asset disposal recoveries (credit, subtracted)
+     *
+     * Tyre/battery lifecycle purchase and analytical costs are exposed separately and
+     * NEVER added into total_operating_cost (inventory purchase / lifecycle analytics).
+     * VendorExpensePayment rows are settlements of already-recognized expenses — excluded.
      *
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
     private function vehicleCostAnalysis(Company $company, Branch $branch, array $filters, int $perPage): array
     {
+        $dateFrom = filled($filters['date_from'] ?? null)
+            ? CarbonImmutable::parse((string) $filters['date_from'])->toDateString()
+            : null;
+        $dateTo = filled($filters['date_to'] ?? null)
+            ? CarbonImmutable::parse((string) $filters['date_to'])->toDateString()
+            : null;
+
         $vehicles = Vehicle::query()
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->where('ownership', 'own')
+            ->when(filled($filters['vehicle_id'] ?? null), static fn (Builder $q) => $q->whereKey((string) $filters['vehicle_id']))
             ->orderBy('registration_number')
             ->paginate($perPage);
 
+        /** @var list<string> $vehicleIds */
         $vehicleIds = $vehicles->getCollection()->pluck('id')->all();
+        if ($vehicleIds === []) {
+            return [
+                'rows' => $vehicles,
+                'columns' => $this->vehicleCostColumns(),
+                'summary' => [
+                    'total' => 0,
+                    'period_from' => $dateFrom,
+                    'period_to' => $dateTo,
+                    'note' => 'Operating cost uses TripExpense + completed maintenance/job cards + document fees − recoveries. Tyre/battery lifecycle is analytical only.',
+                ],
+            ];
+        }
 
-        $maintByVehicle = VehicleMaintenanceRecord::query()
-            ->where('company_id', $company->id)
-            ->whereIn('vehicle_id', $vehicleIds)
-            ->whereNull('deleted_at')
-            ->where('status', 'completed')
-            ->selectRaw('vehicle_id, COALESCE(SUM(total_cost),0) as maint_total, COALESCE(SUM(parts_cost_total),0) as parts_total')
-            ->groupBy('vehicle_id')
-            ->get()
-            ->keyBy('vehicle_id');
+        $tripCosts = $this->aggregateTripExpenseCosts($company, $vehicleIds, $dateFrom, $dateTo);
+        $maintCosts = $this->aggregateStandaloneMaintenanceCosts($company, $vehicleIds, $dateFrom, $dateTo);
+        $jobCardCosts = $this->aggregateCompletedJobCardCosts($company, $vehicleIds, $dateFrom, $dateTo);
+        $documentCosts = $this->aggregateDocumentCosts($company, $vehicleIds, $dateFrom, $dateTo);
+        $tyreAnalytics = $this->aggregateTyreLifecycleAnalytics($company, $vehicleIds, $dateFrom, $dateTo);
+        $batteryAnalytics = $this->aggregateBatteryLifecycleAnalytics($company, $vehicleIds, $dateFrom, $dateTo);
+        $periodKmByVehicle = $this->periodKilometresByVehicle($company, $vehicleIds, $dateFrom, $dateTo);
 
-        $tripByVehicle = TripExpense::query()
-            ->whereNull('trip_expenses.deleted_at')
-            ->join('trips', 'trips.id', '=', 'trip_expenses.trip_id')
-            ->where('trips.company_id', $company->id)
-            ->whereNull('trips.deleted_at')
-            ->whereIn('trips.vehicle_id', $vehicleIds)
-            ->selectRaw('trips.vehicle_id as vehicle_id, COALESCE(SUM(trip_expenses.amount),0) as trip_total')
-            ->groupBy('trips.vehicle_id')
-            ->get()
-            ->keyBy('vehicle_id');
+        $fleetOperating = '0.00';
+        $vehicles->setCollection($vehicles->getCollection()->map(function (Vehicle $v) use (
+            $tripCosts,
+            $maintCosts,
+            $jobCardCosts,
+            $documentCosts,
+            $tyreAnalytics,
+            $batteryAnalytics,
+            $periodKmByVehicle,
+            &$fleetOperating,
+        ): array {
+            $diesel = FleetDecimal::scale($tripCosts[$v->id]['diesel'] ?? '0', 2);
+            $fastag = FleetDecimal::scale($tripCosts[$v->id]['fastag'] ?? '0', 2);
+            $otherTrip = FleetDecimal::scale($tripCosts[$v->id]['other'] ?? '0', 2);
+            $tripTotal = FleetDecimal::scale(bcadd(bcadd($diesel, $fastag, 2), $otherTrip, 2), 2);
 
-        $tyreByVehicle = Tyre::query()
-            ->where('company_id', $company->id)
-            ->whereIn('current_vehicle_id', $vehicleIds)
-            ->whereNull('deleted_at')
-            ->selectRaw('current_vehicle_id as vehicle_id, COALESCE(SUM(purchase_cost + retread_cost_total + repair_cost_total - disposal_recovery),0) as tyre_cost')
-            ->groupBy('current_vehicle_id')
-            ->get()
-            ->keyBy('vehicle_id');
+            $maint = FleetDecimal::scale($maintCosts[$v->id]['total'] ?? '0', 2);
+            $parts = FleetDecimal::scale($maintCosts[$v->id]['parts'] ?? '0', 2);
+            $labour = FleetDecimal::scale($maintCosts[$v->id]['labour'] ?? '0', 2);
+            $jobCard = FleetDecimal::scale($jobCardCosts[$v->id] ?? '0', 2);
+            $documents = FleetDecimal::scale($documentCosts[$v->id] ?? '0', 2);
 
-        $vehicles->setCollection($vehicles->getCollection()->map(static function (Vehicle $v) use ($maintByVehicle, $tripByVehicle, $tyreByVehicle): array {
-            $maint = FleetDecimal::scale($maintByVehicle[$v->id]->maint_total ?? '0', 2);
-            $parts = FleetDecimal::scale($maintByVehicle[$v->id]->parts_total ?? '0', 2);
-            $trip = FleetDecimal::scale($tripByVehicle[$v->id]->trip_total ?? '0', 2);
-            $tyre = FleetDecimal::scale($tyreByVehicle[$v->id]->tyre_cost ?? '0', 2);
-            $total = FleetDecimal::scale(bcadd(bcadd($maint, $trip, 2), $tyre, 2), 2);
-            $km = FleetDecimal::scale($v->current_odometer_km ?? '0', 1);
-            $cpk = bccomp($km, '0.0', 1) === 1 ? FleetDecimal::scale(bcdiv($total, $km, 6), 4) : 'N/A';
+            $tyreLifecycle = FleetDecimal::scale($tyreAnalytics[$v->id]['lifecycle'] ?? '0', 2);
+            $tyreRecovery = FleetDecimal::scale($tyreAnalytics[$v->id]['recovery'] ?? '0', 2);
+            $batteryLifecycle = FleetDecimal::scale($batteryAnalytics[$v->id]['lifecycle'] ?? '0', 2);
+            $batteryRecovery = FleetDecimal::scale($batteryAnalytics[$v->id]['recovery'] ?? '0', 2);
+            $recovery = FleetDecimal::scale(bcadd($tyreRecovery, $batteryRecovery, 2), 2);
+
+            // Authoritative operating total — each source once; recoveries credit the period.
+            $gross = FleetDecimal::scale(
+                bcadd(bcadd(bcadd(bcadd($tripTotal, $maint, 2), $jobCard, 2), $documents, 2), '0.00', 2),
+                2,
+            );
+            $operating = FleetDecimal::scale(bcsub($gross, $recovery, 2), 2);
+            $fleetOperating = bcadd($fleetOperating, $operating, 2);
+
+            $periodKm = $periodKmByVehicle[$v->id] ?? null;
+            $cpk = ($periodKm !== null && bccomp($periodKm, '0.0', 1) === 1)
+                ? FleetDecimal::scale(bcdiv($operating, $periodKm, 6), 4)
+                : null;
 
             return [
+                'vehicle_id' => $v->id,
                 'vehicle_number' => $v->registration_number,
-                'odometer_km' => $km,
-                'trip_expenses' => $trip,
+                'period_km' => $periodKm,
+                'current_odometer_km' => $v->current_odometer_km !== null
+                    ? FleetDecimal::scale((string) $v->current_odometer_km, 1)
+                    : null,
+                'diesel_cost' => $diesel,
+                'fastag_cost' => $fastag,
+                'other_trip_expenses' => $otherTrip,
+                'trip_expenses' => $tripTotal,
                 'maintenance_cost' => $maint,
+                'job_card_cost' => $jobCard,
                 'parts_consumed' => $parts,
-                'tyre_lifecycle_cost' => $tyre,
-                'total_operating_cost' => $total,
-                'cost_per_km' => $cpk,
+                'labour_cost' => $labour,
+                'document_renewal_cost' => $documents,
+                'asset_recovery' => $recovery,
+                'tyre_lifecycle_cost' => $tyreLifecycle,
+                'battery_lifecycle_cost' => $batteryLifecycle,
+                'total_operating_cost' => $operating,
+                'cost_per_km' => $cpk ?? 'N/A',
+                'cost_per_km_available' => $cpk !== null,
             ];
         }));
 
         return [
             'rows' => $vehicles,
-            'columns' => [
-                ['key' => 'vehicle_number', 'label' => 'Vehicle'],
-                ['key' => 'trip_expenses', 'label' => 'Trip Expenses'],
-                ['key' => 'maintenance_cost', 'label' => 'Maintenance'],
-                ['key' => 'tyre_lifecycle_cost', 'label' => 'Tyre Lifecycle'],
-                ['key' => 'total_operating_cost', 'label' => 'Total Cost'],
-                ['key' => 'cost_per_km', 'label' => 'Cost/KM'],
+            'columns' => $this->vehicleCostColumns(),
+            'summary' => [
+                'total' => $vehicles->total(),
+                'period_from' => $dateFrom,
+                'period_to' => $dateTo,
+                'fleet_operating_cost' => FleetDecimal::scale($fleetOperating, 2),
+                'note' => 'Operating cost = TripExpense + standalone completed maintenance + completed Job Cards + document fees − disposal recoveries. Tyre/battery lifecycle costs are analytical metrics and are not included in operating totals. Vendor payments are not re-added.',
             ],
-            'summary' => ['total' => $vehicles->total(), 'note' => 'Maintenance totals include consumed parts; purchase inventory is not double-counted.'],
         ];
+    }
+
+    /**
+     * @return list<array{key: string, label: string}>
+     */
+    private function vehicleCostColumns(): array
+    {
+        return [
+            ['key' => 'vehicle_number', 'label' => 'Vehicle'],
+            ['key' => 'diesel_cost', 'label' => 'Diesel'],
+            ['key' => 'fastag_cost', 'label' => 'FASTag'],
+            ['key' => 'other_trip_expenses', 'label' => 'Other Trip'],
+            ['key' => 'maintenance_cost', 'label' => 'Maintenance'],
+            ['key' => 'job_card_cost', 'label' => 'Job Cards'],
+            ['key' => 'document_renewal_cost', 'label' => 'Documents'],
+            ['key' => 'asset_recovery', 'label' => 'Recoveries'],
+            ['key' => 'tyre_lifecycle_cost', 'label' => 'Tyre Lifecycle (Analytical)'],
+            ['key' => 'battery_lifecycle_cost', 'label' => 'Battery Lifecycle (Analytical)'],
+            ['key' => 'total_operating_cost', 'label' => 'Operating Cost'],
+            ['key' => 'period_km', 'label' => 'Period KM'],
+            ['key' => 'cost_per_km', 'label' => 'Cost/KM'],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $vehicleIds
+     * @return array<string, array{diesel: numeric-string, fastag: numeric-string, other: numeric-string}>
+     */
+    private function aggregateTripExpenseCosts(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        $rows = TripExpense::query()
+            ->with('category')
+            ->whereNull('trip_expenses.deleted_at')
+            ->join('trips', 'trips.id', '=', 'trip_expenses.trip_id')
+            ->where('trips.company_id', $company->id)
+            ->whereNull('trips.deleted_at')
+            ->whereIn('trips.vehicle_id', $vehicleIds)
+            ->when($dateFrom !== null, static fn (Builder $q) => $q->whereDate('trip_expenses.expense_date', '>=', $dateFrom))
+            ->when($dateTo !== null, static fn (Builder $q) => $q->whereDate('trip_expenses.expense_date', '<=', $dateTo))
+            ->select([
+                'trip_expenses.id',
+                'trip_expenses.amount',
+                'trip_expenses.is_diesel',
+                'trip_expenses.expense_category_id',
+                'trips.vehicle_id as vehicle_id',
+            ])
+            ->get();
+
+        /** @var array<string, array{diesel: numeric-string, fastag: numeric-string, other: numeric-string}> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = ['diesel' => '0.00', 'fastag' => '0.00', 'other' => '0.00'];
+        }
+
+        /** @var Collection<int, TripExpense> $rows */
+        foreach ($rows as $expense) {
+            $vehicleId = (string) $expense->getAttribute('vehicle_id');
+            if (! isset($out[$vehicleId])) {
+                continue;
+            }
+            $amount = FleetDecimal::scale((string) $expense->amount, 2);
+            if ((bool) $expense->is_diesel) {
+                $out[$vehicleId]['diesel'] = bcadd($out[$vehicleId]['diesel'], $amount, 2);
+
+                continue;
+            }
+
+            $categoryName = strtolower((string) ($expense->category?->name ?? ''));
+            if ($categoryName !== '' && (str_contains($categoryName, 'fastag') || str_contains($categoryName, 'toll'))) {
+                $out[$vehicleId]['fastag'] = bcadd($out[$vehicleId]['fastag'], $amount, 2);
+
+                continue;
+            }
+
+            $out[$vehicleId]['other'] = bcadd($out[$vehicleId]['other'], $amount, 2);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Standalone completed maintenance (Job Card path is counted separately via JobCard).
+     *
+     * @param  list<string>  $vehicleIds
+     * @return array<string, array{total: numeric-string, parts: numeric-string, labour: numeric-string}>
+     */
+    private function aggregateStandaloneMaintenanceCosts(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        $query = VehicleMaintenanceRecord::query()
+            ->where('company_id', $company->id)
+            ->whereIn('vehicle_id', $vehicleIds)
+            ->whereNull('deleted_at')
+            ->where('status', 'completed')
+            ->whereNull('job_card_id');
+
+        if ($dateFrom !== null) {
+            $query->whereDate('completed_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== null) {
+            $query->whereDate('completed_date', '<=', $dateTo);
+        }
+
+        $rows = $query
+            ->selectRaw('vehicle_id, COALESCE(SUM(total_cost),0) as maint_total, COALESCE(SUM(parts_cost_total),0) as parts_total, COALESCE(SUM(labour_charges + external_service_charges),0) as labour_total')
+            ->groupBy('vehicle_id')
+            ->get()
+            ->keyBy('vehicle_id');
+
+        /** @var array<string, array{total: numeric-string, parts: numeric-string, labour: numeric-string}> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = [
+                'total' => FleetDecimal::scale($rows[$id]->maint_total ?? '0', 2),
+                'parts' => FleetDecimal::scale($rows[$id]->parts_total ?? '0', 2),
+                'labour' => FleetDecimal::scale($rows[$id]->labour_total ?? '0', 2),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $vehicleIds
+     * @return array<string, numeric-string>
+     */
+    private function aggregateCompletedJobCardCosts(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        $query = JobCard::query()
+            ->where('company_id', $company->id)
+            ->whereIn('vehicle_id', $vehicleIds)
+            ->whereNull('deleted_at')
+            ->where('status', JobCardStatus::Completed->value);
+
+        if ($dateFrom !== null) {
+            $query->whereDate('completed_date', '>=', $dateFrom);
+        }
+        if ($dateTo !== null) {
+            $query->whereDate('completed_date', '<=', $dateTo);
+        }
+
+        $rows = $query
+            ->selectRaw('vehicle_id, COALESCE(SUM(actual_total_cost),0) as jc_total')
+            ->groupBy('vehicle_id')
+            ->get()
+            ->keyBy('vehicle_id');
+
+        /** @var array<string, numeric-string> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = FleetDecimal::scale($rows[$id]->jc_total ?? '0', 2);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $vehicleIds
+     * @return array<string, numeric-string>
+     */
+    private function aggregateDocumentCosts(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        $query = VehicleDocument::query()
+            ->where('company_id', $company->id)
+            ->whereIn('vehicle_id', $vehicleIds)
+            ->whereNull('deleted_at');
+
+        if ($dateFrom !== null) {
+            $query->where(static function (Builder $q) use ($dateFrom): void {
+                $q->whereDate('issue_date', '>=', $dateFrom)
+                    ->orWhere(static function (Builder $inner) use ($dateFrom): void {
+                        $inner->whereNull('issue_date')->whereDate('effective_date', '>=', $dateFrom);
+                    })
+                    ->orWhere(static function (Builder $inner) use ($dateFrom): void {
+                        $inner->whereNull('issue_date')
+                            ->whereNull('effective_date')
+                            ->whereDate('created_at', '>=', $dateFrom);
+                    });
+            });
+        }
+        if ($dateTo !== null) {
+            $query->where(static function (Builder $q) use ($dateTo): void {
+                $q->whereDate('issue_date', '<=', $dateTo)
+                    ->orWhere(static function (Builder $inner) use ($dateTo): void {
+                        $inner->whereNull('issue_date')->whereDate('effective_date', '<=', $dateTo);
+                    })
+                    ->orWhere(static function (Builder $inner) use ($dateTo): void {
+                        $inner->whereNull('issue_date')
+                            ->whereNull('effective_date')
+                            ->whereDate('created_at', '<=', $dateTo);
+                    });
+            });
+        }
+
+        $rows = $query
+            ->selectRaw('vehicle_id, COALESCE(SUM(CASE WHEN paid_amount > 0 THEN paid_amount ELSE COALESCE(document_amount,0) END),0) as doc_total')
+            ->groupBy('vehicle_id')
+            ->get()
+            ->keyBy('vehicle_id');
+
+        /** @var array<string, numeric-string> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = FleetDecimal::scale($rows[$id]->doc_total ?? '0', 2);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Analytical tyre lifecycle metrics (NOT included in operating cost).
+     *
+     * @param  list<string>  $vehicleIds
+     * @return array<string, array{lifecycle: numeric-string, recovery: numeric-string}>
+     */
+    private function aggregateTyreLifecycleAnalytics(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        // Lifecycle analytics for tyres that have been installed on the vehicle (fitment history),
+        // plus recoveries realized in the reporting period.
+        $lifecycleRows = Tyre::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->where(static function (Builder $q) use ($vehicleIds): void {
+                $q->whereIn('current_vehicle_id', $vehicleIds)
+                    ->orWhereIn('id', function ($sub) use ($vehicleIds): void {
+                        $sub->select('tyre_id')
+                            ->from('tyre_fitments')
+                            ->whereIn('vehicle_id', $vehicleIds)
+                            ->whereNull('deleted_at');
+                    });
+            })
+            ->selectRaw('COALESCE(current_vehicle_id, id) as vehicle_hint, id, purchase_cost, retread_cost_total, repair_cost_total, disposal_recovery, current_vehicle_id, disposed_at')
+            ->get();
+
+        /** @var array<string, array{lifecycle: numeric-string, recovery: numeric-string}> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = ['lifecycle' => '0.00', 'recovery' => '0.00'];
+        }
+
+        // Attribute lifecycle to current vehicle when installed; recoveries by disposed_at period + last known vehicle.
+        $fitmentVehicle = [];
+        if ($lifecycleRows->isNotEmpty()) {
+            $fitmentVehicle = DB::table('tyre_fitments')
+                ->whereIn('tyre_id', $lifecycleRows->pluck('id')->all())
+                ->whereIn('vehicle_id', $vehicleIds)
+                ->whereNull('deleted_at')
+                ->orderByDesc('installed_at')
+                ->get(['tyre_id', 'vehicle_id'])
+                ->unique('tyre_id')
+                ->pluck('vehicle_id', 'tyre_id')
+                ->all();
+        }
+
+        foreach ($lifecycleRows as $tyre) {
+            $vehicleId = $tyre->current_vehicle_id
+                ?? ($fitmentVehicle[$tyre->id] ?? null);
+            if ($vehicleId === null || ! isset($out[$vehicleId])) {
+                continue;
+            }
+
+            $lifecycle = FleetDecimal::scale(
+                bcsub(
+                    bcadd(
+                        bcadd(FleetDecimal::scale((string) $tyre->purchase_cost, 2), FleetDecimal::scale((string) $tyre->retread_cost_total, 2), 2),
+                        FleetDecimal::scale((string) $tyre->repair_cost_total, 2),
+                        2,
+                    ),
+                    FleetDecimal::scale((string) $tyre->disposal_recovery, 2),
+                    2,
+                ),
+                2,
+            );
+            $out[$vehicleId]['lifecycle'] = bcadd($out[$vehicleId]['lifecycle'], $lifecycle, 2);
+
+            $recovery = FleetDecimal::scale((string) $tyre->disposal_recovery, 2);
+            if (bccomp($recovery, '0.00', 2) === 1) {
+                $inPeriod = true;
+                if ($dateFrom !== null || $dateTo !== null) {
+                    $disposedAt = $tyre->disposed_at !== null
+                        ? CarbonImmutable::parse((string) $tyre->disposed_at)->toDateString()
+                        : null;
+                    $inPeriod = $disposedAt !== null
+                        && ($dateFrom === null || $disposedAt >= $dateFrom)
+                        && ($dateTo === null || $disposedAt <= $dateTo);
+                }
+                if ($inPeriod) {
+                    $out[$vehicleId]['recovery'] = bcadd($out[$vehicleId]['recovery'], $recovery, 2);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Analytical battery lifecycle metrics (NOT included in operating cost).
+     *
+     * @param  list<string>  $vehicleIds
+     * @return array<string, array{lifecycle: numeric-string, recovery: numeric-string}>
+     */
+    private function aggregateBatteryLifecycleAnalytics(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        $rows = Battery::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->where(static function (Builder $q) use ($vehicleIds): void {
+                $q->whereIn('current_vehicle_id', $vehicleIds)
+                    ->orWhereIn('id', function ($sub) use ($vehicleIds): void {
+                        $sub->select('battery_id')
+                            ->from('battery_fitments')
+                            ->whereIn('vehicle_id', $vehicleIds)
+                            ->whereNull('deleted_at');
+                    });
+            })
+            ->get(['id', 'current_vehicle_id', 'purchase_cost', 'repair_cost_total', 'disposal_recovery', 'disposed_at']);
+
+        /** @var array<string, array{lifecycle: numeric-string, recovery: numeric-string}> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = ['lifecycle' => '0.00', 'recovery' => '0.00'];
+        }
+
+        $fitmentVehicle = [];
+        if ($rows->isNotEmpty()) {
+            $fitmentVehicle = DB::table('battery_fitments')
+                ->whereIn('battery_id', $rows->pluck('id')->all())
+                ->whereIn('vehicle_id', $vehicleIds)
+                ->whereNull('deleted_at')
+                ->orderByDesc('installed_at')
+                ->get(['battery_id', 'vehicle_id'])
+                ->unique('battery_id')
+                ->pluck('vehicle_id', 'battery_id')
+                ->all();
+        }
+
+        foreach ($rows as $battery) {
+            $vehicleId = $battery->current_vehicle_id
+                ?? ($fitmentVehicle[$battery->id] ?? null);
+            if ($vehicleId === null || ! isset($out[$vehicleId])) {
+                continue;
+            }
+
+            $lifecycle = FleetDecimal::scale(
+                bcsub(
+                    bcadd(FleetDecimal::scale((string) $battery->purchase_cost, 2), FleetDecimal::scale((string) $battery->repair_cost_total, 2), 2),
+                    FleetDecimal::scale((string) $battery->disposal_recovery, 2),
+                    2,
+                ),
+                2,
+            );
+            $out[$vehicleId]['lifecycle'] = bcadd($out[$vehicleId]['lifecycle'], $lifecycle, 2);
+
+            $recovery = FleetDecimal::scale((string) $battery->disposal_recovery, 2);
+            if (bccomp($recovery, '0.00', 2) === 1) {
+                $inPeriod = true;
+                if ($dateFrom !== null || $dateTo !== null) {
+                    $disposedAt = $battery->disposed_at !== null
+                        ? CarbonImmutable::parse((string) $battery->disposed_at)->toDateString()
+                        : null;
+                    $inPeriod = $disposedAt !== null
+                        && ($dateFrom === null || $disposedAt >= $dateFrom)
+                        && ($dateTo === null || $disposedAt <= $dateTo);
+                }
+                if ($inPeriod) {
+                    $out[$vehicleId]['recovery'] = bcadd($out[$vehicleId]['recovery'], $recovery, 2);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Period kilometres from authoritative odometer history.
+     * Returns null when inadequate historical mileage exists (never fabricates).
+     *
+     * @param  list<string>  $vehicleIds
+     * @return array<string, numeric-string|null>
+     */
+    private function periodKilometresByVehicle(Company $company, array $vehicleIds, ?string $dateFrom, ?string $dateTo): array
+    {
+        /** @var array<string, numeric-string|null> $out */
+        $out = [];
+        foreach ($vehicleIds as $id) {
+            $out[$id] = null;
+        }
+
+        if ($dateFrom === null && $dateTo === null) {
+            // Without a reporting window, cost/km is unavailable — absolute odometer is not a period denominator.
+            return $out;
+        }
+
+        $fromBound = $dateFrom ?? '1970-01-01';
+        $toBound = $dateTo ?? CompanyBusinessClock::today($company);
+
+        foreach ($vehicleIds as $vehicleId) {
+            $startReading = VehicleOdometerLog::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicleId)
+                ->whereDate('recorded_at', '<=', $fromBound)
+                ->orderByDesc('recorded_at')
+                ->orderByDesc('odometer_km')
+                ->value('odometer_km');
+
+            $endReading = VehicleOdometerLog::query()
+                ->where('company_id', $company->id)
+                ->where('vehicle_id', $vehicleId)
+                ->whereDate('recorded_at', '<=', $toBound)
+                ->orderByDesc('recorded_at')
+                ->orderByDesc('odometer_km')
+                ->value('odometer_km');
+
+            if ($startReading === null || $endReading === null) {
+                // Fall back: first and last readings strictly inside the window.
+                $inside = VehicleOdometerLog::query()
+                    ->where('company_id', $company->id)
+                    ->where('vehicle_id', $vehicleId)
+                    ->whereDate('recorded_at', '>=', $fromBound)
+                    ->whereDate('recorded_at', '<=', $toBound)
+                    ->orderBy('recorded_at')
+                    ->orderBy('odometer_km')
+                    ->get(['odometer_km']);
+
+                if ($inside->count() < 2) {
+                    continue;
+                }
+
+                $startReading = $inside->first()->odometer_km;
+                $endReading = $inside->last()->odometer_km;
+            }
+
+            $start = FleetDecimal::scale((string) $startReading, 1);
+            $end = FleetDecimal::scale((string) $endReading, 1);
+            if (bccomp($end, $start, 1) === 1) {
+                $out[$vehicleId] = FleetDecimal::scale(bcsub($end, $start, 1), 1);
+            }
+        }
+
+        return $out;
     }
 }
