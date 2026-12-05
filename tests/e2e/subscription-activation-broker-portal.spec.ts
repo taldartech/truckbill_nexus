@@ -431,6 +431,12 @@ test.describe
             .first()
             .click();
 
+        // Feature add-ons are sold separately from the Broker plan.
+        await page
+            .getByRole('checkbox', { name: /Lorry Hire\/Voucher/i })
+            .check();
+        await page.getByRole('checkbox', { name: /^Invoice$/i }).check();
+
         const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
         await expect(reviewPay).toBeEnabled({ timeout: 10_000 });
         await reviewPay.click();
