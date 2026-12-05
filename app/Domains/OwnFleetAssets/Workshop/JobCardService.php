@@ -939,6 +939,13 @@ final class JobCardService
     }
 
     /**
+     * Cancel an incomplete Job Card without inventing phantom stock (P10-INV-001).
+     *
+     * Inventory states are preserved distinctly: reserved → released; issued unused → returned;
+     * consumed / scrapped → not restored. Completed or financially finalized cards cannot be
+     * cancelled here — use an authorized correction/reversal. Asset operations require force
+     * plus a corrective note so physical tyre/battery assignments are not left inconsistent.
+     *
      * @param  array{force?: bool, corrective_note?: string|null}  $payload
      */
     public function cancel(User $actor, Company $company, Branch $branch, JobCard $jobCard, string $reason, array $payload = []): JobCard
