@@ -421,7 +421,7 @@ final class CompanyCapabilityResolver
             return 'No active subscription covers this Company. Activate a subscription plan to continue.';
         }
 
-        $activeModules = $resolved['active_modules'] ?? [];
+        $activeModules = $resolved['active_modules'];
         $parentActive = match (true) {
             str_starts_with($capability, 'broker.') => in_array('broker', $activeModules, true),
             str_starts_with($capability, 'ownfleet.') => in_array('ownfleet', $activeModules, true),

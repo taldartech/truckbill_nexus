@@ -65,7 +65,13 @@ class AuditHistoricalFeatureEntitlementsCommand extends Command
             });
 
         if ($this->option('json')) {
-            $this->line(json_encode(['mismatches' => $rows, 'count' => count($rows)], JSON_PRETTY_PRINT));
+            $payload = json_encode(['mismatches' => $rows, 'count' => count($rows)], JSON_PRETTY_PRINT);
+            if ($payload === false) {
+                $this->error('Unable to encode historical entitlement audit as JSON.');
+
+                return self::FAILURE;
+            }
+            $this->line($payload);
 
             return self::SUCCESS;
         }

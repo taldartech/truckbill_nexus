@@ -269,7 +269,7 @@ class OwnerSubscriptionController extends Controller
                     'percent_of_allocation' => $storage['percent_of_allocation'],
                     'alert' => $storage['alert'],
                     'block' => $storage['block'],
-                    'unlimited' => (bool) ($capacity['storage_unlimited'] ?? false),
+                    'unlimited' => (bool) $capacity['storage_unlimited'],
                 ],
                 quotas: $this->quotaPayloads($quotaCounters),
                 credits: $ledgers,
