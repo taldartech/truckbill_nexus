@@ -1996,6 +1996,42 @@ class LocalDemoWorkspaceSeeder extends Seeder
         }
 
         if ($activeSub !== null) {
+            foreach ($modules as $module) {
+                $planExists = $activeSub->items()
+                    ->where('item_type', 'plan')
+                    ->where('module', $module)
+                    ->exists();
+                if ($planExists) {
+                    continue;
+                }
+
+                $plan = SubscriptionPlan::query()
+                    ->where('catalogue_version_id', $catalogue->id)
+                    ->where('module', $module)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->first();
+
+                if ($plan === null) {
+                    continue;
+                }
+
+                $activeSub->items()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'item_type' => 'plan',
+                    'plan_id' => $plan->id,
+                    'addon_id' => null,
+                    'module' => $plan->module,
+                    'code' => $plan->code,
+                    'name' => $plan->name,
+                    'annual_price_snapshot' => $plan->annual_price,
+                    'period_price_snapshot' => $plan->annual_price,
+                    'capacity_units_snapshot' => $plan->capacity_units,
+                    'quantity' => 1,
+                ]);
+            }
+
             foreach ($addonCodes as $code) {
                 $exists = $activeSub->items()->where('item_type', 'addon')->where('code', $code)->exists();
                 if ($exists) {
@@ -2009,12 +2045,14 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 if ($addon !== null) {
                     $activeSub->items()->create([
                         'id' => (string) Str::uuid(),
+                        'company_id' => $company->id,
                         'item_type' => 'addon',
                         'addon_id' => $addon->id,
                         'code' => $addon->code,
                         'name' => $addon->name,
                         'quantity' => 1,
-                        'unit_annual_price' => $addon->annual_price,
+                        'annual_price_snapshot' => $addon->annual_price,
+                        'period_price_snapshot' => $addon->annual_price,
                         'parent_mode_snapshot' => $addon->parent_mode,
                         'required_parent_modules_snapshot' => $addon->required_parent_modules,
                         'required_parent_addon_codes_snapshot' => $addon->required_parent_addon_codes,

@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+    ensureDemoFleetAssetsWorkspace,
+    syncE2eOdometerFromDemoFleet,
+} from '../fixtures/fleet-assets-workflow';
 import { loginAndEnterOwnFleetBranch } from '../fixtures/ownfleet-workflow';
 
 const evidenceDir = path.resolve(
@@ -27,6 +31,15 @@ async function expectFleetPage(
 }
 
 test.describe('Phase 10 OwnFleet Assets workspace', () => {
+    test.beforeAll(() => {
+        test.skip(
+            process.env.E2E_REQUIRE_DEMO !== '1',
+            'Set E2E_REQUIRE_DEMO=1 after LocalDemoWorkspaceSeeder.',
+        );
+        ensureDemoFleetAssetsWorkspace();
+        syncE2eOdometerFromDemoFleet();
+    });
+
     test.beforeEach(() => {
         test.skip(
             process.env.E2E_REQUIRE_DEMO !== '1',
