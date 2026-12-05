@@ -37,7 +37,10 @@ return new class extends Migration
             $table->string('payload_hash', 64);
             $table->json('payload')->nullable();
             $table->string('rejection_reason', 512)->nullable();
-            $table->timestamp('received_at');
+            // MySQL: NOT NULL TIMESTAMP without DEFAULT fails (1067) when another
+            // TIMESTAMP exists on the table or explicit_defaults_for_timestamp=ON.
+            // PostgreSQL accepts bare timestamp; useCurrent() is portable for both.
+            $table->timestamp('received_at')->useCurrent();
             $table->timestamps();
 
             $table->foreign('delivery_request_id')->references('id')->on('communication_delivery_requests')->nullOnDelete();
