@@ -1,27 +1,32 @@
 # Subscription Entitlement Matrix (Implementation Register)
 
 **Authority:** `App\Domains\Subscription\Entitlement\CompanyCapabilityResolver` + `CompanyCapabilities` + `AddonDependencyResolver`  
-**Last updated:** 2026-12-04 (commercial catalogue + parent-dependent add-on rules + local readiness certification)  
-**Status:** Implementation register — verified across Pest matrices and Playwright browser suites.
+**Last updated:** 2026-12-05 (feature add-ons required for hire/voucher/invoice/challan/inward; shared invoices source-scoped)  
+**Status:** Implementation register — Broker Micro leakage corrected; see `SUBSCRIPTION_FEATURE_ENTITLEMENT_AUDIT.md`.
 
 ## Resolution rules
 
 1. **Company-scoped only** — never resolve entitlements across Owner-held companies in one session.
 2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules.
-3. **Capabilities** — each boolean is `read` / `mutate` from subscription module presence + lifecycle (trial, grace, expired).
+3. **Capabilities** — each boolean is `read` / `mutate` from **purchased** core module + **explicit feature add-ons** + lifecycle (trial, grace, expired). Parent module purchase does **not** activate separately priced add-ons.
 4. **RBAC** — subscription capability does not bypass role permissions (`PermissionAuthorizer`).
 5. **Shared masters** — parties, stations, bank/cash, documents remain readable when historical view is allowed; mutations follow `mutations_allowed`.
 6. **Admin-controlled capacity & thresholds** — `CommercialCapacityResolver` resolves dynamic `branches`, `users`, `storage_gb`, `vehicles`, `lr_credits_broker`, `lr_credits_partload`, and `sms_credits` per plan/module/global rule; `LifecyclePolicyService` supplies configurable `storage_alert_percent`, `storage_block_percent`, `quota_alert_percent`, `quota_block_percent`, and `owner_is_billable_seat`.
 
 ## Module → capability map (summary)
 
-| Subscription module                 | Representative capabilities                                                                                                                    |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Broker**                          | `broker.lr`, `broker.lorry_hire`, `broker.vouchers`, `broker.deliveries`, `broker.invoices`, `broker.book_balance`, `vehicle.ownership.market` |
-| **OwnFleet**                        | `ownfleet.lr`, `ownfleet.trips`, `ownfleet.trip_expenses`, `ownfleet.diesel`, `ownfleet.invoices`, `vehicle.ownership.own`                     |
-| **Partload**                        | `partload.lr`, `partload.challans`, `partload.inwards`, `partload.invoices`, `vehicle.ownership.market`                                        |
-| **Accounting (add-on)**             | `accounting` (configurable parent mode — default eligible with Broker/OwnFleet/Partload via `parent_mode: any`)                                |
-| **Shared (any operational module)** | `customer_invoices`, `customer_payments`, `lr.unified` (Broker+OwnFleet only), `enquiries`, core masters                                       |
+| Subscription layer | Representative capabilities |
+| --- | --- |
+| **Broker (base plan)** | `broker.lr`, `broker.deliveries`, `broker.linked_bilties`, `vehicle.ownership.market` |
+| **Broker + `lorry_hire_voucher`** | `broker.lorry_hire`, `broker.vouchers`, `broker.daily_payments`, `broker.book_balance` |
+| **Broker + `invoice`** | `broker.invoices` (also contributes to shared customer invoices/payments) |
+| **OwnFleet (base)** | `ownfleet.lr`, `ownfleet.trips`, `ownfleet.trip_expenses`, `ownfleet.diesel`, `ownfleet.invoices`, `vehicle.ownership.own` |
+| **OwnFleet Phase 10 add-ons** | documents / tyres / batteries / maintenance / inventory / workshop (per purchased code) |
+| **Partload (base)** | `partload.lr`, pipeline, `partload.invoices` |
+| **Partload + `challan_main_challan`** | `partload.challans`, `partload.main_challans` |
+| **Partload + `inward_dr`** | `partload.inwards`, `partload.delivery_receipts` |
+| **Accounting (add-on)** | `accounting` |
+| **Shared** | `customer_invoices` / `customer_payments` only when a source module+feature is entitled; `lr.unified` (Broker+OwnFleet); `enquiries`; core masters |
 
 ## Configurable Add-on Dependency Rules (`AddonDependencyResolver`)
 
