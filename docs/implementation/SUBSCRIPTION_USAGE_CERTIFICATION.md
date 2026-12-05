@@ -67,11 +67,14 @@ Screenshots under `storage/app/e2e/` (local only): `broker-micro-subscription-us
 
 Unauthorized historical Hire/Invoice/Challan records created under the prior resolver must be reported for Product Owner review. Do **not** auto-delete, auto-activate unpaid add-ons, or reverse financials.
 
+## Preflight
+
+`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` → **exit 0** (Pint, Larastan, Wayfinder, `npm run check`, build, unit/non-DB, certification-focused parallel Pest including Stage 7 accounting after fixture addon merge).
+
 ## Remaining certification items
 
 - [ ] Add-on upgrade same-session browser journey (hire then invoice)
 - [ ] Enquiry Create Bilty vs Create Bilty & Lorry Hire browser pair
 - [ ] OwnFleet / Partload optional feature isolation browser
-- [ ] MySQL 8.4 focused regression
-- [ ] Full `NEXUS_TEST_DB_PORT=5433 composer ci:preflight`
+- [ ] MySQL 8.4 focused regression (local disposable `:3307` was not running during this certification pass)
 - [ ] Remote CI green on final pushed HEAD (Product Owner push)
