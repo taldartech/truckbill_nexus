@@ -14,11 +14,13 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\FleetStore;
+use App\Models\JobCard;
 use App\Models\SparePart;
 use App\Models\StockMovement;
 use App\Models\StockReservation;
 use App\Models\StoreStockBalance;
 use App\Models\User;
+use App\Models\VehicleMaintenanceRecord;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
@@ -124,6 +126,7 @@ final class StockLedgerService
         ?string $sourceDocumentNumber = null,
         ?string $remarks = null,
         ?string $reversedMovementId = null,
+        ?string $explicitLineTotal = null,
     ): StockMovement {
         if (! $transactionType->isInbound() && $transactionType !== StockTransactionType::Reversal) {
             throw ValidationException::withMessages(['transaction_type' => "Transaction type [{$transactionType->value}] is not inbound."]);
@@ -133,14 +136,23 @@ final class StockLedgerService
         $this->fleetAccess->assertStoreAccessible($actor, $company, $branch, $store);
         $qty = $this->normalizePositiveQty($part, $quantity);
         $cost = $this->normalizeNonNegativeCost($unitCost);
-        $day = $this->normalizeAndCheckPeriodAndBackdate($company, $store, $part, $transactionDate);
+        $day = $this->normalizeTransactionDate($company, $transactionDate);
 
-        $lineTotal = FleetDecimal::round(bcmul($qty, $cost, 10), 4);
+        $lineTotal = $explicitLineTotal !== null
+            ? FleetDecimal::scale($explicitLineTotal, 4)
+            : FleetDecimal::round(bcmul($qty, $cost, 10), 4);
+        if ($explicitLineTotal !== null && bccomp($lineTotal, '0.0000', 4) === -1) {
+            throw ValidationException::withMessages(['total_value' => 'Line total cannot be negative.']);
+        }
+        $recordedUnitCost = bccomp($qty, '0.000', 3) === 1
+            ? FleetDecimal::round(bcdiv($lineTotal, $qty, 10), 6)
+            : $cost;
         $dayCarbon = CarbonImmutable::parse($day);
         $movementBranchId = $branch !== null ? $branch->id : $store->branch_id;
 
-        return DB::transaction(function () use ($actor, $company, $movementBranchId, $store, $part, $transactionType, $qty, $cost, $lineTotal, $day, $dayCarbon, $sourceType, $sourceId, $sourceDocumentNumber, $remarks, $reversedMovementId): StockMovement {
+        return DB::transaction(function () use ($actor, $company, $movementBranchId, $store, $part, $transactionType, $qty, $recordedUnitCost, $lineTotal, $day, $dayCarbon, $sourceType, $sourceId, $sourceDocumentNumber, $remarks, $reversedMovementId): StockMovement {
             $balance = $this->lockOrCreateBalance($company, $store, $part);
+            $this->assertAuthoritativeDateUnderBalanceLock($company, $store, $part, $day, $balance);
 
             $prevQty = FleetDecimal::scale($balance->physical_qty, 3);
             $prevValue = FleetDecimal::scale($balance->total_value, 4);
@@ -168,7 +180,7 @@ final class StockLedgerService
                 'transaction_date' => $day,
                 'qty_in' => $qty,
                 'qty_out' => '0.000',
-                'unit_cost' => $cost,
+                'unit_cost' => $recordedUnitCost,
                 'total_value' => $lineTotal,
                 'running_qty' => $newQty,
                 'running_value' => $newValue,
@@ -212,12 +224,14 @@ final class StockLedgerService
         $this->validateStoreAndPart($company, $store, $part);
         $this->fleetAccess->assertStoreAccessible($actor, $company, $branch, $store);
         $qty = $this->normalizePositiveQty($part, $quantity);
-        $day = $this->normalizeAndCheckPeriodAndBackdate($company, $store, $part, $transactionDate);
+        $day = $this->normalizeTransactionDate($company, $transactionDate);
         $dayCarbon = CarbonImmutable::parse($day);
         $movementBranchId = $branch !== null ? $branch->id : $store->branch_id;
 
         return DB::transaction(function () use ($actor, $company, $movementBranchId, $store, $part, $transactionType, $qty, $day, $dayCarbon, $sourceType, $sourceId, $sourceDocumentNumber, $remarks, $explicitUnitCost, $reservationId, $reversedMovementId): StockMovement {
+            // P10-CON-002: always acquire store balance lock before reservation lock to prevent deadlocks.
             $balance = $this->lockOrCreateBalance($company, $store, $part);
+            $this->assertAuthoritativeDateUnderBalanceLock($company, $store, $part, $day, $balance);
 
             $prevQty = FleetDecimal::scale($balance->physical_qty, 3);
             $reservedQty = FleetDecimal::scale($balance->reserved_qty, 3);
@@ -243,6 +257,8 @@ final class StockLedgerService
                 if ($reservation === null || $reservation->status !== 'active') {
                     throw ValidationException::withMessages(['reservation_id' => 'Referenced stock reservation is not active.']);
                 }
+
+                $this->assertReservationSourceBinding($reservation, $sourceType, $sourceId);
 
                 $remainingRes = $reservation->remainingQty();
                 if (bccomp($remainingRes, $qty, 3) === -1) {
@@ -780,17 +796,34 @@ final class StockLedgerService
         }
     }
 
-    private function normalizeAndCheckPeriodAndBackdate(Company $company, FleetStore $store, SparePart $part, string $transactionDate): string
+    private function normalizeTransactionDate(Company $company, string $transactionDate): string
     {
-        $day = $transactionDate !== ''
+        return $transactionDate !== ''
             ? CarbonImmutable::parse($transactionDate)->toDateString()
             : CompanyBusinessClock::today($company);
+    }
 
+    private function assertAuthoritativeDateUnderBalanceLock(
+        Company $company,
+        FleetStore $store,
+        SparePart $part,
+        string $day,
+        StoreStockBalance $balance,
+    ): void {
         try {
             $period = $this->accountingPeriods->periodForDate($company, $day);
             $this->accountingPeriods->assertOpenForPosting($period);
         } catch (AccountingDomainException $e) {
             throw ValidationException::withMessages(['transaction_date' => $e->getMessage()]);
+        }
+
+        if ($balance->last_transaction_date !== null) {
+            $lastDay = CarbonImmutable::parse($balance->last_transaction_date)->toDateString();
+            if ($day < $lastDay) {
+                throw ValidationException::withMessages([
+                    'transaction_date' => "Backdated stock movement ({$day}) cannot precede the last posted movement date ({$lastDay}) for [{$part->part_code}] in [{$store->name}].",
+                ]);
+            }
         }
 
         $laterMovementExists = StockMovement::query()
@@ -805,7 +838,25 @@ final class StockLedgerService
                 'transaction_date' => "Backdated stock movement ({$day}) cannot precede already-posted later movements for [{$part->part_code}] in [{$store->name}].",
             ]);
         }
+    }
 
-        return $day;
+    private function assertReservationSourceBinding(StockReservation $reservation, string $sourceType, string $sourceId): void
+    {
+        $boundSourceTypes = [
+            JobCard::class,
+            'job_card',
+            'maintenance',
+            VehicleMaintenanceRecord::class,
+        ];
+
+        if (! in_array($sourceType, $boundSourceTypes, true)) {
+            return;
+        }
+
+        if ($reservation->source_type !== $sourceType || $reservation->source_id !== $sourceId) {
+            throw ValidationException::withMessages([
+                'reservation_id' => 'Stock reservation does not belong to the same job card or maintenance source as this issue.',
+            ]);
+        }
     }
 }
