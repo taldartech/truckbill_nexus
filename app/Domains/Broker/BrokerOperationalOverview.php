@@ -29,9 +29,10 @@ final class BrokerOperationalOverview
      * @return array{
      *     entitled: bool,
      *     can_view_hires: bool,
+     *     can_view_vouchers: bool,
      *     metrics: array{
-     *         bilty_awaiting_hire: int,
-     *         open_hires: int
+     *         bilty_awaiting_hire: int|null,
+     *         open_hires: int|null
      *     },
      *     links: array<string, string|null>
      * }|null
@@ -43,35 +44,50 @@ final class BrokerOperationalOverview
             return null;
         }
 
-        $canView = $this->authorizer->allowsCustomer(
-            $actor,
-            PermissionCodes::BROKER_LORRY_HIRE_VIEW,
-            $company,
-            $branch,
-        );
+        $canViewHires = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_LORRY_HIRE)
+            && $this->authorizer->allowsCustomer(
+                $actor,
+                PermissionCodes::BROKER_LORRY_HIRE_VIEW,
+                $company,
+                $branch,
+            );
 
-        $biltyAwaitingHire = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Broker->value)
-            ->where('status', LrStatus::Pending->value)
-            ->whereNull('deleted_at')
-            ->whereDoesntHave('lorryHire', fn ($query) => $query->whereNull('deleted_at'))
-            ->count();
+        $canViewVouchers = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_VOUCHERS)
+            && $this->authorizer->allowsCustomer(
+                $actor,
+                PermissionCodes::BROKER_VOUCHER_VIEW,
+                $company,
+                $branch,
+            );
 
-        $openHires = LorryHire::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->whereIn('status', [
-                LorryHireStatus::Pending->value,
-                LorryHireStatus::Active->value,
-            ])
-            ->count();
+        $biltyAwaitingHire = null;
+        $openHires = null;
+
+        if ($canViewHires) {
+            $biltyAwaitingHire = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->where('workflow_context', LrWorkflowContext::Broker->value)
+                ->where('status', LrStatus::Pending->value)
+                ->whereNull('deleted_at')
+                ->whereDoesntHave('lorryHire', fn ($query) => $query->whereNull('deleted_at'))
+                ->count();
+
+            $openHires = LorryHire::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at')
+                ->whereIn('status', [
+                    LorryHireStatus::Pending->value,
+                    LorryHireStatus::Active->value,
+                ])
+                ->count();
+        }
 
         return [
             'entitled' => true,
-            'can_view_hires' => $canView,
+            'can_view_hires' => $canViewHires,
+            'can_view_vouchers' => $canViewVouchers,
             'metrics' => [
                 'bilty_awaiting_hire' => $biltyAwaitingHire,
                 'open_hires' => $openHires,
@@ -80,8 +96,12 @@ final class BrokerOperationalOverview
                 'bilty_register' => route('branch.lorry-receipts.index', [
                     'ownership' => 'market',
                 ], absolute: false),
-                'lorry_hires' => route('branch.broker.lorry-hires.index', absolute: false),
-                'vouchers' => route('branch.broker.vouchers.index', absolute: false),
+                'lorry_hires' => $canViewHires
+                    ? route('branch.broker.lorry-hires.index', absolute: false)
+                    : null,
+                'vouchers' => $canViewVouchers
+                    ? route('branch.broker.vouchers.index', absolute: false)
+                    : null,
             ],
         ];
     }

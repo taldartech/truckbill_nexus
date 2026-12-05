@@ -42,9 +42,10 @@ type OwnFleetOverview = {
 type BrokerOverview = {
     entitled: boolean;
     can_view_hires: boolean;
+    can_view_vouchers?: boolean;
     metrics: {
-        bilty_awaiting_hire: number;
-        open_hires: number;
+        bilty_awaiting_hire: number | null;
+        open_hires: number | null;
     };
     links: {
         bilty_register: string | null;
@@ -185,7 +186,11 @@ export default function BranchDashboard({
                     </section>
                 ) : null}
 
-                {broker?.entitled ? (
+                {broker?.entitled &&
+                (broker.can_view_hires ||
+                    broker.can_view_vouchers ||
+                    broker.links.lorry_hires ||
+                    broker.links.vouchers) ? (
                     <section className="mb-6 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="text-base font-semibold text-slate-800">
@@ -208,22 +213,26 @@ export default function BranchDashboard({
                                 ) : null}
                             </div>
                         </div>
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            <MetricCard
-                                label="Bilty awaiting Hire"
-                                value={broker.metrics.bilty_awaiting_hire}
-                                hint="Market vehicle Bilties without Lorry Hire"
-                                icon={Truck}
-                                tone="blue"
-                            />
-                            <MetricCard
-                                label="Open Lorry Hires"
-                                value={broker.metrics.open_hires}
-                                hint="Pending or active transporter obligations"
-                                icon={Wallet}
-                                tone="green"
-                            />
-                        </div>
+                        {broker.can_view_hires ? (
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                <MetricCard
+                                    label="Bilty awaiting Hire"
+                                    value={
+                                        broker.metrics.bilty_awaiting_hire ?? 0
+                                    }
+                                    hint="Market vehicle Bilties without Lorry Hire"
+                                    icon={Truck}
+                                    tone="blue"
+                                />
+                                <MetricCard
+                                    label="Open Lorry Hires"
+                                    value={broker.metrics.open_hires ?? 0}
+                                    hint="Pending or active transporter obligations"
+                                    icon={Wallet}
+                                    tone="green"
+                                />
+                            </div>
+                        ) : null}
                     </section>
                 ) : null}
 
