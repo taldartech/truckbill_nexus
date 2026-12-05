@@ -521,13 +521,7 @@ final class VehicleMaintenanceService
             requireMutation: true,
         );
 
-        if ($record->company_id !== $company->id) {
-            throw ValidationException::withMessages(['record' => 'Maintenance record does not belong to company.']);
-        }
-
-        if ($record->status === MaintenanceStatus::Completed || $record->status === MaintenanceStatus::Cancelled) {
-            throw ValidationException::withMessages(['record' => 'Only open maintenance records can be completed.']);
-        }
+        $this->fleetAccess->assertMaintenanceAccessible($actor, $company, $resolvedBranch, $record);
 
         $completedDate = filled($payload['completed_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['completed_date'])->toDateString()
@@ -692,9 +686,8 @@ final class VehicleMaintenanceService
             requireMutation: true,
         );
 
-        if ($record->company_id !== $company->id) {
-            throw ValidationException::withMessages(['record' => 'Maintenance record does not belong to company.']);
-        }
+        $this->fleetAccess->assertMaintenanceAccessible($actor, $company, $resolvedBranch, $record);
+
         if ($record->status === MaintenanceStatus::Cancelled) {
             throw ValidationException::withMessages(['record' => 'Maintenance record is already cancelled.']);
         }

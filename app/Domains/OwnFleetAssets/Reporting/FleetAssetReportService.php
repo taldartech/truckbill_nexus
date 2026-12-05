@@ -24,6 +24,7 @@ use App\Models\VehicleServiceSchedule;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,7 @@ final class FleetAssetReportService
      */
     public function build(User $actor, Company $company, Branch $branch, string $report, array $filters = [], int $perPage = 25): array
     {
-        $this->fleetAccess->assertCapabilityAndPermission(
+        $resolved = $this->fleetAccess->assertCapabilityAndPermission(
             $actor,
             $company,
             $branch,
@@ -69,18 +70,26 @@ final class FleetAssetReportService
                 'batteries' => 'battery_management',
                 'maintenance' => 'maintenance_management',
                 'inventory' => 'spare_parts_inventory',
+                'vehicle_costs' => null,
                 default => null,
             },
         );
 
+        if ($report === 'vehicle_costs' && ! $this->fleetAccess->canViewFinancialFigures($actor, $company, $resolved)) {
+            throw new AuthorizationException('Financial fleet reports require expense or report financial visibility.');
+        }
+
+        $accessibleBranchIds = $this->fleetAccess->accessibleBranchIds($actor, $company);
+        $canViewFinancial = $this->fleetAccess->canViewFinancialFigures($actor, $company, $resolved);
+
         return match ($report) {
-            'documents' => $this->documentExpiry($company, $branch, $filters, $perPage),
-            'tyres' => $this->tyreRegister($company, $branch, $filters, $perPage),
-            'batteries' => $this->batteryRegister($company, $branch, $filters, $perPage),
-            'maintenance' => $this->maintenanceRegister($company, $branch, $filters, $perPage),
-            'inventory' => $this->inventoryReport($company, $branch, $filters, $perPage),
-            'vehicle_costs' => $this->vehicleCostAnalysis($company, $branch, $filters, $perPage),
-            default => $this->documentExpiry($company, $branch, $filters, $perPage),
+            'documents' => $this->documentExpiry($company, $resolved, $filters, $perPage, $accessibleBranchIds),
+            'tyres' => $this->tyreRegister($company, $resolved, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'batteries' => $this->batteryRegister($company, $resolved, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'maintenance' => $this->maintenanceRegister($company, $resolved, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'inventory' => $this->inventoryReport($company, $resolved, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'vehicle_costs' => $this->vehicleCostAnalysis($company, $resolved, $filters, $perPage, $accessibleBranchIds),
+            default => $this->documentExpiry($company, $resolved, $filters, $perPage, $accessibleBranchIds),
         };
     }
 
@@ -92,6 +101,22 @@ final class FleetAssetReportService
      */
     public function exportRows(User $actor, Company $company, Branch $branch, string $report, array $filters = []): array
     {
+        $this->fleetAccess->assertCapabilityAndPermission(
+            $actor,
+            $company,
+            $branch,
+            PermissionCodes::FLEET_REPORT_EXPORT,
+            match ($report) {
+                'documents' => 'vehicle_documents',
+                'tyres' => 'tyre_management',
+                'batteries' => 'battery_management',
+                'maintenance' => 'maintenance_management',
+                'inventory' => 'spare_parts_inventory',
+                default => null,
+            },
+            requireMutation: false,
+        );
+
         $built = $this->build($actor, $company, $branch, $report, $filters, perPage: 10000);
         $paginator = $built['rows'];
         $items = is_object($paginator) && method_exists($paginator, 'items')
@@ -110,7 +135,7 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function documentExpiry(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function documentExpiry(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null): array
     {
         $today = CompanyBusinessClock::today($company);
         $status = (string) ($filters['status'] ?? 'expiring');
@@ -119,6 +144,12 @@ final class FleetAssetReportService
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->where('is_current', true);
+
+        if ($accessibleBranchIds !== null) {
+            $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
 
         if ($status === 'expired') {
             $query->whereNotNull('expiry_date')->whereDate('expiry_date', '<', $today);
@@ -178,9 +209,14 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function tyreRegister(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function tyreRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
     {
         $query = Tyre::query()->where('company_id', $company->id)->whereNull('deleted_at');
+        if ($accessibleBranchIds !== null) {
+            $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
         if (filled($filters['status'] ?? null)) {
             $query->where('status', (string) $filters['status']);
         }
@@ -193,7 +229,7 @@ final class FleetAssetReportService
             });
         }
 
-        $paginator = $query->orderBy('internal_number')->paginate($perPage)->through(static function (Tyre $tyre): array {
+        $paginator = $query->orderBy('internal_number')->paginate($perPage)->through(static function (Tyre $tyre) use ($canViewFinancial): array {
             $km = FleetDecimal::scale($tyre->cumulative_km, 1);
             $cost = bcsub(
                 bcadd(bcadd(FleetDecimal::scale($tyre->purchase_cost, 2), FleetDecimal::scale($tyre->retread_cost_total, 2), 2), FleetDecimal::scale($tyre->repair_cost_total, 2), 2),
@@ -209,9 +245,9 @@ final class FleetAssetReportService
                 'size' => $tyre->size,
                 'status' => $tyre->status->value,
                 'cumulative_km' => $km,
-                'purchase_cost' => FleetDecimal::scale($tyre->purchase_cost, 2),
-                'lifecycle_cost' => $cost,
-                'cost_per_km' => $cpk ?? 'N/A',
+                'purchase_cost' => $canViewFinancial ? FleetDecimal::scale($tyre->purchase_cost, 2) : null,
+                'lifecycle_cost' => $canViewFinancial ? $cost : null,
+                'cost_per_km' => $canViewFinancial ? ($cpk ?? 'N/A') : null,
                 'retread_count' => (string) $tyre->retread_count,
             ];
         });
@@ -235,9 +271,14 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function batteryRegister(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function batteryRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
     {
         $query = Battery::query()->where('company_id', $company->id)->whereNull('deleted_at');
+        if ($accessibleBranchIds !== null) {
+            $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
         if (filled($filters['status'] ?? null)) {
             $query->where('status', (string) $filters['status']);
         }
@@ -250,7 +291,7 @@ final class FleetAssetReportService
             });
         }
 
-        $paginator = $query->orderBy('internal_number')->paginate($perPage)->through(static function (Battery $battery): array {
+        $paginator = $query->orderBy('internal_number')->paginate($perPage)->through(static function (Battery $battery) use ($canViewFinancial): array {
             $cost = bcsub(
                 bcadd(FleetDecimal::scale($battery->purchase_cost, 2), FleetDecimal::scale($battery->repair_cost_total, 2), 2),
                 FleetDecimal::scale($battery->disposal_recovery, 2),
@@ -265,8 +306,8 @@ final class FleetAssetReportService
                 'voltage' => (string) ($battery->voltage ?? '—'),
                 'status' => $battery->status->value,
                 'warranty_expiry' => $battery->warranty_expiry_date !== null ? $battery->warranty_expiry_date->toDateString() : null,
-                'purchase_cost' => FleetDecimal::scale($battery->purchase_cost, 2),
-                'lifecycle_cost' => $cost,
+                'purchase_cost' => $canViewFinancial ? FleetDecimal::scale($battery->purchase_cost, 2) : null,
+                'lifecycle_cost' => $canViewFinancial ? $cost : null,
             ];
         });
 
@@ -287,7 +328,7 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function maintenanceRegister(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function maintenanceRegister(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
     {
         $view = (string) ($filters['view'] ?? 'register');
         if ($view === 'upcoming') {
@@ -301,6 +342,11 @@ final class FleetAssetReportService
                     $q->whereDate('next_due_date', '<=', CarbonImmutable::parse($today)->addDays(30)->toDateString())
                         ->orWhereNotNull('next_due_odometer_km');
                 });
+            if ($accessibleBranchIds !== null) {
+                $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                    $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+                });
+            }
 
             $paginator = $query->orderBy('next_due_date')->paginate($perPage)->through(static function (VehicleServiceSchedule $s): array {
                 return [
@@ -329,20 +375,25 @@ final class FleetAssetReportService
             ->with('vehicle')
             ->where('company_id', $company->id)
             ->whereNull('deleted_at');
+        if ($accessibleBranchIds !== null) {
+            $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
         if (filled($filters['vehicle_id'] ?? null)) {
             $query->where('vehicle_id', (string) $filters['vehicle_id']);
         }
 
-        $paginator = $query->orderByDesc('reported_date')->paginate($perPage)->through(static function (VehicleMaintenanceRecord $r): array {
+        $paginator = $query->orderByDesc('reported_date')->paginate($perPage)->through(static function (VehicleMaintenanceRecord $r) use ($canViewFinancial): array {
             return [
                 'record_number' => $r->record_number,
                 'vehicle_number' => $r->vehicle->registration_number,
                 'workflow_mode' => $r->workflow_mode->value,
                 'status' => $r->status->value,
                 'maintenance_date' => ($r->maintenance_date ?? $r->reported_date)->toDateString(),
-                'total_cost' => FleetDecimal::scale($r->total_cost ?? '0', 2),
-                'parts_cost' => FleetDecimal::scale($r->parts_cost_total ?? '0', 2),
-                'labour_cost' => FleetDecimal::scale($r->labour_charges ?? '0', 2),
+                'total_cost' => $canViewFinancial ? FleetDecimal::scale($r->total_cost ?? '0', 2) : null,
+                'parts_cost' => $canViewFinancial ? FleetDecimal::scale($r->parts_cost_total ?? '0', 2) : null,
+                'labour_cost' => $canViewFinancial ? FleetDecimal::scale($r->labour_charges ?? '0', 2) : null,
             ];
         });
 
@@ -363,7 +414,7 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function inventoryReport(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function inventoryReport(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null, bool $canViewFinancial = true): array
     {
         $view = (string) ($filters['view'] ?? 'valuation');
         $query = StoreStockBalance::query()
@@ -382,7 +433,13 @@ final class FleetAssetReportService
                 ->select('store_stock_balances.*');
         }
 
-        $paginator = $query->orderBy('spare_part_id')->paginate($perPage)->through(static function (StoreStockBalance $bal): array {
+        if ($accessibleBranchIds !== null) {
+            $query->whereHas('store', static function (Builder $storeQuery) use ($accessibleBranchIds): void {
+                $storeQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
+
+        $paginator = $query->orderBy('spare_part_id')->paginate($perPage)->through(static function (StoreStockBalance $bal) use ($canViewFinancial): array {
             $part = $bal->sparePart;
             $store = $bal->store;
 
@@ -391,15 +448,19 @@ final class FleetAssetReportService
                 'part_code' => $part !== null ? $part->part_code : '—',
                 'part_name' => $part !== null ? $part->name : '—',
                 'quantity' => FleetDecimal::scale($bal->physical_qty, 3),
-                'avg_cost' => FleetDecimal::scale($bal->weighted_avg_cost, 4),
-                'value' => FleetDecimal::scale($bal->total_value, 2),
+                'avg_cost' => $canViewFinancial ? FleetDecimal::scale($bal->weighted_avg_cost, 4) : null,
+                'value' => $canViewFinancial ? FleetDecimal::scale($bal->total_value, 2) : null,
                 'reorder_level' => $part !== null ? FleetDecimal::scale($part->reorder_level ?? '0', 3) : '0.000',
             ];
         });
 
-        $totalValue = StoreStockBalance::query()
-            ->where('company_id', $company->id)
-            ->sum('total_value');
+        $totalValueQuery = StoreStockBalance::query()->where('company_id', $company->id);
+        if ($accessibleBranchIds !== null) {
+            $totalValueQuery->whereHas('store', static function (Builder $storeQuery) use ($accessibleBranchIds): void {
+                $storeQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
+        $totalValue = $canViewFinancial ? $totalValueQuery->sum('total_value') : null;
 
         return [
             'rows' => $paginator,
@@ -413,8 +474,9 @@ final class FleetAssetReportService
             ],
             'summary' => [
                 'total' => $paginator->total(),
-                'closing_stock_value' => FleetDecimal::scale($totalValue, 2),
+                'closing_stock_value' => $canViewFinancial ? FleetDecimal::scale((string) ($totalValue ?? 0), 2) : null,
                 'view' => $view,
+                'financial_visible' => $canViewFinancial,
             ],
         ];
     }
@@ -436,7 +498,7 @@ final class FleetAssetReportService
      * @param  array<string, mixed>  $filters
      * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
      */
-    private function vehicleCostAnalysis(Company $company, Branch $branch, array $filters, int $perPage): array
+    private function vehicleCostAnalysis(Company $company, Branch $branch, array $filters, int $perPage, ?array $accessibleBranchIds = null): array
     {
         $dateFrom = filled($filters['date_from'] ?? null)
             ? CarbonImmutable::parse((string) $filters['date_from'])->toDateString()
@@ -449,6 +511,11 @@ final class FleetAssetReportService
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->where('ownership', 'own')
+            ->when($accessibleBranchIds !== null, static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->where(static function (Builder $inner) use ($accessibleBranchIds): void {
+                    $inner->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+                });
+            })
             ->when(filled($filters['vehicle_id'] ?? null), static fn (Builder $q) => $q->whereKey((string) $filters['vehicle_id']))
             ->orderBy('registration_number')
             ->paginate($perPage);

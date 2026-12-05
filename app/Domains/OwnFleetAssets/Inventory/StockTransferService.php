@@ -52,13 +52,24 @@ final class StockTransferService
             'spare_parts_inventory',
         );
 
+        $accessible = $this->fleetAccess->accessibleBranchIds($actor, $company);
+
         return StockTransfer::query()
             ->where('company_id', $company->id)
             ->with([
-                'sourceStore:id,store_code,name',
-                'destinationStore:id,store_code,name',
+                'sourceStore:id,store_code,name,branch_id',
+                'destinationStore:id,store_code,name,branch_id',
                 'items.sparePart:id,part_code,name,unit_of_measurement',
             ])
+            ->when($accessible !== null, function ($q) use ($accessible): void {
+                $q->where(function ($outer) use ($accessible): void {
+                    $outer->whereHas('sourceStore', function ($store) use ($accessible): void {
+                        $store->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    })->orWhereHas('destinationStore', function ($store) use ($accessible): void {
+                        $store->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    });
+                });
+            })
             ->when(isset($filters['status']) && filled($filters['status']), fn ($q) => $q->where('status', (string) $filters['status']))
             ->when(isset($filters['store_id']) && filled($filters['store_id']), function ($q) use ($filters): void {
                 $sid = (string) $filters['store_id'];
@@ -99,8 +110,20 @@ final class StockTransferService
             throw ValidationException::withMessages(['destination_store_id' => 'Source and destination stores must be different.']);
         }
 
-        $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $sourceStore);
-        $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $destStore);
+        $this->fleetAccess->assertStorePermission(
+            $actor,
+            $company,
+            $resolvedBranch,
+            $sourceStore,
+            PermissionCodes::FLEET_INVENTORY_TRANSFER,
+        );
+        $this->fleetAccess->assertStorePermission(
+            $actor,
+            $company,
+            $resolvedBranch,
+            $destStore,
+            PermissionCodes::FLEET_INVENTORY_TRANSFER,
+        );
 
         $lines = $payload['items'] ?? [];
         if (! is_array($lines) || $lines === []) {
@@ -207,7 +230,13 @@ final class StockTransferService
 
                 /** @var FleetStore $destStore */
                 $destStore = FleetStore::query()->findOrFail($locked->destination_store_id);
-                $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $destStore);
+                $this->fleetAccess->assertStorePermission(
+                    $actor,
+                    $company,
+                    $resolvedBranch,
+                    $destStore,
+                    PermissionCodes::FLEET_INVENTORY_TRANSFER,
+                );
 
                 $day = $receiptDate !== null && $receiptDate !== ''
                     ? $receiptDate
@@ -291,7 +320,13 @@ final class StockTransferService
 
                 /** @var FleetStore $sourceStore */
                 $sourceStore = FleetStore::query()->findOrFail($locked->source_store_id);
-                $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $sourceStore);
+                $this->fleetAccess->assertStorePermission(
+                    $actor,
+                    $company,
+                    $resolvedBranch,
+                    $sourceStore,
+                    PermissionCodes::FLEET_INVENTORY_TRANSFER,
+                );
                 $day = CompanyBusinessClock::today($company);
 
                 foreach ($locked->items as $item) {

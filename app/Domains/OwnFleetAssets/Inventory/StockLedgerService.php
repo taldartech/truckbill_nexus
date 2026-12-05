@@ -130,6 +130,7 @@ final class StockLedgerService
         }
 
         $this->validateStoreAndPart($company, $store, $part);
+        $this->fleetAccess->assertStoreAccessible($actor, $company, $branch, $store);
         $qty = $this->normalizePositiveQty($part, $quantity);
         $cost = $this->normalizeNonNegativeCost($unitCost);
         $day = $this->normalizeAndCheckPeriodAndBackdate($company, $store, $part, $transactionDate);
@@ -209,6 +210,7 @@ final class StockLedgerService
         }
 
         $this->validateStoreAndPart($company, $store, $part);
+        $this->fleetAccess->assertStoreAccessible($actor, $company, $branch, $store);
         $qty = $this->normalizePositiveQty($part, $quantity);
         $day = $this->normalizeAndCheckPeriodAndBackdate($company, $store, $part, $transactionDate);
         $dayCarbon = CarbonImmutable::parse($day);

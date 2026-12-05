@@ -6,12 +6,19 @@ namespace App\Domains\OwnFleetAssets\Support;
 
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\FleetStore;
+use App\Models\JobCard;
+use App\Models\Tyre;
 use App\Models\User;
+use App\Models\Vehicle;
+use App\Models\VehicleDocument;
+use App\Models\VehicleMaintenanceRecord;
 use Illuminate\Auth\Access\AuthorizationException;
 
 final class FleetAssetAccess
@@ -107,6 +114,198 @@ final class FleetAssetAccess
                 throw new AuthorizationException('Store belongs to an unauthorized branch.');
             }
         }
+    }
+
+    /**
+     * Store must be accessible AND the actor must hold the given permission in the store's branch
+     * (or the active panel branch for company-shared stores).
+     */
+    public function assertStorePermission(
+        User $actor,
+        Company $company,
+        Branch $panelBranch,
+        FleetStore $store,
+        string $permissionCode,
+    ): void {
+        $this->assertStoreAccessible($actor, $company, $panelBranch, $store);
+
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        $permissionBranch = $panelBranch;
+        if ($store->branch_id !== null) {
+            $storeBranch = Branch::query()->where('company_id', $company->id)->find($store->branch_id);
+            if ($storeBranch !== null) {
+                $permissionBranch = $storeBranch;
+            }
+        }
+
+        if (! $this->authorizer->allowsCustomer($actor, $permissionCode, $company, $permissionBranch)) {
+            throw new AuthorizationException("Missing required permission [{$permissionCode}] for store branch.");
+        }
+    }
+
+    public function assertVehicleAccessible(User $actor, Company $company, Branch $panelBranch, Vehicle $vehicle): void
+    {
+        if ($vehicle->company_id !== $company->id) {
+            throw new AuthorizationException('Vehicle does not belong to this company.');
+        }
+
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        if (! Vehicle::query()
+            ->visibleInBranch($company->id, $panelBranch->id)
+            ->whereKey($vehicle->id)
+            ->exists()) {
+            throw new AuthorizationException('Vehicle is not accessible in this branch context.');
+        }
+    }
+
+    /**
+     * Branch-scoped fleet operational resource (Job Card, Maintenance, Document, Workshop, etc.).
+     * Company-shared resources (null branch_id) remain visible to entitled company members.
+     */
+    public function assertBranchResourceAccessible(
+        User $actor,
+        Company $company,
+        Branch $panelBranch,
+        ?string $resourceBranchId,
+        string $message = 'Resource belongs to an unauthorized branch.',
+    ): void {
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        if ($resourceBranchId === null || $resourceBranchId === $panelBranch->id) {
+            return;
+        }
+
+        $accessible = $this->accessibleBranchIds($actor, $company) ?? [];
+        if (! in_array($resourceBranchId, $accessible, true)) {
+            throw new AuthorizationException($message);
+        }
+    }
+
+    public function assertTyreAccessible(User $actor, Company $company, Branch $branch, Tyre $tyre): void
+    {
+        if ($tyre->company_id !== $company->id) {
+            throw new AuthorizationException('Tyre does not belong to this company.');
+        }
+
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        if ($tyre->branch_id !== null) {
+            $this->assertBranchResourceAccessible($actor, $company, $branch, $tyre->branch_id, 'Tyre belongs to an unauthorized branch.');
+        }
+
+        if ($tyre->store_id !== null) {
+            $store = FleetStore::query()->where('company_id', $company->id)->find($tyre->store_id);
+            if ($store !== null) {
+                $this->assertStoreAccessible($actor, $company, $branch, $store);
+            }
+        }
+
+        if ($tyre->current_vehicle_id !== null) {
+            $vehicle = Vehicle::query()->where('company_id', $company->id)->find($tyre->current_vehicle_id);
+            if ($vehicle !== null) {
+                $this->assertVehicleAccessible($actor, $company, $branch, $vehicle);
+            }
+        }
+    }
+
+    public function assertBatteryAccessible(User $actor, Company $company, Branch $branch, Battery $battery): void
+    {
+        if ($battery->company_id !== $company->id) {
+            throw new AuthorizationException('Battery does not belong to this company.');
+        }
+
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        if ($battery->branch_id !== null) {
+            $this->assertBranchResourceAccessible($actor, $company, $branch, $battery->branch_id, 'Battery belongs to an unauthorized branch.');
+        }
+
+        if ($battery->store_id !== null) {
+            $store = FleetStore::query()->where('company_id', $company->id)->find($battery->store_id);
+            if ($store !== null) {
+                $this->assertStoreAccessible($actor, $company, $branch, $store);
+            }
+        }
+
+        if ($battery->current_vehicle_id !== null) {
+            $vehicle = Vehicle::query()->where('company_id', $company->id)->find($battery->current_vehicle_id);
+            if ($vehicle !== null) {
+                $this->assertVehicleAccessible($actor, $company, $branch, $vehicle);
+            }
+        }
+    }
+
+    public function assertJobCardAccessible(User $actor, Company $company, Branch $branch, JobCard $jobCard): void
+    {
+        if ($jobCard->company_id !== $company->id) {
+            throw new AuthorizationException('Job Card does not belong to this company.');
+        }
+
+        $this->assertBranchResourceAccessible(
+            $actor,
+            $company,
+            $branch,
+            $jobCard->branch_id,
+            'Job Card belongs to an unauthorized branch.',
+        );
+    }
+
+    public function assertMaintenanceAccessible(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        VehicleMaintenanceRecord $record,
+    ): void {
+        if ($record->company_id !== $company->id) {
+            throw new AuthorizationException('Maintenance record does not belong to this company.');
+        }
+
+        $this->assertBranchResourceAccessible(
+            $actor,
+            $company,
+            $branch,
+            $record->branch_id,
+            'Maintenance record belongs to an unauthorized branch.',
+        );
+    }
+
+    public function assertDocumentAccessible(User $actor, Company $company, Branch $branch, VehicleDocument $document): void
+    {
+        if ($document->company_id !== $company->id) {
+            throw new AuthorizationException('Vehicle document does not belong to this company.');
+        }
+
+        $this->assertBranchResourceAccessible(
+            $actor,
+            $company,
+            $branch,
+            $document->branch_id,
+            'Vehicle document belongs to an unauthorized branch.',
+        );
+    }
+
+    /**
+     * Whether the actor may see monetary fleet figures (No-Freight View / expense permission).
+     */
+    public function canViewFinancialFigures(User $actor, Company $company, Branch $branch): bool
+    {
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return true;
+        }
+
+        return $this->authorizer->allowsCustomer($actor, PermissionCodes::FLEET_EXPENSE_VIEW, $company, $branch);
     }
 
     /**

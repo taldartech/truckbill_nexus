@@ -91,6 +91,20 @@ final class BatteryService
             ->with(['store', 'currentVehicle', 'supplier', 'activeFitment', 'inspections', 'repairs', 'warrantyClaims'])
             ->orderByDesc('created_at');
 
+        $accessible = $this->fleetAccess->accessibleBranchIds($actor, $company);
+        if ($accessible !== null) {
+            $query->where(function ($q) use ($accessible): void {
+                $q->whereNull('branch_id')
+                    ->orWhereIn('branch_id', $accessible)
+                    ->orWhereHas('store', function ($storeQuery) use ($accessible): void {
+                        $storeQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    })
+                    ->orWhereHas('currentVehicle', function ($vehicleQuery) use ($accessible): void {
+                        $vehicleQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    });
+            });
+        }
+
         if (filled($filters['search'] ?? null)) {
             $pattern = CaseInsensitiveLike::containsPattern(trim((string) $filters['search']));
             $query->where(function ($q) use ($pattern): void {
@@ -450,6 +464,8 @@ final class BatteryService
         );
 
         $this->assertOwnActiveVehicle($company, $vehicle);
+        $this->fleetAccess->assertVehicleAccessible($actor, $company, $resolvedBranch, $vehicle);
+        $this->fleetAccess->assertBatteryAccessible($actor, $company, $resolvedBranch, $battery);
         $position = $this->resolveAndValidatePosition($vehicle, $positionKey);
 
         $installDate = filled($payload['installed_at'] ?? null)
@@ -487,6 +503,7 @@ final class BatteryService
                     $store = FleetStore::query()->where('company_id', $company->id)->find($lockedBat->store_id);
                     $part = SparePart::query()->where('company_id', $company->id)->find($lockedBat->spare_part_id);
                     if ($store !== null && $part !== null) {
+                        $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $store);
                         $movement = $this->stockLedger->postOutbound(
                             actor: $actor,
                             company: $company,

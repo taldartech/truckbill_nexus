@@ -78,7 +78,7 @@ final class TyreService
      */
     public function paginate(User $actor, Company $company, ?Branch $branch, array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
-        $this->fleetAccess->assertCapabilityAndPermission(
+        $resolvedBranch = $this->fleetAccess->assertCapabilityAndPermission(
             $actor,
             $company,
             $branch,
@@ -92,6 +92,21 @@ final class TyreService
             ->whereNull('deleted_at')
             ->with(['store', 'currentVehicle', 'supplier', 'activeFitment', 'retreads', 'repairs', 'warrantyClaims'])
             ->orderByDesc('created_at');
+
+        $accessible = $this->fleetAccess->accessibleBranchIds($actor, $company);
+        if ($accessible !== null) {
+            $query->where(function ($q) use ($accessible): void {
+                $q->whereNull('branch_id')
+                    ->orWhereIn('branch_id', $accessible)
+                    ->orWhereHas('store', function ($storeQuery) use ($accessible): void {
+                        $storeQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    })
+                    ->orWhereHas('currentVehicle', function ($vehicleQuery) use ($accessible): void {
+                        $vehicleQuery->whereNull('branch_id')->orWhereIn('branch_id', $accessible);
+                    });
+            });
+        }
+        unset($resolvedBranch);
 
         if (filled($filters['search'] ?? null)) {
             $pattern = CaseInsensitiveLike::containsPattern(trim((string) $filters['search']));
@@ -405,6 +420,8 @@ final class TyreService
         );
 
         $this->assertOwnActiveVehicle($company, $vehicle);
+        $this->fleetAccess->assertVehicleAccessible($actor, $company, $resolvedBranch, $vehicle);
+        $this->fleetAccess->assertTyreAccessible($actor, $company, $resolvedBranch, $tyre);
         $position = $this->resolveAndValidatePosition($vehicle, $positionKey);
 
         $installDate = filled($payload['installed_at'] ?? null)
@@ -443,6 +460,7 @@ final class TyreService
                     $store = FleetStore::query()->where('company_id', $company->id)->find($lockedTyre->store_id);
                     $part = SparePart::query()->where('company_id', $company->id)->find($lockedTyre->spare_part_id);
                     if ($store !== null && $part !== null) {
+                        $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $store);
                         $movement = $this->stockLedger->postOutbound(
                             actor: $actor,
                             company: $company,
