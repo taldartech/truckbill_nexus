@@ -15,18 +15,18 @@
 
 ## Module → capability map (summary)
 
-| Subscription layer | Representative capabilities |
-| --- | --- |
-| **Broker (base plan)** | `broker.lr`, `broker.deliveries`, `broker.linked_bilties`, `vehicle.ownership.market` |
-| **Broker + `lorry_hire_voucher`** | `broker.lorry_hire`, `broker.vouchers`, `broker.daily_payments`, `broker.book_balance` |
-| **Broker + `invoice`** | `broker.invoices` (also contributes to shared customer invoices/payments) |
-| **OwnFleet (base)** | `ownfleet.lr`, `ownfleet.trips`, `ownfleet.trip_expenses`, `ownfleet.diesel`, `ownfleet.invoices`, `vehicle.ownership.own` |
-| **OwnFleet Phase 10 add-ons** | documents / tyres / batteries / maintenance / inventory / workshop (per purchased code) |
-| **Partload (base)** | `partload.lr`, pipeline, `partload.invoices` |
-| **Partload + `challan_main_challan`** | `partload.challans`, `partload.main_challans` |
-| **Partload + `inward_dr`** | `partload.inwards`, `partload.delivery_receipts` |
-| **Accounting (add-on)** | `accounting` |
-| **Shared** | `customer_invoices` / `customer_payments` only when a source module+feature is entitled; `lr.unified` (Broker+OwnFleet); `enquiries`; core masters |
+| Subscription layer                    | Representative capabilities                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Broker (base plan)**                | `broker.lr`, `broker.deliveries`, `broker.linked_bilties`, `vehicle.ownership.market`                                                              |
+| **Broker + `lorry_hire_voucher`**     | `broker.lorry_hire`, `broker.vouchers`, `broker.daily_payments`, `broker.book_balance`                                                             |
+| **Broker + `invoice`**                | `broker.invoices` (also contributes to shared customer invoices/payments)                                                                          |
+| **OwnFleet (base)**                   | `ownfleet.lr`, `ownfleet.trips`, `ownfleet.trip_expenses`, `ownfleet.diesel`, `ownfleet.invoices`, `vehicle.ownership.own`                         |
+| **OwnFleet Phase 10 add-ons**         | documents / tyres / batteries / maintenance / inventory / workshop (per purchased code)                                                            |
+| **Partload (base)**                   | `partload.lr`, pipeline, `partload.invoices`                                                                                                       |
+| **Partload + `challan_main_challan`** | `partload.challans`, `partload.main_challans`                                                                                                      |
+| **Partload + `inward_dr`**            | `partload.inwards`, `partload.delivery_receipts`                                                                                                   |
+| **Accounting (add-on)**               | `accounting`                                                                                                                                       |
+| **Shared**                            | `customer_invoices` / `customer_payments` only when a source module+feature is entitled; `lr.unified` (Broker+OwnFleet); `enquiries`; core masters |
 
 ## Configurable Add-on Dependency Rules (`AddonDependencyResolver`)
 

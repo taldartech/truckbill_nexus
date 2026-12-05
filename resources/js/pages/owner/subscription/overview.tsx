@@ -135,7 +135,12 @@ type Props = {
     feature_entitlements: {
         code: string;
         name: string;
-        status: 'included' | 'purchased' | 'available' | 'suspended' | 'expired';
+        status:
+            | 'included'
+            | 'purchased'
+            | 'available'
+            | 'suspended'
+            | 'expired';
         parent_modules: string[];
     }[];
     usage_cards: {
@@ -180,8 +185,8 @@ export default function SubscriptionOverview({
     scheduled_changes,
     cancellation,
     credit_summary,
-    feature_entitlements = [],
-    usage_cards = [],
+    feature_entitlements,
+    usage_cards,
     entitlement_note,
     payment_gate_note,
     links,
