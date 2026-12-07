@@ -17,7 +17,6 @@ import { BookingDetailsSection } from '@/components/enquiries/booking-details-se
 import { FinalizeTransporterDialog } from '@/components/enquiries/finalize-transporter-dialog';
 import { QuotationComparisonSection } from '@/components/enquiries/quotation-comparison-table';
 import { QuotationDialog } from '@/components/enquiries/quotation-dialog';
-import { RequestQuotationsDialog } from '@/components/enquiries/request-quotations-dialog';
 import type {
     BookingDetailsPayload,
     EnquiryQuotationItem,
@@ -98,7 +97,6 @@ export default function BranchEnquiryShow({
         flash?: { success?: string | null };
     }>().props;
 
-    const [requestQuotationsOpen, setRequestQuotationsOpen] = useState(false);
     const [quotationDialogOpen, setQuotationDialogOpen] = useState(false);
     const [editingQuotation, setEditingQuotation] =
         useState<EnquiryQuotationItem | null>(null);
@@ -164,11 +162,21 @@ export default function BranchEnquiryShow({
         urls,
     };
 
+    const visitRequestQuotationsPage = () => {
+        const href =
+            (typeof urls.quotation_requests_create === 'string'
+                ? urls.quotation_requests_create
+                : null) ?? enquiry.primary_action.href;
+        if (href) {
+            router.visit(href);
+        }
+    };
+
     const handlePrimaryAction = () => {
         switch (enquiry.primary_action.key) {
             case 'request_quotations':
                 if (capabilities.request_quotations) {
-                    setRequestQuotationsOpen(true);
+                    visitRequestQuotationsPage();
                 }
                 break;
             case 'record_quotation':
@@ -556,9 +564,7 @@ export default function BranchEnquiryShow({
                     <QuotationComparisonSection
                         enquiry={enquiry}
                         capabilities={capabilities}
-                        onOpenRequestQuotations={() =>
-                            setRequestQuotationsOpen(true)
-                        }
+                        onOpenRequestQuotations={visitRequestQuotationsPage}
                         onOpenRecordQuotation={(prefill) => {
                             setEditingQuotation(null);
                             setPrefillTransporter(prefill ?? null);
@@ -870,17 +876,6 @@ export default function BranchEnquiryShow({
             </PageShell>
 
             {/* Dialogs */}
-            {urls.transporters_search && urls.quotation_requests_store ? (
-                <RequestQuotationsDialog
-                    open={requestQuotationsOpen}
-                    onOpenChange={setRequestQuotationsOpen}
-                    enquiry={enquiry}
-                    searchUrl={urls.transporters_search}
-                    storeUrl={urls.quotation_requests_store}
-                    commContext={quotation_comm}
-                />
-            ) : null}
-
             {urls.quotation_store ? (
                 <QuotationDialog
                     open={quotationDialogOpen}

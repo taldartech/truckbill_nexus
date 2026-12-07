@@ -629,50 +629,7 @@ class EnquiryController extends Controller
         $drivers = $partyOptions->forRoles($company, $branch, PartyRoleType::Driver, 100, selectedId: $bookingDriverId ?: null, driverType: DriverType::Temporary);
         $vehicles = $this->marketVehicleOptions($company, $branch, is_string($bookingVehicleId) && $bookingVehicleId !== '' ? $bookingVehicleId : null);
 
-        $providers = app(CommunicationProviderRegistry::class);
-        $credits = app(CommunicationCreditService::class);
-        $channelAvailability = [
-            'whatsapp' => $providers->channelAvailability(CommunicationChannel::WhatsApp),
-            'sms' => $providers->channelAvailability(CommunicationChannel::Sms),
-            'email' => $providers->channelAvailability(CommunicationChannel::Email),
-        ];
-        $availableCredits = [
-            'whatsapp' => $credits->availableMicros($company, CommunicationChannel::WhatsApp),
-            'sms' => $credits->availableMicros($company, CommunicationChannel::Sms),
-            'email' => $credits->availableMicros($company, CommunicationChannel::Email),
-        ];
-
-        $quotationTemplates = CommunicationTemplate::query()
-            ->where('event_code', EnquiryQuotationService::EVENT_QUOTATION_REQUESTED)
-            ->where('is_active', true)
-            ->where('approval_status', 'approved')
-            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
-            ->orderBy('channel')
-            ->orderBy('name')
-            ->get(['id', 'channel', 'name', 'subject', 'body'])
-            ->map(fn (CommunicationTemplate $t): array => [
-                'id' => $t->id,
-                'channel' => $t->channel,
-                'name' => $t->name,
-                'subject' => $t->subject,
-                'body' => $t->body,
-            ])->values()->all();
-
-        $pendingDetailsTemplates = CommunicationTemplate::query()
-            ->where('event_code', EnquiryBookingDetailsService::EVENT_PENDING_DETAILS_REQUESTED)
-            ->where('is_active', true)
-            ->where('approval_status', 'approved')
-            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
-            ->orderBy('channel')
-            ->orderBy('name')
-            ->get(['id', 'channel', 'name', 'subject', 'body'])
-            ->map(fn (CommunicationTemplate $t): array => [
-                'id' => $t->id,
-                'channel' => $t->channel,
-                'name' => $t->name,
-                'subject' => $t->subject,
-                'body' => $t->body,
-            ])->values()->all();
+        $quotationComm = $this->quotationCommContext($company, $branch, $enquiry);
 
         $masterUrls = $this->biltyMasterUrls($actor, $company, $branch, $this->access, $this->authorizer);
 
@@ -694,13 +651,7 @@ class EnquiryController extends Controller
             'assignable_users' => $this->assignableUsers($company, $branch),
             'booking_details' => $bookingDetails,
             'conversion_preview' => $conversionPreview,
-            'quotation_comm' => [
-                'variables' => $this->quotations->sanitizedQuotationVariables($company, $branch, $enquiry),
-                'templates' => $quotationTemplates,
-                'pending_details_templates' => $pendingDetailsTemplates,
-                'channel_availability' => $channelAvailability,
-                'available_credits' => $availableCredits,
-            ],
+            'quotation_comm' => $quotationComm,
             'capabilities' => [
                 'assign' => $canAssign,
                 'edit' => $canEdit,
@@ -724,6 +675,9 @@ class EnquiryController extends Controller
                 'status' => route('branch.enquiries.status', [$enquiry]),
                 'assign' => route('branch.enquiries.assign', [$enquiry]),
                 'transporters_search' => route('branch.enquiries.transporters'),
+                'quotation_requests_create' => $canRequestQuotations
+                    ? route('branch.enquiries.quotation-requests.create', [$enquiry])
+                    : null,
                 'quotation_requests_store' => route('branch.enquiries.quotation-requests.store', [$enquiry]),
                 'quotation_store' => route('branch.enquiries.quotations.store', [$enquiry]),
                 'booking_details_update' => route('branch.enquiries.booking-details.update', [$enquiry]),
@@ -836,6 +790,40 @@ class EnquiryController extends Controller
         return back()->with('success', 'Follow-up marked complete.');
     }
 
+    public function createQuotationRequest(Request $request, Enquiry $enquiry, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::QUOTATION_BROADCAST);
+        $this->assertEnquiryRouteScope($enquiry, $company, $branch, $actor);
+
+        $isOwner = (int) $actor->id === (int) $company->owner_user_id;
+        $canRequestQuotations = $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::QUOTATION_BROADCAST, $company, $branch);
+
+        if (! $canRequestQuotations) {
+            abort(403);
+        }
+
+        $enquiry->loadMissing([
+            'vehicleType:id,name',
+            'goodsRows.goodsType:id,name',
+        ]);
+
+        return Inertia::render('branch/enquiries/request-quotations', [
+            'company' => ['id' => $company->id, 'name' => $company->name],
+            'branch' => ['id' => $branch->id, 'name' => $branch->name],
+            'enquiry' => $this->enquiryRequestQuotationsSummary($enquiry),
+            'quotation_comm' => $this->quotationCommContext($company, $branch, $enquiry),
+            'capabilities' => [
+                'request_quotations' => true,
+            ],
+            'urls' => [
+                'show' => route('branch.enquiries.show', [$enquiry]),
+                'transporters_search' => route('branch.enquiries.transporters'),
+                'quotation_requests_store' => route('branch.enquiries.quotation-requests.store', [$enquiry]),
+            ],
+        ]);
+    }
+
     public function storeQuotationRequests(Request $request, Enquiry $enquiry, Company $company, Branch $branch): RedirectResponse|JsonResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
@@ -876,7 +864,14 @@ class EnquiryController extends Controller
             ], 201);
         }
 
-        return back()->with('success', 'Quotation requests initiated.');
+        $queued = is_countable($result['links'] ?? null) ? count($result['links']) : 0;
+        $message = $queued > 0
+            ? "Quotation requests queued for {$queued} transporters."
+            : 'Quotation requests initiated.';
+
+        return redirect()
+            ->route('branch.enquiries.show', [$enquiry])
+            ->with('success', $message);
     }
 
     public function resendQuotationRequest(
@@ -1294,6 +1289,95 @@ class EnquiryController extends Controller
             ->with('success', 'Enquiry converted to '.count($result['lorry_receipts']).' Unified LR(s).');
     }
 
+    /**
+     * @return array{
+     *     variables: array<string, mixed>,
+     *     templates: list<array{id: string, channel: string, name: string, subject: string|null, body: string}>,
+     *     pending_details_templates: list<array{id: string, channel: string, name: string, subject: string|null, body: string}>,
+     *     channel_availability: array<string, array{available: bool, reason: string|null}>,
+     *     available_credits: array<string, int>
+     * }
+     */
+    private function quotationCommContext(Company $company, Branch $branch, Enquiry $enquiry): array
+    {
+        $providers = app(CommunicationProviderRegistry::class);
+        $credits = app(CommunicationCreditService::class);
+        $channelAvailability = [
+            'whatsapp' => $providers->channelAvailability(CommunicationChannel::WhatsApp),
+            'sms' => $providers->channelAvailability(CommunicationChannel::Sms),
+            'email' => $providers->channelAvailability(CommunicationChannel::Email),
+        ];
+        $availableCredits = [
+            'whatsapp' => $credits->availableMicros($company, CommunicationChannel::WhatsApp),
+            'sms' => $credits->availableMicros($company, CommunicationChannel::Sms),
+            'email' => $credits->availableMicros($company, CommunicationChannel::Email),
+        ];
+
+        $quotationTemplates = CommunicationTemplate::query()
+            ->where('event_code', EnquiryQuotationService::EVENT_QUOTATION_REQUESTED)
+            ->where('is_active', true)
+            ->where('approval_status', 'approved')
+            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
+            ->orderBy('channel')
+            ->orderBy('name')
+            ->get(['id', 'channel', 'name', 'subject', 'body'])
+            ->map(fn (CommunicationTemplate $t): array => [
+                'id' => $t->id,
+                'channel' => $t->channel,
+                'name' => $t->name,
+                'subject' => $t->subject,
+                'body' => $t->body,
+            ])->values()->all();
+
+        $pendingDetailsTemplates = CommunicationTemplate::query()
+            ->where('event_code', EnquiryBookingDetailsService::EVENT_PENDING_DETAILS_REQUESTED)
+            ->where('is_active', true)
+            ->where('approval_status', 'approved')
+            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
+            ->orderBy('channel')
+            ->orderBy('name')
+            ->get(['id', 'channel', 'name', 'subject', 'body'])
+            ->map(fn (CommunicationTemplate $t): array => [
+                'id' => $t->id,
+                'channel' => $t->channel,
+                'name' => $t->name,
+                'subject' => $t->subject,
+                'body' => $t->body,
+            ])->values()->all();
+
+        return [
+            'variables' => $this->quotations->sanitizedQuotationVariables($company, $branch, $enquiry),
+            'templates' => $quotationTemplates,
+            'pending_details_templates' => $pendingDetailsTemplates,
+            'channel_availability' => $channelAvailability,
+            'available_credits' => $availableCredits,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function enquiryRequestQuotationsSummary(Enquiry $enquiry): array
+    {
+        $firstGoodsRow = $enquiry->goodsRows->first();
+
+        return [
+            'id' => $enquiry->id,
+            'enquiry_number' => $enquiry->enquiry_number,
+            'status' => $enquiry->status->value,
+            'status_label' => $enquiry->status->label(),
+            'party_label' => $this->partyLabel($enquiry),
+            'route_label' => $this->routeLabel($enquiry),
+            'pickup_date' => $enquiry->expected_loading_date?->toDateString(),
+            'vehicle_type_name' => $enquiry->relationLoaded('vehicleType') ? $enquiry->vehicleType?->name : null,
+            'vehicle_quantity' => $enquiry->vehicle_quantity,
+            'goods_type_name' => $firstGoodsRow?->relationLoaded('goodsType') ? $firstGoodsRow->goodsType?->name : null,
+            'weight_mt' => $firstGoodsRow?->actual_weight !== null
+                ? OperationalWeight::kgToMt((string) $firstGoodsRow->actual_weight)
+                : null,
+        ];
+    }
+
     private function assertEnquiryRouteScope(Enquiry $enquiry, Company $company, Branch $branch, User $actor): void
     {
         if ($enquiry->company_id !== $company->id) {
@@ -1546,7 +1630,7 @@ class EnquiryController extends Controller
             EnquiryStatus::New, EnquiryStatus::UnderReview => [
                 'key' => 'request_quotations',
                 'label' => 'Request Quotations',
-                'href' => $showUrl.'#quotations',
+                'href' => route('branch.enquiries.quotation-requests.create', [$enquiry]),
             ],
             EnquiryStatus::QuotationRequested => [
                 'key' => 'record_quotation',
