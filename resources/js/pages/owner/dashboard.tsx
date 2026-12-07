@@ -123,7 +123,7 @@ export default function OwnerDashboard({
                     <NavTile
                         icon={Users}
                         title="Users & memberships"
-                        body="Invite users, review memberships, assign branch access and Customer roles."
+                        body="Create users, review memberships, assign branch access and Customer roles."
                         href={links.users}
                     />
                     <NavTile

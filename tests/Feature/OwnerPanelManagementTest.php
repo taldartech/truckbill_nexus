@@ -2,14 +2,11 @@
 
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
-use App\Domains\Invitation\Enums\InvitationStatus;
-use App\Domains\Invitation\InvitationService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Models\Branch;
 use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
-use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditEntry;
@@ -105,48 +102,24 @@ test('deactivated company profile is read-only for owner', function () {
     ])->assertForbidden();
 });
 
-test('owner can invite revoke deactivate membership and assign branch role', function () {
+test('owner can create member deactivate membership and assign branch role', function () {
     ['owner' => $owner, 'company' => $company, 'headOffice' => $headOffice] = createManagedOwnerWorkspace();
     $role = Role::factory()->create([
         'domain' => PermissionDomain::Customer,
         'name' => 'Branch Clerk',
         'slug' => 'branch-clerk-'.uniqid(),
     ]);
-    $invitations = app(InvitationService::class);
 
     loginOwnerPanelCustomer($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->post(route('owner.companies.users.invite-for-branch', [
-        'company' => $company,
-        'branch' => $headOffice,
-    ]), [
-        'email' => 'pending.revoke@example.com',
-    ])->assertRedirect(route('owner.users.all', ['company' => $company->id]));
-
-    $pendingInvitation = Invitation::query()
-        ->where('email', 'pending.revoke@example.com')
-        ->firstOrFail();
-    expect($pendingInvitation->status)->toBe(InvitationStatus::Pending)
-        ->and($pendingInvitation->invited_by_user_id)->toBe($owner->id);
-
-    $acceptedInvite = $invitations->create(
-        $owner,
-        $company,
-        'accepted.member@example.com',
-        $headOffice,
-    );
-    $memberUser = $invitations->accept($acceptedInvite['plain_token'], [
+    $memberUser = User::factory()->customer()->create([
         'name' => 'Accepted Member',
-        'password' => 'member-secret-pass',
-        'password_confirmation' => 'member-secret-pass',
+        'email' => 'accepted.member@example.com',
+        'password' => Hash::make('member-secret-pass'),
     ]);
-
-    $membership = CompanyMembership::query()
-        ->where('company_id', $company->id)
-        ->where('user_id', $memberUser->id)
-        ->whereNull('deactivated_at')
-        ->firstOrFail();
+    $membership = ownerPanelWorkspace()->addMembership($company, $memberUser, 'Join');
+    ownerPanelWorkspace()->assignBranch($membership, $headOffice, 'Assign branch');
 
     $this->get(route('owner.users.show', ['membership' => $membership]))
         ->assertOk()
@@ -177,12 +150,6 @@ test('owner can invite revoke deactivate membership and assign branch role', fun
     ])->assertRedirect();
 
     expect($roleAssignment->fresh()->isActive())->toBeFalse();
-
-    $this->post(route('owner.users.invitations.revoke', ['invitation' => $pendingInvitation]), [
-        'remark' => 'No longer needed',
-    ])->assertRedirect(route('owner.users.all', ['company' => $company->id]));
-
-    expect($pendingInvitation->fresh()->status)->toBe(InvitationStatus::Revoked);
 
     $this->post(route('owner.users.deactivate', ['membership' => $membership]), [
         'remark' => 'Left company',
@@ -220,8 +187,11 @@ test('owner cannot deactivate own membership or escalate member via owner routes
         ->assertSessionHasErrors('remark');
 
     loginOwnerPanelCustomer($member, 'member-secret');
-    $this->post(route('owner.users.invite'), [
+    $this->post(route('owner.users.store.global'), [
+        'name' => 'Evil User',
         'email' => 'evil@example.com',
+        'password' => 'EvilSecret123!',
+        'password_confirmation' => 'EvilSecret123!',
     ])->assertForbidden();
 });
 
@@ -242,12 +212,6 @@ test('owner cannot manage another company memberships and audit is company scope
 
     $this->post(route('workspace.context.company', ['company' => $companyB]))->assertForbidden();
 
-    $this->post(route('owner.users.invite'), [
-        'email' => 'cross@example.com',
-    ])->assertRedirect(route('owner.users.all', ['company' => $companyA->id]));
-
-    expect(Invitation::query()->where('email', 'cross@example.com')->value('company_id'))->toBe($companyA->id);
-
     $this->get(route('owner.audit'))
         ->assertRedirect(route('owner.audit.all', ['company' => $companyA->id]));
 
@@ -261,13 +225,4 @@ test('owner cannot manage another company memberships and audit is company scope
             ->where('entries.meta.total', AuditEntry::query()->where('company_id', $companyA->id)->count()));
 
     expect($ownerB->id)->not->toBe($ownerA->id);
-});
-
-test('company owner may create invitations via invitation service', function () {
-    ['owner' => $owner, 'company' => $company] = createManagedOwnerWorkspace('Invite Owner Co');
-
-    $result = app(InvitationService::class)->create($owner, $company, 'owner.invite@example.com');
-
-    expect($result['invitation']->invited_by_user_id)->toBe($owner->id)
-        ->and($result['invitation']->status)->toBe(InvitationStatus::Pending);
 });

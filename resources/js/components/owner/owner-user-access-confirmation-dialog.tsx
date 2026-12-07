@@ -20,6 +20,7 @@ const ACCESS_PAGE_SIZE = 6;
 export function OwnerUserAccessConfirmationDialog({
     open,
     onOpenChange,
+    mode = 'create',
     name,
     email,
     access,
@@ -29,6 +30,7 @@ export function OwnerUserAccessConfirmationDialog({
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    mode?: 'create' | 'assign';
     name: string;
     email: string;
     access: OwnerUserAccessRow[];
@@ -44,9 +46,13 @@ export function OwnerUserAccessConfirmationDialog({
             onOpenChange={onOpenChange}
             tone="create"
             size={access.length > ACCESS_PAGE_SIZE ? 'large' : 'medium'}
-            title="Confirm User Access"
+            title={
+                mode === 'assign'
+                    ? 'Confirm Company Assignment'
+                    : 'Confirm User Creation'
+            }
             description={`${access.length} branch role${access.length === 1 ? '' : 's'} across ${companyCount} compan${companyCount === 1 ? 'y' : 'ies'}.`}
-            confirmLabel="Grant Access"
+            confirmLabel={mode === 'assign' ? 'Assign Company' : 'Create User'}
             processing={processing}
             error={
                 errors.length > 0 ? (
@@ -92,10 +98,17 @@ export function OwnerUserAccessConfirmationDialog({
             />
             <ConfirmationNotice
                 tone="info"
-                items={[
-                    'Only the branches listed are granted; there is no automatic all-branch access.',
-                    'A new identity is invited through TruckBill account initialization; no password is issued from this screen.',
-                ]}
+                items={
+                    mode === 'assign'
+                        ? [
+                              'Only the listed new company and branch roles will be added.',
+                              "The user's name, email, password, and previously assigned companies remain unchanged.",
+                          ]
+                        : [
+                              'Only the branches listed are granted; there is no automatic all-branch access.',
+                              'The user is created directly with the password you set and can sign in immediately. No automated email or credential message is sent; share credentials manually.',
+                          ]
+                }
             />
         </ConfirmationDialog>
     );

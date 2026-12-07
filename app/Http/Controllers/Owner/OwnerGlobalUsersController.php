@@ -6,7 +6,6 @@ use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Company\OwnerGlobalPanelService;
 use App\Domains\Company\OwnerUserManagementService;
 use App\Domains\Company\OwnerUserProvisioningService;
-use App\Domains\Invitation\Exceptions\InvitationException;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Branch;
@@ -15,6 +14,7 @@ use App\Models\CompanyMembership;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -86,7 +86,7 @@ class OwnerGlobalUsersController extends Controller
         if ($companyOptions === []) {
             return redirect()
                 ->route('owner.companies.create')
-                ->with('info', 'Create a company before inviting users.');
+                ->with('info', 'Create a company before creating users.');
         }
 
         $requestedId = $request->query('company');
@@ -105,6 +105,7 @@ class OwnerGlobalUsersController extends Controller
             'preselectedCompanyId' => $preselectedCompanyId,
             'companyOptions' => $companyOptions,
             'customerRoles' => $this->provisioning->assignableCustomerRoles(),
+            'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'links' => [
                 'index' => route('owner.users.all'),
                 'store' => route('owner.users.store.global'),
@@ -120,15 +121,93 @@ class OwnerGlobalUsersController extends Controller
 
         return Inertia::render('owner/users/manage', [
             ...$workspace,
+            'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'links' => [
                 'index' => route('owner.users.all'),
                 'create' => route('owner.users.create.global'),
+                'assign_company' => route('owner.users.assign-company', ['user' => $user]),
                 'update_profile' => route('owner.users.manage.profile', ['user' => $user]),
                 'deactivate' => route('owner.users.manage.deactivate', ['user' => $user]),
                 'reactivate' => route('owner.users.manage.reactivate', ['user' => $user]),
                 'invalidate_sessions' => route('owner.users.manage.invalidate-sessions', ['user' => $user]),
             ],
         ]);
+    }
+
+    public function assignCompanyForm(Request $request, User $user): Response
+    {
+        $owner = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($owner);
+        $this->userManagement->assertOwnerCanManageUser($owner, $user);
+
+        $workspace = $this->userManagement->presentManagedUser($owner, $user);
+
+        $assignedCompanyIds = CompanyMembership::query()
+            ->where('user_id', $user->id)
+            ->whereNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->pluck('company_id')
+            ->all();
+
+        $ownerManagedCompanyIds = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->all();
+
+        $excludedCompanyIds = array_values(array_unique([
+            ...$assignedCompanyIds,
+            ...$ownerManagedCompanyIds,
+        ]));
+
+        $companyOptions = array_values(array_filter(
+            $this->eligibleCompanyOptions($owner),
+            fn (array $row): bool => ! in_array($row['id'], $excludedCompanyIds, true),
+        ));
+
+        return Inertia::render('owner/users/assign-company', [
+            'targetUser' => $workspace['user'],
+            'assignedCompanies' => $workspace['memberships'],
+            'companyOptions' => $companyOptions,
+            'customerRoles' => $this->provisioning->assignableCustomerRoles(),
+            'links' => [
+                'back' => route('owner.users.manage', ['user' => $user]),
+                'index' => route('owner.users.all'),
+                'store' => route('owner.users.assign-company.store', ['user' => $user]),
+            ],
+        ]);
+    }
+
+    public function storeCompanyAssignment(Request $request, User $user): RedirectResponse
+    {
+        $owner = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($owner);
+        $this->userManagement->assertOwnerCanManageUser($owner, $user);
+
+        $validated = $request->validate([
+            'companies' => ['required', 'array', 'min:1'],
+            'companies.*.company_id' => ['required', 'uuid'],
+            'companies.*.assignments' => ['required', 'array', 'min:1'],
+            'companies.*.assignments.*.branch_id' => ['required', 'uuid'],
+            'companies.*.assignments.*.role_id' => ['required', 'uuid'],
+        ]);
+
+        try {
+            $result = $this->provisioning->assignCompaniesToExistingUser(
+                $owner,
+                $user,
+                $validated['companies'],
+                'Owner company assignment',
+            );
+        } catch (CompanyDomainException|InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['companies' => $e->getMessage()]);
+        }
+
+        $message = $result['messages'] !== [] ? implode(' ', $result['messages']) : 'Company access assigned.';
+
+        return redirect()
+            ->route('owner.users.manage', ['user' => $user])
+            ->with('success', $message);
     }
 
     public function updateProfile(Request $request, User $user): RedirectResponse
@@ -138,17 +217,29 @@ class OwnerGlobalUsersController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'remark' => ['required', 'string', 'max:2000'],
+            'password' => ['nullable', 'required_with:password_confirmation', 'string', 'confirmed', Password::defaults()],
+            'password_confirmation' => ['nullable', 'required_with:password', 'string'],
         ]);
 
+        $password = isset($validated['password']) && is_string($validated['password']) && $validated['password'] !== ''
+            ? $validated['password']
+            : null;
+
         try {
-            $this->userManagement->updateProfile($owner, $user, $validated['name'], $validated['remark']);
+            $this->userManagement->updateProfile(
+                $owner,
+                $user,
+                $validated['name'],
+                $validated['remark'],
+                $password,
+            );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['remark' => $e->getMessage()]);
         }
 
         return redirect()
             ->route('owner.users.manage', ['user' => $user])
-            ->with('success', 'User profile updated.');
+            ->with('success', $password !== null ? 'User profile and password updated.' : 'User profile updated.');
     }
 
     public function deactivateAccount(Request $request, User $user): RedirectResponse
@@ -211,10 +302,12 @@ class OwnerGlobalUsersController extends Controller
     public function storeGlobal(Request $request): RedirectResponse
     {
         $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
 
         $validated = $request->validate([
-            'name' => ['nullable', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'companies' => ['required', 'array', 'min:1'],
             'companies.*.company_id' => ['required', 'uuid'],
             'companies.*.assignments' => ['required', 'array', 'min:1'],
@@ -226,11 +319,12 @@ class OwnerGlobalUsersController extends Controller
             $result = $this->provisioning->provision(
                 $user,
                 $validated['email'],
-                $validated['name'] ?? null,
+                $validated['name'],
                 $validated['companies'],
                 'Owner user access grant',
+                $validated['password'],
             );
-        } catch (InvitationException|CompanyDomainException|InvalidArgumentException $e) {
+        } catch (CompanyDomainException|InvalidArgumentException $e) {
             throw ValidationException::withMessages(['email' => $e->getMessage()]);
         }
 
