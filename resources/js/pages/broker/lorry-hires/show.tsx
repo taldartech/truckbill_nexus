@@ -675,7 +675,7 @@ export default function LorryHireShow({
                                                             </tr>
                                                         ),
                                                     )}
-                                                </tbody>    
+                                                </tbody>
                                             </table>
                                         </div>
                                         {lorryHire.custom_amounts_total ? (
