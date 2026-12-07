@@ -446,7 +446,6 @@ test.describe
         await expect(ownerPage).toHaveURL(/\/subscription\/checkout\//, {
             timeout: 15_000,
         });
-        await ownerPage;
         test.skip(
             true,
             'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
@@ -646,7 +645,6 @@ test.describe
         await expect(ownerPage).toHaveURL(/\/subscription\/checkout\//, {
             timeout: 15_000,
         });
-        await ownerPage;
         test.skip(
             true,
             'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
