@@ -56,6 +56,11 @@ test('vehicle operating cost reconciles authoritative sources without double cou
 
     app(CompanyAccessService::class)->activateContext($owner, $company, $branch);
 
+    $businessDate = CarbonImmutable::parse(tripCompanyToday($ctx), tripCompanyTimezone($company));
+    $periodFrom = $businessDate->subDays(6);
+    $periodTo = $businessDate->addDays(25);
+    $periodEndReadingAt = $businessDate->setTime(18, 0);
+
     // Seed period start odometer before operational activity.
     app(VehicleOdometerService::class)->recordReading(
         company: $company,
@@ -64,7 +69,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         actor: $owner,
         odometerKm: '100000.0',
         eventType: 'manual',
-        recordedAt: CarbonImmutable::parse('2026-12-01 08:00:00'),
+        recordedAt: $periodFrom->setTime(8, 0),
         remark: 'Period start baseline',
     );
 
@@ -72,6 +77,8 @@ test('vehicle operating cost reconciles authoritative sources without double cou
     $trip = app(TripService::class)->dispatch($pendingTrip, $ctx['member'], [
         'starting_odometer' => '100000',
     ]);
+    $trip->loadMissing('lorryReceipt');
+    $expenseDate = $trip->lorryReceipt?->lr_date?->toDateString() ?? $businessDate->toDateString();
 
     $fuel = OwnerCatalogueItem::factory()->create([
         'owner_user_id' => $owner->id,
@@ -91,7 +98,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
     $expenses = app(TripExpenseService::class);
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuel->id,
-        'expense_date' => '2026-12-05',
+        'expense_date' => $expenseDate,
         'is_diesel' => true,
         'diesel_litres' => '100',
         'diesel_rate_per_litre' => '100',
@@ -99,7 +106,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
     ]);
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fastag->id,
-        'expense_date' => '2026-12-05',
+        'expense_date' => $expenseDate,
         'amount' => '2000',
     ]);
 
@@ -110,9 +117,9 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         'vehicle_id' => $vehicle->id,
         'workflow_mode' => 'quick',
         'complete_immediately' => true,
-        'reported_date' => '2026-12-05',
-        'maintenance_date' => '2026-12-05',
-        'completed_date' => '2026-12-05',
+        'reported_date' => $expenseDate,
+        'maintenance_date' => $expenseDate,
+        'completed_date' => $expenseDate,
         'odometer_km' => '100050',
         'closing_odometer_km' => '100050',
         'work_description' => 'Roadside clutch adjustment attributed to trip',
@@ -158,9 +165,9 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         'vehicle_id' => $vehicle->id,
         'vehicle_document_type_id' => $fitness->id,
         'document_number' => 'FIT-2026-1',
-        'issue_date' => '2026-12-05',
-        'effective_date' => '2026-12-05',
-        'expiry_date' => '2027-12-05',
+        'issue_date' => $expenseDate,
+        'effective_date' => $expenseDate,
+        'expiry_date' => CarbonImmutable::parse($expenseDate)->addYear()->toDateString(),
         'document_amount' => '1500.00',
         'paid_amount' => '0.00',
         'payment_status' => 'unpaid',
@@ -177,7 +184,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         actor: $owner,
         odometerKm: '101000.0',
         eventType: 'manual',
-        recordedAt: CarbonImmutable::parse('2026-12-10 18:00:00'),
+        recordedAt: $periodEndReadingAt,
         remark: 'Period end reading',
     );
 
@@ -187,8 +194,8 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         $branch,
         'vehicle_costs',
         [
-            'date_from' => '2026-12-01',
-            'date_to' => '2026-12-31',
+            'date_from' => $periodFrom->toDateString(),
+            'date_to' => $periodTo->toDateString(),
             'vehicle_id' => $vehicle->id,
         ],
         25,
