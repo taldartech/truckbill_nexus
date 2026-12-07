@@ -2,7 +2,7 @@
 
 **Initial HEAD (this pass):** `d1f3d5a5`  
 **Last updated:** 2026-12-08  
-**CI #212 local recovery HEAD:** `a0d591f21a219465a7f15272195815c905051009`  
+**CI #212 local recovery HEAD:** `d1460452e495dc1de6d30d6d2e4c7137dd7a5781`  
 **Assignment:** Commercial subscription configurability, navigation/branding polish, legacy print parity, multi-DB/browser certification, plus CI #212 Support/invoice recovery
 
 Classification: **Implemented and Verified** | **Implemented but Unverified** | **Partially Implemented** | **Missing** | **External Dependency** | **Product Owner Decision Required**

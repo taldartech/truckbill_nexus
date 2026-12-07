@@ -5,7 +5,7 @@
 **Date opened:** 8 December 2026  
 **Status:** Local corrective verification complete (awaiting remote Actions after PO push)
 
-**Final local HEAD:** `a0d591f21a219465a7f15272195815c905051009`
+**Final local HEAD:** `d1460452e495dc1de6d30d6d2e4c7137dd7a5781`
 
 **composer ci:preflight:** exit 0 (Pint, Larastan 0, Wayfinder, vp check, tsc/build, unit, no-db, focused certification parallel)
 
