@@ -31,6 +31,7 @@ class DatabaseSeeder extends Seeder
             TdsReferenceRulesSeeder::class,
             SubscriptionCatalogueSeeder::class,
             CommunicationFoundationSeeder::class,
+            SupportCategorySeeder::class,
             InternalSuperAdminSeeder::class,
         ]);
     }

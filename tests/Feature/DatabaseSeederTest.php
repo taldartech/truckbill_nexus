@@ -34,6 +34,9 @@ function expectedAdminPermissionCodes(): array
         PermissionCodes::PLATFORM_EXPORT,
         PermissionCodes::PLATFORM_MANAGE_SETTINGS,
         PermissionCodes::PLATFORM_VIEW_FREIGHT,
+        PermissionCodes::SUPPORT_VIEW,
+        PermissionCodes::SUPPORT_CREATE,
+        PermissionCodes::SUPPORT_REPLY,
     ];
 }
 
@@ -88,8 +91,21 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
         expect(Str::isUuid((string) $pivot->id))->toBeTrue();
     }
 
+    $defaultInternalSlugs = Role::query()
+        ->where('domain', PermissionDomain::Internal->value)
+        ->where('is_default', true)
+        ->orderBy('slug')
+        ->pluck('slug')
+        ->all();
+
     expect(Role::query()->where('domain', PermissionDomain::Customer->value)->where('is_default', true)->count())->toBe(5)
-        ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(3)
+        ->and($defaultInternalSlugs)->toEqual([
+            'internal.admin',
+            'internal.sales_executive',
+            'internal.support_admin',
+            'internal.support_executive',
+            'internal.support_manager',
+        ])
         ->and(Permission::query()->where('code', PermissionCodes::PLATFORM_DELETE)->exists())->toBeTrue();
 
     foreach (PermissionCodes::customerPhase4Catalogue() as $code) {
@@ -105,21 +121,29 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
         PermissionCodes::PLATFORM_CREATE,
         PermissionCodes::PLATFORM_PRINT,
         PermissionCodes::PLATFORM_VIEW_FREIGHT,
+        PermissionCodes::SUPPORT_VIEW,
+        PermissionCodes::SUPPORT_CREATE,
+        PermissionCodes::SUPPORT_REPLY,
     ]);
 
     expect(rolePermissionCodes('customer.viewer'))->toEqualCanonicalizing([
         PermissionCodes::PLATFORM_VIEW,
         PermissionCodes::PLATFORM_PRINT,
         PermissionCodes::PLATFORM_VIEW_FREIGHT,
+        PermissionCodes::SUPPORT_VIEW,
     ]);
 
     expect(rolePermissionCodes('customer.operator_no_freight'))->toEqualCanonicalizing([
         PermissionCodes::PLATFORM_VIEW,
         PermissionCodes::PLATFORM_CREATE,
         PermissionCodes::PLATFORM_PRINT,
+        PermissionCodes::SUPPORT_VIEW,
+        PermissionCodes::SUPPORT_CREATE,
+        PermissionCodes::SUPPORT_REPLY,
     ])->and(rolePermissionCodes('customer.viewer_no_freight'))->toEqualCanonicalizing([
         PermissionCodes::PLATFORM_VIEW,
         PermissionCodes::PLATFORM_PRINT,
+        PermissionCodes::SUPPORT_VIEW,
     ]);
 
     foreach (Role::query()->where('domain', PermissionDomain::Customer->value)->pluck('id') as $roleId) {
@@ -200,6 +224,7 @@ test('default database seeder execution order is documented by class list', func
         'TdsReferenceRulesSeeder::class',
         'SubscriptionCatalogueSeeder::class',
         'CommunicationFoundationSeeder::class',
+        'SupportCategorySeeder::class',
         'InternalSuperAdminSeeder::class',
     ];
 
@@ -234,6 +259,7 @@ test('production seeder inventory remains explicit and demo stays separate', fun
         'PaymentModeSeeder.php',
         'RbacSeeder.php',
         'SubscriptionCatalogueSeeder.php',
+        'SupportCategorySeeder.php',
         'TdsReferenceRulesSeeder.php',
     ])->and(File::exists(database_path('seeders/LocalDemoUserSeeder.php')))->toBeFalse()
         ->and(File::exists(database_path('seeders/DemoDatabaseSeeder.php')))->toBeFalse();
