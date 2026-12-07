@@ -112,11 +112,16 @@ function grantBranchAdminPermissions(User $actor, Company $company, Branch $bran
     );
 }
 
+/**
+ * @param  list<string>  $modules
+ * @param  list<string>  $addonCodes
+ */
 function createIsolatedCompany(
     User $owner,
     string $name,
     array $modules,
     bool $withAccountingAddon = false,
+    array $addonCodes = [],
 ): array {
     $workspace = app(CompanyWorkspaceService::class);
     $company = $workspace->createCompany($owner, $name);
@@ -128,7 +133,13 @@ function createIsolatedCompany(
     CompanySubscriptionTrial::query()->where('company_id', $company->id)->delete();
     CompanyCapabilityResolver::invalidate($company);
 
-    if ($modules !== [] || $withAccountingAddon) {
+    $codes = $addonCodes;
+    if ($withAccountingAddon) {
+        $codes[] = 'accounting';
+    }
+    $codes = array_values(array_unique($codes));
+
+    if ($modules !== [] || $codes !== []) {
         $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
         $planIds = [];
         foreach ($modules as $module) {
@@ -141,14 +152,14 @@ function createIsolatedCompany(
             $planIds[] = $plan->id;
         }
 
-        $addonIds = $withAccountingAddon
-            ? SubscriptionAddon::query()
+        $addonIds = [];
+        foreach ($codes as $code) {
+            $addonIds[] = SubscriptionAddon::query()
                 ->where('catalogue_version_id', $catalogue->id)
-                ->where('code', 'accounting')
+                ->where('code', $code)
                 ->where('is_active', true)
-                ->pluck('id')
-                ->all()
-            : [];
+                ->value('id') ?? throw new RuntimeException("Missing subscription add-on [{$code}].");
+        }
 
         test()->actingAs($owner);
         $renewalDate = app(SubscriptionClock::class)->now()->addYear();
@@ -227,7 +238,8 @@ test('broker-only company allows market vehicles only, blocks ownfleet and partl
         ->assertInertia(function ($page) {
             $nav = $page->toArray()['props']['workspace']['navigation'];
 
-            expect($nav['broker_lorry_hires'])->toBeTrue()
+            // Broker Micro without Lorry Hire / Voucher hides hire navigation.
+            expect($nav['broker_lorry_hires'])->toBeFalse()
                 ->and($nav['bilty_register'])->toBeTrue()
                 ->and($nav['masters_drivers'])->toBeTrue()
                 ->and($nav['ownfleet_vehicle_drivers'])->toBeFalse()
@@ -235,6 +247,17 @@ test('broker-only company allows market vehicles only, blocks ownfleet and partl
                 ->and($nav['masters_truck_types'])->toBeFalse()
                 ->and($nav['partload_challans'])->toBeFalse()
                 ->and($nav['partload_pending_loading'])->toBeFalse();
+        });
+
+    $entitled = tripWorkspace([SubscriptionModule::Broker->value], ['lorry_hire_voucher']);
+    tripActivate($entitled['company'], $entitled['branch']);
+    tripGrant('customer.admin', PermissionCodes::BROKER_LORRY_HIRE_VIEW);
+    asBranchHttp($entitled['member'], $entitled['company'], $entitled['branch']);
+    $this->get(route('branch.dashboard'))
+        ->assertOk()
+        ->assertInertia(function ($page) {
+            $nav = $page->toArray()['props']['workspace']['navigation'];
+            expect($nav['broker_lorry_hires'])->toBeTrue();
         });
 
     // Forged Own vehicle POST + JSON Quick Create + Domain Service must reject.
@@ -348,7 +371,12 @@ test('ownfleet-only company enforces own vehicles only, blocks broker/partload, 
 
 test('partload-only company enables partload operations and blocks unrestricted broker and ownfleet workflows', function () {
     $owner = User::factory()->customer()->create(['password' => Hash::make('owner-secret')]);
-    $pl = createIsolatedCompany($owner, 'Partload Only Co', [SubscriptionModule::Partload->value]);
+    $pl = createIsolatedCompany(
+        $owner,
+        'Partload Only Co',
+        [SubscriptionModule::Partload->value],
+        addonCodes: ['challan_main_challan', 'inward_dr'],
+    );
 
     asBranchHttp($owner, $pl['company'], $pl['branch']);
     $this->get(route('branch.partload.pending-loading.index'))->assertOk();
@@ -435,16 +463,39 @@ test('partload-only company enables partload operations and blocks unrestricted 
 
 test('combined and full-suite subscriptions unlock exact combined module capabilities', function () {
     $owner = User::factory()->customer()->create(['password' => Hash::make('owner-secret')]);
-    $combo = createIsolatedCompany($owner, 'Combo Co', [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value]);
-    $all = createIsolatedCompany($owner, 'All Modules Co', [
+    $comboBase = createIsolatedCompany($owner, 'Combo Base Co', [
         SubscriptionModule::Broker->value,
         SubscriptionModule::OwnFleet->value,
-        SubscriptionModule::Partload->value,
-    ], withAccountingAddon: true);
+    ]);
+    $combo = createIsolatedCompany(
+        $owner,
+        'Combo Co',
+        [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+        addonCodes: ['lorry_hire_voucher', 'invoice'],
+    );
+    $all = createIsolatedCompany(
+        $owner,
+        'All Modules Co',
+        [
+            SubscriptionModule::Broker->value,
+            SubscriptionModule::OwnFleet->value,
+            SubscriptionModule::Partload->value,
+        ],
+        withAccountingAddon: true,
+        addonCodes: ['lorry_hire_voucher', 'invoice', 'challan_main_challan', 'inward_dr'],
+    );
 
     $resolver = app(CompanyCapabilityResolver::class);
+    expect($resolver->allowedVehicleOwnerships($comboBase['company']))->toHaveCount(2)
+        ->and($resolver->allowsMutate($comboBase['company'], CompanyCapabilities::BROKER_LORRY_HIRE))->toBeFalse()
+        ->and($resolver->allowsMutate($comboBase['company'], CompanyCapabilities::BROKER_INVOICES))->toBeFalse()
+        ->and($resolver->allowsMutate($comboBase['company'], CompanyCapabilities::OWNFLEET_INVOICES))->toBeTrue()
+        ->and($resolver->allowsMutate($comboBase['company'], CompanyCapabilities::OWNFLEET_VEHICLE_DRIVERS))->toBeTrue()
+        ->and($resolver->allowsMutate($comboBase['company'], CompanyCapabilities::PARTLOAD_CHALLANS))->toBeFalse();
+
     expect($resolver->allowedVehicleOwnerships($combo['company']))->toHaveCount(2)
         ->and($resolver->allowsMutate($combo['company'], CompanyCapabilities::BROKER_LORRY_HIRE))->toBeTrue()
+        ->and($resolver->allowsMutate($combo['company'], CompanyCapabilities::BROKER_INVOICES))->toBeTrue()
         ->and($resolver->allowsMutate($combo['company'], CompanyCapabilities::OWNFLEET_VEHICLE_DRIVERS))->toBeTrue()
         ->and($resolver->allowsMutate($combo['company'], CompanyCapabilities::PARTLOAD_CHALLANS))->toBeFalse();
 
@@ -527,19 +578,37 @@ test('first-company 15-day trial works only for first company, while expired and
 
 test('multi-company switching isolates capabilities per company and activation immediately clears capability cache', function () {
     $owner = User::factory()->customer()->create(['password' => Hash::make('owner-secret')]);
+    // Company A: Broker Micro without optional hire/invoice add-ons.
     $brokerCo = createIsolatedCompany($owner, 'Company A Broker', [SubscriptionModule::Broker->value]);
-    $ownFleetCo = createIsolatedCompany($owner, 'Company B OwnFleet', [SubscriptionModule::OwnFleet->value]);
-    $allCo = createIsolatedCompany($owner, 'Company C Full', [
-        SubscriptionModule::Broker->value,
-        SubscriptionModule::OwnFleet->value,
-        SubscriptionModule::Partload->value,
-    ]);
+    // Company B: Broker with hire + invoice (contrasts with Micro).
+    $brokerEntitled = createIsolatedCompany(
+        $owner,
+        'Company B Broker Entitled',
+        [SubscriptionModule::Broker->value],
+        addonCodes: ['lorry_hire_voucher', 'invoice'],
+    );
+    $ownFleetCo = createIsolatedCompany($owner, 'Company C OwnFleet', [SubscriptionModule::OwnFleet->value]);
+    $allCo = createIsolatedCompany(
+        $owner,
+        'Company D Full',
+        [
+            SubscriptionModule::Broker->value,
+            SubscriptionModule::OwnFleet->value,
+            SubscriptionModule::Partload->value,
+        ],
+        addonCodes: ['lorry_hire_voucher', 'invoice', 'challan_main_challan', 'inward_dr'],
+    );
 
     // Switching companies on same Owner changes allowed capabilities cleanly without stale cache.
     asBranchHttp($owner, $brokerCo['company'], $brokerCo['branch']);
     $this->get(route('branch.vehicle-drivers.index'))->assertForbidden();
     asBranchHttp($owner, $brokerCo['company'], $brokerCo['branch']);
+    $this->get(route('branch.broker.lorry-hires.index'))->assertForbidden();
+
+    asBranchHttp($owner, $brokerEntitled['company'], $brokerEntitled['branch']);
     $this->get(route('branch.broker.lorry-hires.index'))->assertOk();
+    asBranchHttp($owner, $brokerEntitled['company'], $brokerEntitled['branch']);
+    $this->get(route('branch.vehicle-drivers.index'))->assertForbidden();
 
     asBranchHttp($owner, $ownFleetCo['company'], $ownFleetCo['branch']);
     $this->get(route('branch.vehicle-drivers.index'))->assertOk();
