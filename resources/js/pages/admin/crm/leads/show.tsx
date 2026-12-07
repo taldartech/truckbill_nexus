@@ -21,7 +21,6 @@ import {
     LeadStatusDialog,
     leadStatusLabel,
 } from '@/components/admin/crm-lead-dialogs';
-import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
 import {
     DetailItem,
     PortalErrorList,
@@ -38,9 +37,51 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatDisplayDateSmart } from '@/lib/dates';
 import { useClipboard } from '@/hooks/use-clipboard';
 
 type AssignableUser = { id: number; name: string; email: string };
+
+type OwnerWorkspaceCompany = {
+    id: string;
+    name: string;
+    gstin: string | null;
+    pan: string | null;
+    is_active: boolean;
+    is_converted_from_lead: boolean;
+    admin_company_url: string;
+    direct_payment_url: string | null;
+    lifecycle_status: string;
+    trial_ends_at: string | null;
+    paid_through_date: string | null;
+    plan_summary: string | null;
+    renewal_date: string | null;
+    active_subscription: {
+        id: string;
+        status: string;
+        tenure: string;
+        activated_at: string | null;
+        common_renewal_date: string | null;
+        items: {
+            item_type: string;
+            module: string | null;
+            code: string | null;
+            name: string;
+            quantity: number;
+        }[];
+    } | null;
+    recent_subscriptions: {
+        id: string;
+        status: string;
+        tenure: string;
+        plan_summary: string | null;
+        common_renewal_date: string | null;
+    }[];
+    entitlements: {
+        active_modules: string[];
+        mutations_allowed: boolean;
+    };
+};
 
 type OnboardingSummary = {
     status: string;
@@ -105,6 +146,32 @@ type Props = {
     can_invite?: boolean;
     can_record_direct_payment?: boolean;
     onboarding: OnboardingSummary;
+    owner_workspace: {
+        owner: { id: number; name: string; email: string } | null;
+        companies: OwnerWorkspaceCompany[];
+        has_workspace: boolean;
+    };
+    billing_summary: {
+        payments: {
+            id: string;
+            company_name: string | null;
+            payment_date: string;
+            payment_mode: string;
+            amount_received: string;
+            verification_status: string;
+            show_url: string;
+        }[];
+        invoices: {
+            id: string;
+            company_name: string | null;
+            status: string;
+            invoice_number: string | null;
+            amount: string;
+            currency: string;
+            invoice_date: string | null;
+            show_url: string;
+        }[];
+    };
     urls: {
         index: string;
         transition: string;
@@ -206,6 +273,8 @@ export default function CrmLeadShow({
     can_delete = false,
     can_record_direct_payment = false,
     onboarding,
+    owner_workspace,
+    billing_summary,
     urls,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -242,12 +311,6 @@ export default function CrmLeadShow({
     const [copiedAcceptUrl, setCopiedAcceptUrl] = useState(false);
 
     const acceptUrl = flash?.onboarding_accept_url ?? null;
-
-    const overdueFollowUps = follow_ups.filter(
-        (followUp) => followUp.is_overdue && !followUp.completed_at,
-    ).length;
-
-    const [tab, setTab] = useState('overview');
 
     const workflowSteps = useMemo(
         () => buildLeadWorkflowSteps(lead.status),
@@ -358,775 +421,1021 @@ export default function CrmLeadShow({
                     compact
                 />
 
-                <DetailTabs
-                    aria-label="Lead detail sections"
-                    activeId={tab}
-                    onChange={setTab}
-                    compact
-                    tabs={[
-                        { id: 'overview', label: 'Overview' },
-                        {
-                            id: 'follow-ups',
-                            label: 'Follow-ups',
-                            count: follow_ups.length,
-                            tone: overdueFollowUps > 0 ? 'warning' : undefined,
-                        },
-                        {
-                            id: 'assignment',
-                            label: 'Assignment',
-                        },
-                        {
-                            id: 'notes-activity',
-                            label: 'Notes & activity',
-                            count: activities.length,
-                        },
-                        {
-                            id: 'onboarding',
-                            label: 'Onboarding',
-                            tone:
-                                canSendInvite ||
-                                onboarding.can_resend ||
-                                onboarding.can_revoke
-                                    ? 'warning'
-                                    : undefined,
-                        },
-                    ]}
-                >
-                    <DetailTabPanel id="overview" activeId={tab} compact>
-                        <FormSection
-                            title="Contact details"
-                            columns={3}
-                            compact
-                        >
-                            <dl className="contents">
+                <div className="space-y-3">
+                    <FormSection
+                        title="Lead information"
+                        description="Prospect intake, attribution, and CRM status."
+                        columns={3}
+                        compact
+                    >
+                        <dl className="contents">
+                            <DetailItem
+                                compact
+                                label="Email"
+                                value={lead.email ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Mobile"
+                                value={lead.mobile ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Company"
+                                value={lead.company_name ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="State"
+                                value={lead.state ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="City"
+                                value={lead.city ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Assignee"
+                                value={
+                                    lead.assignee
+                                        ? lead.assignee.email
+                                        : 'Unassigned'
+                                }
+                            />
+                            {lead.remarks ? (
                                 <DetailItem
                                     compact
-                                    label="Email"
-                                    value={lead.email ?? '—'}
+                                    className="sm:col-span-2 lg:col-span-3"
+                                    label="Remarks"
+                                    value={lead.remarks}
                                 />
+                            ) : null}
+                            {lead.converted_company ? (
                                 <DetailItem
                                     compact
-                                    label="Mobile"
-                                    value={lead.mobile ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Company"
-                                    value={lead.company_name ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="State"
-                                    value={lead.state ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="City"
-                                    value={lead.city ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Assignee"
+                                    className="sm:col-span-2 lg:col-span-3"
+                                    label="Converted company"
                                     value={
-                                        lead.assignee
-                                            ? lead.assignee.email
-                                            : 'Unassigned'
+                                        <span className="font-medium">
+                                            {lead.converted_company.name}
+                                        </span>
                                     }
                                 />
-                                {lead.remarks ? (
-                                    <DetailItem
-                                        compact
-                                        className="sm:col-span-2 lg:col-span-3"
-                                        label="Remarks"
-                                        value={lead.remarks}
-                                    />
-                                ) : null}
-                                {lead.converted_company ? (
-                                    <DetailItem
-                                        compact
-                                        className="sm:col-span-2 lg:col-span-3"
-                                        label="Converted company"
-                                        value={
-                                            <span className="font-medium">
-                                                {lead.converted_company.name}
-                                            </span>
-                                        }
-                                    />
-                                ) : null}
-                            </dl>
-                        </FormSection>
+                            ) : null}
+                        </dl>
+                    </FormSection>
 
-                        {hasCampaignAttribution(lead) ||
-                        lead.allowed_transitions.length > 0 ? (
-                            <div className="grid items-start gap-3 lg:grid-cols-12">
-                                {hasCampaignAttribution(lead) ? (
+                    {hasCampaignAttribution(lead) ||
+                    lead.allowed_transitions.length > 0 ? (
+                        <div className="grid items-start gap-3 lg:grid-cols-12">
+                            {hasCampaignAttribution(lead) ? (
+                                <FormSection
+                                    title="Campaign attribution"
+                                    description="Values captured at lead intake."
+                                    columns={
+                                        lead.allowed_transitions.length > 0
+                                            ? 2
+                                            : 3
+                                    }
+                                    compact
+                                    className={
+                                        lead.allowed_transitions.length > 0
+                                            ? 'lg:col-span-5'
+                                            : 'lg:col-span-12'
+                                    }
+                                >
+                                    <dl className="contents">
+                                        {lead.source_channel ? (
+                                            <DetailItem
+                                                compact
+                                                label="Source channel"
+                                                value={lead.source_channel}
+                                            />
+                                        ) : null}
+                                        {lead.utm_source ? (
+                                            <DetailItem
+                                                compact
+                                                label="UTM source"
+                                                value={lead.utm_source}
+                                            />
+                                        ) : null}
+                                        {lead.utm_medium ? (
+                                            <DetailItem
+                                                compact
+                                                label="UTM medium"
+                                                value={lead.utm_medium}
+                                            />
+                                        ) : null}
+                                        {lead.utm_campaign ? (
+                                            <DetailItem
+                                                compact
+                                                label="UTM campaign"
+                                                value={lead.utm_campaign}
+                                            />
+                                        ) : null}
+                                        {lead.landing_url ? (
+                                            <DetailItem
+                                                compact
+                                                className="sm:col-span-2"
+                                                label="Landing URL"
+                                                value={
+                                                    <a
+                                                        href={lead.landing_url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="break-all text-[var(--brand-blue)] underline-offset-4 hover:underline"
+                                                    >
+                                                        {lead.landing_url}
+                                                    </a>
+                                                }
+                                            />
+                                        ) : null}
+                                        {lead.referrer ? (
+                                            <DetailItem
+                                                compact
+                                                className="sm:col-span-2"
+                                                label="Referrer"
+                                                value={lead.referrer}
+                                            />
+                                        ) : null}
+                                    </dl>
+                                </FormSection>
+                            ) : null}
+
+                            {lead.allowed_transitions.length > 0 ? (
+                                <form
+                                    className={
+                                        hasCampaignAttribution(lead)
+                                            ? 'space-y-0 lg:col-span-7'
+                                            : 'space-y-0 lg:col-span-12'
+                                    }
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        setStatusDialogOpen(true);
+                                    }}
+                                >
                                     <FormSection
-                                        title="Campaign attribution"
-                                        description="Values captured at lead intake."
-                                        columns={
-                                            lead.allowed_transitions.length > 0
-                                                ? 2
-                                                : 3
-                                        }
+                                        title="Update status"
+                                        description="Disqualified and Lost require a remark."
+                                        columns={1}
                                         compact
-                                        className={
-                                            lead.allowed_transitions.length > 0
-                                                ? 'lg:col-span-5'
-                                                : 'lg:col-span-12'
-                                        }
                                     >
-                                        <dl className="contents">
-                                            {lead.source_channel ? (
-                                                <DetailItem
-                                                    compact
-                                                    label="Source channel"
-                                                    value={lead.source_channel}
-                                                />
-                                            ) : null}
-                                            {lead.utm_source ? (
-                                                <DetailItem
-                                                    compact
-                                                    label="UTM source"
-                                                    value={lead.utm_source}
-                                                />
-                                            ) : null}
-                                            {lead.utm_medium ? (
-                                                <DetailItem
-                                                    compact
-                                                    label="UTM medium"
-                                                    value={lead.utm_medium}
-                                                />
-                                            ) : null}
-                                            {lead.utm_campaign ? (
-                                                <DetailItem
-                                                    compact
-                                                    label="UTM campaign"
-                                                    value={lead.utm_campaign}
-                                                />
-                                            ) : null}
-                                            {lead.landing_url ? (
-                                                <DetailItem
-                                                    compact
-                                                    className="sm:col-span-2"
-                                                    label="Landing URL"
-                                                    value={
-                                                        <a
-                                                            href={
-                                                                lead.landing_url
-                                                            }
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="break-all text-[var(--brand-blue)] underline-offset-4 hover:underline"
-                                                        >
-                                                            {lead.landing_url}
-                                                        </a>
+                                        <div className="grid items-end gap-2.5 sm:grid-cols-[170px_minmax(0,1fr)_auto]">
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor="status"
+                                                    className="text-xs"
+                                                >
+                                                    New status
+                                                </Label>
+                                                <select
+                                                    id="status"
+                                                    name="status"
+                                                    required
+                                                    className={selectClass}
+                                                    value={selectedStatus}
+                                                    onChange={(event) =>
+                                                        setNextStatus(
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                >
+                                                    {lead.allowed_transitions.map(
+                                                        (status) => (
+                                                            <option
+                                                                key={status}
+                                                                value={status}
+                                                            >
+                                                                {leadStatusLabel(
+                                                                    status,
+                                                                )}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor="transition-remark"
+                                                    className="text-xs"
+                                                >
+                                                    Remark
+                                                </Label>
+                                                <Input
+                                                    id="transition-remark"
+                                                    name="remark"
+                                                    className="h-8 text-xs"
+                                                    placeholder="Required for Disqualified/Lost"
+                                                    value={transitionRemark}
+                                                    onChange={(event) =>
+                                                        setTransitionRemark(
+                                                            event.target.value,
+                                                        )
                                                     }
                                                 />
-                                            ) : null}
-                                            {lead.referrer ? (
-                                                <DetailItem
-                                                    compact
-                                                    className="sm:col-span-2"
-                                                    label="Referrer"
-                                                    value={lead.referrer}
-                                                />
-                                            ) : null}
-                                        </dl>
-                                    </FormSection>
-                                ) : null}
-
-                                {lead.allowed_transitions.length > 0 ? (
-                                    <form
-                                        className={
-                                            hasCampaignAttribution(lead)
-                                                ? 'space-y-0 lg:col-span-7'
-                                                : 'space-y-0 lg:col-span-12'
-                                        }
-                                        onSubmit={(event) => {
-                                            event.preventDefault();
-                                            setStatusDialogOpen(true);
-                                        }}
-                                    >
-                                        <FormSection
-                                            title="Update status"
-                                            description="Disqualified and Lost require a remark."
-                                            columns={1}
-                                            compact
-                                        >
-                                            <div className="grid items-end gap-2.5 sm:grid-cols-[170px_minmax(0,1fr)_auto]">
-                                                <div className="space-y-1">
-                                                    <Label
-                                                        htmlFor="status"
-                                                        className="text-xs"
-                                                    >
-                                                        New status
-                                                    </Label>
-                                                    <select
-                                                        id="status"
-                                                        name="status"
-                                                        required
-                                                        className={selectClass}
-                                                        value={selectedStatus}
-                                                        onChange={(event) =>
-                                                            setNextStatus(
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                    >
-                                                        {lead.allowed_transitions.map(
-                                                            (status) => (
-                                                                <option
-                                                                    key={status}
-                                                                    value={
-                                                                        status
-                                                                    }
-                                                                >
-                                                                    {leadStatusLabel(
-                                                                        status,
-                                                                    )}
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
-                                                </div>
-                                                <div className="space-y-1">
-                                                    <Label
-                                                        htmlFor="transition-remark"
-                                                        className="text-xs"
-                                                    >
-                                                        Remark
-                                                    </Label>
-                                                    <Input
-                                                        id="transition-remark"
-                                                        name="remark"
-                                                        className="h-8 text-xs"
-                                                        placeholder="Required for Disqualified/Lost"
-                                                        value={transitionRemark}
-                                                        onChange={(event) =>
-                                                            setTransitionRemark(
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                    />
-                                                </div>
-                                                <AppIconAction
-                                                    icon={Save}
-                                                    label="Save status"
-                                                    type="submit"
-                                                    variant="warning"
-                                                    size="sm"
-                                                    className="h-8 gap-1.5 px-3"
-                                                >
-                                                    <span className="text-xs font-medium">
-                                                        Save status
-                                                    </span>
-                                                </AppIconAction>
                                             </div>
-                                        </FormSection>
-                                    </form>
-                                ) : null}
-                            </div>
-                        ) : null}
-                    </DetailTabPanel>
-
-                    <DetailTabPanel id="follow-ups" activeId={tab} compact>
-                        <div className="grid items-start gap-3 lg:grid-cols-12">
-                            <Form
-                                action={urls.follow_up}
-                                method="post"
-                                className="space-y-0 lg:col-span-5"
-                            >
-                                <FormSection
-                                    title="Schedule follow-up"
-                                    description="Schedule the next touchpoint."
-                                    columns={2}
-                                    compact
-                                >
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="due_at"
-                                            className="text-xs"
-                                        >
-                                            Due at
-                                        </Label>
-                                        <Input
-                                            id="due_at"
-                                            type="datetime-local"
-                                            name="due_at"
-                                            className="h-8 text-xs"
-                                            required
-                                        />
-                                    </div>
-                                    {can_assign ? (
-                                        <div className="space-y-1">
-                                            <Label
-                                                htmlFor="followup-assignee"
-                                                className="text-xs"
+                                            <AppIconAction
+                                                icon={Save}
+                                                label="Save status"
+                                                type="submit"
+                                                variant="warning"
+                                                size="sm"
+                                                className="h-8 gap-1.5 px-3"
                                             >
-                                                Assignee
-                                            </Label>
-                                            <select
-                                                id="followup-assignee"
-                                                name="assigned_to_user_id"
-                                                className={selectClass}
-                                                defaultValue={
-                                                    lead.assignee?.id ?? ''
-                                                }
-                                            >
-                                                <option value="">
-                                                    Lead assignee / me
-                                                </option>
-                                                {assignable_users.map(
-                                                    (user) => (
-                                                        <option
-                                                            key={user.id}
-                                                            value={user.id}
-                                                        >
-                                                            {user.name}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </select>
+                                                <span className="text-xs font-medium">
+                                                    Save status
+                                                </span>
+                                            </AppIconAction>
                                         </div>
-                                    ) : null}
-                                    <div className="space-y-1 sm:col-span-2">
-                                        <Label
-                                            htmlFor="followup-notes"
-                                            className="text-xs"
-                                        >
-                                            Notes
-                                        </Label>
-                                        <textarea
-                                            id="followup-notes"
-                                            name="notes"
-                                            rows={2}
-                                            className={textareaClass}
-                                        />
-                                    </div>
-                                    <div className="sm:col-span-2">
-                                        <Button
-                                            type="submit"
-                                            variant="default"
-                                            size="sm"
-                                            className="h-8 text-xs"
-                                        >
-                                            Schedule follow-up
-                                        </Button>
-                                    </div>
-                                </FormSection>
-                            </Form>
-
-                            <FormSection
-                                title="Scheduled follow-ups"
-                                columns={1}
-                                compact
-                                className="lg:col-span-7"
-                            >
-                                <ul className="space-y-2">
-                                    {follow_ups.length === 0 ? (
-                                        <li className="text-xs text-muted-foreground">
-                                            No follow-ups scheduled.
-                                        </li>
-                                    ) : (
-                                        follow_ups.map((followUp) => (
-                                            <li
-                                                key={followUp.id}
-                                                className="rounded-lg border border-border bg-muted/20 p-2.5 text-xs"
-                                            >
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-medium">
-                                                        Due{' '}
-                                                        {followUp.due_at ?? '—'}
-                                                    </span>
-                                                    {followUp.is_overdue ? (
-                                                        <WorkspaceStatusBadge status="overdue" />
-                                                    ) : null}
-                                                </div>
-                                                <p className="mt-0.5 text-muted-foreground">
-                                                    {followUp.assignee ??
-                                                        'Unassigned'}
-                                                    {followUp.notes
-                                                        ? ` · ${followUp.notes}`
-                                                        : ''}
-                                                </p>
-                                                {followUp.completed_at ? (
-                                                    <p className="mt-0.5 text-muted-foreground">
-                                                        Completed{' '}
-                                                        {followUp.completed_at}
-                                                        {followUp.completion_notes
-                                                            ? ` · ${followUp.completion_notes}`
-                                                            : ''}
-                                                    </p>
-                                                ) : followUp.complete_url ? (
-                                                    <Form
-                                                        action={
-                                                            followUp.complete_url
-                                                        }
-                                                        method="post"
-                                                        className="mt-2 flex flex-wrap items-end gap-2"
-                                                    >
-                                                        <div className="w-full min-w-0 flex-1 space-y-1 sm:min-w-[12rem]">
-                                                            <Label
-                                                                htmlFor={`complete-${followUp.id}`}
-                                                                className="text-xs"
-                                                            >
-                                                                Completion
-                                                                remark
-                                                            </Label>
-                                                            <Input
-                                                                id={`complete-${followUp.id}`}
-                                                                name="remark"
-                                                                className="h-8 text-xs"
-                                                            />
-                                                        </div>
-                                                        <AppIconAction
-                                                            icon={Check}
-                                                            label="Complete follow-up"
-                                                            type="submit"
-                                                            variant="default"
-                                                            size="sm"
-                                                        />
-                                                    </Form>
-                                                ) : null}
-                                            </li>
-                                        ))
-                                    )}
-                                </ul>
-                            </FormSection>
+                                    </FormSection>
+                                </form>
+                            ) : null}
                         </div>
-                    </DetailTabPanel>
+                    ) : null}
 
-                    <DetailTabPanel id="assignment" activeId={tab} compact>
-                        {can_assign ? (
-                            <Form
-                                action={urls.assign}
-                                method="post"
-                                className="space-y-0"
-                            >
-                                <FormSection
-                                    title="Assign lead"
-                                    description="Route ownership with a mandatory remark."
-                                    columns={1}
-                                    compact
-                                >
-                                    <div className="grid items-end gap-2.5 sm:grid-cols-[260px_minmax(0,1fr)_auto]">
-                                        <div className="space-y-1">
-                                            <Label
-                                                htmlFor="assigned_to_user_id"
-                                                className="text-xs"
-                                            >
-                                                Assignee
-                                            </Label>
-                                            <select
-                                                id="assigned_to_user_id"
-                                                name="assigned_to_user_id"
-                                                required
-                                                className={selectClass}
-                                                defaultValue={
-                                                    lead.assignee?.id ?? ''
-                                                }
-                                            >
-                                                <option value="" disabled>
-                                                    Select internal user
-                                                </option>
-                                                {assignable_users.map(
-                                                    (user) => (
-                                                        <option
-                                                            key={user.id}
-                                                            value={user.id}
-                                                        >
-                                                            {user.name} (
-                                                            {user.email})
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </select>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <Label
-                                                htmlFor="assign-remark"
-                                                className="text-xs"
-                                            >
-                                                Remark
-                                            </Label>
-                                            <Input
-                                                id="assign-remark"
-                                                name="remark"
-                                                required
-                                                className="h-8 text-xs"
-                                                placeholder="Mandatory handover remark"
-                                            />
-                                        </div>
-                                        <AppIconAction
-                                            icon={UserPlus}
-                                            label="Assign lead"
-                                            type="submit"
-                                            variant="default"
-                                            size="sm"
-                                            className="h-8 gap-1.5 px-3"
-                                        >
-                                            <span className="text-xs font-medium">
-                                                Assign
-                                            </span>
-                                        </AppIconAction>
-                                    </div>
-                                </FormSection>
-                            </Form>
-                        ) : (
-                            <p className="rounded-lg border border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">
-                                Assignment is not available for this lead in its
-                                current status.
-                            </p>
-                        )}
-                    </DetailTabPanel>
-
-                    <DetailTabPanel id="notes-activity" activeId={tab} compact>
+                    {owner_workspace.has_workspace ? null : (
                         <FormSection
-                            title="Notes & activity"
-                            description="Newest first. Notes are visually distinct from system events."
+                            title="Associated owner and company"
+                            description="Customer company workspace is not linked yet."
                             columns={1}
                             compact
                         >
-                            <div className="mb-2.5">
+                            <p className="text-xs text-muted-foreground">
+                                Not yet created. Use onboarding below to invite
+                                the prospect into the customer signup flow, or
+                                continue qualifying this lead.
+                            </p>
+                        </FormSection>
+                    )}
+
+                    {owner_workspace.has_workspace ? (
+                        <FormSection
+                            title="Associated owner and companies"
+                            description="Owner account and each company workspace (subscriptions are per company)."
+                            columns={1}
+                            compact
+                        >
+                            <dl className="mb-3 grid gap-2 rounded-lg border border-border bg-muted/20 p-3 text-xs sm:grid-cols-3">
+                                <DetailItem
+                                    compact
+                                    label="Owner"
+                                    value={
+                                        owner_workspace.owner
+                                            ? `${owner_workspace.owner.name} · ${owner_workspace.owner.email}`
+                                            : '—'
+                                    }
+                                />
+                                <DetailItem
+                                    compact
+                                    label="Companies"
+                                    value={String(
+                                        owner_workspace.companies.length,
+                                    )}
+                                />
+                                <DetailItem
+                                    compact
+                                    label="Converted company"
+                                    value={lead.converted_company?.name ?? '—'}
+                                />
+                            </dl>
+                            <ul className="space-y-3">
+                                {owner_workspace.companies.map((company) => (
+                                    <li
+                                        key={company.id}
+                                        className="rounded-lg border border-border bg-card p-3 text-xs"
+                                    >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <p className="font-medium">
+                                                    {company.name}
+                                                    {company.is_converted_from_lead ? (
+                                                        <span className="ml-2 text-[11px] font-normal text-muted-foreground">
+                                                            (from this lead)
+                                                        </span>
+                                                    ) : null}
+                                                </p>
+                                                <p className="mt-0.5 text-muted-foreground">
+                                                    GSTIN {company.gstin ?? '—'}{' '}
+                                                    · PAN {company.pan ?? '—'}
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <WorkspaceStatusBadge
+                                                    status={
+                                                        company.is_active
+                                                            ? 'active'
+                                                            : 'deactivated'
+                                                    }
+                                                />
+                                                <WorkspaceStatusBadge
+                                                    status={
+                                                        company.lifecycle_status
+                                                    }
+                                                />
+                                                <Button
+                                                    asChild
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 text-xs"
+                                                >
+                                                    <a
+                                                        href={
+                                                            company.admin_company_url
+                                                        }
+                                                    >
+                                                        Company lifecycle
+                                                    </a>
+                                                </Button>
+                                                {company.direct_payment_url ? (
+                                                    <Button
+                                                        asChild
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                    >
+                                                        <a
+                                                            href={
+                                                                company.direct_payment_url
+                                                            }
+                                                        >
+                                                            Record payment
+                                                        </a>
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </FormSection>
+                    ) : null}
+
+                    {owner_workspace.companies.length > 0 ? (
+                        <FormSection
+                            title="Subscription information"
+                            description="Modules, plans, and renewal dates per company."
+                            columns={1}
+                            compact
+                        >
+                            <ul className="space-y-3">
+                                {owner_workspace.companies.map((company) => (
+                                    <li
+                                        key={`sub-${company.id}`}
+                                        className="rounded-lg border border-border bg-muted/15 p-3 text-xs"
+                                    >
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-medium">
+                                                {company.name}
+                                            </span>
+                                            <WorkspaceStatusBadge
+                                                status={
+                                                    company.lifecycle_status
+                                                }
+                                            />
+                                            {company.plan_summary ? (
+                                                <span className="text-muted-foreground">
+                                                    Plan: {company.plan_summary}
+                                                </span>
+                                            ) : null}
+                                            {company.renewal_date ? (
+                                                <span className="text-muted-foreground">
+                                                    Renewal{' '}
+                                                    {formatDisplayDateSmart(
+                                                        company.renewal_date,
+                                                    )}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        {company.entitlements.active_modules
+                                            .length > 0 ? (
+                                            <p className="mt-2 text-muted-foreground">
+                                                Active modules:{' '}
+                                                {company.entitlements.active_modules.join(
+                                                    ', ',
+                                                )}
+                                            </p>
+                                        ) : null}
+                                        {company.active_subscription ? (
+                                            <ul className="mt-2 space-y-1">
+                                                {company.active_subscription.items.map(
+                                                    (item) => (
+                                                        <li
+                                                            key={`${company.id}-${item.code ?? item.name}`}
+                                                        >
+                                                            {item.name}{' '}
+                                                            <span className="text-muted-foreground">
+                                                                (
+                                                                {item.item_type}
+                                                                {item.module
+                                                                    ? ` · ${item.module}`
+                                                                    : ''}
+                                                                )
+                                                            </span>
+                                                        </li>
+                                                    ),
+                                                )}
+                                            </ul>
+                                        ) : (
+                                            <p className="mt-2 text-muted-foreground">
+                                                No active subscription contract
+                                                on file.
+                                            </p>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </FormSection>
+                    ) : null}
+
+                    <FormSection
+                        title="Payment and invoice summary"
+                        description="Direct payments and subscription invoices across linked companies."
+                        columns={1}
+                        compact
+                    >
+                        {can_record_direct_payment && urls.direct_payment ? (
+                            <div className="mb-3">
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="h-8 text-xs"
+                                >
+                                    <a href={urls.direct_payment}>
+                                        Record Payment & Activate Subscription
+                                    </a>
+                                </Button>
+                            </div>
+                        ) : null}
+                        <div className="grid gap-3 lg:grid-cols-2">
+                            <div>
+                                <p className="mb-2 text-xs font-medium">
+                                    Recent direct payments
+                                </p>
+                                {billing_summary.payments.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        No direct payments recorded.
+                                    </p>
+                                ) : (
+                                    <ul className="space-y-2">
+                                        {billing_summary.payments.map(
+                                            (payment) => (
+                                                <li
+                                                    key={payment.id}
+                                                    className="rounded-md border border-border px-2.5 py-2"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span>
+                                                            {
+                                                                payment.company_name
+                                                            }{' '}
+                                                            · ₹
+                                                            {
+                                                                payment.amount_received
+                                                            }
+                                                        </span>
+                                                        <WorkspaceStatusBadge
+                                                            status={
+                                                                payment.verification_status
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <p className="mt-0.5 text-muted-foreground">
+                                                        {formatDisplayDateSmart(
+                                                            payment.payment_date,
+                                                        )}{' '}
+                                                        · {payment.payment_mode}
+                                                    </p>
+                                                    <a
+                                                        href={payment.show_url}
+                                                        className="mt-1 inline-block text-[var(--brand-blue)] underline-offset-4 hover:underline"
+                                                    >
+                                                        View receipt
+                                                    </a>
+                                                </li>
+                                            ),
+                                        )}
+                                    </ul>
+                                )}
+                            </div>
+                            <div>
+                                <p className="mb-2 text-xs font-medium">
+                                    Recent subscription invoices
+                                </p>
+                                {billing_summary.invoices.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        No subscription invoices yet.
+                                    </p>
+                                ) : (
+                                    <ul className="space-y-2">
+                                        {billing_summary.invoices.map(
+                                            (invoice) => (
+                                                <li
+                                                    key={invoice.id}
+                                                    className="rounded-md border border-border px-2.5 py-2"
+                                                >
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span>
+                                                            {
+                                                                invoice.company_name
+                                                            }{' '}
+                                                            ·{' '}
+                                                            {invoice.invoice_number ??
+                                                                'Pending number'}
+                                                        </span>
+                                                        <WorkspaceStatusBadge
+                                                            status={
+                                                                invoice.status
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <p className="mt-0.5 text-muted-foreground">
+                                                        {formatDisplayDateSmart(
+                                                            invoice.invoice_date,
+                                                        )}{' '}
+                                                        · {invoice.currency}{' '}
+                                                        {invoice.amount}
+                                                    </p>
+                                                    <a
+                                                        href={invoice.show_url}
+                                                        className="mt-1 inline-block text-[var(--brand-blue)] underline-offset-4 hover:underline"
+                                                    >
+                                                        View invoice
+                                                    </a>
+                                                </li>
+                                            ),
+                                        )}
+                                    </ul>
+                                )}
+                            </div>
+                        </div>
+                    </FormSection>
+
+                    <div className="grid items-start gap-3 lg:grid-cols-12">
+                        <Form
+                            action={urls.follow_up}
+                            method="post"
+                            className="space-y-0 lg:col-span-5"
+                        >
+                            <FormSection
+                                title="Schedule follow-up"
+                                description="Schedule the next touchpoint."
+                                columns={2}
+                                compact
+                            >
+                                <div className="space-y-1">
+                                    <Label htmlFor="due_at" className="text-xs">
+                                        Due at
+                                    </Label>
+                                    <Input
+                                        id="due_at"
+                                        type="datetime-local"
+                                        name="due_at"
+                                        className="h-8 text-xs"
+                                        required
+                                    />
+                                </div>
+                                {can_assign ? (
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="followup-assignee"
+                                            className="text-xs"
+                                        >
+                                            Assignee
+                                        </Label>
+                                        <select
+                                            id="followup-assignee"
+                                            name="assigned_to_user_id"
+                                            className={selectClass}
+                                            defaultValue={
+                                                lead.assignee?.id ?? ''
+                                            }
+                                        >
+                                            <option value="">
+                                                Lead assignee / me
+                                            </option>
+                                            {assignable_users.map((user) => (
+                                                <option
+                                                    key={user.id}
+                                                    value={user.id}
+                                                >
+                                                    {user.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ) : null}
+                                <div className="space-y-1 sm:col-span-2">
+                                    <Label
+                                        htmlFor="followup-notes"
+                                        className="text-xs"
+                                    >
+                                        Notes
+                                    </Label>
+                                    <textarea
+                                        id="followup-notes"
+                                        name="notes"
+                                        rows={2}
+                                        className={textareaClass}
+                                    />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <Button
+                                        type="submit"
+                                        variant="default"
+                                        size="sm"
+                                        className="h-8 text-xs"
+                                    >
+                                        Schedule follow-up
+                                    </Button>
+                                </div>
+                            </FormSection>
+                        </Form>
+
+                        <FormSection
+                            title="Scheduled follow-ups"
+                            columns={1}
+                            compact
+                            className="lg:col-span-7"
+                        >
+                            <ul className="space-y-2">
+                                {follow_ups.length === 0 ? (
+                                    <li className="text-xs text-muted-foreground">
+                                        No follow-ups scheduled.
+                                    </li>
+                                ) : (
+                                    follow_ups.map((followUp) => (
+                                        <li
+                                            key={followUp.id}
+                                            className="rounded-lg border border-border bg-muted/20 p-2.5 text-xs"
+                                        >
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-medium">
+                                                    Due {followUp.due_at ?? '—'}
+                                                </span>
+                                                {followUp.is_overdue ? (
+                                                    <WorkspaceStatusBadge status="overdue" />
+                                                ) : null}
+                                            </div>
+                                            <p className="mt-0.5 text-muted-foreground">
+                                                {followUp.assignee ??
+                                                    'Unassigned'}
+                                                {followUp.notes
+                                                    ? ` · ${followUp.notes}`
+                                                    : ''}
+                                            </p>
+                                            {followUp.completed_at ? (
+                                                <p className="mt-0.5 text-muted-foreground">
+                                                    Completed{' '}
+                                                    {followUp.completed_at}
+                                                    {followUp.completion_notes
+                                                        ? ` · ${followUp.completion_notes}`
+                                                        : ''}
+                                                </p>
+                                            ) : followUp.complete_url ? (
+                                                <Form
+                                                    action={
+                                                        followUp.complete_url
+                                                    }
+                                                    method="post"
+                                                    className="mt-2 flex flex-wrap items-end gap-2"
+                                                >
+                                                    <div className="w-full min-w-0 flex-1 space-y-1 sm:min-w-[12rem]">
+                                                        <Label
+                                                            htmlFor={`complete-${followUp.id}`}
+                                                            className="text-xs"
+                                                        >
+                                                            Completion remark
+                                                        </Label>
+                                                        <Input
+                                                            id={`complete-${followUp.id}`}
+                                                            name="remark"
+                                                            className="h-8 text-xs"
+                                                        />
+                                                    </div>
+                                                    <AppIconAction
+                                                        icon={Check}
+                                                        label="Complete follow-up"
+                                                        type="submit"
+                                                        variant="default"
+                                                        size="sm"
+                                                    />
+                                                </Form>
+                                            ) : null}
+                                        </li>
+                                    ))
+                                )}
+                            </ul>
+                        </FormSection>
+                    </div>
+
+                    {can_assign ? (
+                        <Form
+                            action={urls.assign}
+                            method="post"
+                            className="space-y-0"
+                        >
+                            <FormSection
+                                title="Assign lead"
+                                description="Route ownership with a mandatory remark."
+                                columns={1}
+                                compact
+                            >
+                                <div className="grid items-end gap-2.5 sm:grid-cols-[260px_minmax(0,1fr)_auto]">
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="assigned_to_user_id"
+                                            className="text-xs"
+                                        >
+                                            Assignee
+                                        </Label>
+                                        <select
+                                            id="assigned_to_user_id"
+                                            name="assigned_to_user_id"
+                                            required
+                                            className={selectClass}
+                                            defaultValue={
+                                                lead.assignee?.id ?? ''
+                                            }
+                                        >
+                                            <option value="" disabled>
+                                                Select internal user
+                                            </option>
+                                            {assignable_users.map((user) => (
+                                                <option
+                                                    key={user.id}
+                                                    value={user.id}
+                                                >
+                                                    {user.name} ({user.email})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="assign-remark"
+                                            className="text-xs"
+                                        >
+                                            Remark
+                                        </Label>
+                                        <Input
+                                            id="assign-remark"
+                                            name="remark"
+                                            required
+                                            className="h-8 text-xs"
+                                            placeholder="Mandatory handover remark"
+                                        />
+                                    </div>
+                                    <AppIconAction
+                                        icon={UserPlus}
+                                        label="Assign lead"
+                                        type="submit"
+                                        variant="default"
+                                        size="sm"
+                                        className="h-8 gap-1.5 px-3"
+                                    >
+                                        <span className="text-xs font-medium">
+                                            Assign
+                                        </span>
+                                    </AppIconAction>
+                                </div>
+                            </FormSection>
+                        </Form>
+                    ) : (
+                        <p className="rounded-lg border border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">
+                            Assignment is not available for this lead in its
+                            current status.
+                        </p>
+                    )}
+
+                    <FormSection
+                        title="CRM notes and activity"
+                        description="Newest first. Notes are visually distinct from system events."
+                        columns={1}
+                        compact
+                    >
+                        <div className="mb-2.5">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1.5 px-2.5 text-xs"
+                                onClick={() => setNoteDialogOpen(true)}
+                            >
+                                <Plus className="size-3.5" aria-hidden />
+                                Add note
+                            </Button>
+                        </div>
+
+                        {activities.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                                No activity yet.
+                            </p>
+                        ) : (
+                            <ul className="relative space-y-0">
+                                {activities.map((activity, index) => (
+                                    <li
+                                        key={activity.id}
+                                        className="relative flex gap-2.5 pb-2.5"
+                                    >
+                                        {index < activities.length - 1 ? (
+                                            <span
+                                                className="absolute top-3 left-[9px] h-[calc(100%-0.25rem)] w-px bg-border"
+                                                aria-hidden
+                                            />
+                                        ) : null}
+                                        <span
+                                            className={
+                                                activity.is_note
+                                                    ? 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[#2D8CFF] ring-2 ring-card'
+                                                    : activity.activity_type ===
+                                                        'website_enquiry'
+                                                      ? 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[var(--brand-blue)] ring-2 ring-card'
+                                                      : 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[var(--brand-green)] ring-2 ring-card'
+                                            }
+                                            aria-hidden
+                                        />
+                                        <div
+                                            className={
+                                                activity.is_note
+                                                    ? 'min-w-0 flex-1 rounded-md border border-[#2D8CFF]/30 bg-[#2D8CFF]/5 px-2.5 py-1.5 text-xs'
+                                                    : activity.activity_type ===
+                                                        'website_enquiry'
+                                                      ? 'min-w-0 flex-1 rounded-md border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-2.5 py-1.5 text-xs'
+                                                      : 'min-w-0 flex-1 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs'
+                                            }
+                                        >
+                                            {activity.activity_type ===
+                                            'website_enquiry' ? (
+                                                <span className="inline-flex items-center rounded-full bg-[var(--brand-blue)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-blue)]">
+                                                    Website enquiry
+                                                </span>
+                                            ) : (
+                                                <span className="font-medium">
+                                                    {formatActivityType(
+                                                        activity.activity_type,
+                                                        activity.is_note,
+                                                    )}
+                                                </span>
+                                            )}
+                                            {activity.body ? (
+                                                <p className="mt-0.5 whitespace-pre-wrap">
+                                                    {activity.body}
+                                                </p>
+                                            ) : null}
+                                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                {resolveActivityActor(
+                                                    activity.activity_type,
+                                                    activity.actor,
+                                                )}
+                                                {activity.created_at
+                                                    ? ` · ${activity.created_at}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </FormSection>
+
+                    <LeadNoteDialog
+                        open={noteDialogOpen}
+                        onOpenChange={setNoteDialogOpen}
+                        url={urls.note}
+                        lead={leadDetails}
+                    />
+
+                    <FormSection
+                        title="Onboarding invitation"
+                        description="Customer completes account setup via the public website flow."
+                        columns={3}
+                        compact
+                    >
+                        <dl className="contents">
+                            <DetailItem
+                                compact
+                                label="Status"
+                                value={
+                                    <WorkspaceStatusBadge
+                                        status={onboarding.status}
+                                    />
+                                }
+                            />
+                            <DetailItem
+                                compact
+                                label="Recipient"
+                                value={onboarding.recipient ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Sent at"
+                                value={onboarding.sent_at ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Expires at"
+                                value={onboarding.expires_at ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Completed at"
+                                value={onboarding.completed_at ?? '—'}
+                            />
+                            <DetailItem
+                                compact
+                                label="Delivery"
+                                value={
+                                    onboarding.delivery_status ? (
+                                        <WorkspaceStatusBadge
+                                            status={onboarding.delivery_status}
+                                        />
+                                    ) : (
+                                        '—'
+                                    )
+                                }
+                            />
+                        </dl>
+
+                        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+                            {canSendInvite ? (
+                                <Button
+                                    type="button"
+                                    variant="default"
+                                    size="sm"
+                                    className="h-8 gap-1.5 px-3 text-xs"
+                                    onClick={() => setInviteDialog('send')}
+                                >
+                                    <Mail className="size-3.5" aria-hidden />
+                                    Send onboarding invite
+                                </Button>
+                            ) : null}
+                            {onboarding.can_resend ? (
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 gap-1.5 px-2.5 text-xs"
-                                    onClick={() => setNoteDialogOpen(true)}
+                                    className="h-8 gap-1.5 px-3 text-xs"
+                                    onClick={() => setInviteDialog('resend')}
                                 >
-                                    <Plus className="size-3.5" aria-hidden />
-                                    Add note
-                                </Button>
-                            </div>
-
-                            {activities.length === 0 ? (
-                                <p className="text-xs text-muted-foreground">
-                                    No activity yet.
-                                </p>
-                            ) : (
-                                <ul className="relative space-y-0">
-                                    {activities.map((activity, index) => (
-                                        <li
-                                            key={activity.id}
-                                            className="relative flex gap-2.5 pb-2.5"
-                                        >
-                                            {index < activities.length - 1 ? (
-                                                <span
-                                                    className="absolute top-3 left-[9px] h-[calc(100%-0.25rem)] w-px bg-border"
-                                                    aria-hidden
-                                                />
-                                            ) : null}
-                                            <span
-                                                className={
-                                                    activity.is_note
-                                                        ? 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[#2D8CFF] ring-2 ring-card'
-                                                        : activity.activity_type ===
-                                                            'website_enquiry'
-                                                          ? 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[var(--brand-blue)] ring-2 ring-card'
-                                                          : 'relative z-1 mt-1 size-[18px] shrink-0 rounded-full bg-[var(--brand-green)] ring-2 ring-card'
-                                                }
-                                                aria-hidden
-                                            />
-                                            <div
-                                                className={
-                                                    activity.is_note
-                                                        ? 'min-w-0 flex-1 rounded-md border border-[#2D8CFF]/30 bg-[#2D8CFF]/5 px-2.5 py-1.5 text-xs'
-                                                        : activity.activity_type ===
-                                                            'website_enquiry'
-                                                          ? 'min-w-0 flex-1 rounded-md border border-[var(--brand-blue)]/30 bg-[var(--brand-blue)]/5 px-2.5 py-1.5 text-xs'
-                                                          : 'min-w-0 flex-1 rounded-md border border-border bg-muted/20 px-2.5 py-1.5 text-xs'
-                                                }
-                                            >
-                                                {activity.activity_type ===
-                                                'website_enquiry' ? (
-                                                    <span className="inline-flex items-center rounded-full bg-[var(--brand-blue)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-blue)]">
-                                                        Website enquiry
-                                                    </span>
-                                                ) : (
-                                                    <span className="font-medium">
-                                                        {formatActivityType(
-                                                            activity.activity_type,
-                                                            activity.is_note,
-                                                        )}
-                                                    </span>
-                                                )}
-                                                {activity.body ? (
-                                                    <p className="mt-0.5 whitespace-pre-wrap">
-                                                        {activity.body}
-                                                    </p>
-                                                ) : null}
-                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                                    {resolveActivityActor(
-                                                        activity.activity_type,
-                                                        activity.actor,
-                                                    )}
-                                                    {activity.created_at
-                                                        ? ` · ${activity.created_at}`
-                                                        : ''}
-                                                </p>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </FormSection>
-
-                        <LeadNoteDialog
-                            open={noteDialogOpen}
-                            onOpenChange={setNoteDialogOpen}
-                            url={urls.note}
-                            lead={leadDetails}
-                        />
-                    </DetailTabPanel>
-
-                    <DetailTabPanel id="onboarding" activeId={tab} compact>
-                        <FormSection
-                            title="Onboarding invitation"
-                            description="Customer completes account setup via the public website flow."
-                            columns={3}
-                            compact
-                        >
-                            <dl className="contents">
-                                <DetailItem
-                                    compact
-                                    label="Status"
-                                    value={
-                                        <WorkspaceStatusBadge
-                                            status={onboarding.status}
-                                        />
-                                    }
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Recipient"
-                                    value={onboarding.recipient ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Sent at"
-                                    value={onboarding.sent_at ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Expires at"
-                                    value={onboarding.expires_at ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Completed at"
-                                    value={onboarding.completed_at ?? '—'}
-                                />
-                                <DetailItem
-                                    compact
-                                    label="Delivery"
-                                    value={
-                                        onboarding.delivery_status ? (
-                                            <WorkspaceStatusBadge
-                                                status={
-                                                    onboarding.delivery_status
-                                                }
-                                            />
-                                        ) : (
-                                            '—'
-                                        )
-                                    }
-                                />
-                            </dl>
-
-                            <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
-                                {canSendInvite ? (
-                                    <Button
-                                        type="button"
-                                        variant="default"
-                                        size="sm"
-                                        className="h-8 gap-1.5 px-3 text-xs"
-                                        onClick={() => setInviteDialog('send')}
-                                    >
-                                        <Mail
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                        Send onboarding invite
-                                    </Button>
-                                ) : null}
-                                {onboarding.can_resend ? (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-8 gap-1.5 px-3 text-xs"
-                                        onClick={() =>
-                                            setInviteDialog('resend')
-                                        }
-                                    >
-                                        <RotateCcw
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                        Resend invite
-                                    </Button>
-                                ) : null}
-                            </div>
-                            <LeadInviteSendDialog
-                                open={inviteDialog !== null}
-                                onOpenChange={(next) => {
-                                    if (!next) {
-                                        setInviteDialog(null);
-                                    }
-                                }}
-                                url={
-                                    inviteDialog === 'resend'
-                                        ? urls.invite_resend
-                                        : urls.invite
-                                }
-                                lead={leadDetails}
-                                recipient={
-                                    (inviteDialog === 'resend'
-                                        ? onboarding.recipient
-                                        : lead.email) ?? '—'
-                                }
-                                resend={inviteDialog === 'resend'}
-                            />
-
-                            {onboarding.can_revoke ? (
-                                <div className="sm:col-span-2 lg:col-span-3">
-                                    <Button
-                                        type="button"
-                                        variant="destructive"
-                                        size="sm"
-                                        className="h-8 gap-1.5 px-3 text-xs"
-                                        onClick={() =>
-                                            setRevokeDialogOpen(true)
-                                        }
-                                    >
-                                        <XCircle
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                        Revoke invitation
-                                    </Button>
-                                    <LeadInviteRevokeDialog
-                                        open={revokeDialogOpen}
-                                        onOpenChange={setRevokeDialogOpen}
-                                        url={urls.invite_revoke}
-                                        lead={leadDetails}
-                                        recipient={onboarding.recipient ?? '—'}
+                                    <RotateCcw
+                                        className="size-3.5"
+                                        aria-hidden
                                     />
-                                </div>
+                                    Resend invite
+                                </Button>
                             ) : null}
+                        </div>
+                        <LeadInviteSendDialog
+                            open={inviteDialog !== null}
+                            onOpenChange={(next) => {
+                                if (!next) {
+                                    setInviteDialog(null);
+                                }
+                            }}
+                            url={
+                                inviteDialog === 'resend'
+                                    ? urls.invite_resend
+                                    : urls.invite
+                            }
+                            lead={leadDetails}
+                            recipient={
+                                (inviteDialog === 'resend'
+                                    ? onboarding.recipient
+                                    : lead.email) ?? '—'
+                            }
+                            resend={inviteDialog === 'resend'}
+                        />
 
-                            {!lead.email ? (
-                                <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
-                                    Add an email on this lead before sending an
-                                    onboarding invite.
-                                </p>
-                            ) : null}
-                        </FormSection>
-                    </DetailTabPanel>
-                </DetailTabs>
+                        {onboarding.can_revoke ? (
+                            <div className="sm:col-span-2 lg:col-span-3">
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    className="h-8 gap-1.5 px-3 text-xs"
+                                    onClick={() => setRevokeDialogOpen(true)}
+                                >
+                                    <XCircle className="size-3.5" aria-hidden />
+                                    Revoke invitation
+                                </Button>
+                                <LeadInviteRevokeDialog
+                                    open={revokeDialogOpen}
+                                    onOpenChange={setRevokeDialogOpen}
+                                    url={urls.invite_revoke}
+                                    lead={leadDetails}
+                                    recipient={onboarding.recipient ?? '—'}
+                                />
+                            </div>
+                        ) : null}
+
+                        {!lead.email ? (
+                            <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
+                                Add an email on this lead before sending an
+                                onboarding invite.
+                            </p>
+                        ) : null}
+                    </FormSection>
+                </div>
 
                 {can_delete && urls.destroy ? (
                     <LeadDeleteDialog

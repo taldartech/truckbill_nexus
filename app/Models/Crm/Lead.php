@@ -134,6 +134,14 @@ class Lead extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function convertedUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'converted_user_id');
+    }
+
+    /**
      * @return HasMany<LeadFollowUp, $this>
      */
     public function followUps(): HasMany

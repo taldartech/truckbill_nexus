@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\Crm;
 
+use App\Domains\Crm\CrmLeadWorkspacePresenter;
 use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
@@ -10,8 +11,10 @@ use App\Domains\Crm\LeadService;
 use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Http\Controllers\Controller;
 use App\Models\City;
+use App\Models\Company;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadFollowUp;
@@ -34,6 +37,7 @@ class LeadController extends Controller
         private readonly LeadService $leads = new LeadService,
         private readonly LeadOnboardingService $onboarding = new LeadOnboardingService,
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
+        private readonly CrmLeadWorkspacePresenter $workspace = new CrmLeadWorkspacePresenter,
     ) {}
 
     public function index(Request $request): Response
@@ -45,6 +49,7 @@ class LeadController extends Controller
         $product = trim((string) $request->query('product', ''));
         $assignedTo = trim((string) $request->query('assigned_to', ''));
         $followUp = trim((string) $request->query('follow_up', ''));
+        $subscriptionStatus = trim((string) $request->query('subscription_status', 'all'));
         $requestedSort = trim((string) $request->query('sort', 'created_at'));
         $requestedDirection = strtolower(trim((string) $request->query('direction', 'desc')));
 
@@ -53,7 +58,10 @@ class LeadController extends Controller
         $direction = $requestedDirection === 'asc' ? 'asc' : 'desc';
 
         $query = Lead::query()
-            ->with(['assignee:id,name,email'])
+            ->with([
+                'assignee:id,name,email',
+                'convertedCompany:id,name,gstin',
+            ])
             ->withMax('activities as last_action_at', 'created_at')
             ->withMin(['followUps as next_open_follow_up_at' => fn ($q) => $q->whereNull('completed_at')], 'due_at');
 
@@ -62,7 +70,19 @@ class LeadController extends Controller
         }
 
         if ($search !== '') {
-            CaseInsensitiveLike::whereAnyContains($query, ['contact_name', 'email', 'company_name', 'city', 'state'], $search);
+            $query->where(function ($builder) use ($search): void {
+                CaseInsensitiveLike::whereAnyContains($builder, ['contact_name', 'email', 'company_name', 'city', 'state'], $search);
+                $builder->orWhereHas('convertedCompany', function ($companyQuery) use ($search): void {
+                    CaseInsensitiveLike::whereAnyContains($companyQuery, ['name', 'gstin'], $search);
+                });
+            });
+        }
+
+        if ($subscriptionStatus === 'none') {
+            $query->whereNull('converted_company_id');
+        } elseif ($subscriptionStatus !== '' && $subscriptionStatus !== 'all') {
+            $matchingCompanyIds = $this->workspace->companyIdsMatchingSubscriptionFilter($subscriptionStatus);
+            $query->whereIn('converted_company_id', $matchingCompanyIds);
         }
 
         $normalizedStatusFilter = 'all';
@@ -142,6 +162,13 @@ class LeadController extends Controller
 
         $leads = $query->paginate(25)->withQueryString();
 
+        $convertedCompanies = $leads->getCollection()
+            ->map(fn (Lead $lead): ?Company => $lead->convertedCompany)
+            ->filter()
+            ->unique('id')
+            ->values();
+        $subscriptionSummaries = $this->workspace->indexSubscriptionSummariesByCompanyId($convertedCompanies);
+
         return Inertia::render('admin/crm/leads/index', [
             'filters' => [
                 'q' => $search,
@@ -149,12 +176,17 @@ class LeadController extends Controller
                 'product' => $product,
                 'assigned_to' => $assignedTo,
                 'follow_up' => $followUp,
+                'subscription_status' => $subscriptionStatus === '' ? 'all' : $subscriptionStatus,
                 'sort' => $sort,
                 'direction' => $direction,
             ],
             'statuses' => array_map(fn (LeadStatus $s): string => $s->value, LeadStatus::cases()),
+            'subscription_statuses' => array_map(
+                fn (SubscriptionLifecycleStatus $status): string => $status->value,
+                SubscriptionLifecycleStatus::cases(),
+            ),
             'leads' => [
-                'data' => $leads->getCollection()->map(function (Lead $lead) use ($todayStart, $todayEnd): array {
+                'data' => $leads->getCollection()->map(function (Lead $lead) use ($todayStart, $todayEnd, $subscriptionSummaries): array {
                     $lastActionAt = $lead->getAttribute('last_action_at');
                     $nextFollowUpAt = $lead->getAttribute('next_open_follow_up_at');
                     $followUpStatus = null;
@@ -169,17 +201,30 @@ class LeadController extends Controller
                         }
                     }
 
+                    $companyId = $lead->converted_company_id;
+                    $subscription = $companyId !== null
+                        ? ($subscriptionSummaries[$companyId] ?? null)
+                        : null;
+
                     return [
                         'id' => $lead->id,
                         'contact_name' => $lead->contact_name,
                         'email' => $lead->email,
+                        'mobile' => $lead->mobile,
                         'company_name' => $lead->company_name,
+                        'associated_company_name' => $lead->convertedCompany?->name,
+                        'associated_company_gstin' => $lead->convertedCompany?->gstin,
                         'city' => $lead->city,
                         'state' => $lead->state,
                         'status' => $lead->status->value,
                         'source' => $lead->source->value,
                         'interested_product' => $lead->interested_product->value,
-                        'assignee' => $lead->assignee?->email,
+                        'assignee' => $lead->assignee === null
+                            ? null
+                            : ($lead->assignee->name !== '' ? $lead->assignee->name : $lead->assignee->email),
+                        'subscription_plan' => $subscription['subscription_plan'] ?? null,
+                        'subscription_status' => $subscription['subscription_status'] ?? ($companyId === null ? 'none' : null),
+                        'renewal_date' => $subscription['renewal_date'] ?? null,
                         'last_action_ago' => $lastActionAt !== null ? Carbon::parse((string) $lastActionAt)->diffForHumans() : null,
                         'follow_up_status' => $followUpStatus,
                         'show_url' => route('admin.crm.leads.show', $lead),
@@ -319,7 +364,9 @@ class LeadController extends Controller
         $lead->load([
             'assignee:id,name,email',
             'followUps' => fn ($q) => $q->with('assignee:id,name,email')->orderByDesc('due_at'),
-            'convertedCompany:id,name',
+            'convertedCompany:id,name,gstin,pan,owner_user_id',
+            'convertedCompany.owner:id,name,email',
+            'convertedUser:id,name,email',
         ]);
         $lead->setRelation(
             'activities',
@@ -334,6 +381,18 @@ class LeadController extends Controller
         $canMutate = $this->canMutate($actor, $lead);
         $canSendOnboarding = $this->canInvite($actor, $lead);
         $canInvite = $canSendOnboarding && $lead->status->canReceiveOnboardingInvite() && filled($lead->email);
+        $canRecordDirectPayment = $this->internalAuth->allowsAny($actor, [
+            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+        ]);
+
+        $ownerWorkspace = $this->workspace->ownerAndCompaniesPayload($lead, $canRecordDirectPayment);
+        $companyIds = array_map(
+            static fn (array $row): string => (string) $row['id'],
+            $ownerWorkspace['companies'],
+        );
+        $billingSummary = $this->workspace->paymentAndInvoiceSummary($companyIds, $lead);
+        $primaryCompanyId = $lead->converted_company_id ?? ($companyIds[0] ?? null);
 
         return Inertia::render('admin/crm/leads/show', [
             'lead' => [
@@ -406,11 +465,9 @@ class LeadController extends Controller
             'can_delete' => $this->isAdmin($actor),
             'can_invite' => $canInvite,
             'onboarding' => $this->onboardingSummary($lead, $canSendOnboarding),
-            'can_record_direct_payment' => $lead->converted_company_id !== null
-                && $this->internalAuth->allowsAny($actor, [
-                    PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
-                    PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
-                ]),
+            'owner_workspace' => $ownerWorkspace,
+            'billing_summary' => $billingSummary,
+            'can_record_direct_payment' => $canRecordDirectPayment && $primaryCompanyId !== null,
             'urls' => [
                 'index' => route('admin.crm.leads.index'),
                 'transition' => route('admin.crm.leads.transition', $lead),
@@ -421,9 +478,9 @@ class LeadController extends Controller
                 'invite_resend' => route('admin.crm.leads.invite.resend', $lead),
                 'invite_revoke' => route('admin.crm.leads.invite.revoke', $lead),
                 'destroy' => route('admin.crm.leads.destroy', $lead),
-                'direct_payment' => $lead->converted_company_id !== null
+                'direct_payment' => $canRecordDirectPayment && $primaryCompanyId !== null
                     ? route('admin.direct-payments.create', [
-                        'customer_company' => $lead->converted_company_id,
+                        'customer_company' => $primaryCompanyId,
                         'crm_lead' => $lead->id,
                     ])
                     : null,
