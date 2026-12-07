@@ -126,7 +126,7 @@ final class CrmSupportTicketPresenter
             ]);
         }
 
-        return $rows
+        return array_values($rows
             ->sortByDesc('sort')
             ->values()
             ->map(fn (array $row): array => [
@@ -136,7 +136,7 @@ final class CrmSupportTicketPresenter
                 'created_at' => $row['created_at'],
             ])
             ->take(50)
-            ->all();
+            ->all());
     }
 
     public function mapPriorityToPlatform(CrmPriority|string $priority): PlatformPriority

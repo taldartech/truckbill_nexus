@@ -26,13 +26,12 @@ final class CrmSupportTicketCategoryMapper
 
     public function resolveCategoryId(string $legacyCategory): string
     {
-        $normalized = strtolower(trim($legacyCategory));
-        if ($normalized === '') {
-            $normalized = 'other';
-        }
+        $trimmed = trim($legacyCategory);
+        $normalized = $trimmed === '' ? 'other' : strtolower($trimmed);
 
-        $slug = self::SLUG_ALIASES[$normalized] ?? str_replace('_', '-', preg_replace('/[^a-z0-9_-]+/', '-', $normalized) ?? 'other');
-        if ($slug === '' || $slug === '-') {
+        $slug = self::SLUG_ALIASES[$normalized]
+            ?? str_replace('_', '-', preg_replace('/[^a-z0-9_-]+/', '-', $normalized) ?? 'other');
+        if ($slug === '-') {
             $slug = 'other';
         }
 
@@ -57,7 +56,10 @@ final class CrmSupportTicketCategoryMapper
     public function labelForCategoryId(string $categoryId): string
     {
         $category = SupportCategory::query()->whereKey($categoryId)->first();
+        if ($category === null) {
+            return 'other';
+        }
 
-        return $category?->slug ?? 'other';
+        return $category->slug;
     }
 }

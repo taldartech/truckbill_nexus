@@ -1680,28 +1680,6 @@ final class BrokerInvoiceService
         }
     }
 
-    private function assertCanEdit(User $actor, Company $company, Branch $branch): void
-    {
-        if ($actor->id === $company->owner_user_id) {
-            return;
-        }
-
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_EDIT, $company, $branch)) {
-            throw new BrokerAuthorizationException('Not authorized to edit Broker customer invoices.');
-        }
-    }
-
-    private function assertCanCancel(User $actor, Company $company, Branch $branch): void
-    {
-        if ($actor->id === $company->owner_user_id) {
-            return;
-        }
-
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CANCEL, $company, $branch)) {
-            throw new BrokerAuthorizationException('Not authorized to cancel Broker customer invoices.');
-        }
-    }
-
     private function assertBrokerEntitled(Company $company): void
     {
         $this->entitlementGate->assertBranchMutationAllowed($company);
@@ -1772,7 +1750,6 @@ final class BrokerInvoiceService
             'pay' => $access->payableContexts($actor, $company, $branch),
             'cancel' => $access->cancellableContexts($actor, $company, $branch),
             'print' => $access->printableContexts($actor, $company, $branch),
-            default => throw new BrokerDomainException('Unsupported invoice settlement operation.'),
         };
 
         try {
@@ -1801,19 +1778,13 @@ final class BrokerInvoiceService
             return [LrWorkflowContext::Broker];
         }
 
-        $contexts = LorryReceipt::query()
+        /** @var list<LrWorkflowContext> $contexts */
+        $contexts = array_values(LorryReceipt::query()
             ->whereIn('id', $receiptIds)
             ->get(['workflow_context'])
-            ->map(static function (LorryReceipt $receipt): LrWorkflowContext {
-                $value = $receipt->workflow_context;
-
-                return $value instanceof LrWorkflowContext
-                    ? $value
-                    : LrWorkflowContext::from((string) $value);
-            })
+            ->map(static fn (LorryReceipt $receipt): LrWorkflowContext => $receipt->workflow_context)
             ->unique(static fn (LrWorkflowContext $context): string => $context->value)
-            ->values()
-            ->all();
+            ->all());
 
         if ($contexts === []) {
             throw new BrokerDomainException('Invoice source workflow cannot be determined.');

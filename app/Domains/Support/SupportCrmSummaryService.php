@@ -68,7 +68,10 @@ final class SupportCrmSummaryService
             ->get();
 
         $latestTicket = $recent->first();
-        $latest = ($latestTicket?->last_activity_at ?? $latestTicket?->updated_at)?->toIso8601String();
+        $latest = null;
+        if ($latestTicket !== null) {
+            $latest = ($latestTicket->last_activity_at ?? $latestTicket->updated_at)?->toIso8601String();
+        }
 
         return [
             'open_ticket_count' => $openCount,

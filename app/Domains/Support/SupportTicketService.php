@@ -479,7 +479,7 @@ final class SupportTicketService
      *     subject: string,
      *     description: string,
      *     category: string,
-     *     priority?: string|SupportTicketPriority,
+     *     priority?: string|\App\Domains\Crm\Enums\SupportTicketPriority,
      *     assigned_to_user_id?: int|null,
      *     related_company_id?: string|null,
      *     crm_lead_id?: string|null,
@@ -519,7 +519,7 @@ final class SupportTicketService
             throw new SupportDomainException('CRM lead is invalid.');
         }
 
-        $requesterId = $company?->owner_user_id ?? $actor->id;
+        $requesterId = ($company !== null ? $company->owner_user_id : null) ?? $actor->id;
 
         return $this->withPlatformTenant(function () use ($actor, $attributes, $priority, $categoryId, $company, $lead, $requesterId): SupportTicket {
             return $this->auditedTransaction->run(function () use ($actor, $attributes, $priority, $categoryId, $company, $lead, $requesterId): SupportTicket {
@@ -735,46 +735,52 @@ final class SupportTicketService
 
                 $locked->forceFill($updates)->save();
 
-                if ($to === SupportTicketStatus::Resolved) {
-                    SupportTicketResolutionEvent::query()->create([
-                        'ticket_id' => $locked->id,
-                        'summary' => $resolutionSummary,
-                        'resolved_by_user_id' => $actor->id,
-                        'resolved_at' => $now,
-                    ]);
+                match ($to->value) {
+                    SupportTicketStatus::Resolved->value => (function () use ($locked, $actor, $resolutionSummary, $now): void {
+                        SupportTicketResolutionEvent::query()->create([
+                            'ticket_id' => $locked->id,
+                            'summary' => $resolutionSummary,
+                            'resolved_by_user_id' => $actor->id,
+                            'resolved_at' => $now,
+                        ]);
 
-                    SupportTicketMessage::query()->create([
-                        'ticket_id' => $locked->id,
-                        'author_user_id' => $actor->id,
-                        'body' => $resolutionSummary,
-                        'visibility' => SupportMessageVisibility::Customer,
-                        'idempotency_key' => null,
-                    ]);
+                        SupportTicketMessage::query()->create([
+                            'ticket_id' => $locked->id,
+                            'author_user_id' => $actor->id,
+                            'body' => $resolutionSummary,
+                            'visibility' => SupportMessageVisibility::Customer,
+                            'idempotency_key' => null,
+                        ]);
 
-                    $locked->forceFill($this->activityUpdatesForSupportCustomerReply($now))->save();
-                }
-
-                if ($to === SupportTicketStatus::Reopened && $resolutionSummary !== '') {
-                    SupportTicketMessage::query()->create([
-                        'ticket_id' => $locked->id,
-                        'author_user_id' => $actor->id,
-                        'body' => 'Reopened: '.$resolutionSummary,
-                        'visibility' => SupportMessageVisibility::Internal,
-                        'idempotency_key' => null,
-                    ]);
-                    $locked->forceFill(['internal_last_activity_at' => $now])->save();
-                }
-
-                if ($to === SupportTicketStatus::Closed && $resolutionSummary !== '') {
-                    SupportTicketMessage::query()->create([
-                        'ticket_id' => $locked->id,
-                        'author_user_id' => $actor->id,
-                        'body' => $resolutionSummary,
-                        'visibility' => SupportMessageVisibility::Internal,
-                        'idempotency_key' => null,
-                    ]);
-                    $locked->forceFill(['internal_last_activity_at' => $now])->save();
-                }
+                        $locked->forceFill($this->activityUpdatesForSupportCustomerReply($now))->save();
+                        $this->deferAfterCommit(fn () => $this->notifications->resolved($locked->refresh(), $actor));
+                    })(),
+                    SupportTicketStatus::Reopened->value => (function () use ($locked, $actor, $resolutionSummary, $now): void {
+                        SupportTicketMessage::query()->create([
+                            'ticket_id' => $locked->id,
+                            'author_user_id' => $actor->id,
+                            'body' => 'Reopened: '.$resolutionSummary,
+                            'visibility' => SupportMessageVisibility::Internal,
+                            'idempotency_key' => null,
+                        ]);
+                        $locked->forceFill(['internal_last_activity_at' => $now])->save();
+                        $this->deferAfterCommit(fn () => $this->notifications->reopened($locked->refresh(), $actor));
+                    })(),
+                    SupportTicketStatus::Closed->value => (function () use ($locked, $actor, $resolutionSummary, $now): void {
+                        if ($resolutionSummary !== '') {
+                            SupportTicketMessage::query()->create([
+                                'ticket_id' => $locked->id,
+                                'author_user_id' => $actor->id,
+                                'body' => $resolutionSummary,
+                                'visibility' => SupportMessageVisibility::Internal,
+                                'idempotency_key' => null,
+                            ]);
+                            $locked->forceFill(['internal_last_activity_at' => $now])->save();
+                        }
+                        $this->deferAfterCommit(fn () => $this->notifications->closed($locked->refresh(), $actor));
+                    })(),
+                    default => null,
+                };
 
                 $this->auditWriter->write(
                     AuditAction::Updated,
@@ -785,15 +791,7 @@ final class SupportTicketService
                     after: ['status' => $to->value],
                 );
 
-                $fresh = $locked->refresh();
-                match ($to) {
-                    SupportTicketStatus::Resolved => $this->deferAfterCommit(fn () => $this->notifications->resolved($fresh, $actor)),
-                    SupportTicketStatus::Closed => $this->deferAfterCommit(fn () => $this->notifications->closed($fresh, $actor)),
-                    SupportTicketStatus::Reopened => $this->deferAfterCommit(fn () => $this->notifications->reopened($fresh, $actor)),
-                    default => null,
-                };
-
-                return $fresh;
+                return $locked->refresh();
             });
         });
     }
