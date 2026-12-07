@@ -264,33 +264,53 @@ test('capacity limits strictly enforce branches, seats including reactivation, a
     $operatorRole = Role::query()->where('slug', 'customer.operator')->firstOrFail();
     $provisioning = app(OwnerUserProvisioningService::class);
 
-    $seat1User = User::factory()->customer()->create(['email' => 'active1@strictcap.test']);
-    $provisioning->provision($owner, 'active1@strictcap.test', 'Active One', [
+    $seat1Result = $provisioning->provision(
+        $owner,
+        'active1@strictcap.test',
+        'Active One',
         [
-            'company_id' => $company->id,
-            'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            [
+                'company_id' => $company->id,
+                'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            ],
         ],
-    ], 'Seat occupied');
+        'Seat occupied',
+        'StrictCap-Seat1-Secret!',
+    );
+    $seat1User = User::query()->findOrFail($seat1Result['user_id']);
 
     // Seat capacity is now 1/1 used (by active1) — provisioning another user fails!
-    expect(fn () => $provisioning->provision($owner, 'seat2@strictcap.test', 'Seat Two', [
+    expect(fn () => $provisioning->provision(
+        $owner,
+        'seat2@strictcap.test',
+        'Seat Two',
         [
-            'company_id' => $company->id,
-            'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            [
+                'company_id' => $company->id,
+                'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            ],
         ],
-    ], 'Overflow seat'))->toThrow(CompanyDomainException::class);
+        'Overflow seat',
+        'StrictCap-Seat2-Secret!',
+    ))->toThrow(CompanyDomainException::class);
 
     // Reactivation check: if seat1 is deactivated, another user occupies the single seat, then reactivating seat1 must block!
     $userManagement = app(OwnerUserManagementService::class);
     $userManagement->deactivateAccount($owner, $seat1User, 'Temp deactivate');
 
-    $seat2User = User::factory()->customer()->create(['email' => 'active2@strictcap.test']);
-    $provisioning->provision($owner, 'active2@strictcap.test', 'Active Two', [
+    $provisioning->provision(
+        $owner,
+        'active2@strictcap.test',
+        'Active Two',
         [
-            'company_id' => $company->id,
-            'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            [
+                'company_id' => $company->id,
+                'assignments' => [['branch_id' => $headOffice->id, 'role_id' => $operatorRole->id]],
+            ],
         ],
-    ], 'Occupy freed seat');
+        'Occupy freed seat',
+        'StrictCap-Seat2-Secret!',
+    );
 
     expect(fn () => $userManagement->reactivateAccount($owner, $seat1User->fresh(), 'Reactivate beyond cap'))
         ->toThrow(CompanyDomainException::class);
