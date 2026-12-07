@@ -72,20 +72,26 @@ test('owner subscription overview catalogue drafts and credits screens render', 
             ->has('addons')
             ->has('tenureOptions'));
 
-    $this->withCredentials()->postJson(route('owner.companies.subscription.quote', ['company' => $company]), [
+    $quote = $this->withCredentials()->postJson(route('owner.companies.subscription.quote', ['company' => $company]), [
         'plan_ids' => $plans->pluck('id')->all(),
         'tenure' => SubscriptionTenure::Yearly->value,
-    ])
-        ->assertOk()
+    ]);
+    $quote->assertOk()
         ->assertJsonPath('payable', true)
         ->assertJsonStructure(['subtotal_amount', 'discount_amount', 'taxable_amount', 'total_payable', 'common_renewal_date']);
+    expect((float) $quote->json('total_payable'))->toBeGreaterThan(0);
 
-    $this->post(route('owner.companies.subscription.store', ['company' => $company]), [
-        'plan_ids' => $plans->pluck('id')->all(),
-        'tenure' => SubscriptionTenure::Yearly->value,
-    ])->assertRedirect();
+    // Live/online Razorpay checkout remains disabled pending PO-P3-PAY-PROD — purchase must not create a payable draft.
+    $this->from(route('owner.companies.subscription.purchase', ['company' => $company]))
+        ->post(route('owner.companies.subscription.store', ['company' => $company]), [
+            'plan_ids' => $plans->pluck('id')->all(),
+            'tenure' => SubscriptionTenure::Yearly->value,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('purchase');
 
-    expect(CompanySubscription::query()->where('company_id', $company->id)->where('status', 'pending_payment')->count())->toBe(1);
+    expect(CompanySubscription::query()->where('company_id', $company->id)->where('status', 'pending_payment')->count())->toBe(0)
+        ->and(CompanySubscription::query()->where('company_id', $company->id)->where('status', 'active')->count())->toBe(0);
 
     app(CompanySubscriptionContractService::class)
         ->ensureCreditLedger($company, 'sms');
