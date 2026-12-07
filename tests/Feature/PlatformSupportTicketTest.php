@@ -113,6 +113,24 @@ function platformSupportInternalManager(): User
     return $user;
 }
 
+test('owner can create a platform support ticket from the owner panel', function (): void {
+    $ctx = platformSupportIsolatedCompany();
+    $this->actingAs($ctx['owner']);
+
+    $response = $this->post(route('owner.support.tickets.store'), [
+        'customer_company' => $ctx['company']->id,
+        'category_id' => platformSupportCategory()->id,
+        'subject' => 'Owner panel support request',
+        'description' => 'Need help from Owner Panel without branch session.',
+        'priority' => 'normal',
+    ]);
+
+    $ticket = SupportTicket::query()->where('subject', 'Owner panel support request')->firstOrFail();
+    $response->assertRedirect(route('owner.support.tickets.show', $ticket));
+    expect($ticket->source)->toBe(SupportTicketSource::Owner)
+        ->and($ticket->ticket_number)->toMatch('/^TB-SUP-\d{6}$/');
+});
+
 test('branch user can create a platform support ticket with numbered reference', function (): void {
     $ctx = platformSupportIsolatedCompany();
     rbacHttpAs($ctx['owner'], ['company' => $ctx['company'], 'branch' => $ctx['branch']]);

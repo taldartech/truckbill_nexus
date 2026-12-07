@@ -106,7 +106,8 @@ class SupportTicketController extends Controller
         $user = $this->authorizeOwnerIdentity($request);
 
         $validated = $request->validate([
-            'company_id' => ['required', 'uuid', 'exists:companies,id'],
+            // Never accept company_id — RejectClientTenantIdentifiers (TB-SEC-002).
+            'customer_company' => ['required', 'uuid', 'exists:companies,id'],
             'category_id' => ['required', 'uuid', 'exists:support_categories,id'],
             'subject' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
@@ -115,14 +116,17 @@ class SupportTicketController extends Controller
         ]);
 
         /** @var Company $company */
-        $company = Company::query()->findOrFail($validated['company_id']);
+        $company = Company::query()->findOrFail($validated['customer_company']);
         if ((int) $company->owner_user_id !== (int) $user->id) {
             abort(403, 'Owner Panel access denied.');
         }
 
         $this->authorizeOwnerPanel($request, $company, $this->access);
 
-        if (! $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_CREATE, $company, null)) {
+        $headBranch = $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->first();
+        if ($headBranch === null
+            || ! $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_CREATE, $company, $headBranch)
+        ) {
             abort(403, 'Support ticket creation is not permitted.');
         }
 
@@ -130,7 +134,7 @@ class SupportTicketController extends Controller
             $ticket = $this->tickets->createCustomerTicket(
                 $user,
                 $company,
-                null,
+                $headBranch,
                 SupportTicketSource::Owner,
                 $validated,
             );
@@ -181,7 +185,8 @@ class SupportTicketController extends Controller
                 'author' => $message->author?->name ?? 'User',
                 'created_at' => $message->created_at?->toIso8601String(),
             ])->values()->all(),
-            'can_reply' => $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_REPLY, $company, null),
+            'can_reply' => ($head = $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->first()) !== null
+                && $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_REPLY, $company, $head),
             'urls' => [
                 'index' => route('owner.support.tickets.index'),
                 'reply' => route('owner.support.tickets.reply', $ticket),

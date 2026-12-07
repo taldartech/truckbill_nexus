@@ -37,10 +37,10 @@ export default function OwnerSupportTicketCreate({
                     className="mx-auto max-w-2xl space-y-4"
                 >
                     <div className="space-y-2">
-                        <Label htmlFor="company_id">Company</Label>
+                        <Label htmlFor="customer_company">Company</Label>
                         <select
-                            id="company_id"
-                            name="company_id"
+                            id="customer_company"
+                            name="customer_company"
                             className={fieldClass}
                             required
                         >

@@ -398,7 +398,7 @@ class LeadController extends Controller
         $supportSummary = $this->supportSummary->forCompanies($companyIds);
         if ($primaryCompanyId !== null) {
             $supportSummary['create_url'] = route('admin.support.tickets.create', [
-                'company_id' => $primaryCompanyId,
+                'customer_company' => $primaryCompanyId,
                 'crm_lead' => $lead->id,
             ]);
         }

@@ -7,7 +7,7 @@ type Props = {
     categories: { id: string; name: string }[];
     priorities: string[];
     prefill: {
-        company_id: string | null;
+        customer_company: string | null;
         crm_lead_id: string | null;
     };
     urls: {
@@ -41,20 +41,22 @@ export default function AdminSupportTicketCreate({
                     className="mx-auto max-w-2xl space-y-4"
                 >
                     <div className="space-y-2">
-                        <Label htmlFor="company_id">Company ID</Label>
+                        <Label htmlFor="customer_company">Company ID</Label>
                         <input
-                            id="company_id"
-                            name="company_id"
+                            id="customer_company"
+                            name="customer_company"
                             className={fieldClass}
                             required
-                            defaultValue={prefill.company_id ?? ''}
+                            defaultValue={prefill.customer_company ?? ''}
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label htmlFor="branch_id">Branch ID (optional)</Label>
+                        <Label htmlFor="customer_branch">
+                            Branch ID (optional)
+                        </Label>
                         <input
-                            id="branch_id"
-                            name="branch_id"
+                            id="customer_branch"
+                            name="customer_branch"
                             className={fieldClass}
                         />
                     </div>

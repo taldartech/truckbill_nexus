@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { e2eApplicationEnv } from './tests/e2e/e2e-environment';
+import { e2eProcessEnv } from './tests/e2e/e2e-environment';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8000';
 
@@ -59,10 +59,7 @@ export default defineConfig({
                   'php artisan serve --host=127.0.0.1 --port=8000 --no-reload',
               url: `${baseURL}/login`,
               // Merge inherited DB_*/APP_* so isolated nexus_test runs do not fall back to .env.
-              env: {
-                  ...process.env,
-                  ...e2eApplicationEnv(),
-              },
+              env: e2eProcessEnv(),
               reuseExistingServer: !process.env.CI,
               timeout: 180_000,
               stdout: 'pipe',

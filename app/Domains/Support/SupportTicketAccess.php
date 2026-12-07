@@ -27,7 +27,10 @@ final class SupportTicketAccess
     {
         $this->assertTicketTenant($company, $branch, $ticket);
 
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_VIEW, $company, $branch)) {
+        $permissionBranch = $this->permissionBranch($company, $branch);
+        if ($permissionBranch === null
+            || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_VIEW, $company, $permissionBranch)
+        ) {
             throw new SupportDomainException('Support ticket view is not permitted.');
         }
 
@@ -39,7 +42,7 @@ final class SupportTicketAccess
             return;
         }
 
-        if ($company->owner_user_id === $actor->id && $branch === null) {
+        if ((int) $company->owner_user_id === (int) $actor->id) {
             return;
         }
 
@@ -52,7 +55,10 @@ final class SupportTicketAccess
 
     public function assertCustomerCanCreate(User $actor, Company $company, ?Branch $branch): void
     {
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_CREATE, $company, $branch)) {
+        $permissionBranch = $this->permissionBranch($company, $branch);
+        if ($permissionBranch === null
+            || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_CREATE, $company, $permissionBranch)
+        ) {
             throw new SupportDomainException('Support ticket creation is not permitted.');
         }
     }
@@ -61,9 +67,21 @@ final class SupportTicketAccess
     {
         $this->assertTicketTenant($company, $branch, $ticket);
 
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_REPLY, $company, $branch)) {
+        $permissionBranch = $this->permissionBranch($company, $branch);
+        if ($permissionBranch === null
+            || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::SUPPORT_REPLY, $company, $permissionBranch)
+        ) {
             throw new SupportDomainException('Support ticket reply is not permitted.');
         }
+    }
+
+    private function permissionBranch(Company $company, ?Branch $branch): ?Branch
+    {
+        if ($branch !== null) {
+            return $branch;
+        }
+
+        return $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->first();
     }
 
     public function assertInternalCanView(User $actor): void

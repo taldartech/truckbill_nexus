@@ -38,7 +38,7 @@ class PlatformSupportTicketController extends Controller
         $actor = $this->assertInternal($request);
         $this->access->assertInternalCanManage($actor);
 
-        $companyId = trim((string) $request->query('company_id', ''));
+        $companyId = trim((string) $request->query('customer_company', ''));
         $crmLeadId = trim((string) $request->query('crm_lead', ''));
 
         return Inertia::render('admin/support/tickets/create', [
@@ -51,7 +51,7 @@ class PlatformSupportTicketController extends Controller
             ),
             'priorities' => array_map(fn (SupportTicketPriority $p): string => $p->value, SupportTicketPriority::cases()),
             'prefill' => [
-                'company_id' => $companyId !== '' ? $companyId : null,
+                'customer_company' => $companyId !== '' ? $companyId : null,
                 'crm_lead_id' => $crmLeadId !== '' ? $crmLeadId : null,
             ],
             'urls' => [
@@ -67,8 +67,9 @@ class PlatformSupportTicketController extends Controller
         $this->access->assertInternalCanManage($actor);
 
         $validated = $request->validate([
-            'company_id' => ['required', 'uuid', 'exists:companies,id'],
-            'branch_id' => ['nullable', 'uuid', 'exists:branches,id'],
+            // Never accept company_id/branch_id — RejectClientTenantIdentifiers (TB-SEC-002).
+            'customer_company' => ['required', 'uuid', 'exists:companies,id'],
+            'customer_branch' => ['nullable', 'uuid', 'exists:branches,id'],
             'category_id' => ['required', 'uuid', 'exists:support_categories,id'],
             'subject' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:10000'],
@@ -76,10 +77,10 @@ class PlatformSupportTicketController extends Controller
             'requester_user_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
 
-        $company = Company::query()->whereKey($validated['company_id'])->firstOrFail();
+        $company = Company::query()->whereKey($validated['customer_company'])->firstOrFail();
         $branch = null;
-        if (! empty($validated['branch_id'])) {
-            $branch = Branch::query()->whereKey($validated['branch_id'])->firstOrFail();
+        if (! empty($validated['customer_branch'])) {
+            $branch = Branch::query()->whereKey($validated['customer_branch'])->firstOrFail();
         }
 
         try {

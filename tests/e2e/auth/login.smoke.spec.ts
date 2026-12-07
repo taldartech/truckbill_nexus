@@ -1,10 +1,30 @@
 import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 import { demoCredentials, loginAs } from '../fixtures/auth';
 
+type AuthSmokeFixture = {
+    super_admin_email: string;
+    owner_email: string;
+    branch_email: string;
+    password: string;
+};
+
+function loadAuthSmokeFixture(): AuthSmokeFixture | null {
+    const fixturePath = path.resolve(
+        process.cwd(),
+        'storage/app/e2e/auth-smoke.json',
+    );
+    if (!fs.existsSync(fixturePath)) {
+        return null;
+    }
+
+    return JSON.parse(fs.readFileSync(fixturePath, 'utf8')) as AuthSmokeFixture;
+}
+
 /**
- * Smoke: login page renders, rejects invalid credentials, and the bootstrap
- * Internal Super Admin (InternalSuperAdminSeeder, credentials from the environment)
- * completes a real session lifecycle. Customer journeys require seeded demo personas.
+ * Smoke: login page renders, rejects invalid credentials, and the isolated
+ * e2e Super Admin (e2e:ensure-auth-smoke) completes a real session lifecycle.
  */
 test.describe('authentication smoke', () => {
     test('login page is reachable', async ({ page }) => {
@@ -24,17 +44,18 @@ test.describe('authentication smoke', () => {
         await expect(page).toHaveURL(/\/login/);
     });
 
-    test('bootstrap super admin signs in, keeps the session and signs out', async ({
+    test('isolated e2e super admin signs in, keeps the session and signs out', async ({
         page,
     }) => {
-        const email = process.env.INTERNAL_SUPER_ADMIN_EMAIL ?? '';
-        const password = process.env.INTERNAL_SUPER_ADMIN_PASSWORD ?? '';
+        const fixture = loadAuthSmokeFixture();
         test.skip(
-            email === '' || password === '',
-            'Set INTERNAL_SUPER_ADMIN_EMAIL / INTERNAL_SUPER_ADMIN_PASSWORD used by InternalSuperAdminSeeder.',
+            fixture === null,
+            'Run php artisan e2e:ensure-auth-smoke against the Playwright database first.',
         );
 
-        await loginAs(page, email, password);
+        await loginAs(page, fixture.super_admin_email, fixture.password, {
+            forceFreshLogin: true,
+        });
         await expect(page).toHaveURL(/\/dashboard$/);
 
         await page.reload();

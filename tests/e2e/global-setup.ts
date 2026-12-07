@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { e2eApplicationEnv } from './e2e-environment';
+import { e2eProcessEnv } from './e2e-environment';
 
 const FIXTURE_PATH = path.resolve(
     process.cwd(),
@@ -16,21 +16,36 @@ const FIXTURE_PATH = path.resolve(
  * fixture values are exported here for the worker processes.
  */
 export default async function globalSetup(): Promise<void> {
-    if (process.env.E2E_REQUIRE_DEMO !== '1') {
-        return;
-    }
-
     const root = path.resolve(
         path.dirname(fileURLToPath(import.meta.url)),
         '../..',
     );
 
     try {
+        execFileSync('php', ['artisan', 'e2e:ensure-auth-smoke'], {
+            cwd: root,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 180_000,
+            env: e2eProcessEnv(),
+        });
+    } catch (error: unknown) {
+        const err = error as { stderr?: string; stdout?: string };
+        // Auth smoke fixtures are required for login smoke; surface failure clearly.
+        throw new Error(
+            `e2e:ensure-auth-smoke failed:\n${err.stderr ?? ''}\n${err.stdout ?? ''}`,
+        );
+    }
+
+    if (process.env.E2E_REQUIRE_DEMO !== '1') {
+        return;
+    }
+
+    try {
         execFileSync('php', ['artisan', 'e2e:ensure-broker-journey'], {
             cwd: root,
             stdio: ['ignore', 'pipe', 'pipe'],
             timeout: 120_000,
-            env: { ...process.env, ...e2eApplicationEnv() },
+            env: e2eProcessEnv(),
         });
     } catch (error: unknown) {
         const err = error as { stderr?: string; stdout?: string };
