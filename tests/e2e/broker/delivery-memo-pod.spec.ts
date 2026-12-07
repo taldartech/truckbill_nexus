@@ -187,6 +187,14 @@ test.describe('Delivery and Memo / POD workflow', () => {
         await expect(infoValue(page, 'Delivery Status')).toContainText(
             'Delivered',
         );
+        const goodHireHeader = page
+            .locator('.fb-detail-card-header')
+            .filter({ hasText: 'Good Hire Information' })
+            .locator('.app-card-header__main');
+        await expect(goodHireHeader).toBeVisible();
+        await expect(
+            goodHireHeader.getByText(/Pending|Active|Delivered|Cancelled/i),
+        ).toHaveCount(0);
         await expect(infoValue(page, 'Memo / POD')).toContainText(memoNumber);
         await expect(infoValue(page, 'Delivery Date')).not.toContainText('—');
         await expect(markDeliveredButton(page)).toHaveCount(0);
@@ -287,6 +295,14 @@ test.describe('Delivery and Memo / POD workflow', () => {
         await expect(infoValue(page, 'Delivery Status')).toContainText(
             'Delivered',
         );
+        const goodHireHeader = page
+            .locator('.fb-detail-card-header')
+            .filter({ hasText: 'Good Hire Information' })
+            .locator('.app-card-header__main');
+        await expect(goodHireHeader).toBeVisible();
+        await expect(
+            goodHireHeader.getByText(/Pending|Active|Delivered|Cancelled/i),
+        ).toHaveCount(0);
         await expect(infoValue(page, 'Memo / POD')).toContainText(memoNumber);
         await expect(assignMemoButton(page)).toHaveCount(0);
         await expect(markDeliveredButton(page)).toHaveCount(0);
