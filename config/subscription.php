@@ -3,17 +3,22 @@
 /**
  * Confirmed subscription commercial defaults (Rules §15).
  * Entitlement action matrices remain Pending (AUD-CON-006).
- * Payments: PO-P3-PAY-TEST approved (official Razorpay PHP SDK); PO-P3-PAY-PROD Pending.
  *
- * Razorpay env (exactly three):
+ * Razorpay is a single credential-driven integration:
+ * - Administration may enable/disable Razorpay and store encrypted credentials.
+ * - Environment variables provide deployment-isolated fallback credentials.
+ * - Razorpay itself determines transaction environment from the supplied API keys.
+ * - Application code does not classify or reject rzp_test_/rzp_live_ prefixes.
+ *
+ * Env fallback (when no Administration row exists):
+ * - RAZORPAY_ENABLED
  * - RAZORPAY_KEY_ID
  * - RAZORPAY_KEY_SECRET
  * - RAZORPAY_WEBHOOK_SECRET
  *
- * Online Owner checkout uses live Razorpay only when PO-P3-PAY-PROD is authorized and
- * complete rzp_live_* credentials are configured. Otherwise DisabledPaymentGateway is bound
- * (fail-closed). Verified Direct Payment (bank transfer) is recorded separately in Internal CRM.
- * Automated tests may rebind PaymentGateway to Tests\Support\Payments\HarnessPaymentGateway.
+ * When disabled or credentials are incomplete, DisabledPaymentGateway is bound (fail-closed).
+ * Verified Direct Payment remains independent. Automated tests rebind PaymentGateway to
+ * Tests\Support\Payments\HarnessPaymentGateway.
  */
 return [
     'timezone' => env('SUBSCRIPTION_TIMEZONE', 'UTC'),
@@ -57,9 +62,9 @@ return [
     ],
 
     'payments' => [
-        // Production live charges remain false until PO-P3-PAY-PROD is authorized.
-        'live_enabled' => false,
         'razorpay' => [
+            // Deployment fallback only; Administration DB config takes precedence when present.
+            'enabled' => (bool) env('RAZORPAY_ENABLED', false),
             'key_id' => env('RAZORPAY_KEY_ID', ''),
             'key_secret' => env('RAZORPAY_KEY_SECRET', ''),
             'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', ''),

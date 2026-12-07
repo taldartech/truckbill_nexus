@@ -3,57 +3,61 @@
 namespace App\Domains\Subscription\Payments\Gateway;
 
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
+use App\Domains\Subscription\Payments\RazorpayCredentialStore;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
  * Authorizes genuine payment providers only:
  * - verified Direct Payment (all environments)
- * - live Razorpay when PO-P3-PAY-PROD is authorized and live credentials are configured
+ * - Razorpay when Administration enables it and complete credentials are configured
  *
- * Application-level FakePaymentGateway and Razorpay Test Mode are removed.
+ * Razorpay's own API credentials determine the provider environment.
+ * Application code does not classify or reject credentials by rzp_test_/rzp_live_ prefix.
  */
 final class PaymentGatewayAuthorization
 {
     public function __construct(
         private readonly Application $app,
+        private readonly ?RazorpayCredentialStore $credentials = null,
     ) {}
+
+    private function store(): RazorpayCredentialStore
+    {
+        return $this->credentials ?? $this->app->make(RazorpayCredentialStore::class);
+    }
 
     public function keyId(): string
     {
-        return trim((string) config('subscription.payments.razorpay.key_id', ''));
+        return $this->store()->keyId();
     }
 
     public function keySecret(): string
     {
-        return trim((string) config('subscription.payments.razorpay.key_secret', ''));
+        return $this->store()->keySecret();
     }
 
     public function webhookSecret(): string
     {
-        return trim((string) config('subscription.payments.razorpay.webhook_secret', ''));
+        return $this->store()->webhookSecret();
+    }
+
+    public function isEnabled(): bool
+    {
+        return $this->store()->isEnabled();
     }
 
     public function hasCompleteCredentials(): bool
     {
-        return $this->keyId() !== ''
-            && $this->keySecret() !== ''
-            && $this->webhookSecret() !== '';
+        return $this->store()->hasCompleteCredentials();
     }
 
-    public function isLiveKeyId(): bool
+    /**
+     * Stable fingerprint of the Key ID used when an order was created.
+     * Used to refuse verification against unrelated replacement credentials.
+     */
+    public function credentialFingerprint(): string
     {
-        return str_starts_with($this->keyId(), 'rzp_live_');
-    }
-
-    public function isTestKeyId(): bool
-    {
-        return str_starts_with($this->keyId(), 'rzp_test_');
-    }
-
-    public function isLiveProductionAuthorized(): bool
-    {
-        // PO-P3-PAY-PROD remains Pending; never enable live charges implicitly from env alone.
-        return false;
+        return $this->store()->credentialFingerprint();
     }
 
     public function isOnlineCheckoutAvailable(): bool
@@ -68,15 +72,33 @@ final class PaymentGatewayAuthorization
 
     public function unavailableReason(): string
     {
-        return 'Online subscription payments are currently unavailable. Contact support to complete payment via verified Direct Payment, or wait until live Razorpay is authorized and configured.';
+        if (! $this->isEnabled()) {
+            return 'Online subscription payments are currently unavailable. Contact support to complete payment via verified Direct Payment.';
+        }
+
+        if (! $this->hasCompleteCredentials()) {
+            return 'Online subscription payments are misconfigured. Razorpay credentials are incomplete. Contact support to complete payment via verified Direct Payment.';
+        }
+
+        return 'Online subscription payments are currently unavailable. Contact support to complete payment via verified Direct Payment.';
+    }
+
+    public function configurationStatus(): string
+    {
+        if (! $this->isEnabled()) {
+            return 'disabled';
+        }
+
+        if (! $this->hasCompleteCredentials()) {
+            return 'incomplete_credentials';
+        }
+
+        return 'ready';
     }
 
     public function selectedGateway(): string
     {
-        if ($this->isLiveProductionAuthorized()
-            && $this->hasCompleteCredentials()
-            && $this->isLiveKeyId()
-        ) {
+        if ($this->isEnabled() && $this->hasCompleteCredentials()) {
             return 'razorpay';
         }
 
@@ -96,13 +118,13 @@ final class PaymentGatewayAuthorization
             }
 
             throw new SubscriptionDomainException(
-                'Simulated payment gateways are not available outside automated tests. Use verified Direct Payment or authorized live Razorpay.'
+                'Simulated payment gateways are not available outside automated tests. Use verified Direct Payment or configured Razorpay.'
             );
         }
 
         if (in_array($gatewayName, ['fake', 'razorpay_test'], true)) {
             throw new SubscriptionDomainException(
-                'Simulated or Razorpay Test Mode gateways have been removed. Use verified Direct Payment or authorized live Razorpay.'
+                'Simulated payment gateways have been removed. Use verified Direct Payment or configured Razorpay.'
             );
         }
 
@@ -114,24 +136,30 @@ final class PaymentGatewayAuthorization
             throw new SubscriptionDomainException('Unsupported payment gateway: '.$gatewayName);
         }
 
-        if (! $this->isLiveProductionAuthorized()) {
+        if (! $this->isEnabled()) {
             throw new SubscriptionDomainException(
-                'Production Razorpay (PO-P3-PAY-PROD) is not authorized.'
+                'Razorpay is disabled. Enable it in Administration payment gateway settings when credentials are ready.'
             );
         }
 
         if (! $this->hasCompleteCredentials()) {
             throw new SubscriptionDomainException(
-                'Razorpay live credentials are incomplete (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET).'
+                'Razorpay credentials are incomplete (Key ID, Key Secret, and Webhook Secret are required).'
             );
         }
+    }
 
-        if ($this->isTestKeyId()) {
-            throw new SubscriptionDomainException('Razorpay test keys (rzp_test_*) are not permitted. Use live credentials when authorized.');
+    public function assertCredentialFingerprintMatches(?string $fingerprint): void
+    {
+        if ($fingerprint === null || $fingerprint === '') {
+            return;
         }
 
-        if (! $this->isLiveKeyId()) {
-            throw new SubscriptionDomainException('Razorpay Key ID must start with rzp_live_ when live payments are authorized.');
+        $current = $this->credentialFingerprint();
+        if ($current === '' || ! hash_equals($current, $fingerprint)) {
+            throw new SubscriptionDomainException(
+                'Payment credentials were rotated after this order was created. The pending payment cannot be verified against the replacement credentials. Create a new checkout order.'
+            );
         }
     }
 

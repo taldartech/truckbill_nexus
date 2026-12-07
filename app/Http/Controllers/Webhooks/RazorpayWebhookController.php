@@ -11,9 +11,8 @@ use Illuminate\Http\Response;
 use Throwable;
 
 /**
- * Non-production Razorpay Test Mode webhook (PO-P3-PAY-TEST).
- * Enabled only when APP_ENV is non-production and complete rzp_test_* credentials exist.
- * Always disabled in production (PO-P3-PAY-PROD Pending).
+ * Razorpay webhook endpoint.
+ * Enabled when Administration has Razorpay enabled with complete credentials.
  */
 final class RazorpayWebhookController extends Controller
 {

@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\IdentityLifecycleController;
 use App\Http\Controllers\Admin\InternalUserController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\OwnershipTransferController;
+use App\Http\Controllers\Admin\PaymentGatewayConfigController;
 use App\Http\Controllers\Admin\PlatformBillingProfileController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\SubscriptionCalculatorController;
@@ -1251,6 +1252,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-providers.update');
     Route::post('/admin/communication-providers/{providerKey}/health', [CommunicationProviderController::class, 'checkHealth'])
         ->name('admin.communication-providers.health');
+    Route::get('/admin/payment-gateway/razorpay', [PaymentGatewayConfigController::class, 'edit'])
+        ->name('admin.payment-gateway.razorpay.edit');
+    Route::put('/admin/payment-gateway/razorpay', [PaymentGatewayConfigController::class, 'update'])
+        ->name('admin.payment-gateway.razorpay.update');
+    Route::post('/admin/payment-gateway/razorpay/health', [PaymentGatewayConfigController::class, 'checkHealth'])
+        ->name('admin.payment-gateway.razorpay.health');
     Route::get('/admin/communication-deliveries', [CommunicationDeliveryController::class, 'index'])
         ->name('admin.communication-deliveries.index');
     Route::post('/admin/communication-deliveries/{deliveryRequest}/reconcile', [CommunicationDeliveryController::class, 'reconcile'])

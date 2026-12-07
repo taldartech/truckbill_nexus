@@ -174,6 +174,15 @@ export function buildAdminNavigation(options: {
                 '/admin/billing-profiles',
                 '/admin/billing-profile',
             ]),
+        has(
+            'internal.settings.view',
+            'internal.settings.manage',
+            'internal.subscription_billing.view',
+            'internal.subscription_billing.manage',
+        ) &&
+            item('Razorpay', '/admin/payment-gateway/razorpay', CreditCard, [
+                '/admin/payment-gateway/razorpay',
+            ]),
     ]);
 
     if (finance.length > 0) {

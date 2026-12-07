@@ -73,7 +73,7 @@ class AppServiceProvider extends ServiceProvider
             return new RazorpaySdkClient(new Api($auth->keyId(), $auth->keySecret()));
         });
 
-        // Live Razorpay when authorized; otherwise DisabledPaymentGateway (fail-closed).
+        // Razorpay when Administration enables complete credentials; otherwise DisabledPaymentGateway.
         // Direct Payment uses DirectPaymentGateway explicitly and does not depend on this binding.
         // Automated tests may rebind PaymentGateway to Tests\Support\Payments\HarnessPaymentGateway.
         $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {

@@ -11,8 +11,8 @@ use Razorpay\Api\Errors\SignatureVerificationError;
 use Throwable;
 
 /**
- * Live Razorpay adapter via official PHP SDK.
- * Available only when PaymentGatewayAuthorization permits live production charges.
+ * Razorpay adapter via official PHP SDK.
+ * Available when Administration enables Razorpay with complete credentials.
  */
 final class RazorpayPaymentGateway implements PaymentGateway
 {
@@ -58,7 +58,6 @@ final class RazorpayPaymentGateway implements PaymentGateway
                 'payment_intent_id' => $intent->id,
                 'company_id' => $intent->company_id,
                 'purpose' => $intent->purpose,
-                'mode' => 'live',
             ],
         ];
 
@@ -93,10 +92,10 @@ final class RazorpayPaymentGateway implements PaymentGateway
             'currency' => $currency,
             'meta' => [
                 'simulated' => false,
-                'mode' => 'live',
                 'sdk' => 'razorpay/razorpay',
                 'amount_paise' => $paise,
                 'payment_intent_id' => $intent->id,
+                'credential_fingerprint' => $this->auth->credentialFingerprint(),
             ],
         ];
     }
