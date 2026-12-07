@@ -80,7 +80,10 @@ function dayBookVoucherIds(array $ctx, array $query = []): array
 }
 
 test('operational source events post balanced vouchers that the day book lists with branch, type and date filters', function () {
-    $ctx = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value], ['accounting']);
+    $ctx = tripWorkspace(
+        [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+        ['accounting', 'lorry_hire_voucher', 'invoice'],
+    );
     brokerGrantInvoicePermissions();
     brokerGrantDeliveryAdjustmentPermissions();
     brokerGrantVoucherPermissions();

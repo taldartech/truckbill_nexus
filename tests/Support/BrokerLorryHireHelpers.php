@@ -238,19 +238,77 @@ if (! function_exists('brokerCreateLorryHire')) {
     }
 }
 
+if (! function_exists('brokerWorkspaceBase')) {
+    /**
+     * Broker module only — no optional hire/voucher or invoice add-ons unless passed.
+     *
+     * @param  list<string>  $addonCodes
+     * @return array<string, mixed>
+     */
+    function brokerWorkspaceBase(array $addonCodes = []): array
+    {
+        brokerGrantLorryHirePermissions();
+        brokerGrantInvoicePermissions();
+
+        return tripWorkspace([SubscriptionModule::Broker->value], $addonCodes);
+    }
+}
+
+if (! function_exists('brokerWorkspaceWithHire')) {
+    /**
+     * Broker + Lorry Hire / Voucher add-on (no Invoice unless also passed).
+     *
+     * @param  list<string>  $addonCodes
+     * @return array<string, mixed>
+     */
+    function brokerWorkspaceWithHire(array $addonCodes = []): array
+    {
+        return brokerWorkspaceBase(array_values(array_unique(array_merge(['lorry_hire_voucher'], $addonCodes))));
+    }
+}
+
+if (! function_exists('brokerWorkspaceWithInvoice')) {
+    /**
+     * Broker + Invoice add-on (no Lorry Hire / Voucher unless also passed).
+     *
+     * @param  list<string>  $addonCodes
+     * @return array<string, mixed>
+     */
+    function brokerWorkspaceWithInvoice(array $addonCodes = []): array
+    {
+        return brokerWorkspaceBase(array_values(array_unique(array_merge(['invoice'], $addonCodes))));
+    }
+}
+
+if (! function_exists('brokerWorkspaceFull')) {
+    /**
+     * Full Broker operational workflow: Lorry Hire / Voucher + Invoice (+ optional extras).
+     *
+     * @param  list<string>  $addonCodes
+     * @return array<string, mixed>
+     */
+    function brokerWorkspaceFull(array $addonCodes = []): array
+    {
+        return brokerWorkspaceBase(array_values(array_unique(array_merge(
+            ['lorry_hire_voucher', 'invoice'],
+            $addonCodes,
+        ))));
+    }
+}
+
 if (! function_exists('brokerWorkspace')) {
     /**
+     * Default operational Broker fixture: hire/voucher + invoice (+ caller extras such as accounting).
+     *
+     * Use brokerWorkspaceBase() / brokerWorkspaceWithHire() / brokerWorkspaceWithInvoice() when a
+     * test intentionally omits optional commercial add-ons.
+     *
      * @param  list<string>  $addonCodes
      * @return array<string, mixed>
      */
     function brokerWorkspace(array $addonCodes = []): array
     {
-        brokerGrantLorryHirePermissions();
-
-        // Callers that pass only ['accounting'] still need hire/voucher for Broker operational fixtures.
-        $addons = array_values(array_unique(array_merge(['lorry_hire_voucher'], $addonCodes)));
-
-        return tripWorkspace([SubscriptionModule::Broker->value], $addons);
+        return brokerWorkspaceFull($addonCodes);
     }
 }
 

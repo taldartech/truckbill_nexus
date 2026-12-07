@@ -379,7 +379,7 @@ test('unified PDF rendering produces identical template, layout, Unicode, INR, l
 test('all 15 operational and subscription document types render valid PDFs with exact paper sizes, orientations, multi-copy, and multi-page pagination', function (): void {
     $ctx = tripWorkspace(
         [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value, SubscriptionModule::Partload->value],
-        ['accounting'],
+        ['accounting', 'lorry_hire_voucher', 'invoice', 'challan_main_challan', 'inward_dr'],
     );
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
@@ -688,7 +688,7 @@ test('document attachments enforce tenant isolation, unassigned memo rejection, 
 
     $ctxA = tripWorkspace(
         [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
-        ['accounting'],
+        ['accounting', 'lorry_hire_voucher', 'invoice'],
     );
     tripActivate($ctxA['company'], $ctxA['branch']);
     tripEnsureCompanyGstSnapshot($ctxA['company']);

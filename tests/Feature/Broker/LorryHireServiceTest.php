@@ -107,8 +107,23 @@ test('variable rate freight uses loading weight times rate', function () {
     expect($hire->freight_total)->toBe('5000.00');
 });
 
-test('ownfleet lr cannot create lorry hire', function () {
+test('lorry hire requires purchased lorry hire voucher add-on', function () {
     $ctx = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value]);
+    brokerGrantLorryHirePermissions();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $lr = brokerCreateBrokerLr($ctx);
+
+    expect(fn () => app(LorryHireService::class)->createFromLorryReceipt($lr, $ctx['member'], [
+        'transporter_party_id' => $lr->vehicle?->owner_party_id,
+        'goods_lines' => brokerGoodsPayloadFromLr($lr),
+    ]))->toThrow(BrokerDomainException::class);
+});
+
+test('ownfleet lr cannot create lorry hire', function () {
+    $ctx = tripWorkspace(
+        [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+        ['lorry_hire_voucher'],
+    );
     brokerGrantLorryHirePermissions();
     tripActivate($ctx['company'], $ctx['branch']);
     $lr = tripCreateOwnFleetLr($ctx);
