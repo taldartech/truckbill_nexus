@@ -33,7 +33,7 @@
 - **Root Cause:** Default fallback branch in `selectedGateway()` and `resolveBindingClass()` allowed `FakePaymentGateway` when Razorpay Test credentials were missing regardless of `APP_ENV`, and checkout verification/event processing did not reject gateway mismatches or terminal intent states.
 - **Correction Implemented:** Introduced fail-closed `DisabledPaymentGateway`; restricted `fake` exclusively to `testing` (or `local` with explicit `SUBSCRIPTION_ALLOW_FAKE_GATEWAY=true`); restricted `razorpay_test` to non-production; enforced gateway, intent state, quote, and amount/currency verification across `PaymentIntentService`, `CheckoutVerificationService`, `PaymentEventProcessor`, and `OwnerSubscriptionController`; updated purchase/checkout React UI with explicit gateway-unavailable state.
 - **Implementation Commit:** `707172fa`
-- **Regression Test:** `tests/Feature/Subscription/ProductionPaymentSafetyTest.php`, `tests/Feature/Phase3BatchFRazorpayTestModeTest.php`
+- **Regression Test:** `tests/Feature/Subscription/ProductionPaymentSafetyTest.php`, `tests/Feature/ProductionPaymentProvidersTest.php`
 - **Browser Evidence:** Verified Owner subscription checkout disabled state when gateway unavailable and full checkout simulation in testing mode
 - **Final Verification Status:** `Corrected & Verified`
 
