@@ -1,37 +1,33 @@
 <?php
 
-namespace App\Domains\Subscription\Payments\Gateway;
+namespace Tests\Support\Payments;
 
+use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Models\PaymentIntent;
 use Illuminate\Support\Str;
 
 /**
- * Deterministic non-production gateway for tests and local simulation.
- * Selected automatically in the testing environment or when Test Mode credentials are absent.
- * Never represents genuine production settlement.
+ * Test-scoped payment double only. Never registered as an application/production gateway.
  */
-final class FakePaymentGateway implements PaymentGateway
+final class HarnessPaymentGateway implements PaymentGateway
 {
-    /**
-     * Fixed secret for CI / local fake webhooks — not configurable via env.
-     */
     public const WEBHOOK_SECRET = 'test-webhook-secret-not-for-production';
 
     public function name(): string
     {
-        return 'fake';
+        return 'harness';
     }
 
     public function createOrder(PaymentIntent $intent, array $attributes = []): array
     {
-        $orderId = 'order_fake_'.Str::lower(Str::random(12));
+        $orderId = 'order_harness_'.Str::lower(Str::random(12));
 
         return [
             'order_id' => $orderId,
             'amount' => (string) $intent->amount,
             'currency' => $intent->currency,
             'meta' => [
-                'simulated' => true,
+                'harness' => true,
                 'payment_intent_id' => $intent->id,
             ],
         ];

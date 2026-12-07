@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Models\Branch;
 use App\Models\City;
 use App\Models\Company;
@@ -9,9 +10,11 @@ use App\Models\User;
 use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\IndiaGeographySeeder;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Payments\HarnessPaymentGateway;
 use Tests\TestCase;
 
 require_once __DIR__.'/Support/ValidVehicleRegistration.php';
+require_once __DIR__.'/Support/Payments/bindsHarnessGateway.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -24,6 +27,11 @@ pest()->extend(TestCase::class)
     ->beforeEach(function (): void {
         // MySQL CI job does not run Vite build; Inertia HTML responses must not require the manifest.
         $this->withoutVite();
+
+        // Test-scoped payment double only — never registered as an application provider.
+        $harness = new HarnessPaymentGateway;
+        $this->app->instance(HarnessPaymentGateway::class, $harness);
+        $this->app->instance(PaymentGateway::class, $harness);
     });
 
 /*

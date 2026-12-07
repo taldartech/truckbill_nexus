@@ -15,10 +15,9 @@ use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
-use App\Domains\Subscription\Payments\Gateway\RazorpayTestPaymentGateway;
+use App\Domains\Subscription\Payments\Gateway\RazorpayPaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Quota\QuotaAllocationService;
@@ -343,15 +342,12 @@ class OwnerSubscriptionController extends Controller
                 'unit' => $this->creditUnitLabel($ledger->ledger_type),
             ])->values()->all(),
             'entitlement_note' => 'Branch changes remain limited while a paid subscription is in grace or restricted status.',
-            'payment_gate_note' => match ($this->gateway->name()) {
-                'razorpay_test' => 'Checkout uses Razorpay Test Mode in this environment. Live charges are not enabled.',
-                'fake' => 'Simulated checkout gateway is enabled for testing or authorized local development.',
-                default => $this->paymentAuth->unavailableReason(),
-            },
+            'payment_gate_note' => $this->paymentAuth->isOnlineCheckoutAvailable()
+                ? 'Online checkout is available via Razorpay when authorized and configured.'
+                : $this->paymentAuth->unavailableReason(),
             'online_checkout_available' => $this->paymentAuth->isOnlineCheckoutAvailable(),
             'links' => $this->subscriptionManagementLinks($company, $activeOrDraft),
-            'payment_gateway' => $this->gateway->name(),
-            'razorpay_test_ready' => $this->paymentAuth->isRazorpayTestModeAvailable(),
+            'payment_gateway' => $this->gatewayLabel($this->gateway->name()),
         ]);
     }
 
@@ -451,40 +447,6 @@ class OwnerSubscriptionController extends Controller
             ->with('success', 'Payment verified and subscription activated. Tax invoice is Pending Approval.');
     }
 
-    public function simulateCheckoutIntent(Request $request, Company $company, PaymentIntent $intent): RedirectResponse
-    {
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-        if ($intent->company_id !== $company->id) {
-            abort(404);
-        }
-
-        if (! app()->environment('testing') || ! $this->paymentAuth->isFakeGatewayAllowed()) {
-            abort(403, 'Fake payment simulation is restricted to the testing environment.');
-        }
-
-        if (! $this->gateway instanceof FakePaymentGateway) {
-            abort(403, 'Simulate capture is only available with the fake gateway.');
-        }
-
-        $paymentId = 'pay_fake_'.strtolower(str()->random(10));
-        $orderId = (string) $intent->gateway_order_id;
-        $signature = hash_hmac('sha256', $orderId.'|'.$paymentId, $this->gateway->secret());
-
-        try {
-            $this->checkout->verifyOwnerCallback($user, $company, $intent, [
-                'order_id' => $orderId,
-                'payment_id' => $paymentId,
-                'signature' => $signature,
-            ]);
-        } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['checkout' => $e->getMessage()]);
-        }
-
-        return redirect()
-            ->route('owner.companies.subscription.purchase', $company)
-            ->with('success', 'Payment verified and subscription activated. Tax invoice is Pending Approval.');
-    }
-
     public function verifyCheckout(Request $request): RedirectResponse
     {
         $company = $this->routeCompany($request);
@@ -515,49 +477,6 @@ class OwnerSubscriptionController extends Controller
         return redirect()
             ->route('owner.companies.subscription', $company)
             ->with('success', 'Payment verified. Subscription updated from server-side verification.');
-    }
-
-    public function simulateCheckout(Request $request): RedirectResponse
-    {
-        $company = $this->routeCompany($request);
-        $subscription = $this->routeSubscription($request);
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-        $this->assertCompanySubscription($company, $subscription);
-
-        if (! app()->environment('testing') || ! $this->paymentAuth->isFakeGatewayAllowed()) {
-            abort(403, 'Fake payment simulation is restricted to the testing environment.');
-        }
-
-        if (! $this->gateway instanceof FakePaymentGateway) {
-            abort(403, 'Simulate capture is only available with the fake gateway.');
-        }
-
-        $validated = $request->validate([
-            'payment_intent_id' => ['required', 'uuid'],
-        ]);
-
-        $intent = PaymentIntent::query()->whereKey($validated['payment_intent_id'])->firstOrFail();
-        if ($intent->company_subscription_id !== $subscription->id || $intent->company_id !== $company->id) {
-            abort(404);
-        }
-
-        $paymentId = 'pay_fake_'.strtolower(str()->random(10));
-        $orderId = (string) $intent->gateway_order_id;
-        $signature = hash_hmac('sha256', $orderId.'|'.$paymentId, $this->gateway->secret());
-
-        try {
-            $this->checkout->verifyOwnerCallback($user, $company, $intent, [
-                'order_id' => $orderId,
-                'payment_id' => $paymentId,
-                'signature' => $signature,
-            ]);
-        } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['checkout' => $e->getMessage()]);
-        }
-
-        return redirect()
-            ->route('owner.companies.subscription', $company)
-            ->with('success', 'Simulated Test Mode capture verified (fake gateway).');
     }
 
     public function renew(Request $request, Company $company): RedirectResponse
@@ -650,12 +569,7 @@ class OwnerSubscriptionController extends Controller
                     'status' => $intent->status,
                     'verification_status' => $intent->verification_status,
                     'gateway' => $intent->gateway,
-                    'gateway_label' => match ($intent->gateway) {
-                        'direct_payment' => 'Bank Transfer — Verified',
-                        'razorpay', 'razorpay_test' => 'Razorpay',
-                        'fake' => 'Simulated checkout',
-                        default => str_replace('_', ' ', (string) $intent->gateway),
-                    },
+                    'gateway_label' => $this->gatewayLabel((string) $intent->gateway),
                     'payment_mode_label' => $intent->gateway === 'direct_payment'
                         ? (string) (data_get($intent->meta, 'payment_mode')
                             ?? data_get($intent->meta, 'direct_payment_mode')
@@ -1056,7 +970,6 @@ class OwnerSubscriptionController extends Controller
     ): Response|RedirectResponse {
         $mode = $this->gateway->name();
         $publicKey = null;
-        $allowFakeSimulate = app()->environment('testing') && $this->paymentAuth->isFakeGatewayAllowed();
 
         if (! $this->paymentAuth->isOnlineCheckoutAvailable() || $mode === 'disabled') {
             return redirect()
@@ -1064,15 +977,7 @@ class OwnerSubscriptionController extends Controller
                 ->withErrors(['purchase' => $this->paymentAuth->unavailableReason()]);
         }
 
-        if ($mode === 'fake' && ! $this->paymentAuth->isFakeGatewayAllowed()) {
-            return redirect()
-                ->route('owner.companies.subscription.purchase', $company)
-                ->withErrors([
-                    'purchase' => 'Razorpay Test Mode credentials are required for Owner checkout. Configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET (rzp_test_* only).',
-                ]);
-        }
-
-        if ($this->gateway instanceof RazorpayTestPaymentGateway) {
+        if ($this->gateway instanceof RazorpayPaymentGateway) {
             $publicKey = $this->gateway->publicKeyId();
         }
 
@@ -1082,11 +987,12 @@ class OwnerSubscriptionController extends Controller
         return Inertia::render('owner/subscription/checkout', [
             'company' => $this->companyPayload($company),
             'ownerPanelScope' => $scope,
-            'test_mode_banner' => $mode === 'razorpay_test' || app()->environment('testing')
-                ? 'Razorpay Test Mode — No Real Money Will Be Charged'
-                : 'Local Simulated Checkout — No Real Money Will Be Charged',
             'gateway' => $mode,
+            'gateway_label' => $this->gatewayLabel($mode),
             'public_key' => $publicKey,
+            'unavailable_reason' => $mode !== 'razorpay' || $publicKey === null
+                ? $this->paymentAuth->unavailableReason()
+                : null,
             'subscription' => $subscription === null ? null : $this->subscriptionPayload($subscription),
             'quote' => $quote,
             'customerBilling' => $quote['customer_snapshot'] ?? $this->billingProfiles->customerSnapshot($company),
@@ -1102,15 +1008,21 @@ class OwnerSubscriptionController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
             ],
-            'allow_fake_simulate' => $allowFakeSimulate,
             'links' => [
                 'overview' => route('owner.companies.subscription.purchase', $company),
                 'verify' => route('owner.companies.subscription.checkout.verify', [$company, $intent]),
-                'simulate' => $allowFakeSimulate
-                    ? route('owner.companies.subscription.checkout.simulate', [$company, $intent])
-                    : null,
             ],
         ]);
+    }
+
+    private function gatewayLabel(string $gateway): string
+    {
+        return match ($gateway) {
+            'razorpay' => 'Razorpay',
+            'direct_payment' => 'Bank Transfer — Verified',
+            'disabled' => 'unavailable',
+            default => str_replace('_', ' ', $gateway),
+        };
     }
 
     private function activeCatalogue(): ?SubscriptionCatalogueVersion

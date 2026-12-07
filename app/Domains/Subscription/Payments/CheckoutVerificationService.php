@@ -5,7 +5,7 @@ namespace App\Domains\Subscription\Payments;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
-use App\Domains\Subscription\Payments\Gateway\RazorpayTestPaymentGateway;
+use App\Domains\Subscription\Payments\Gateway\RazorpayPaymentGateway;
 use App\Domains\Subscription\Payments\Support\RazorpayMoney;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\Company;
@@ -74,7 +74,7 @@ final class CheckoutVerificationService
             throw new SubscriptionDomainException('Invalid checkout signature.');
         }
 
-        if ($this->gateway instanceof RazorpayTestPaymentGateway) {
+        if ($this->gateway instanceof RazorpayPaymentGateway) {
             $this->assertRemoteCapturedPayment($intent, $orderId, $paymentId);
         }
 
@@ -148,7 +148,7 @@ final class CheckoutVerificationService
 
     private function assertRemoteCapturedPayment(PaymentIntent $intent, string $orderId, string $paymentId): void
     {
-        /** @var RazorpayTestPaymentGateway $gateway */
+        /** @var RazorpayPaymentGateway $gateway */
         $gateway = $this->gateway;
         $remote = $gateway->fetchPayment($paymentId);
         $remoteStatus = strtolower((string) ($remote['status'] ?? ''));

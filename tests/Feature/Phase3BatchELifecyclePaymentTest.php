@@ -12,7 +12,6 @@ use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Domains\Subscription\Lifecycle\SubscriptionStatusEvaluator;
 use App\Domains\Subscription\Lifecycle\SubscriptionTrialService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Quota\QuotaAllocationService;
@@ -30,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -210,7 +210,7 @@ test('fake payment signature verification rejects tampering and duplicate events
     );
     $draft->forceFill(['status' => 'pending_payment'])->save();
 
-    $gateway = new FakePaymentGateway;
+    $gateway = new HarnessPaymentGateway;
     $intents = new PaymentIntentService($gateway);
     $intent = $intents->create(
         company: $company,
@@ -271,7 +271,7 @@ test('failed payment does not activate subscription', function () {
     );
     $draft->forceFill(['status' => 'pending_payment'])->save();
 
-    $gateway = new FakePaymentGateway;
+    $gateway = new HarnessPaymentGateway;
     $intent = (new PaymentIntentService($gateway))->create(
         $company,
         'subscription_activation',
@@ -328,7 +328,7 @@ test('invoice number approval is immutable and email failure does not reverse ap
         'gstin' => null,
     ]);
 
-    $gateway = new FakePaymentGateway;
+    $gateway = new HarnessPaymentGateway;
     $intent = (new PaymentIntentService($gateway))->create($company, 'renewal', '250.00', 'inv-pay-1');
     $intent->forceFill([
         'status' => 'paid',

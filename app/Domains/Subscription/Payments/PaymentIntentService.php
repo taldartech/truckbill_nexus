@@ -107,11 +107,11 @@ final class PaymentIntentService
                     'change_proposal_id' => $proposal?->id,
                     'gateway' => $this->gateway->name(),
                     'meta' => array_merge([
-                        'simulated' => $this->gateway->name() === 'fake',
+                        'simulated' => false,
                         'mode' => match ($this->gateway->name()) {
-                            'razorpay_test' => 'test',
+                            'razorpay' => 'live',
                             'direct_payment' => 'direct',
-                            default => 'fake',
+                            default => 'disabled',
                         },
                         'source' => $this->gateway->name() === 'direct_payment' ? 'direct_payment' : null,
                     ], $meta),

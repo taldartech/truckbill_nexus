@@ -6,8 +6,11 @@ use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
- * PO-P3-PAY-TEST: Razorpay Test Mode via official SDK.
- * PO-P3-PAY-PROD remains Pending — production Razorpay and fake fallback are blocked.
+ * Authorizes genuine payment providers only:
+ * - verified Direct Payment (all environments)
+ * - live Razorpay when PO-P3-PAY-PROD is authorized and live credentials are configured
+ *
+ * Application-level FakePaymentGateway and Razorpay Test Mode are removed.
  */
 final class PaymentGatewayAuthorization
 {
@@ -47,43 +50,6 @@ final class PaymentGatewayAuthorization
         return str_starts_with($this->keyId(), 'rzp_test_');
     }
 
-    public function isFakeGatewayAllowed(): bool
-    {
-        if ($this->app->isProduction()) {
-            return false;
-        }
-
-        if ($this->app->environment('testing')) {
-            return true;
-        }
-
-        if ($this->app->environment('local')) {
-            return (bool) config('subscription.payments.allow_fake_gateway', false);
-        }
-
-        return false;
-    }
-
-    /**
-     * True when non-production APP_ENV has complete rzp_test_* credentials.
-     */
-    public function isRazorpayTestModeAvailable(): bool
-    {
-        if ($this->app->isProduction()) {
-            return false;
-        }
-
-        if (! $this->hasCompleteCredentials()) {
-            return false;
-        }
-
-        if ($this->isLiveKeyId()) {
-            return false;
-        }
-
-        return $this->isTestKeyId();
-    }
-
     public function isLiveProductionAuthorized(): bool
     {
         // PO-P3-PAY-PROD remains Pending; never enable live charges implicitly from env alone.
@@ -92,43 +58,26 @@ final class PaymentGatewayAuthorization
 
     public function isOnlineCheckoutAvailable(): bool
     {
-        return in_array($this->selectedGateway(), ['fake', 'razorpay_test'], true);
+        return $this->selectedGateway() === 'razorpay';
     }
 
     public function isWebhookEndpointEnabled(): bool
     {
-        if ($this->app->isProduction()) {
-            return false;
-        }
-
-        return $this->isRazorpayTestModeAvailable();
+        return $this->selectedGateway() === 'razorpay';
     }
 
     public function unavailableReason(): string
     {
-        if ($this->app->isProduction()) {
-            return 'Online subscription payments are currently unavailable in production. Contact support for verified invoice activation.';
-        }
-
-        return 'Online subscription checkout is not configured for this environment. Configure Razorpay Test Mode credentials or contact support.';
+        return 'Online subscription payments are currently unavailable. Contact support to complete payment via verified Direct Payment, or wait until live Razorpay is authorized and configured.';
     }
 
     public function selectedGateway(): string
     {
-        if ($this->app->isProduction()) {
-            return 'disabled';
-        }
-
-        if ($this->app->environment('testing')) {
-            return 'fake';
-        }
-
-        if ($this->isRazorpayTestModeAvailable()) {
-            return 'razorpay_test';
-        }
-
-        if ($this->isFakeGatewayAllowed()) {
-            return 'fake';
+        if ($this->isLiveProductionAuthorized()
+            && $this->hasCompleteCredentials()
+            && $this->isLiveKeyId()
+        ) {
+            return 'razorpay';
         }
 
         return 'disabled';
@@ -137,61 +86,59 @@ final class PaymentGatewayAuthorization
     public function assertGatewayAllowed(string $gatewayName): void
     {
         if ($gatewayName === 'direct_payment') {
-            // Offline bank-transfer receipts verified by Internal Team — allowed in all environments
-            // including production without enabling FakePaymentGateway or Razorpay.
             return;
         }
 
-        if ($gatewayName === 'fake') {
-            if (! $this->isFakeGatewayAllowed()) {
-                throw new SubscriptionDomainException(
-                    'Simulated fake payment gateway is not allowed in the current environment.'
-                );
+        // Test-scoped harness may be rebound only inside PHPUnit/Pest (never a selectable app provider).
+        if ($gatewayName === 'harness') {
+            if ($this->app->environment('testing')) {
+                return;
             }
 
-            return;
+            throw new SubscriptionDomainException(
+                'Simulated payment gateways are not available outside automated tests. Use verified Direct Payment or authorized live Razorpay.'
+            );
+        }
+
+        if (in_array($gatewayName, ['fake', 'razorpay_test'], true)) {
+            throw new SubscriptionDomainException(
+                'Simulated or Razorpay Test Mode gateways have been removed. Use verified Direct Payment or authorized live Razorpay.'
+            );
         }
 
         if ($gatewayName === 'disabled') {
             throw new SubscriptionDomainException($this->unavailableReason());
         }
 
-        if ($gatewayName === 'razorpay_live') {
+        if ($gatewayName !== 'razorpay') {
+            throw new SubscriptionDomainException('Unsupported payment gateway: '.$gatewayName);
+        }
+
+        if (! $this->isLiveProductionAuthorized()) {
             throw new SubscriptionDomainException(
                 'Production Razorpay (PO-P3-PAY-PROD) is not authorized.'
             );
         }
 
-        if ($gatewayName !== 'razorpay_test') {
-            throw new SubscriptionDomainException('Unsupported payment gateway: '.$gatewayName);
-        }
-
-        if ($this->app->isProduction()) {
-            throw new SubscriptionDomainException(
-                'Razorpay payments are disabled in the production application environment until PO-P3-PAY-PROD.'
-            );
-        }
-
         if (! $this->hasCompleteCredentials()) {
             throw new SubscriptionDomainException(
-                'Razorpay Test Mode credentials are incomplete (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET).'
+                'Razorpay live credentials are incomplete (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET).'
             );
         }
 
-        if ($this->isLiveKeyId()) {
-            throw new SubscriptionDomainException('Live Razorpay key id is not permitted (PO-P3-PAY-PROD Pending).');
+        if ($this->isTestKeyId()) {
+            throw new SubscriptionDomainException('Razorpay test keys (rzp_test_*) are not permitted. Use live credentials when authorized.');
         }
 
-        if (! $this->isTestKeyId()) {
-            throw new SubscriptionDomainException('Razorpay Key ID must start with rzp_test_ for Test Mode.');
+        if (! $this->isLiveKeyId()) {
+            throw new SubscriptionDomainException('Razorpay Key ID must start with rzp_live_ when live payments are authorized.');
         }
     }
 
     public function resolveBindingClass(): string
     {
         return match ($this->selectedGateway()) {
-            'fake' => FakePaymentGateway::class,
-            'razorpay_test' => RazorpayTestPaymentGateway::class,
+            'razorpay' => RazorpayPaymentGateway::class,
             default => DisabledPaymentGateway::class,
         };
     }

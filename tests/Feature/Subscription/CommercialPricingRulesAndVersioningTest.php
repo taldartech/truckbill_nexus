@@ -4,7 +4,6 @@ use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Subscription\Catalogue\SubscriptionCalculatorService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Models\CompanySubscription;
@@ -20,6 +19,7 @@ use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Hash;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -183,7 +183,7 @@ test('draft preview impact and publish catalogue workflow leaves active contract
 
     $orderId = (string) $checkout['intent']->gateway_order_id;
     $paymentId = 'pay_fake_pinned_01';
-    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $checkout['intent'], [
         'order_id' => $orderId,
         'payment_id' => $paymentId,

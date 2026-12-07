@@ -10,12 +10,11 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
+use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Models\City;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
-use App\Models\PaymentIntent;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
 use App\Models\State;
@@ -38,6 +37,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -296,16 +296,19 @@ test('subscription approval separation, visibility restriction, gst conflict blo
     $brokerPlan = SubscriptionPlan::query()->where('catalogue_version_id', $catalogue->id)->where('module', 'broker')->firstOrFail();
 
     bpLogin($owner)->assertRedirect(route('owner.home'));
-    $this->post(route('owner.companies.subscription.store', $company), [
-        'plan_ids' => [$brokerPlan->id],
-        'addon_ids' => [],
-        'tenure' => SubscriptionTenure::Yearly->value,
-        'mode' => 'initial',
-    ])->assertRedirect();
-
-    $intent = PaymentIntent::query()->where('company_id', $company->id)->latest('created_at')->firstOrFail();
-    $this->post(route('owner.companies.subscription.checkout.simulate', [$company, $intent]))
-        ->assertRedirect(route('owner.companies.subscription.purchase', $company));
+    $checkout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $company,
+        input: [
+            'plan_ids' => [$brokerPlan->id],
+            'addon_ids' => [],
+            'tenure' => SubscriptionTenure::Yearly->value,
+            'mode' => 'initial',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
+    $intent = $checkout['intent'];
+    fulfillHarnessOwnerCheckout($owner, $company, $intent);
 
     // Step 2 & 3: Subscription activated immediately, invoice stays Pending Approval.
     expect(app(CompanyCapabilityResolver::class)->allowsRead($company->fresh(), CompanyCapabilities::BROKER_LR))->toBeTrue();
@@ -379,7 +382,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
         ->toThrow(SubscriptionDomainException::class, 'future');
 
     // Statutory 30-day window check when payment was 35 days ago.
-    $oldIntent = (new PaymentIntentService(new FakePaymentGateway))->create($company, 'renewal', (string) $invoice->amount, 'old-stat-win');
+    $oldIntent = (new PaymentIntentService(new HarnessPaymentGateway))->create($company, 'renewal', (string) $invoice->amount, 'old-stat-win');
     $oldIntent->timestamps = false;
     $oldIntent->forceFill([
         'status' => 'paid',
@@ -416,7 +419,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
         ->toThrow(SubscriptionDomainException::class, 'already been approved');
 
     // Duplicate (supplier_registration_key, FY, invoice_number) across SAME GSTIN must be blocked.
-    $intent2 = (new PaymentIntentService(new FakePaymentGateway))->create($company, 'renewal', (string) $invoice->amount, 'dup-num-2');
+    $intent2 = (new PaymentIntentService(new HarnessPaymentGateway))->create($company, 'renewal', (string) $invoice->amount, 'dup-num-2');
     $intent2->forceFill([
         'status' => 'paid',
         'verification_status' => 'verified',
@@ -451,7 +454,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
         'pin' => '380001',
         'gstin' => '24AAACG1111L1Z5',
     ])->save();
-    $gjIntent = (new PaymentIntentService(new FakePaymentGateway))->create($gjCompany, 'renewal', '1180.00', 'gj-same-num');
+    $gjIntent = (new PaymentIntentService(new HarnessPaymentGateway))->create($gjCompany, 'renewal', '1180.00', 'gj-same-num');
     $gjIntent->forceFill([
         'status' => 'paid',
         'verification_status' => 'verified',

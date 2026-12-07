@@ -7,7 +7,7 @@ use Illuminate\Support\Str;
 
 /**
  * Offline / bank-transfer payment origin for Internal CRM recording.
- * Not Razorpay, not FakePaymentGateway, and not sandbox simulation.
+ * Not Razorpay and not a simulated checkout gateway.
  */
 final class DirectPaymentGateway implements PaymentGateway
 {

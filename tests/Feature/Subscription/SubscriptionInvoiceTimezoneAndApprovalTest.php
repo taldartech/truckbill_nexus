@@ -4,7 +4,6 @@ use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Models\City;
 use App\Models\Company;
@@ -22,6 +21,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -137,7 +137,7 @@ function tzFixtureSetup(): array
 
 function tzCreatePaidInvoice(Company $company, CarbonImmutable $paymentUtc, string $key, bool $withGst = true): SubscriptionInvoice
 {
-    $gateway = new FakePaymentGateway;
+    $gateway = new HarnessPaymentGateway;
     $intent = (new PaymentIntentService($gateway))->create($company, 'renewal', $withGst ? '1180.00' : '1000.00', $key);
     $intent->timestamps = false;
     $intent->forceFill([

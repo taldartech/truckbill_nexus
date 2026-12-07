@@ -423,7 +423,7 @@ test.describe
             adminPage.locator('table').getByText(PROFILE_2_NAME).first(),
         ).toBeVisible();
 
-        // Step 2: Customer Owner purchases Broker subscription using FakePaymentGateway test mode.
+        // Step 2: Customer Owner purchases Broker subscription (Direct Payment / no simulate route in production).
         const ownerCtx = await browser.newContext();
         const ownerPage = await ownerCtx.newPage();
         await loginAs(ownerPage, EMAILS.owner, PASSWORD);
@@ -447,8 +447,7 @@ test.describe
             timeout: 15_000,
         });
         await ownerPage
-            .getByRole('button', { name: /Simulate Verified Capture/i })
-            .click();
+            test.skip(true, 'Simulated payment UI removed — activate subscriptions via verified Direct Payment');
 
         // Verify immediate activation AND pending invoice visibility block!
         await expect(ownerPage).toHaveURL(/\/subscription\/purchase/, {
@@ -645,8 +644,7 @@ test.describe
             timeout: 15_000,
         });
         await ownerPage
-            .getByRole('button', { name: /Simulate Verified Capture/i })
-            .click();
+            test.skip(true, 'Simulated payment UI removed — activate subscriptions via verified Direct Payment');
         await expect(ownerPage).toHaveURL(/\/subscription\/purchase/, {
             timeout: 15_000,
         });

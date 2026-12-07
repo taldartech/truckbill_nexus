@@ -11,10 +11,10 @@ use Razorpay\Api\Errors\SignatureVerificationError;
 use Throwable;
 
 /**
- * Razorpay Test Mode adapter via official PHP SDK (PO-P3-PAY-TEST / PO-P1-DEPS).
- * Production live mode is never available here.
+ * Live Razorpay adapter via official PHP SDK.
+ * Available only when PaymentGatewayAuthorization permits live production charges.
  */
-final class RazorpayTestPaymentGateway implements PaymentGateway
+final class RazorpayPaymentGateway implements PaymentGateway
 {
     public function __construct(
         private readonly PaymentGatewayAuthorization $auth,
@@ -23,7 +23,7 @@ final class RazorpayTestPaymentGateway implements PaymentGateway
 
     public function name(): string
     {
-        return 'razorpay_test';
+        return 'razorpay';
     }
 
     public function publicKeyId(): string
@@ -47,7 +47,7 @@ final class RazorpayTestPaymentGateway implements PaymentGateway
         $paise = RazorpayMoney::toPaise((string) $intent->amount);
         $currency = strtoupper($intent->currency);
         if ($currency !== 'INR') {
-            throw new SubscriptionDomainException('Razorpay Test Mode currently supports INR only.');
+            throw new SubscriptionDomainException('Razorpay currently supports INR only.');
         }
 
         $payload = [
@@ -58,28 +58,28 @@ final class RazorpayTestPaymentGateway implements PaymentGateway
                 'payment_intent_id' => $intent->id,
                 'company_id' => $intent->company_id,
                 'purpose' => $intent->purpose,
-                'mode' => 'test',
+                'mode' => 'live',
             ],
         ];
 
         try {
             $response = $this->client->createOrder($payload);
         } catch (RazorpayError $e) {
-            Log::warning('razorpay_test.order_failed', [
+            Log::warning('razorpay.order_failed', [
                 'payment_intent_id' => $intent->id,
                 'code' => $e->getCode(),
             ]);
-            throw new SubscriptionDomainException('Razorpay Test Mode order creation failed.', 0, $e);
+            throw new SubscriptionDomainException('Razorpay order creation failed.', 0, $e);
         } catch (Throwable $e) {
-            Log::warning('razorpay_test.order_exception', [
+            Log::warning('razorpay.order_exception', [
                 'payment_intent_id' => $intent->id,
             ]);
-            throw new SubscriptionDomainException('Razorpay Test Mode order creation failed.', 0, $e);
+            throw new SubscriptionDomainException('Razorpay order creation failed.', 0, $e);
         }
 
         $orderId = (string) ($response['id'] ?? '');
         if ($orderId === '') {
-            throw new SubscriptionDomainException('Razorpay Test Mode returned an empty order id.');
+            throw new SubscriptionDomainException('Razorpay returned an empty order id.');
         }
 
         $responseAmount = (int) ($response['amount'] ?? 0);
@@ -93,7 +93,7 @@ final class RazorpayTestPaymentGateway implements PaymentGateway
             'currency' => $currency,
             'meta' => [
                 'simulated' => false,
-                'mode' => 'test',
+                'mode' => 'live',
                 'sdk' => 'razorpay/razorpay',
                 'amount_paise' => $paise,
                 'payment_intent_id' => $intent->id,
@@ -111,7 +111,7 @@ final class RazorpayTestPaymentGateway implements PaymentGateway
         try {
             return $this->client->fetchPayment($paymentId);
         } catch (Throwable $e) {
-            throw new SubscriptionDomainException('Unable to fetch Razorpay Test Mode payment.', 0, $e);
+            throw new SubscriptionDomainException('Unable to fetch Razorpay payment.', 0, $e);
         }
     }
 

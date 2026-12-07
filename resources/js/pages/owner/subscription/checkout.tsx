@@ -1,4 +1,4 @@
-import { Form, Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
@@ -13,9 +13,10 @@ type QuoteLineItem = {
 type Props = {
     company: { id: string; name: string; status: string };
     ownerPanelScope: string;
-    test_mode_banner: string;
     gateway: string;
+    gateway_label: string;
     public_key: string | null;
+    unavailable_reason?: string | null;
     subscription: null | {
         id: string;
         status: string;
@@ -59,11 +60,9 @@ type Props = {
         gateway_order_id: string | null;
     };
     prefill: { name: string; email: string };
-    allow_fake_simulate?: boolean;
     links: {
         overview: string;
         verify: string;
-        simulate: string | null;
     };
 };
 
@@ -84,15 +83,15 @@ declare global {
 export default function SubscriptionCheckout({
     company,
     ownerPanelScope,
-    test_mode_banner,
     gateway,
+    gateway_label,
     public_key,
+    unavailable_reason,
     subscription,
     quote,
     customerBilling,
     payment,
     prefill,
-    allow_fake_simulate = false,
     links,
 }: Props) {
     const { errors } = usePage<{ errors?: { checkout?: string } }>().props;
@@ -103,8 +102,10 @@ export default function SubscriptionCheckout({
     const [pendingVerify, setPendingVerify] = useState(false);
     const pendingVerifyRef = useRef(false);
 
+    const razorpayCheckoutReady = gateway === 'razorpay' && Boolean(public_key);
+
     useEffect(() => {
-        if (gateway !== 'razorpay_test' || !public_key) {
+        if (!razorpayCheckoutReady) {
             return;
         }
 
@@ -136,7 +137,7 @@ export default function SubscriptionCheckout({
                 'Unable to load Razorpay Checkout. Check your network and retry.',
             );
         document.body.appendChild(script);
-    }, [gateway, public_key]);
+    }, [razorpayCheckoutReady, public_key]);
 
     const openRazorpay = () => {
         setLocalError(null);
@@ -150,14 +151,7 @@ export default function SubscriptionCheckout({
 
         if (!public_key || !payment.gateway_order_id) {
             setLocalError(
-                'Checkout is not ready. Refresh the page to create a new Test Mode order.',
-            );
-            return;
-        }
-
-        if (payment.gateway_order_id.startsWith('order_fake_')) {
-            setLocalError(
-                'This page still references a simulated order. Refresh checkout to create a Razorpay Test Mode order.',
+                'Checkout is not ready. Refresh the page to create a new order.',
             );
             return;
         }
@@ -235,7 +229,7 @@ export default function SubscriptionCheckout({
                         .description === 'string'
                         ? (response.error as { description: string })
                               .description
-                        : 'The Test Mode payment did not complete.';
+                        : 'The payment did not complete.';
                 setLocalError(description);
             });
 
@@ -249,6 +243,9 @@ export default function SubscriptionCheckout({
     };
 
     const alertMessage = errors?.checkout || scriptError || localError;
+    const checkoutUnavailableMessage =
+        unavailable_reason ??
+        'Online subscription payments are currently unavailable. Contact support to complete payment via verified Direct Payment.';
     const lineItems =
         quote?.line_items && quote.line_items.length > 0
             ? quote.line_items
@@ -266,12 +263,6 @@ export default function SubscriptionCheckout({
                 ownerPanelScope={ownerPanelScope}
                 section="Review & Pay"
             >
-                <p
-                    role="status"
-                    className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-medium"
-                >
-                    {test_mode_banner}
-                </p>
                 {pendingVerify ? (
                     <p
                         role="status"
@@ -298,6 +289,12 @@ export default function SubscriptionCheckout({
                                 <dd className="capitalize">
                                     {payment.purpose.replaceAll('_', ' ')}
                                 </dd>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                                <dt className="text-muted-foreground">
+                                    Payment method
+                                </dt>
+                                <dd>{gateway_label}</dd>
                             </div>
                             {quote?.tenure_label ? (
                                 <div className="flex justify-between gap-4">
@@ -403,17 +400,7 @@ export default function SubscriptionCheckout({
                 </section>
 
                 <div className="flex flex-wrap gap-3">
-                    {gateway === 'disabled' ? (
-                        <p
-                            role="alert"
-                            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                        >
-                            Online payment checkout is disabled in this
-                            environment. Contact support for verified invoice
-                            activation.
-                        </p>
-                    ) : null}
-                    {gateway === 'razorpay_test' && public_key ? (
+                    {razorpayCheckoutReady ? (
                         <Button
                             type="button"
                             disabled={
@@ -427,24 +414,17 @@ export default function SubscriptionCheckout({
                             {pendingVerify
                                 ? 'Verifying…'
                                 : scriptReady
-                                  ? 'Pay with Razorpay Test Mode'
+                                  ? 'Pay with Razorpay'
                                   : 'Loading checkout…'}
                         </Button>
-                    ) : null}
-                    {gateway === 'fake' &&
-                    allow_fake_simulate &&
-                    links.simulate ? (
-                        <Form action={links.simulate} method="post">
-                            <input
-                                type="hidden"
-                                name="payment_intent_id"
-                                value={payment.id}
-                            />
-                            <Button type="submit">
-                                Simulate Verified Capture
-                            </Button>
-                        </Form>
-                    ) : null}
+                    ) : (
+                        <p
+                            role="alert"
+                            className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                        >
+                            {checkoutUnavailableMessage}
+                        </p>
+                    )}
                     <Button asChild variant="outline">
                         <Link href={links.overview}>Back to Purchase</Link>
                     </Button>

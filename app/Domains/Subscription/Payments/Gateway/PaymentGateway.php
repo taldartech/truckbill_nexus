@@ -5,8 +5,8 @@ namespace App\Domains\Subscription\Payments\Gateway;
 use App\Models\PaymentIntent;
 
 /**
- * Gateway adapter boundary. Official Razorpay PHP SDK for Test Mode (PO-P3-PAY-TEST).
- * Live Razorpay requires PO-P3-PAY-PROD.
+ * Gateway adapter boundary for genuine online payments (live Razorpay when authorized).
+ * Verified Direct Payment uses DirectPaymentGateway separately.
  */
 interface PaymentGateway
 {

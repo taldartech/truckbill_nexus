@@ -56,7 +56,6 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionStatusEvaluator;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Pricing\SubscriptionPricingCalculator;
@@ -80,6 +79,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
 
@@ -355,7 +355,7 @@ test('[LEG-BRO-00171..00175, 00179..00184, 00187] subscription lifecycle entitle
         'amount' => (string) $intent->amount,
         'currency' => $intent->currency,
     ], JSON_THROW_ON_ERROR);
-    $signature = hash_hmac('sha256', $rawWebhook, FakePaymentGateway::WEBHOOK_SECRET);
+    $signature = hash_hmac('sha256', $rawWebhook, HarnessPaymentGateway::WEBHOOK_SECRET);
 
     app(PaymentEventProcessor::class)->processRawWebhook($rawWebhook, $signature, 'evt_leg_bro_183');
 

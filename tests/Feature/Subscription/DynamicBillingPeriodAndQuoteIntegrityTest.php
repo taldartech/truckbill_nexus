@@ -10,7 +10,6 @@ use App\Domains\Subscription\Catalogue\SubscriptionCalculatorService;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
@@ -38,6 +37,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 function ensurePlatformGst18Profile(): void
 {
@@ -166,7 +166,7 @@ test('custom day-based billing period prices, prorates quota, sets exact renewal
 
     $orderId = (string) $checkout['intent']->gateway_order_id;
     $paymentId = 'pay_45days_1';
-    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $checkout['intent'], [
         'order_id' => $orderId,
         'payment_id' => $paymentId,
@@ -350,7 +350,7 @@ test('mid-term upgrade proration and transitive parent-dependent add-on graph en
         'plan_ids' => [$brokerPlan->id],
         'tenure' => 'yearly',
     ], app(PaymentIntentService::class));
-    $sigInit = hash_hmac('sha256', $initial['intent']->gateway_order_id.'|pay_init_graph', app(FakePaymentGateway::class)->secret());
+    $sigInit = hash_hmac('sha256', $initial['intent']->gateway_order_id.'|pay_init_graph', app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $initial['intent'], [
         'order_id' => $initial['intent']->gateway_order_id,
         'payment_id' => 'pay_init_graph',
@@ -380,7 +380,7 @@ test('mid-term upgrade proration and transitive parent-dependent add-on graph en
         'mode' => 'upgrade',
         'quote_token' => $upgradeQuote['quote_token'],
     ], app(PaymentIntentService::class));
-    $sigUpg = hash_hmac('sha256', $upgradeCheckout['intent']->gateway_order_id.'|pay_upg_graph', app(FakePaymentGateway::class)->secret());
+    $sigUpg = hash_hmac('sha256', $upgradeCheckout['intent']->gateway_order_id.'|pay_upg_graph', app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $upgradeCheckout['intent'], [
         'order_id' => $upgradeCheckout['intent']->gateway_order_id,
         'payment_id' => 'pay_upg_graph',
@@ -407,7 +407,7 @@ test('mid-term upgrade proration and transitive parent-dependent add-on graph en
         'tenure' => 'yearly',
         'mode' => 'renewal',
     ], app(PaymentIntentService::class));
-    $sigRen = hash_hmac('sha256', $validRenewalCheckout['intent']->gateway_order_id.'|pay_ren_graph', app(FakePaymentGateway::class)->secret());
+    $sigRen = hash_hmac('sha256', $validRenewalCheckout['intent']->gateway_order_id.'|pay_ren_graph', app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $validRenewalCheckout['intent'], [
         'order_id' => $validRenewalCheckout['intent']->gateway_order_id,
         'payment_id' => 'pay_ren_graph',
@@ -488,7 +488,7 @@ test('quote integrity rejects draft catalogue injection, expired quotes, modifie
 
     $checkout['intent']->forceFill(['amount' => '1.00'])->save();
     $orderId = (string) $checkout['intent']->gateway_order_id;
-    $sig = hash_hmac('sha256', $orderId.'|pay_tamper_amt', app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $orderId.'|pay_tamper_amt', app(HarnessPaymentGateway::class)->secret());
 
     expect(fn () => app(CheckoutVerificationService::class)->verifyOwnerCallback($ownerA, $companyA, $checkout['intent']->fresh(), [
         'order_id' => $orderId,
@@ -505,7 +505,7 @@ test('quote integrity rejects draft catalogue injection, expired quotes, modifie
         'amount' => '1.00',
         'currency' => 'INR',
     ], JSON_THROW_ON_ERROR);
-    $hookSig = hash_hmac('sha256', $rawHook, FakePaymentGateway::WEBHOOK_SECRET);
+    $hookSig = hash_hmac('sha256', $rawHook, HarnessPaymentGateway::WEBHOOK_SECRET);
     $event = app(PaymentEventProcessor::class)->processRawWebhook($rawHook, $hookSig, 'evt_tamper_quote_1');
     expect($event->processing_status)->toBe('quarantined');
 });
@@ -541,7 +541,7 @@ test('existing active contract preserves prior billing period and capacity even 
         'plan_ids' => [$brokerPlan->id],
         'tenure' => '60_days',
     ], app(PaymentIntentService::class));
-    $sig = hash_hmac('sha256', $checkout['intent']->gateway_order_id.'|pay_60days', app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $checkout['intent']->gateway_order_id.'|pay_60days', app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $checkout['intent'], [
         'order_id' => $checkout['intent']->gateway_order_id,
         'payment_id' => 'pay_60days',

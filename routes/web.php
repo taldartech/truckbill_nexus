@@ -261,8 +261,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.subscription.checkout');
     Route::post('/management/companies/{company}/subscription/checkout/{intent}/verify', [OwnerSubscriptionController::class, 'verifyCheckoutIntent'])
         ->name('owner.companies.subscription.checkout.verify');
-    Route::post('/management/companies/{company}/subscription/checkout/{intent}/simulate', [OwnerSubscriptionController::class, 'simulateCheckoutIntent'])
-        ->name('owner.companies.subscription.checkout.simulate');
     Route::get('/management/audit', OwnerGlobalAuditController::class)->name('owner.audit.all');
 
     /*
@@ -337,8 +335,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.subscription.legacy-checkout');
     Route::post('/management/companies/{company}/subscription/checkout/{subscription}/verify', [OwnerSubscriptionController::class, 'verifyCheckout'])
         ->name('owner.companies.subscription.legacy-checkout.verify');
-    Route::post('/management/companies/{company}/subscription/checkout/{subscription}/simulate', [OwnerSubscriptionController::class, 'simulateCheckout'])
-        ->name('owner.companies.subscription.legacy-checkout.simulate');
     Route::post('/management/companies/{company}/subscription/renew', [OwnerSubscriptionController::class, 'renew'])
         ->name('owner.companies.subscription.renew');
 
@@ -361,8 +357,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('owner.subscription.checkout');
         Route::post('/management/subscription/checkout/{subscription}/verify', [OwnerSubscriptionController::class, 'verifyCheckout'])
             ->name('owner.subscription.checkout.verify');
-        Route::post('/management/subscription/checkout/{subscription}/simulate', [OwnerSubscriptionController::class, 'simulateCheckout'])
-            ->name('owner.subscription.checkout.simulate');
         Route::post('/management/subscription/renew', [OwnerSubscriptionController::class, 'renew'])
             ->name('owner.subscription.renew');
 

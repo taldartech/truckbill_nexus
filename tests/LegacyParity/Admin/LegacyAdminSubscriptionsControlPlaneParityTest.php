@@ -27,7 +27,6 @@ use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
@@ -70,6 +69,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function (): void {
     TenantContextHolder::clear();
@@ -1809,7 +1809,7 @@ test('LEG-ADM-01453 promo code engine enforces max usage limits and increments a
         'promo_code' => 'LIMIT1',
     ], app(PaymentIntentService::class));
 
-    $gateway = app(FakePaymentGateway::class);
+    $gateway = app(HarnessPaymentGateway::class);
     $processor = new PaymentEventProcessor($gateway);
     $body = json_encode([
         'event_id' => 'evt_promo_1',
@@ -2104,7 +2104,7 @@ test('LEG-ADM-01488 uat journey 1: complete end-to-end lifecycle from public lea
         'tenure' => 'yearly',
     ], app(PaymentIntentService::class));
 
-    $gateway = app(FakePaymentGateway::class);
+    $gateway = app(HarnessPaymentGateway::class);
     $body = json_encode([
         'event_id' => 'evt_uat_1488',
         'order_id' => $checkout['intent']->gateway_order_id,

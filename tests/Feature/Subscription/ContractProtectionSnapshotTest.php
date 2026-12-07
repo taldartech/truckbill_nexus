@@ -11,7 +11,6 @@ use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\SubscriptionClock;
@@ -31,6 +30,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Hash;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function (): void {
     TenantContextHolder::clear();
@@ -51,7 +51,7 @@ function payFakeCheckout(User $owner, Company $company, array $quoteInput): arra
 
     $orderId = (string) $checkout['intent']->gateway_order_id;
     $paymentId = 'pay_fake_'.substr(md5($orderId), 0, 12);
-    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(HarnessPaymentGateway::class)->secret());
 
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $checkout['intent'], [
         'order_id' => $orderId,

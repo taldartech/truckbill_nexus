@@ -8,7 +8,6 @@ use App\Domains\Subscription\Catalogue\CommercialVersioningService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\CheckoutVerificationService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\SubscriptionClock;
@@ -25,6 +24,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function (): void {
     (new RbacSeeder)->run();
@@ -159,7 +159,7 @@ test('concurrent draft creation, double publish, and historical contracted catal
 
     $orderId = (string) $checkout['intent']->gateway_order_id;
     $paymentId = 'pay_fake_hist_01';
-    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(FakePaymentGateway::class)->secret());
+    $sig = hash_hmac('sha256', $orderId.'|'.$paymentId, app(HarnessPaymentGateway::class)->secret());
     app(CheckoutVerificationService::class)->verifyOwnerCallback($owner, $company, $checkout['intent'], [
         'order_id' => $orderId,
         'payment_id' => $paymentId,

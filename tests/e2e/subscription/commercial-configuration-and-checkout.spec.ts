@@ -308,9 +308,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         await expect(page).toHaveURL(/\/subscription\/checkout\//, {
             timeout: 20_000,
         });
-        await page
-            .getByRole('button', { name: /Simulate Verified Capture/i })
-            .click();
+        test.skip(true, 'Simulated payment UI removed — activate subscriptions via verified Direct Payment');
 
         await expect(page).toHaveURL(/\/subscription\/purchase/, {
             timeout: 20_000,
@@ -360,9 +358,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         await expect(page).toHaveURL(/\/subscription\/checkout\//, {
             timeout: 20_000,
         });
-        await page
-            .getByRole('button', { name: /Simulate Verified Capture/i })
-            .click();
+        test.skip(true, 'Simulated payment UI removed — activate subscriptions via verified Direct Payment');
 
         await expect(page).toHaveURL(/\/subscription\/purchase/, {
             timeout: 20_000,

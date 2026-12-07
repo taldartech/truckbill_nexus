@@ -9,10 +9,8 @@ use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
-use App\Domains\Subscription\Payments\Gateway\RazorpayTestPaymentGateway;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\CompanySubscription;
@@ -381,11 +379,12 @@ final class PaymentEventProcessor
 
     private function resolveWebhookSecret(): string
     {
-        if ($this->gateway instanceof RazorpayTestPaymentGateway) {
-            return $this->gateway->webhookSecret();
+        if (method_exists($this->gateway, 'webhookSecret')) {
+            return (string) $this->gateway->webhookSecret();
         }
-        if ($this->gateway instanceof FakePaymentGateway) {
-            return $this->gateway->secret();
+
+        if (method_exists($this->gateway, 'secret')) {
+            return (string) $this->gateway->secret();
         }
 
         throw new SubscriptionDomainException('Webhook secret unavailable for gateway '.$this->gateway->name());

@@ -64,17 +64,18 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(PaymentGatewayAuthorization::class);
 
-        // Official Razorpay SDK client (PO-P1-DEPS). Bound only when Test Mode credentials are valid.
+        // Official Razorpay SDK client (PO-P1-DEPS). Bound only when live Razorpay is authorized.
         $this->app->bind(RazorpayClient::class, function ($app): RazorpayClient {
             /** @var PaymentGatewayAuthorization $auth */
             $auth = $app->make(PaymentGatewayAuthorization::class);
-            $auth->assertGatewayAllowed('razorpay_test');
+            $auth->assertGatewayAllowed('razorpay');
 
             return new RazorpaySdkClient(new Api($auth->keyId(), $auth->keySecret()));
         });
 
-        // testing / opted-in local → FakePaymentGateway; non-prod rzp_test_* → SDK gateway;
-        // production & unconfigured staging/local → DisabledPaymentGateway (fail-closed, PO-P3-PAY-PROD Pending).
+        // Live Razorpay when authorized; otherwise DisabledPaymentGateway (fail-closed).
+        // Direct Payment uses DirectPaymentGateway explicitly and does not depend on this binding.
+        // Automated tests may rebind PaymentGateway to Tests\Support\Payments\HarnessPaymentGateway.
         $this->app->bind(PaymentGateway::class, function ($app): PaymentGateway {
             /** @var PaymentGatewayAuthorization $auth */
             $auth = $app->make(PaymentGatewayAuthorization::class);

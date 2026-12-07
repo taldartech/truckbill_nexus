@@ -22,7 +22,6 @@ use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
@@ -37,7 +36,6 @@ use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
 use App\Models\Party;
-use App\Models\PaymentIntent;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
 use App\Models\State;
@@ -59,6 +57,7 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 
@@ -233,7 +232,7 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
 
     $this->get(route('branch.broker.lorry-hires.index'))->assertStatus(403);
 
-    // Purchase Broker plan ONLY through HTTP checkout + fake payment verification.
+    // Purchase Broker plan ONLY through HTTP checkout + harness payment verification.
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
     $brokerPlan = SubscriptionPlan::query()
         ->where('catalogue_version_id', $catalogue->id)
@@ -242,21 +241,18 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
         ->orderBy('sort_order')
         ->firstOrFail();
 
-    $this->post(route('owner.companies.subscription.store', ['company' => $company]), [
-        'plan_ids' => [$brokerPlan->id],
-        'tenure' => SubscriptionTenure::Yearly->value,
-        'mode' => 'initial',
-    ])->assertRedirect();
+    $checkout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $company,
+        input: [
+            'plan_ids' => [$brokerPlan->id],
+            'tenure' => SubscriptionTenure::Yearly->value,
+            'mode' => 'initial',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
 
-    $intent = PaymentIntent::query()
-        ->where('company_id', $company->id)
-        ->latest('created_at')
-        ->firstOrFail();
-
-    $this->post(route('owner.companies.subscription.checkout.simulate', [
-        'company' => $company,
-        'intent' => $intent,
-    ]))->assertRedirect(route('owner.companies.subscription.purchase', $company));
+    fulfillHarnessOwnerCheckout($owner, $company, $checkout['intent']);
 
     // Verify subscription active immediately while invoice remains pending approval.
     $subscription = CompanySubscription::query()
@@ -496,22 +492,19 @@ test('broker with purchased lorry hire voucher and invoice add-ons unlocks hire 
 
     matrixLoginAs($owner);
 
-    $this->post(route('owner.companies.subscription.store', ['company' => $company]), [
-        'plan_ids' => [$brokerPlan->id],
-        'addon_ids' => [$lorryHireAddon->id, $invoiceAddon->id],
-        'tenure' => SubscriptionTenure::Yearly->value,
-        'mode' => 'initial',
-    ])->assertRedirect();
+    $checkout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $company,
+        input: [
+            'plan_ids' => [$brokerPlan->id],
+            'addon_ids' => [$lorryHireAddon->id, $invoiceAddon->id],
+            'tenure' => SubscriptionTenure::Yearly->value,
+            'mode' => 'initial',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
 
-    $intent = PaymentIntent::query()
-        ->where('company_id', $company->id)
-        ->latest('created_at')
-        ->firstOrFail();
-
-    $this->post(route('owner.companies.subscription.checkout.simulate', [
-        'company' => $company,
-        'intent' => $intent,
-    ]))->assertRedirect(route('owner.companies.subscription.purchase', $company));
+    fulfillHarnessOwnerCheckout($owner, $company, $checkout['intent']);
 
     $this->post(route('workspace.context.branch', ['company' => $company, 'branch' => $branch]))
         ->assertRedirect(route('branch.dashboard', absolute: false));
@@ -1023,7 +1016,7 @@ test('company switching and mid-term upgrade refresh capabilities and navigation
             ->where('workspace.navigation.accounting', false)
         );
 
-    // Mid-term upgrade of Company B to add OwnFleet + Accounting via Purchase + FakePaymentGateway callback.
+    // Mid-term upgrade of Company B to add OwnFleet + Accounting via Purchase + HarnessPaymentGateway callback.
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
     $ownFleetPlan = SubscriptionPlan::query()
         ->where('catalogue_version_id', $catalogue->id)
@@ -1047,7 +1040,7 @@ test('company switching and mid-term upgrade refresh capabilities and navigation
         paymentIntents: app(PaymentIntentService::class),
     );
 
-    $gateway = new FakePaymentGateway;
+    $gateway = new HarnessPaymentGateway;
     $intent = $purchase['intent'];
     $rawPayload = json_encode([
         'event_id' => 'evt_upgrade_'.Str::random(8),

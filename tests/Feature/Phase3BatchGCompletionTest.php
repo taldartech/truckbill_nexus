@@ -8,7 +8,6 @@ use App\Domains\Subscription\Capacity\CompanyCapacityService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
 use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Quota\QuotaAllocationService;
 use App\Domains\Tax\GstRateService;
@@ -31,6 +30,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -201,7 +201,7 @@ test('invoice html preview download and email do not reverse approval', function
     );
     $draft->forceFill(['status' => 'pending_payment'])->save();
 
-    $intent = (new PaymentIntentService(new FakePaymentGateway))->create(
+    $intent = (new PaymentIntentService(new HarnessPaymentGateway))->create(
         company: $company,
         purpose: 'subscription_activation',
         amount: '100.00',

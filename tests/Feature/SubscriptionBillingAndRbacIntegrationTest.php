@@ -13,7 +13,8 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
-use App\Domains\Subscription\Payments\Gateway\FakePaymentGateway;
+use App\Domains\Subscription\Payments\PaymentEventProcessor;
+use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Models\City;
 use App\Models\Company;
@@ -21,7 +22,6 @@ use App\Models\CompanySubscription;
 use App\Models\CustomerWebSession;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
-use App\Models\PaymentIntent;
 use App\Models\Permission;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
@@ -39,6 +39,7 @@ use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
 
 require_once __DIR__.'/../Support/OwnFleetTripHelpers.php';
 
@@ -195,15 +196,18 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
         ->and((float) $quote['gst']['igst_amount'])->toBe(0.0)
         ->and($quote['customer_snapshot']['legal_name'])->toBe('Alpha Logistics Pvt Ltd');
 
-    $purchasePost = $this->post(route('owner.companies.subscription.store', $companyA), [
-        'plan_ids' => [$brokerPlan->id],
-        'addon_ids' => [],
-        'tenure' => SubscriptionTenure::Yearly->value,
-        'mode' => 'initial',
-    ]);
-    $purchasePost->assertRedirect();
-
-    $intent = PaymentIntent::query()->where('company_id', $companyA->id)->latest('created_at')->firstOrFail();
+    $initialCheckout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $companyA,
+        input: [
+            'plan_ids' => [$brokerPlan->id],
+            'addon_ids' => [],
+            'tenure' => SubscriptionTenure::Yearly->value,
+            'mode' => 'initial',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
+    $intent = $initialCheckout['intent'];
     expect($intent->status)->toBe('order_created');
 
     // Before verification, paid subscription & invoice must NOT exist yet (first company only has its 15-day trial; Accounting is not in trial).
@@ -211,9 +215,9 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
         ->and(SubscriptionInvoice::query()->where('company_id', $companyA->id)->exists())->toBeFalse()
         ->and(app(CompanyCapabilityResolver::class)->allowsRead($companyA->fresh(), CompanyCapabilities::ACCOUNTING))->toBeFalse();
 
-    // Capture via server-verified simulate route (uses HMAC + FakePaymentGateway).
-    $this->post(route('owner.companies.subscription.checkout.simulate', [$companyA, $intent]))
-        ->assertRedirect(route('owner.companies.subscription.purchase', $companyA));
+    // Capture via CheckoutVerificationService + test-scoped HarnessPaymentGateway (HMAC).
+    $duplicatePaymentId = 'pay_sb_intent_a_1';
+    fulfillHarnessOwnerCheckout($owner, $companyA, $intent, $duplicatePaymentId);
 
     $companyA->refresh();
     $resolver = app(CompanyCapabilityResolver::class);
@@ -234,56 +238,29 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
         ->and($invoice1->customer_snapshot['gstin'])->toBe('27AAACA1111B1Z2');
 
     // Scenario 5: Duplicate payment callback & webhook must NOT generate duplicate invoices or double-activate.
-    $this->post(route('owner.companies.subscription.checkout.simulate', [$companyA, $intent]));
+    fulfillHarnessOwnerCheckout($owner, $companyA, $intent, $duplicatePaymentId);
     expect(SubscriptionInvoice::query()->where('payment_intent_id', $intent->id)->count())->toBe(1);
 
-    // Tampered webhook signature must reject (400); valid signed duplicate Razorpay webhook must be idempotent (1 invoice).
-    config([
-        'subscription.payments.razorpay.key_id' => 'rzp_test_ci_key',
-        'subscription.payments.razorpay.key_secret' => 'test_secret',
-        'subscription.payments.razorpay.webhook_secret' => 'wh_secret',
-    ]);
-    $rawPayload = json_encode([
-        'event' => 'payment.captured',
-        'payload' => [
-            'payment' => [
-                'entity' => [
-                    'id' => 'pay_wh_'.Str::random(8),
-                    'order_id' => $intent->gateway_order_id,
-                    'status' => 'captured',
-                    'amount' => (int) round(((float) $intent->amount) * 100),
-                    'currency' => 'INR',
-                ],
-            ],
-        ],
-    ], JSON_THROW_ON_ERROR);
-    $fakeSecret = app(FakePaymentGateway::class)->secret();
-    $sig = hash_hmac('sha256', $rawPayload, $fakeSecret);
+    // Tampered harness webhook signature must reject; duplicate signed webhook delivery stays idempotent (1 invoice).
+    $gateway = app(HarnessPaymentGateway::class);
+    $processor = new PaymentEventProcessor($gateway);
+    $webhookEvent = [
+        'event_id' => 'evt_wh_dup_1',
+        'order_id' => $intent->gateway_order_id,
+        'payment_id' => 'pay_wh_'.Str::random(8),
+        'status' => 'captured',
+        'amount' => (string) $intent->amount,
+        'currency' => 'INR',
+    ];
+    $signed = $gateway->signWebhook($webhookEvent);
+    $rejected = $processor->processRawWebhook($signed['raw'], 'tampered-signature', 'evt_wh_bad_1', $gateway->secret());
+    expect($rejected->processing_status)->toBe('rejected');
 
-    $this->call('POST', route('webhooks.razorpay'), [], [], [], [
-        'HTTP_X_RAZORPAY_SIGNATURE' => 'tampered-signature',
-        'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_wh_bad_1',
-        'CONTENT_TYPE' => 'application/json',
-    ], $rawPayload)->assertStatus(400);
-
-    $this->call('POST', route('webhooks.razorpay'), [], [], [], [
-        'HTTP_X_RAZORPAY_SIGNATURE' => $sig,
-        'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_wh_dup_1',
-        'CONTENT_TYPE' => 'application/json',
-    ], $rawPayload)->assertOk();
-    $this->call('POST', route('webhooks.razorpay'), [], [], [], [
-        'HTTP_X_RAZORPAY_SIGNATURE' => $sig,
-        'HTTP_X_RAZORPAY_EVENT_ID' => 'evt_wh_dup_1',
-        'CONTENT_TYPE' => 'application/json',
-    ], $rawPayload)->assertOk();
+    $first = $processor->processRawWebhook($signed['raw'], $signed['signature'], 'evt_wh_dup_1', $gateway->secret());
+    $duplicate = $processor->processRawWebhook($signed['raw'], $signed['signature'], 'evt_wh_dup_1', $gateway->secret());
+    expect($first->processing_status)->toBeIn(['processed', 'duplicate'])
+        ->and($duplicate->processing_status)->toBe('duplicate');
     expect(SubscriptionInvoice::query()->where('payment_intent_id', $intent->id)->count())->toBe(1);
-
-    // Reset to fake gateway for Scenario 2 & 3 mid-term upgrade.
-    config([
-        'subscription.payments.razorpay.key_id' => '',
-        'subscription.payments.razorpay.key_secret' => '',
-        'subscription.payments.razorpay.webhook_secret' => '',
-    ]);
 
     // Scenario 2 & 3: Existing Broker Company upgrades adding OwnFleet + Accounting + 1 Extra Branch.
     // Already-subscribed Broker plan must NOT be charged again; common renewal date preserved.
@@ -302,20 +279,20 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
         ->and($itemCodes)->toContain('accounting')
         ->and($upgradeQuote['common_renewal_date'])->toBe($initialRenewalDate);
 
-    $this->post(route('owner.companies.subscription.store', $companyA), [
-        'plan_ids' => [$ownFleetPlan->id],
-        'addon_ids' => [$accountingAddon->id, $extraBranchAddon->id],
-        'addon_quantities' => [$extraBranchAddon->id => 1],
-        'mode' => 'upgrade',
-    ])->assertRedirect();
+    $upgradeCheckout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $companyA,
+        input: [
+            'plan_ids' => [$ownFleetPlan->id],
+            'addon_ids' => [$accountingAddon->id, $extraBranchAddon->id],
+            'addon_quantities' => [$extraBranchAddon->id => 1],
+            'mode' => 'upgrade',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
+    $upgradeIntent = $upgradeCheckout['intent'];
 
-    $upgradeIntent = PaymentIntent::query()
-        ->where('company_id', $companyA->id)
-        ->where('id', '!=', $intent->id)
-        ->latest('created_at')
-        ->firstOrFail();
-
-    $this->post(route('owner.companies.subscription.checkout.simulate', [$companyA, $upgradeIntent]))->assertRedirect();
+    fulfillHarnessOwnerCheckout($owner, $companyA, $upgradeIntent);
 
     $companyA->refresh();
     expect($resolver->allowsRead($companyA, CompanyCapabilities::BROKER_LR))->toBeTrue()
@@ -335,15 +312,19 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
         'pan' => 'AAACB2222C',
     ])->save();
 
-    $this->post(route('owner.companies.subscription.store', $companyB), [
-        'plan_ids' => [$brokerPlan->id],
-        'addon_ids' => [],
-        'tenure' => SubscriptionTenure::Yearly->value,
-        'mode' => 'initial',
-    ])->assertRedirect();
-
-    $intentB = PaymentIntent::query()->where('company_id', $companyB->id)->latest('created_at')->firstOrFail();
-    $this->post(route('owner.companies.subscription.checkout.simulate', [$companyB, $intentB]))->assertRedirect();
+    $companyBCheckout = app(SubscriptionPurchaseService::class)->initiateCheckout(
+        actor: $owner,
+        company: $companyB,
+        input: [
+            'plan_ids' => [$brokerPlan->id],
+            'addon_ids' => [],
+            'tenure' => SubscriptionTenure::Yearly->value,
+            'mode' => 'initial',
+        ],
+        paymentIntents: app(PaymentIntentService::class),
+    );
+    $intentB = $companyBCheckout['intent'];
+    fulfillHarnessOwnerCheckout($owner, $companyB, $intentB);
 
     $invoiceB = SubscriptionInvoice::query()->where('payment_intent_id', $intentB->id)->firstOrFail();
     expect($invoiceB->status)->toBe('pending_approval')
