@@ -864,7 +864,7 @@ class EnquiryController extends Controller
             ], 201);
         }
 
-        $queued = is_countable($result['links'] ?? null) ? count($result['links']) : 0;
+        $queued = count($result['links']);
         $message = $queued > 0
             ? "Quotation requests queued for {$queued} transporters."
             : 'Quotation requests initiated.';
@@ -1292,10 +1292,14 @@ class EnquiryController extends Controller
     /**
      * @return array{
      *     variables: array<string, mixed>,
-     *     templates: list<array{id: string, channel: string, name: string, subject: string|null, body: string}>,
-     *     pending_details_templates: list<array{id: string, channel: string, name: string, subject: string|null, body: string}>,
-     *     channel_availability: array<string, array{available: bool, reason: string|null}>,
-     *     available_credits: array<string, int>
+     *     templates: array<int, array{id: string, channel: string, name: string, subject: string|null, body: string}>,
+     *     pending_details_templates: array<int, array{id: string, channel: string, name: string, subject: string|null, body: string}>,
+     *     channel_availability: array{
+     *         whatsapp: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
+     *         sms: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
+     *         email: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null}
+     *     },
+     *     available_credits: array{whatsapp: int, sms: int, email: int}
      * }
      */
     private function quotationCommContext(Company $company, Branch $branch, Enquiry $enquiry): array

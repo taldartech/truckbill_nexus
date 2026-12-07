@@ -3,7 +3,6 @@
 namespace App\Domains\Subscription\Payments;
 
 use App\Domains\Crm\LeadLifecycleService;
-use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\Gateway\DirectPaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
@@ -33,7 +32,6 @@ final class DirectSubscriptionPaymentService
 {
     public function __construct(
         private readonly SubscriptionPurchaseService $purchase = new SubscriptionPurchaseService,
-        private readonly PlatformBillingProfileService $billingProfiles = new PlatformBillingProfileService,
         private readonly PaymentEventProcessor $processor = new PaymentEventProcessor(
             gateway: new DirectPaymentGateway,
         ),
@@ -105,12 +103,12 @@ final class DirectSubscriptionPaymentService
         }
 
         $modes = $this->enabledModes();
-        $mode = (string) ($paymentInput['payment_mode'] ?? '');
+        $mode = (string) $paymentInput['payment_mode'];
         if ($mode === '' || ! isset($modes[$mode])) {
             throw new SubscriptionDomainException('Selected payment mode is not enabled for direct payments.');
         }
 
-        $remark = trim((string) ($paymentInput['remark'] ?? ''));
+        $remark = trim((string) $paymentInput['remark']);
         if (mb_strlen($remark) < 5) {
             throw new SubscriptionDomainException('A meaningful remark is required when recording a direct payment.');
         }
@@ -128,7 +126,7 @@ final class DirectSubscriptionPaymentService
         }
 
         $reference = trim((string) ($paymentInput['transaction_reference'] ?? ''));
-        if (($modes[$mode]['requires_reference'] ?? false) && $reference === '') {
+        if ($modes[$mode]['requires_reference'] && $reference === '') {
             throw new SubscriptionDomainException('Transaction reference is required for this payment mode.');
         }
 
@@ -136,7 +134,7 @@ final class DirectSubscriptionPaymentService
         $chequeCleared = filled($paymentInput['cheque_cleared_on'] ?? null)
             ? CarbonImmutable::parse((string) $paymentInput['cheque_cleared_on'])->toDateString()
             : null;
-        if (($modes[$mode]['requires_cheque'] ?? false) && $chequeNumber === '') {
+        if ($modes[$mode]['requires_cheque'] && $chequeNumber === '') {
             throw new SubscriptionDomainException('Cheque number is required for cheque payments.');
         }
 
@@ -171,7 +169,7 @@ final class DirectSubscriptionPaymentService
         $checkout = $this->purchase->initiateCheckout($actor, $company, $quoteInput, $intents);
         /** @var PaymentIntent $intent */
         $intent = $checkout['intent'];
-        $quote = is_array($checkout['quote'] ?? null) ? $checkout['quote'] : [];
+        $quote = $checkout['quote'];
         $payable = DecimalMath::of((string) ($quote['total_payable'] ?? $intent->amount), 2);
 
         $proofId = null;

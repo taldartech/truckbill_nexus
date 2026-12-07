@@ -15,11 +15,11 @@ use App\Models\CompanySubscription;
 use App\Models\Crm\Lead;
 use App\Models\DirectPaymentReceipt;
 use App\Models\PlatformBillingProfile;
-use App\Models\StoredFile;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Files\PrivateFileService;
+use App\Support\Files\StoredFile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -238,8 +238,7 @@ class DirectSubscriptionPaymentController extends Controller
                     DirectPaymentReceipt::STATUS_RECORDED,
                     DirectPaymentReceipt::STATUS_PENDING_VERIFICATION,
                     DirectPaymentReceipt::STATUS_VERIFIED,
-                ], true)
-                && $receipt->verification_status !== DirectPaymentReceipt::STATUS_APPLIED,
+                ], true),
             'can_reject' => $this->canVerify($request)
                 && ! in_array($receipt->verification_status, [
                     DirectPaymentReceipt::STATUS_APPLIED,
@@ -451,7 +450,7 @@ class DirectSubscriptionPaymentController extends Controller
     {
         return [
             'id' => $r->id,
-            'payment_date' => $r->payment_date?->toDateString(),
+            'payment_date' => $r->payment_date->toDateString(),
             'company' => $r->company?->name,
             'company_id' => $r->company_id,
             'purpose' => $r->paymentIntent?->purpose,
