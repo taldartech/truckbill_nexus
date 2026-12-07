@@ -1,11 +1,15 @@
 <?php
 
+use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
+use App\Domains\Subscription\Payments\Gateway\RazorpayClient;
+use App\Domains\Subscription\Payments\Gateway\RazorpayPaymentGateway;
 use App\Domains\Subscription\Payments\RazorpayAdminConfigService;
 use App\Domains\Subscription\Payments\RazorpayCredentialStore;
 use App\Models\PaymentGatewayConfig;
+use App\Models\PaymentIntent;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Facades\Http;
@@ -143,4 +147,59 @@ test('internal settings permission is required for razorpay page', function () {
         ->assertForbidden();
 
     expect(PermissionCodes::INTERNAL_SETTINGS_VIEW)->toBeString();
+});
+
+test('razorpay order creation validates provider currency amount and status', function () {
+    config([
+        'subscription.payments.razorpay.enabled' => true,
+        'subscription.payments.razorpay.key_id' => 'rzp_test_order_val',
+        'subscription.payments.razorpay.key_secret' => 'order_secret',
+        'subscription.payments.razorpay.webhook_secret' => 'order_wh',
+    ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'RZP Order Co');
+
+    $intent = PaymentIntent::query()->create([
+        'company_id' => $company->id,
+        'purpose' => 'subscription_activation',
+        'currency' => 'INR',
+        'amount' => '100.00',
+        'status' => 'pending',
+        'verification_status' => 'unverified',
+        'idempotency_key' => 'rzp-order-currency-'.uniqid(),
+        'gateway' => 'razorpay',
+    ]);
+
+    $client = Mockery::mock(RazorpayClient::class);
+    $client->shouldReceive('createOrder')->once()->andReturn([
+        'id' => 'order_currency_mismatch',
+        'amount' => 10000,
+        'currency' => 'USD',
+        'status' => 'created',
+    ]);
+
+    $gateway = new RazorpayPaymentGateway(
+        app(PaymentGatewayAuthorization::class),
+        $client,
+    );
+
+    expect(fn () => $gateway->createOrder($intent))
+        ->toThrow(SubscriptionDomainException::class, 'currency mismatch');
+
+    $clientOk = Mockery::mock(RazorpayClient::class);
+    $clientOk->shouldReceive('createOrder')->once()->andReturn([
+        'id' => 'order_ok_inr',
+        'amount' => 10000,
+        'currency' => 'INR',
+        'status' => 'created',
+    ]);
+    $gatewayOk = new RazorpayPaymentGateway(
+        app(PaymentGatewayAuthorization::class),
+        $clientOk,
+    );
+    $order = $gatewayOk->createOrder($intent);
+    expect($order['order_id'])->toBe('order_ok_inr')
+        ->and($order['currency'])->toBe('INR');
 });

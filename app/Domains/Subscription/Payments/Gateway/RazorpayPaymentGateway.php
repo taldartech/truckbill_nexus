@@ -86,16 +86,27 @@ final class RazorpayPaymentGateway implements PaymentGateway
             throw new SubscriptionDomainException('Razorpay order amount mismatch.');
         }
 
+        $responseCurrency = strtoupper((string) ($response['currency'] ?? ''));
+        if ($responseCurrency === '' || $responseCurrency !== $currency) {
+            throw new SubscriptionDomainException('Razorpay order currency mismatch.');
+        }
+
+        $responseStatus = strtolower((string) ($response['status'] ?? ''));
+        if ($responseStatus !== '' && ! in_array($responseStatus, ['created', 'attempted'], true)) {
+            throw new SubscriptionDomainException('Razorpay returned an unexpected order status.');
+        }
+
         return [
             'order_id' => $orderId,
             'amount' => (string) $intent->amount,
-            'currency' => $currency,
+            'currency' => $responseCurrency,
             'meta' => [
                 'simulated' => false,
                 'sdk' => 'razorpay/razorpay',
                 'amount_paise' => $paise,
                 'payment_intent_id' => $intent->id,
                 'credential_fingerprint' => $this->auth->credentialFingerprint(),
+                'provider_order_status' => $responseStatus !== '' ? $responseStatus : null,
             ],
         ];
     }
