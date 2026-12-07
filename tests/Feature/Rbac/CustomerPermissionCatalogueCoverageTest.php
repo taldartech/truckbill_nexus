@@ -46,6 +46,7 @@ function customerCatalogueCodes(): array
         PermissionCodes::customerPartloadCatalogue(),
         PermissionCodes::customerAccountingCatalogue(),
         PermissionCodes::customerPhase10FleetCatalogue(),
+        PermissionCodes::customerSupportCatalogue(),
     )));
 }
 
@@ -102,6 +103,7 @@ test('every PermissionCodes customer constant is registered in Permission Master
         PermissionCodes::customerPartloadCatalogue(),
         PermissionCodes::customerAccountingCatalogue(),
         PermissionCodes::customerPhase10FleetCatalogue(),
+        PermissionCodes::customerSupportCatalogue(),
     );
 
     expect($catalogueEntries)->toHaveCount(count($fromCatalogues))
@@ -110,6 +112,11 @@ test('every PermissionCodes customer constant is registered in Permission Master
         ->and(PermissionCodes::customerPartloadCatalogue())->toContain(
             PermissionCodes::PARTLOAD_DR_EDIT,
             PermissionCodes::PARTLOAD_DR_DELETE,
+        )
+        ->and(PermissionCodes::customerSupportCatalogue())->toContain(
+            PermissionCodes::SUPPORT_VIEW,
+            PermissionCodes::SUPPORT_CREATE,
+            PermissionCodes::SUPPORT_REPLY,
         );
 
     foreach ($fromCatalogues as $code) {
@@ -131,26 +138,37 @@ test('default customer role matrix matches governing platform grants without mod
             PermissionCodes::PLATFORM_EXPORT,
             PermissionCodes::PLATFORM_MANAGE_SETTINGS,
             PermissionCodes::PLATFORM_VIEW_FREIGHT,
+            PermissionCodes::SUPPORT_VIEW,
+            PermissionCodes::SUPPORT_CREATE,
+            PermissionCodes::SUPPORT_REPLY,
         ],
         'customer.operator' => [
             PermissionCodes::PLATFORM_VIEW,
             PermissionCodes::PLATFORM_CREATE,
             PermissionCodes::PLATFORM_PRINT,
             PermissionCodes::PLATFORM_VIEW_FREIGHT,
+            PermissionCodes::SUPPORT_VIEW,
+            PermissionCodes::SUPPORT_CREATE,
+            PermissionCodes::SUPPORT_REPLY,
         ],
         'customer.viewer' => [
             PermissionCodes::PLATFORM_VIEW,
             PermissionCodes::PLATFORM_PRINT,
             PermissionCodes::PLATFORM_VIEW_FREIGHT,
+            PermissionCodes::SUPPORT_VIEW,
         ],
         'customer.operator_no_freight' => [
             PermissionCodes::PLATFORM_VIEW,
             PermissionCodes::PLATFORM_CREATE,
             PermissionCodes::PLATFORM_PRINT,
+            PermissionCodes::SUPPORT_VIEW,
+            PermissionCodes::SUPPORT_CREATE,
+            PermissionCodes::SUPPORT_REPLY,
         ],
         'customer.viewer_no_freight' => [
             PermissionCodes::PLATFORM_VIEW,
             PermissionCodes::PLATFORM_PRINT,
+            PermissionCodes::SUPPORT_VIEW,
         ],
     ];
 
