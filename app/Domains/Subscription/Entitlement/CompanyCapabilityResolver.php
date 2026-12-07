@@ -294,6 +294,10 @@ final class CompanyCapabilityResolver
             CompanyCapabilities::MASTERS_PACKAGE_TYPES => ['read' => $historicalViewAllowed, 'mutate' => $mutationsAllowed],
             CompanyCapabilities::MASTERS_DOCUMENT_TYPES => ['read' => $historicalViewAllowed, 'mutate' => $mutationsAllowed],
             CompanyCapabilities::DOCUMENTS => ['read' => $historicalViewAllowed, 'mutate' => $mutationsAllowed],
+            CompanyCapabilities::PLATFORM_SUPPORT => [
+                'read' => $historicalViewAllowed,
+                'mutate' => $decision['company_admin_active'],
+            ],
         ];
 
         $trialEndsTs = null;
@@ -495,6 +499,7 @@ final class CompanyCapabilityResolver
                     || ($capRead(CompanyCapabilities::BROKER_INVOICES) && $perm(PermissionCodes::BROKER_INVOICE_VIEW))
                     || ($canPartload && ($perm(PermissionCodes::PAYMENT_VIEW) || $perm(PermissionCodes::PARTLOAD_DR_VIEW)))),
             'enquiries' => $capRead(CompanyCapabilities::ENQUIRIES) && $perm(PermissionCodes::ENQUIRY_VIEW),
+            'support' => $capRead(CompanyCapabilities::PLATFORM_SUPPORT) && $perm(PermissionCodes::SUPPORT_VIEW),
             'ownfleet_vehicle_drivers' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DRIVERS)
                 && ($perm(PermissionCodes::TRIP_VIEW) || $perm(PermissionCodes::PLATFORM_VIEW)),
             'partload_pending_loading' => $canPartload && $perm(PermissionCodes::LR_VIEW),

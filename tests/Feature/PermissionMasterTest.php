@@ -83,7 +83,7 @@ function internalRole(string $slug): Role
 
 test('rbac seeder is idempotent and seeds customer default matrix without delete', function () {
     expect(Role::query()->where('domain', PermissionDomain::Customer->value)->where('is_default', true)->count())->toBe(5)
-        ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(3)
+        ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(5)
         ->and(Permission::query()->where('code', PermissionCodes::PLATFORM_DELETE)->exists())->toBeTrue();
 
     (new RbacSeeder)->run();

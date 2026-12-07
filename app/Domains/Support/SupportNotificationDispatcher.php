@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Support;
+
+use App\Domains\Communications\OperationalNotificationBridge;
+use App\Models\Support\SupportTicket;
+use App\Models\User;
+use App\Support\Outbox\OutboxWriter;
+use App\Support\Tenant\TenantContext;
+use App\Support\Tenant\TenantContextHolder;
+
+/**
+ * Support ticket lifecycle notifications (in-app + outbox).
+ */
+final class SupportNotificationDispatcher
+{
+    public function __construct(
+        private readonly OperationalNotificationBridge $notifications = new OperationalNotificationBridge,
+        private readonly OutboxWriter $outbox = new OutboxWriter,
+    ) {}
+
+    public function ticketCreated(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.created', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'company_id' => $ticket->company_id,
+                'branch_id' => $ticket->branch_id,
+                'requester_user_id' => $ticket->requester_user_id,
+                'created_by_user_id' => $actor->id,
+            ]);
+
+            $ticket->loadMissing(['company', 'branch']);
+            $this->notifications->supportTicketCreated(
+                company: $ticket->company,
+                branch: $ticket->branch,
+                ticket: $ticket,
+                actor: $actor,
+            );
+        });
+    }
+
+    public function customerReply(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.customer_reply', [
+                'ticket_id' => $ticket->id,
+                'author_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    public function assigned(SupportTicket $ticket, User $actor, ?User $assignee): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor, $assignee): void {
+            $this->outbox->enqueue('support.ticket.assigned', [
+                'ticket_id' => $ticket->id,
+                'assigned_to_user_id' => $assignee?->id,
+                'assigned_by_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    private function withCompanyTenant(SupportTicket $ticket, callable $callback): void
+    {
+        $previous = TenantContextHolder::get();
+        TenantContextHolder::set(new TenantContext(
+            companyId: $ticket->company_id,
+            branchId: $ticket->branch_id,
+            isInternal: true,
+        ));
+
+        try {
+            $callback();
+        } finally {
+            if ($previous === null) {
+                TenantContextHolder::clear();
+            } else {
+                TenantContextHolder::set($previous);
+            }
+        }
+    }
+}

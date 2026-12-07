@@ -238,7 +238,26 @@ final class PermissionCodes
 
     public const FLEET_REPORT_EXPORT = 'fleet.report.export';
 
+    // Customer Platform Support
+    public const SUPPORT_VIEW = 'support.view';
+
+    public const SUPPORT_CREATE = 'support.create';
+
+    public const SUPPORT_REPLY = 'support.reply';
+
     // Internal Team Functional Permissions
+    public const INTERNAL_SUPPORT_VIEW = 'internal.support.view';
+
+    public const INTERNAL_SUPPORT_REPLY = 'internal.support.reply';
+
+    public const INTERNAL_SUPPORT_ASSIGN = 'internal.support.assign';
+
+    public const INTERNAL_SUPPORT_MANAGE = 'internal.support.manage';
+
+    public const INTERNAL_SUPPORT_CONFIGURE = 'internal.support.configure';
+
+    public const INTERNAL_SUPPORT_REPORTS = 'internal.support.reports';
+
     public const INTERNAL_CRM_VIEW = 'internal.crm.view';
 
     public const INTERNAL_CRM_CREATE = 'internal.crm.create';
@@ -321,6 +340,7 @@ final class PermissionCodes
             self::customerPartloadCatalogue(),
             self::customerAccountingCatalogue(),
             self::customerPhase10FleetCatalogue(),
+            self::customerSupportCatalogue(),
         )));
     }
 
@@ -509,9 +529,24 @@ final class PermissionCodes
     /**
      * @return list<string>
      */
+    public static function customerSupportCatalogue(): array
+    {
+        return [
+            self::SUPPORT_VIEW,
+            self::SUPPORT_CREATE,
+            self::SUPPORT_REPLY,
+        ];
+    }
+
     public static function internalTeamCatalogue(): array
     {
         return [
+            self::INTERNAL_SUPPORT_VIEW,
+            self::INTERNAL_SUPPORT_REPLY,
+            self::INTERNAL_SUPPORT_ASSIGN,
+            self::INTERNAL_SUPPORT_MANAGE,
+            self::INTERNAL_SUPPORT_CONFIGURE,
+            self::INTERNAL_SUPPORT_REPORTS,
             self::INTERNAL_CRM_VIEW,
             self::INTERNAL_CRM_CREATE,
             self::INTERNAL_CRM_EDIT,

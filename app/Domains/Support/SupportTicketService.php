@@ -1,0 +1,448 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Support;
+
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Support\Enums\SupportMessageVisibility;
+use App\Domains\Support\Enums\SupportTicketPriority;
+use App\Domains\Support\Enums\SupportTicketSource;
+use App\Domains\Support\Enums\SupportTicketStatus;
+use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Models\Branch;
+use App\Models\Company;
+use App\Models\Support\SupportCategory;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\SupportTicketAssignmentEvent;
+use App\Models\Support\SupportTicketMessage;
+use App\Models\User;
+use App\Support\Audit\AuditAction;
+use App\Support\Audit\AuditedTransaction;
+use App\Support\Audit\AuditWriter;
+use App\Support\Tenant\TenantContext;
+use App\Support\Tenant\TenantContextHolder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+
+final class SupportTicketService
+{
+    public function __construct(
+        private readonly SupportTicketNumberingService $numbering = new SupportTicketNumberingService,
+        private readonly SupportTicketAccess $access = new SupportTicketAccess,
+        private readonly SupportSlaService $sla = new SupportSlaService,
+        private readonly SupportNotificationDispatcher $notifications = new SupportNotificationDispatcher,
+        private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
+        private readonly AuditWriter $auditWriter = new AuditWriter,
+        private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+    ) {}
+
+    /**
+     * @param  array{
+     *     category_id: string,
+     *     subject: string,
+     *     description: string,
+     *     priority?: string|SupportTicketPriority,
+     *     idempotency_key?: string|null
+     * }  $attributes
+     */
+    public function createCustomerTicket(
+        User $actor,
+        Company $company,
+        ?Branch $branch,
+        SupportTicketSource $source,
+        array $attributes,
+    ): SupportTicket {
+        $this->access->assertCustomerCanCreate($actor, $company, $branch);
+
+        if ($branch !== null && $branch->company_id !== $company->id) {
+            throw new SupportDomainException('Branch does not belong to company.');
+        }
+
+        $priority = $this->normalizePriority($attributes['priority'] ?? SupportTicketPriority::Normal);
+        $category = SupportCategory::query()->whereKey($attributes['category_id'])->where('is_active', true)->first();
+        if ($category === null) {
+            throw new SupportDomainException('Support category is invalid or inactive.');
+        }
+
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $source, $attributes, $priority, $category): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $source, $attributes, $priority, $category): SupportTicket {
+                $idempotencyKey = isset($attributes['idempotency_key']) ? trim((string) $attributes['idempotency_key']) : null;
+                if ($idempotencyKey !== null && $idempotencyKey !== '') {
+                    $existingMessage = SupportTicketMessage::query()
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->whereHas('ticket', fn (Builder $q) => $q->where('company_id', $company->id))
+                        ->with('ticket')
+                        ->first();
+                    if ($existingMessage !== null) {
+                        return $existingMessage->ticket;
+                    }
+                }
+
+                $sla = $this->sla->dueDatesFor($priority);
+                $ticketNumber = $this->numbering->allocateNext();
+
+                $ticket = SupportTicket::query()->create([
+                    'ticket_number' => $ticketNumber,
+                    'company_id' => $company->id,
+                    'branch_id' => $branch?->id,
+                    'category_id' => $category->id,
+                    'subject' => trim((string) $attributes['subject']),
+                    'description' => trim((string) $attributes['description']),
+                    'status' => SupportTicketStatus::Open,
+                    'priority' => $priority,
+                    'source' => $source,
+                    'requester_user_id' => $actor->id,
+                    'assigned_to_user_id' => null,
+                    'created_by_user_id' => $actor->id,
+                    'sla_rule_id' => $sla['sla_rule_id'],
+                    'first_response_due_at' => $sla['first_response_due_at'],
+                    'resolution_due_at' => $sla['resolution_due_at'],
+                ]);
+
+                try {
+                    SupportTicketMessage::query()->create([
+                        'ticket_id' => $ticket->id,
+                        'author_user_id' => $actor->id,
+                        'body' => $ticket->description,
+                        'visibility' => SupportMessageVisibility::Customer,
+                        'idempotency_key' => $idempotencyKey,
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    if ($idempotencyKey !== null) {
+                        $existingMessage = SupportTicketMessage::query()
+                            ->where('idempotency_key', $idempotencyKey)
+                            ->where('ticket_id', $ticket->id)
+                            ->with('ticket')
+                            ->first();
+                        if ($existingMessage !== null) {
+                            return $existingMessage->ticket;
+                        }
+                    }
+
+                    throw new SupportDomainException('Duplicate support ticket request.');
+                }
+
+                $this->auditWriter->write(
+                    AuditAction::Created,
+                    SupportTicket::class,
+                    $ticket->id,
+                    remark: 'Platform support ticket created',
+                    before: null,
+                    after: ['id' => $ticket->id, 'ticket_number' => $ticket->ticket_number],
+                );
+
+                $this->notifications->ticketCreated($ticket->refresh(), $actor);
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
+    public function replyCustomer(
+        User $actor,
+        Company $company,
+        ?Branch $branch,
+        SupportTicket $ticket,
+        string $body,
+        ?string $idempotencyKey = null,
+    ): SupportTicketMessage {
+        $this->access->assertCustomerCanReply($actor, $company, $branch, $ticket);
+        $body = trim($body);
+        if ($body === '') {
+            throw new SupportDomainException('Reply body is required.');
+        }
+
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
+                if ($idempotencyKey !== null && $idempotencyKey !== '') {
+                    $existing = SupportTicketMessage::query()
+                        ->where('ticket_id', $ticket->id)
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->first();
+                    if ($existing !== null) {
+                        return $existing;
+                    }
+                }
+
+                $message = SupportTicketMessage::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'author_user_id' => $actor->id,
+                    'body' => $body,
+                    'visibility' => SupportMessageVisibility::Customer,
+                    'idempotency_key' => $idempotencyKey,
+                ]);
+
+                if ($ticket->status === SupportTicketStatus::WaitingForCustomer) {
+                    $ticket->forceFill(['status' => SupportTicketStatus::InProgress])->save();
+                }
+
+                $this->notifications->customerReply($ticket, $actor);
+
+                return $message;
+            });
+        });
+    }
+
+    public function addInternalNote(User $actor, SupportTicket $ticket, string $body): SupportTicketMessage
+    {
+        $this->access->assertInternalCanManage($actor);
+        $body = trim($body);
+        if ($body === '') {
+            throw new SupportDomainException('Internal note body is required.');
+        }
+
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $body): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body): SupportTicketMessage {
+                return SupportTicketMessage::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'author_user_id' => $actor->id,
+                    'body' => $body,
+                    'visibility' => SupportMessageVisibility::Internal,
+                    'idempotency_key' => null,
+                ]);
+            });
+        });
+    }
+
+    public function replyInternal(
+        User $actor,
+        SupportTicket $ticket,
+        string $body,
+        bool $customerVisible = true,
+    ): SupportTicketMessage {
+        if (! $this->canReplyInternal($actor)) {
+            throw new SupportDomainException('Internal support reply is not permitted.');
+        }
+
+        $body = trim($body);
+        if ($body === '') {
+            throw new SupportDomainException('Reply body is required.');
+        }
+
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $body, $customerVisible): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $customerVisible): SupportTicketMessage {
+                $message = SupportTicketMessage::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'author_user_id' => $actor->id,
+                    'body' => $body,
+                    'visibility' => $customerVisible
+                        ? SupportMessageVisibility::Customer
+                        : SupportMessageVisibility::Internal,
+                    'idempotency_key' => null,
+                ]);
+
+                $updates = [];
+                if ($ticket->first_responded_at === null && $customerVisible) {
+                    $updates['first_responded_at'] = now();
+                }
+                if ($ticket->status === SupportTicketStatus::Open) {
+                    $updates['status'] = SupportTicketStatus::InProgress;
+                }
+                if ($updates !== []) {
+                    $ticket->forceFill($updates)->save();
+                }
+
+                if ($customerVisible && $ticket->status === SupportTicketStatus::WaitingForCustomer) {
+                    $ticket->forceFill(['status' => SupportTicketStatus::InProgress])->save();
+                }
+
+                return $message;
+            });
+        });
+    }
+
+    public function assign(User $actor, SupportTicket $ticket, ?User $assignee, string $remark = ''): SupportTicket
+    {
+        $this->access->assertInternalCanAssign($actor);
+
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $assignee, $remark): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $assignee, $remark): SupportTicket {
+                $from = $ticket->assigned_to_user_id;
+
+                $ticket->forceFill(['assigned_to_user_id' => $assignee?->id])->save();
+
+                SupportTicketAssignmentEvent::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'from_user_id' => $from,
+                    'to_user_id' => $assignee?->id,
+                    'assigned_by_user_id' => $actor->id,
+                    'remark' => trim($remark) !== '' ? trim($remark) : null,
+                ]);
+
+                if ($ticket->status === SupportTicketStatus::Open) {
+                    $ticket->forceFill(['status' => SupportTicketStatus::InProgress])->save();
+                }
+
+                $this->notifications->assigned($ticket->refresh(), $actor, $assignee);
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
+    public function transition(
+        User $actor,
+        SupportTicket $ticket,
+        SupportTicketStatus $to,
+        string $remark = '',
+    ): SupportTicket {
+        $this->access->assertInternalCanManage($actor);
+
+        $from = $ticket->status;
+        if ($from === $to) {
+            return $ticket;
+        }
+
+        if (! in_array($to, $from->allowedTransitions(), true)) {
+            throw new SupportDomainException("Ticket status cannot move from {$from->value} to {$to->value}.");
+        }
+
+        if ($to === SupportTicketStatus::Reopened && trim($remark) === '') {
+            throw new SupportDomainException('A reason is required to reopen a ticket.');
+        }
+
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $from, $to, $remark): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $from, $to, $remark): SupportTicket {
+                $updates = ['status' => $to];
+                if ($to === SupportTicketStatus::Resolved) {
+                    $updates['resolved_at'] = now();
+                }
+                if ($to === SupportTicketStatus::Closed) {
+                    $updates['closed_at'] = now();
+                }
+                if ($to === SupportTicketStatus::Reopened) {
+                    $updates['resolved_at'] = null;
+                    $updates['closed_at'] = null;
+                }
+
+                $ticket->forceFill($updates)->save();
+
+                if ($to === SupportTicketStatus::Reopened && trim($remark) !== '') {
+                    SupportTicketMessage::query()->create([
+                        'ticket_id' => $ticket->id,
+                        'author_user_id' => $actor->id,
+                        'body' => 'Reopened: '.trim($remark),
+                        'visibility' => SupportMessageVisibility::Internal,
+                        'idempotency_key' => null,
+                    ]);
+                }
+
+                $this->auditWriter->write(
+                    AuditAction::Updated,
+                    SupportTicket::class,
+                    $ticket->id,
+                    remark: 'Support ticket status changed',
+                    before: ['status' => $from->value],
+                    after: ['status' => $to->value],
+                );
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
+    public function resolve(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Resolved, $remark);
+    }
+
+    public function close(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Closed, $remark);
+    }
+
+    public function reopen(User $actor, SupportTicket $ticket, string $remark): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Reopened, $remark);
+    }
+
+    public function escalate(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
+    {
+        $this->access->assertInternalCanManage($actor);
+
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $remark): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $remark): SupportTicket {
+                $ticket->forceFill([
+                    'escalated_at' => now(),
+                    'priority' => SupportTicketPriority::Urgent,
+                ])->save();
+
+                if (trim($remark) !== '') {
+                    SupportTicketMessage::query()->create([
+                        'ticket_id' => $ticket->id,
+                        'author_user_id' => $actor->id,
+                        'body' => 'Escalated: '.trim($remark),
+                        'visibility' => SupportMessageVisibility::Internal,
+                        'idempotency_key' => null,
+                    ]);
+                }
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
+    private function canReplyInternal(User $actor): bool
+    {
+        return $actor->isSuperAdmin()
+            || $this->authorizer->allowsInternal($actor, PermissionCodes::INTERNAL_SUPPORT_REPLY);
+    }
+
+    private function normalizePriority(string|SupportTicketPriority $priority): SupportTicketPriority
+    {
+        if ($priority instanceof SupportTicketPriority) {
+            return $priority;
+        }
+
+        return SupportTicketPriority::from((string) $priority);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function withCompanyTenant(Company $company, ?Branch $branch, callable $callback): mixed
+    {
+        $previous = TenantContextHolder::get();
+        TenantContextHolder::set(new TenantContext(
+            companyId: $company->id,
+            branchId: $branch?->id,
+        ));
+
+        try {
+            return $callback();
+        } finally {
+            if ($previous === null) {
+                TenantContextHolder::clear();
+            } else {
+                TenantContextHolder::set($previous);
+            }
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function withPlatformTenant(callable $callback): mixed
+    {
+        $previous = TenantContextHolder::get();
+        TenantContextHolder::set(new TenantContext(isInternal: true));
+
+        try {
+            return $callback();
+        } finally {
+            if ($previous === null) {
+                TenantContextHolder::clear();
+            } else {
+                TenantContextHolder::set($previous);
+            }
+        }
+    }
+}

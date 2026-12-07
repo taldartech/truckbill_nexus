@@ -23,16 +23,18 @@ class RbacSeeder extends Seeder
     {
         $permissionDefinitions = $this->allPermissionDefinitions();
         $roleDefinitions = $this->allRoleDefinitions();
-        $matrix = $this->customerDefaultMatrix();
+        $customerMatrix = $this->customerDefaultMatrix();
+        $internalSupportMatrix = $this->internalSupportDefaultMatrix();
 
-        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $matrix): void {
-            if ($this->alreadyMatchesBaseline($permissionDefinitions, $roleDefinitions, $matrix)) {
+        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalSupportMatrix): void {
+            if ($this->alreadyMatchesBaseline($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalSupportMatrix)) {
                 return;
             }
 
             $permissions = $this->syncPermissions($permissionDefinitions);
             $roles = $this->syncRoles($roleDefinitions);
-            $this->syncCustomerDefaultMatrix($roles, $permissions, $matrix);
+            $this->syncCustomerDefaultMatrix($roles, $permissions, $customerMatrix);
+            $this->syncInternalDefaultMatrix($roles, $permissions, $internalSupportMatrix);
         };
 
         if (DB::transactionLevel() > 0) {
@@ -47,13 +49,20 @@ class RbacSeeder extends Seeder
     /**
      * @param  list<array{domain: PermissionDomain, module: string, submodule: ?string, name: string, code: string, description: string}>  $permissionDefinitions
      * @param  list<array{domain: PermissionDomain, name: string, slug: string, is_default: bool, is_system: bool, description: string}>  $roleDefinitions
-     * @param  array<string, list<string>>  $matrix
+     * @param  array<string, list<string>>  $customerMatrix
+     * @param  array<string, list<string>>  $internalMatrix
      */
-    private function alreadyMatchesBaseline(array $permissionDefinitions, array $roleDefinitions, array $matrix): bool
-    {
+    private function alreadyMatchesBaseline(
+        array $permissionDefinitions,
+        array $roleDefinitions,
+        array $customerMatrix,
+        array $internalMatrix,
+    ): bool {
         $expectedMatrixCount = 0;
-        foreach ($matrix as $codes) {
-            $expectedMatrixCount += count($codes);
+        foreach ([$customerMatrix, $internalMatrix] as $matrix) {
+            foreach ($matrix as $codes) {
+                $expectedMatrixCount += count($codes);
+            }
         }
 
         $counts = DB::selectOne(
@@ -84,6 +93,9 @@ class RbacSeeder extends Seeder
                 PermissionCodes::PLATFORM_EXPORT,
                 PermissionCodes::PLATFORM_MANAGE_SETTINGS,
                 PermissionCodes::PLATFORM_VIEW_FREIGHT,
+                PermissionCodes::SUPPORT_VIEW,
+                PermissionCodes::SUPPORT_CREATE,
+                PermissionCodes::SUPPORT_REPLY,
                 // Delete intentionally omitted — explicit only.
             ],
             'customer.operator' => [
@@ -91,20 +103,56 @@ class RbacSeeder extends Seeder
                 PermissionCodes::PLATFORM_CREATE,
                 PermissionCodes::PLATFORM_PRINT,
                 PermissionCodes::PLATFORM_VIEW_FREIGHT,
+                PermissionCodes::SUPPORT_VIEW,
+                PermissionCodes::SUPPORT_CREATE,
+                PermissionCodes::SUPPORT_REPLY,
             ],
             'customer.viewer' => [
                 PermissionCodes::PLATFORM_VIEW,
                 PermissionCodes::PLATFORM_PRINT,
                 PermissionCodes::PLATFORM_VIEW_FREIGHT,
+                PermissionCodes::SUPPORT_VIEW,
             ],
             'customer.operator_no_freight' => [
                 PermissionCodes::PLATFORM_VIEW,
                 PermissionCodes::PLATFORM_CREATE,
                 PermissionCodes::PLATFORM_PRINT,
+                PermissionCodes::SUPPORT_VIEW,
+                PermissionCodes::SUPPORT_CREATE,
+                PermissionCodes::SUPPORT_REPLY,
             ],
             'customer.viewer_no_freight' => [
                 PermissionCodes::PLATFORM_VIEW,
                 PermissionCodes::PLATFORM_PRINT,
+                PermissionCodes::SUPPORT_VIEW,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private function internalSupportDefaultMatrix(): array
+    {
+        return [
+            'internal.support_executive' => [
+                PermissionCodes::INTERNAL_SUPPORT_VIEW,
+                PermissionCodes::INTERNAL_SUPPORT_REPLY,
+            ],
+            'internal.support_manager' => [
+                PermissionCodes::INTERNAL_SUPPORT_VIEW,
+                PermissionCodes::INTERNAL_SUPPORT_REPLY,
+                PermissionCodes::INTERNAL_SUPPORT_ASSIGN,
+                PermissionCodes::INTERNAL_SUPPORT_MANAGE,
+                PermissionCodes::INTERNAL_SUPPORT_REPORTS,
+            ],
+            'internal.support_admin' => [
+                PermissionCodes::INTERNAL_SUPPORT_VIEW,
+                PermissionCodes::INTERNAL_SUPPORT_REPLY,
+                PermissionCodes::INTERNAL_SUPPORT_ASSIGN,
+                PermissionCodes::INTERNAL_SUPPORT_MANAGE,
+                PermissionCodes::INTERNAL_SUPPORT_CONFIGURE,
+                PermissionCodes::INTERNAL_SUPPORT_REPORTS,
             ],
         ];
     }
@@ -240,9 +288,18 @@ class RbacSeeder extends Seeder
             [PermissionCodes::FLEET_FINANCIAL_APPROVE, 'fleet_assets', 'expenses', 'Approve Fleet Financial Transactions', 'Approve fleet expenses, vendor settlements and blocking exceptions'],
             [PermissionCodes::FLEET_REPORT_VIEW, 'fleet_assets', 'reports', 'View Fleet Reports', 'View vehicle document, tyre, battery, maintenance, inventory and cost reports'],
             [PermissionCodes::FLEET_REPORT_EXPORT, 'fleet_assets', 'reports', 'Export Fleet Reports', 'Export fleet asset, maintenance, inventory and vehicle cost reports'],
+            [PermissionCodes::SUPPORT_VIEW, 'support', 'tickets', 'View Support Tickets', 'View company/branch platform support tickets'],
+            [PermissionCodes::SUPPORT_CREATE, 'support', 'tickets', 'Raise Support Tickets', 'Create platform support tickets'],
+            [PermissionCodes::SUPPORT_REPLY, 'support', 'tickets', 'Reply to Support Tickets', 'Reply on platform support tickets'],
         ]);
 
         $addGroup(PermissionDomain::Internal, [
+            [PermissionCodes::INTERNAL_SUPPORT_VIEW, 'support', 'tickets', 'View Platform Support', 'View all customer platform support tickets'],
+            [PermissionCodes::INTERNAL_SUPPORT_REPLY, 'support', 'tickets', 'Reply on Platform Support', 'Reply on platform support tickets (customer-visible and internal notes)'],
+            [PermissionCodes::INTERNAL_SUPPORT_ASSIGN, 'support', 'tickets', 'Assign Platform Support', 'Assign and reassign support tickets'],
+            [PermissionCodes::INTERNAL_SUPPORT_MANAGE, 'support', 'tickets', 'Manage Platform Support', 'Resolve, close, reopen and escalate support tickets'],
+            [PermissionCodes::INTERNAL_SUPPORT_CONFIGURE, 'support', 'configuration', 'Configure Platform Support', 'Manage support categories, SLA and configuration'],
+            [PermissionCodes::INTERNAL_SUPPORT_REPORTS, 'support', 'reports', 'View Support Reports', 'View platform support operational reports'],
             [PermissionCodes::INTERNAL_CRM_VIEW, 'crm', 'leads', 'View CRM', 'View CRM dashboard, leads and support tickets'],
             [PermissionCodes::INTERNAL_CRM_CREATE, 'crm', 'leads', 'Create CRM Records', 'Create CRM leads and support tickets'],
             [PermissionCodes::INTERNAL_CRM_EDIT, 'crm', 'leads', 'Edit CRM Records', 'Edit CRM leads and support tickets'],
@@ -289,7 +346,9 @@ class RbacSeeder extends Seeder
         return [
             ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
             ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support triage and customer-visible replies.'],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Manager', 'slug' => 'internal.support_manager', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support assignment, resolution and reporting.'],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Admin', 'slug' => 'internal.support_admin', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support configuration and full workspace administration.'],
             ['domain' => PermissionDomain::Customer, 'name' => 'Admin', 'slug' => 'customer.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
             ['domain' => PermissionDomain::Customer, 'name' => 'Operator', 'slug' => 'customer.operator', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
             ['domain' => PermissionDomain::Customer, 'name' => 'Viewer', 'slug' => 'customer.viewer', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
@@ -432,12 +491,35 @@ class RbacSeeder extends Seeder
      */
     private function syncCustomerDefaultMatrix(array $roles, array $permissions, array $matrix): void
     {
+        $this->syncRolePermissionMatrix($roles, $permissions, $matrix, PermissionDomain::Customer);
+    }
 
+    /**
+     * @param  array<string, string>  $roles
+     * @param  array<string, string>  $permissions
+     * @param  array<string, list<string>>  $matrix
+     */
+    private function syncInternalDefaultMatrix(array $roles, array $permissions, array $matrix): void
+    {
+        $this->syncRolePermissionMatrix($roles, $permissions, $matrix, PermissionDomain::Internal);
+    }
+
+    /**
+     * @param  array<string, string>  $roles
+     * @param  array<string, string>  $permissions
+     * @param  array<string, list<string>>  $matrix
+     */
+    private function syncRolePermissionMatrix(
+        array $roles,
+        array $permissions,
+        array $matrix,
+        PermissionDomain $domain,
+    ): void {
         $roleIds = [];
         foreach (array_keys($matrix) as $slug) {
-            $roleId = $roles[PermissionDomain::Customer->value.'|'.$slug] ?? null;
+            $roleId = $roles[$domain->value.'|'.$slug] ?? null;
             if ($roleId === null) {
-                throw new \RuntimeException("Missing customer default role [{$slug}].");
+                throw new \RuntimeException("Missing default role [{$domain->value}|{$slug}].");
             }
             $roleIds[$slug] = $roleId;
         }

@@ -91,5 +91,11 @@ return [
         'branch.bank-cash.index' => 'masters.bank_cash',
         'branch.stations.index' => 'masters.stations',
         'branch.documents.index' => 'documents',
+
+        'branch.support.tickets.index' => 'platform.support',
+        'branch.support.tickets.create' => 'platform.support',
+        'branch.support.tickets.store' => 'platform.support',
+        'branch.support.tickets.show' => 'platform.support',
+        'branch.support.tickets.reply' => 'platform.support',
     ],
 ];

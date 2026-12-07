@@ -109,6 +109,8 @@ final class CompanyCapabilities
 
     public const DOCUMENTS = 'documents';
 
+    public const PLATFORM_SUPPORT = 'platform.support';
+
     /**
      * @return list<string>
      */
@@ -163,6 +165,7 @@ final class CompanyCapabilities
             self::MASTERS_PACKAGE_TYPES,
             self::MASTERS_DOCUMENT_TYPES,
             self::DOCUMENTS,
+            self::PLATFORM_SUPPORT,
         ];
     }
 
