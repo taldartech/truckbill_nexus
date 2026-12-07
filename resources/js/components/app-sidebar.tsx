@@ -72,6 +72,7 @@ function resolveWorkspace(options: {
         '/broker',
         '/partload',
         '/accounting',
+        '/support',
     ];
 
     const inOpsPath =

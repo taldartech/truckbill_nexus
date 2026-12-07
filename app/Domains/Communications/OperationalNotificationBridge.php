@@ -21,6 +21,7 @@ use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadInvoice;
 use App\Models\PartloadInwardRegister;
 use App\Models\PartloadMainChallan;
+use App\Models\Support\SupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
 use App\Models\TripInvoice;
@@ -875,6 +876,37 @@ final class OperationalNotificationBridge
             dedupeKey: 'partload.cancelled:'.$subjectType.':'.$subjectId,
             sourceType: $subjectType,
             sourceId: $subjectId,
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Platform support
+    // -------------------------------------------------------------------------
+
+    public function supportTicketCreated(
+        Company $company,
+        ?Branch $branch,
+        SupportTicket $ticket,
+        ?User $actor = null,
+    ): void {
+        $routeName = $ticket->source->value === 'owner'
+            ? 'owner.support.tickets.show'
+            : 'branch.support.tickets.show';
+
+        $this->emitOperational(
+            company: $company,
+            branch: $branch,
+            actor: $actor,
+            requiredPermissions: [PermissionCodes::SUPPORT_VIEW],
+            eventCode: 'support.ticket.created',
+            category: 'support',
+            title: sprintf('Support ticket %s opened', $ticket->ticket_number),
+            bodyForViewer: fn (): string => $ticket->subject,
+            routeName: $routeName,
+            routeParams: ['ticket' => $ticket->id],
+            dedupeKey: 'support.ticket.created:'.$ticket->id,
+            sourceType: SupportTicket::class,
+            sourceId: $ticket->id,
         );
     }
 

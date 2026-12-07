@@ -23,6 +23,10 @@ use App\Http\Controllers\Admin\SubscriptionCatalogueController;
 use App\Http\Controllers\Admin\SubscriptionInvoiceController;
 use App\Http\Controllers\Admin\SubscriptionPromoCodeController;
 use App\Http\Controllers\Admin\SummaryDashboardController;
+use App\Http\Controllers\Admin\Support\PlatformSupportTicketController;
+use App\Http\Controllers\Admin\Support\SupportCategoryController;
+use App\Http\Controllers\Admin\Support\SupportConfigurationController;
+use App\Http\Controllers\Admin\Support\SupportReportController;
 use App\Http\Controllers\Admin\TdsRuleController;
 use App\Http\Controllers\Api\EnquiryV1ApiController;
 use App\Http\Controllers\Api\GeographyController;
@@ -95,6 +99,7 @@ use App\Http\Controllers\Branch\PartloadPendingLoadingController;
 use App\Http\Controllers\Branch\PartloadReportController;
 use App\Http\Controllers\Branch\PartyController;
 use App\Http\Controllers\Branch\StationController;
+use App\Http\Controllers\Branch\SupportTicketController as BranchSupportTicketController;
 use App\Http\Controllers\Branch\TransporterBookBalanceController;
 use App\Http\Controllers\Branch\TransporterVoucherController;
 use App\Http\Controllers\Branch\TripController;
@@ -120,6 +125,7 @@ use App\Http\Controllers\Owner\OwnerSettingsController;
 use App\Http\Controllers\Owner\OwnerSubscriptionController;
 use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
+use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
@@ -259,6 +265,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.subscription.checkout.verify');
     Route::get('/management/audit', OwnerGlobalAuditController::class)->name('owner.audit.all');
 
+    Route::get('/management/support/tickets', [OwnerSupportTicketController::class, 'index'])->name('owner.support.tickets.index');
+    Route::get('/management/support/tickets/create', [OwnerSupportTicketController::class, 'create'])->name('owner.support.tickets.create');
+    Route::post('/management/support/tickets', [OwnerSupportTicketController::class, 'store'])->name('owner.support.tickets.store');
+    Route::get('/management/support/tickets/{ticket}', [OwnerSupportTicketController::class, 'show'])->name('owner.support.tickets.show');
+    Route::post('/management/support/tickets/{ticket}/reply', [OwnerSupportTicketController::class, 'reply'])->name('owner.support.tickets.reply');
+
     /*
     |--------------------------------------------------------------------------
     | Owner Panel — explicit company context (no WorkspaceSession company)
@@ -392,6 +404,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
         Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
         Route::post('/communications/{deliveryRequest}/retry', [DocumentCommunicationController::class, 'retry'])->name('branch.communications.retry');
+
+        Route::middleware('company.capability:platform.support')->group(function () {
+            Route::get('/support/tickets', [BranchSupportTicketController::class, 'index'])->name('branch.support.tickets.index');
+            Route::get('/support/tickets/create', [BranchSupportTicketController::class, 'create'])->name('branch.support.tickets.create');
+            Route::post('/support/tickets', [BranchSupportTicketController::class, 'store'])->name('branch.support.tickets.store');
+            Route::get('/support/tickets/{ticket}', [BranchSupportTicketController::class, 'show'])->name('branch.support.tickets.show');
+            Route::post('/support/tickets/{ticket}/reply', [BranchSupportTicketController::class, 'reply'])->name('branch.support.tickets.reply');
+        });
 
         Route::middleware('company.capability:enquiries')->group(function () {
             Route::get('/enquiries', [EnquiryController::class, 'index'])->name('branch.enquiries.index');
@@ -1122,6 +1142,33 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.crm.tickets.transition');
     Route::post('/admin/crm/tickets/{ticket}/assign', [CrmSupportTicketController::class, 'assign'])
         ->name('admin.crm.tickets.assign');
+
+    Route::get('/admin/support/tickets', [PlatformSupportTicketController::class, 'index'])
+        ->name('admin.support.tickets.index');
+    Route::get('/admin/support/tickets/assigned', [PlatformSupportTicketController::class, 'assigned'])
+        ->name('admin.support.tickets.assigned');
+    Route::get('/admin/support/tickets/{ticket}', [PlatformSupportTicketController::class, 'show'])
+        ->name('admin.support.tickets.show');
+    Route::post('/admin/support/tickets/{ticket}/assign', [PlatformSupportTicketController::class, 'assign'])
+        ->name('admin.support.tickets.assign');
+    Route::post('/admin/support/tickets/{ticket}/reply', [PlatformSupportTicketController::class, 'reply'])
+        ->name('admin.support.tickets.reply');
+    Route::post('/admin/support/tickets/{ticket}/internal-note', [PlatformSupportTicketController::class, 'internalNote'])
+        ->name('admin.support.tickets.internal-note');
+    Route::post('/admin/support/tickets/{ticket}/transition', [PlatformSupportTicketController::class, 'transition'])
+        ->name('admin.support.tickets.transition');
+    Route::post('/admin/support/tickets/{ticket}/escalate', [PlatformSupportTicketController::class, 'escalate'])
+        ->name('admin.support.tickets.escalate');
+    Route::get('/admin/support/categories', [SupportCategoryController::class, 'index'])
+        ->name('admin.support.categories.index');
+    Route::post('/admin/support/categories', [SupportCategoryController::class, 'store'])
+        ->name('admin.support.categories.store');
+    Route::get('/admin/support/configuration', [SupportConfigurationController::class, 'show'])
+        ->name('admin.support.configuration.show');
+    Route::post('/admin/support/configuration', [SupportConfigurationController::class, 'update'])
+        ->name('admin.support.configuration.update');
+    Route::get('/admin/support/reports', [SupportReportController::class, 'index'])
+        ->name('admin.support.reports.index');
 
     Route::get('/admin/billing-profile', [PlatformBillingProfileController::class, 'legacyRedirect'])
         ->name('admin.billing-profile');

@@ -10,6 +10,7 @@ import {
     Fuel,
     History,
     Landmark,
+    LifeBuoy,
     LayoutDashboard,
     MapPin,
     Package,
@@ -566,6 +567,26 @@ export function buildBranchNavigation(
             label: 'Reports',
             icon: FileSearch,
             items: reportItems,
+        });
+    }
+
+    const helpSupport = filterItems([
+        nav.support &&
+            item('My Tickets', '/support/tickets', LifeBuoy, {
+                match: ['/support/tickets'],
+            }),
+        nav.support &&
+            item('Raise Ticket', '/support/tickets/create', Ticket, {
+                match: ['/support/tickets/create'],
+            }),
+    ]);
+
+    if (helpSupport.length > 0) {
+        categories.push({
+            id: 'help-support',
+            label: 'Help & Support',
+            icon: LifeBuoy,
+            items: helpSupport,
         });
     }
 

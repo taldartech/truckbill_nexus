@@ -6,6 +6,7 @@ import {
     FileText,
     GitBranch,
     LayoutDashboard,
+    LifeBuoy,
     MessageSquare,
     Package,
     Receipt,
@@ -187,6 +188,20 @@ export function buildOwnerNavigation(options: {
             item('Audit History', '/management/audit', FileSearch, [
                 '/management/audit',
                 ...(companyPrefix ? [`${companyPrefix}/audit`] : []),
+            ]),
+        ],
+    });
+
+    categories.push({
+        id: 'help-support',
+        label: 'Help & Support',
+        icon: LifeBuoy,
+        items: [
+            item('My Tickets', '/management/support/tickets', LifeBuoy, [
+                '/management/support/tickets',
+            ]),
+            item('Raise Ticket', '/management/support/tickets/create', MessageSquare, [
+                '/management/support/tickets/create',
             ]),
         ],
     });

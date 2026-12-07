@@ -85,6 +85,8 @@ use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
+use App\Domains\Support\Enums\SupportTicketSource;
+use App\Domains\Support\SupportTicketService as PlatformSupportTicketService;
 use App\Models\BankCashAccount;
 use App\Models\Battery;
 use App\Models\Branch;
@@ -124,6 +126,8 @@ use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPromoCode;
+use App\Models\Support\SupportCategory;
+use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
 use App\Models\TripInvoice;
@@ -306,6 +310,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureDemoSubscriptionInvoice($sa, $alpha['company']);
         $this->ensureDemoCommunicationsFixtures($alpha['company'], $alpha['owner']);
         $this->seedCrmFixtures($sa, $password);
+        $this->call(SupportCategorySeeder::class);
+        $this->seedPlatformSupportDemo($alpha);
 
         Auth::logout();
 
@@ -1423,6 +1429,37 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ]);
             $tickets->transition($sa, $ticket, SupportTicketStatus::InProgress, 'Demo in progress');
         }
+    }
+
+    /**
+     * @param  array{owner: User, company: Company, head: Branch, second: Branch}  $alpha
+     */
+    private function seedPlatformSupportDemo(array $alpha): void
+    {
+        $category = SupportCategory::query()->where('slug', 'billing-subscription')->first();
+        if ($category === null) {
+            return;
+        }
+
+        $existing = PlatformSupportTicket::query()
+            ->where('subject', 'Demo platform support: subscription renewal')
+            ->first();
+        if ($existing !== null) {
+            return;
+        }
+
+        app(PlatformSupportTicketService::class)->createCustomerTicket(
+            $alpha['owner'],
+            $alpha['company'],
+            $alpha['head'],
+            SupportTicketSource::Branch,
+            [
+                'category_id' => $category->id,
+                'subject' => 'Demo platform support: subscription renewal',
+                'description' => 'Local demo fixture for App\\Domains\\Support platform tickets.',
+                'priority' => 'normal',
+            ],
+        );
     }
 
     private function seedStaffMember(
