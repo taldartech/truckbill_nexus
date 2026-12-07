@@ -148,6 +148,21 @@ jobs:
           SESSION_DRIVER: file
           CACHE_STORE: file
 
+      - name: Playwright Direct Payment subscription journeys
+        run: npm run test:e2e:direct-payment
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
+          APP_ENV: testing
+          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: nexus_test
+          DB_USERNAME: nexus_user
+          DB_PASSWORD: secret
+          SESSION_DRIVER: file
+          CACHE_STORE: file
+
   # Disposable CI PostgreSQL + demo workspace — Phase 10 fleet operational Playwright.
   playwright-fleet-phase10:
     runs-on: ubuntu-24.04

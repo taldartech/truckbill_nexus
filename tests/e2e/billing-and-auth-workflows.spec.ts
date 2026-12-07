@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { loginAs } from './fixtures/auth';
+import {
+    activateSubscriptionViaDirectPayment,
+    assertSimulateCheckoutRoutesRemoved,
+} from './fixtures/direct-payment';
 
 const PASSWORD = 'e2e-password-123';
 const EMAILS = {
@@ -423,40 +427,29 @@ test.describe
             adminPage.locator('table').getByText(PROFILE_2_NAME).first(),
         ).toBeVisible();
 
-        // Step 2: Customer Owner purchases Broker subscription (Direct Payment / no simulate route in production).
+        // Step 2: Online checkout remains unavailable; activate via CRM Direct Payment.
+        assertSimulateCheckoutRoutesRemoved();
+        const companyId = runPhp(
+            `echo App\\Models\\Company::query()->where('name', '${COMPANY_NAME}')->value('id');`,
+        ).trim();
+        expect(companyId.length).toBeGreaterThan(10);
+
+        await activateSubscriptionViaDirectPayment(adminPage, {
+            adminEmail: EMAILS.internalAdmin,
+            adminPassword: PASSWORD,
+            companyId,
+            moduleLabel: 'Broker',
+            transactionReference: `E2E-BILLING-${Date.now()}`,
+        });
+
         const ownerCtx = await browser.newContext();
         const ownerPage = await ownerCtx.newPage();
         await loginAs(ownerPage, EMAILS.owner, PASSWORD);
         await ownerPage.goto('/management/subscription/purchase', {
             waitUntil: 'networkidle',
         });
-
-        // Select Broker plan & proceed to checkout
-        await ownerPage
-            .locator('button')
-            .filter({ hasText: /Broker/i })
-            .first()
-            .click();
-        const reviewPay = ownerPage.getByRole('button', {
-            name: /Review & Pay/i,
-        });
-        await expect(reviewPay).toBeEnabled({ timeout: 10_000 });
-        await reviewPay.click();
-
-        await expect(ownerPage).toHaveURL(/\/subscription\/checkout\//, {
-            timeout: 15_000,
-        });
-        test.skip(
-            true,
-            'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
-        );
-
-        // Verify immediate activation AND pending invoice visibility block!
-        await expect(ownerPage).toHaveURL(/\/subscription\/purchase/, {
-            timeout: 15_000,
-        });
         await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({
-            timeout: 10_000,
+            timeout: 15_000,
         });
 
         await ownerPage.goto('/management/subscription/payments', {
@@ -632,24 +625,18 @@ test.describe
         expect(postEditHtml).not.toContain(PROFILE_1_EDITED_NAME);
         expect(postEditHtml).not.toContain('Revised E2E Terms V2');
 
-        // Step 7: Create a 2nd payment via OwnFleet upgrade & verify duplicate invoice-number rejection in UI.
+        // Step 7: OwnFleet upgrade via Direct Payment & verify duplicate invoice-number rejection in UI.
+        await activateSubscriptionViaDirectPayment(adminPage, {
+            adminEmail: EMAILS.internalAdmin,
+            adminPassword: PASSWORD,
+            companyId,
+            moduleLabel: 'OwnFleet',
+            transactionReference: `E2E-OWNFLEET-${Date.now()}`,
+        });
         await ownerPage.goto('/management/subscription/purchase', {
             waitUntil: 'networkidle',
         });
-        await ownerPage
-            .locator('button')
-            .filter({ hasText: /OwnFleet/i })
-            .first()
-            .click();
-        await ownerPage.getByRole('button', { name: /Review & Pay/i }).click();
-        await expect(ownerPage).toHaveURL(/\/subscription\/checkout\//, {
-            timeout: 15_000,
-        });
-        test.skip(
-            true,
-            'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
-        );
-        await expect(ownerPage).toHaveURL(/\/subscription\/purchase/, {
+        await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
 

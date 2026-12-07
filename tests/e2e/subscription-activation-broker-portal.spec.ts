@@ -2,12 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { loginAs } from './fixtures/auth';
 import { confirmBranchEntryDialog } from './fixtures/branch-entry';
+import { activateSubscriptionViaDirectPayment } from './fixtures/direct-payment';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
 } from './fixtures/sidebar-nav';
 
 const E2E_OWNER_EMAIL = 'e2e.sub.owner@truckbill.test';
+const E2E_ADMIN_EMAIL = 'e2e.sub.admin@truckbill.test';
 const E2E_RESTRICTED_EMAIL = 'e2e.sub.restricted@truckbill.test';
 const E2E_OPERATOR_EMAIL = 'e2e.sub.operator@truckbill.test';
 const E2E_PASSWORD = 'e2e-password-123';
@@ -296,7 +298,13 @@ $rMem = $workspace->addMembership($brokerCo, $restrictedUser, 'Viewer join');
 $rBr = $workspace->assignBranch($rMem, $brokerBr, 'Viewer HO');
 $rbac->assignCustomerBranchRole($owner, $rMem, $brokerBr, $rBr, $viewerRole, 'Viewer role');
 
-$sa = User::factory()->internal()->superAdmin()->create(['password' => $pw]);
+$sa = User::query()->where('email', '${E2E_ADMIN_EMAIL}')->first()
+    ?? User::factory()->internal()->superAdmin()->create([
+        'email' => '${E2E_ADMIN_EMAIL}',
+        'password' => $pw,
+        'name' => 'E2E Sub Admin',
+    ]);
+$sa->forceFill(['password' => $pw, 'email_verified_at' => now(), 'deactivated_at' => null])->save();
 $master = app(PermissionMasterService::class);
 $customOpRole = $master->createRole($sa, [
     'domain' => PermissionDomain::Customer,
@@ -420,40 +428,25 @@ test.describe
         await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD);
         await expect(page).toHaveURL(/\/management/, { timeout: 15_000 });
 
-        // 1. Purchase Broker subscription & verify simulated fake payment
+        // 1. Activate Broker + hire/invoice add-ons via CRM Direct Payment (no simulate UI).
+        await activateSubscriptionViaDirectPayment(page, {
+            adminEmail: E2E_ADMIN_EMAIL,
+            adminPassword: E2E_PASSWORD,
+            companyId: brokerCoId,
+            moduleLabel: 'Broker',
+            addonLabels: ['Lorry Hire', 'Invoice'],
+            transactionReference: `E2E-SUB-ACT-${Date.now()}`,
+        });
+
+        await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD, {
+            forceFreshLogin: true,
+        });
         await page.goto(
             `/management/companies/${brokerCoId}/subscription/purchase`,
             { waitUntil: 'networkidle' },
         );
-        await page
-            .locator('button')
-            .filter({ hasText: /Broker/i })
-            .first()
-            .click();
-
-        // Feature add-ons are sold separately from the Broker plan.
-        await page
-            .getByRole('checkbox', { name: /Lorry Hire\/Voucher/i })
-            .check();
-        await page.getByRole('checkbox', { name: /^Invoice$/i }).check();
-
-        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
-        await expect(reviewPay).toBeEnabled({ timeout: 10_000 });
-        await reviewPay.click();
-
-        await expect(page).toHaveURL(/\/subscription\/checkout\//, {
-            timeout: 15_000,
-        });
-        test.skip(
-            true,
-            'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
-        );
-
-        await expect(page).toHaveURL(/\/subscription\/purchase/, {
-            timeout: 15_000,
-        });
         await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
-            timeout: 10_000,
+            timeout: 15_000,
         });
 
         // 2. Enter Broker Company Branch Panel immediately (no logout/cache clear)

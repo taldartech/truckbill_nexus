@@ -8,6 +8,7 @@ import {
     fillCompanyCreateForm,
     uniqueCompanyIds,
 } from '../fixtures/company-create';
+import { activateSubscriptionViaDirectPayment } from '../fixtures/direct-payment';
 
 /**
  * Full session-independent Owner onboarding journey (§71):
@@ -100,39 +101,35 @@ test.describe('company creation & onboarding workflow', () => {
             timeout: 15_000,
         });
 
-        // Step 6: Applicable subscription selection (activate Broker plan via checkout)
+        // Step 6: Owner reviews purchase UI; Internal Team activates via Direct Payment.
         await page.goto(
             `/management/companies/${companyId}/subscription/purchase`,
         );
         await expect(
             page.getByRole('heading', { name: '1. Select Modules' }),
         ).toBeVisible({ timeout: 15_000 });
-
         await page
             .locator('button')
             .filter({ hasText: /Broker/i })
             .first()
             .click();
-        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
-        await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
-        await reviewPay.click();
+        await expect(
+            page.getByRole('button', { name: /Review & Pay/i }),
+        ).toBeEnabled({ timeout: 15_000 });
 
-        await expect(page).toHaveURL(
-            new RegExp(
-                `/management/companies/${companyId}/subscription/checkout/`,
-            ),
-            { timeout: 20_000 },
-        );
-        test.skip(
-            true,
-            'Simulated payment UI removed — activate subscriptions via verified Direct Payment',
-        );
+        await activateSubscriptionViaDirectPayment(page, {
+            adminEmail: e2eEmails.internal,
+            adminPassword: password,
+            companyId,
+            moduleLabel: 'Broker',
+            transactionReference: `E2E-ONBOARD-${Date.now()}`,
+        });
 
-        await expect(page).toHaveURL(
-            new RegExp(
-                `/management/companies/${companyId}/subscription/purchase`,
-            ),
-            { timeout: 20_000 },
+        await loginAs(page, e2eEmails.owner, password, {
+            forceFreshLogin: true,
+        });
+        await page.goto(
+            `/management/companies/${companyId}/subscription/purchase`,
         );
         await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
