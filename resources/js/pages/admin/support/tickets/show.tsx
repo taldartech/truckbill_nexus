@@ -90,13 +90,9 @@ export default function AdminSupportTicketShow({
     );
 }
 
-function ConfigurationSummary({
-    ticket,
-}: {
-    ticket: Props['ticket'];
-}) {
+function ConfigurationSummary({ ticket }: { ticket: Props['ticket'] }) {
     return (
-        <motion className="mb-6 flex flex-wrap gap-3 text-sm text-muted-foreground">
+        <div className="mb-6 flex flex-wrap gap-3 text-sm text-muted-foreground">
             <WorkspaceStatusBadge status={ticket.status} />
             <span>{ticket.priority}</span>
             <span>{ticket.source}</span>
@@ -104,15 +100,15 @@ function ConfigurationSummary({
             {ticket.branch_name ? <span>{ticket.branch_name}</span> : null}
             {ticket.category ? <span>{ticket.category}</span> : null}
             {ticket.assignee ? <span>Assignee: {ticket.assignee}</span> : null}
-        </motion>
+        </div>
     );
 }
 
 function Conversation({ messages }: { messages: Message[] }) {
     return (
-        <motion className="space-y-3">
+        <div className="space-y-3">
             {messages.map((message) => (
-                <motion
+                <div
                     key={message.id}
                     className={`rounded-lg border p-4 ${
                         message.visibility === 'internal'
@@ -124,10 +120,12 @@ function Conversation({ messages }: { messages: Message[] }) {
                         {message.author} · {message.visibility} ·{' '}
                         {message.created_at}
                     </div>
-                    <p className="whitespace-pre-wrap text-sm">{message.body}</p>
-                </motion>
+                    <p className="text-sm whitespace-pre-wrap">
+                        {message.body}
+                    </p>
+                </div>
             ))}
-        </motion>
+        </div>
     );
 }
 
@@ -210,14 +208,14 @@ function ReplyForms({
             <Form action={reply_url} method="post" className="space-y-3">
                 <h3 className="font-medium">Customer-visible reply</h3>
                 <textarea name="body" className={textareaClass} required />
-                <input
-                    type="hidden"
-                    name="customer_visible"
-                    value="1"
-                />
+                <input type="hidden" name="customer_visible" value="1" />
                 <Button type="submit">Post reply</Button>
             </Form>
-            <Form action={internal_note_url} method="post" className="space-y-3">
+            <Form
+                action={internal_note_url}
+                method="post"
+                className="space-y-3"
+            >
                 <h3 className="font-medium">Internal note</h3>
                 <textarea name="body" className={textareaClass} required />
                 <Button type="submit">Add internal note</Button>
@@ -235,14 +233,4 @@ function ReplyForms({
             </Form>
         </div>
     );
-}
-
-function motion({
-    children,
-    className,
-}: {
-    children: React.ReactNode;
-    className?: string;
-}) {
-    return <div className={className}>{children}</div>;
 }

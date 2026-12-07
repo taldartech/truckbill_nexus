@@ -86,6 +86,15 @@ export async function loginAs(
         }
     }
 
+    if (options?.forceFreshLogin) {
+        await page.context().clearCookies();
+        try {
+            fs.unlinkSync(cacheFile);
+        } catch {
+            // Cache may not exist yet for this persona.
+        }
+    }
+
     for (let attempt = 0; attempt < 3; attempt++) {
         await page.goto('/login', { waitUntil: 'networkidle' });
         const emailField = page.locator('#email');

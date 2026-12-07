@@ -200,9 +200,12 @@ export function buildOwnerNavigation(options: {
             item('My Tickets', '/management/support/tickets', LifeBuoy, [
                 '/management/support/tickets',
             ]),
-            item('Raise Ticket', '/management/support/tickets/create', MessageSquare, [
+            item(
+                'Raise Ticket',
                 '/management/support/tickets/create',
-            ]),
+                MessageSquare,
+                ['/management/support/tickets/create'],
+            ),
         ],
     });
 

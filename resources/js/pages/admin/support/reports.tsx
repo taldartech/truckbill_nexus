@@ -25,28 +25,17 @@ export default function AdminSupportReports({ summary }: Props) {
             >
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {rows.map(([key, value]) => (
-                        <motion
-                            key={key}
-                            className="rounded-lg border p-4"
-                        >
-                            <div className="text-xs uppercase text-muted-foreground">
+                        <div key={key} className="rounded-lg border p-4">
+                            <div className="text-xs text-muted-foreground uppercase">
                                 {key.replaceAll('_', ' ')}
                             </div>
-                            <div className="text-2xl font-semibold">{value}</div>
-                        </motion>
+                            <div className="text-2xl font-semibold">
+                                {value}
+                            </div>
+                        </div>
                     ))}
                 </div>
             </PageShell>
         </>
     );
-}
-
-function motion({
-    children,
-    className,
-}: {
-    children: React.ReactNode;
-    className?: string;
-}) {
-    return <div className={className}>{children}</div>;
 }

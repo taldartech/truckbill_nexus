@@ -46,7 +46,11 @@ export default function AdminSupportConfiguration({
                 <p className="mb-4 text-sm text-muted-foreground">
                     Next ticket sequence: {settings.next_ticket_sequence}
                 </p>
-                <Form action={update_url} method="post" className="max-w-md space-y-4">
+                <Form
+                    action={update_url}
+                    method="post"
+                    className="max-w-md space-y-4"
+                >
                     <label className="flex items-center gap-2 text-sm">
                         <input
                             type="checkbox"
@@ -56,7 +60,7 @@ export default function AdminSupportConfiguration({
                         />
                         Enable SLA due dates on new tickets
                     </label>
-                    <motion className="space-y-2">
+                    <div className="space-y-2">
                         <Label htmlFor="default_sla_rule_id">
                             Default SLA rule
                         </Label>
@@ -73,20 +77,10 @@ export default function AdminSupportConfiguration({
                                 </option>
                             ))}
                         </select>
-                    </motion>
+                    </div>
                     <Button type="submit">Save configuration</Button>
                 </Form>
             </PageShell>
         </>
     );
-}
-
-function motion({
-    children,
-    className,
-}: {
-    children: React.ReactNode;
-    className?: string;
-}) {
-    return <div className={className}>{children}</div>;
 }

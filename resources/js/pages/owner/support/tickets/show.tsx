@@ -62,15 +62,12 @@ export default function OwnerSupportTicketShow({
                 </div>
                 <div className="space-y-4">
                     {messages.map((message) => (
-                        <div
-                            key={message.id}
-                            className="rounded-lg border p-4"
-                        >
+                        <div key={message.id} className="rounded-lg border p-4">
                             <ul className="mb-2 text-xs text-muted-foreground">
                                 <li>{message.author}</li>
                                 <li>{message.created_at}</li>
                             </ul>
-                            <p className="whitespace-pre-wrap text-sm">
+                            <p className="text-sm whitespace-pre-wrap">
                                 {message.body}
                             </p>
                         </div>

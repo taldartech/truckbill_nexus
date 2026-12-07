@@ -41,6 +41,10 @@
             <file>tests/Feature/OwnFleetAssets/StockLedgerDateAndReservationConcurrencyTest.php</file>
             <file>tests/Feature/OwnFleetAssets/PurchaseReturnValuationAndTransferTest.php</file>
             <file>tests/Feature/OwnFleetAssets/FleetAssetReportExportScalabilityTest.php</file>
+            <file>tests/Feature/PlatformSupportTicketTest.php</file>
+            <file>tests/Feature/Subscription/RazorpayCredentialDrivenConfigTest.php</file>
+            <file>tests/Feature/ProductionPaymentProvidersTest.php</file>
+            <file>tests/Feature/Subscription/ProductionPaymentSafetyTest.php</file>
         </testsuite>
     </testsuites>
     <php>

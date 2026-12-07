@@ -20,10 +20,7 @@ type Props = {
     urls: { index: string };
 };
 
-export default function AdminSupportAssignedTickets({
-    tickets,
-    urls,
-}: Props) {
+export default function AdminSupportAssignedTickets({ tickets, urls }: Props) {
     return (
         <>
             <Head title="Assigned Support Tickets" />

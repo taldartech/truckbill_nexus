@@ -100,7 +100,7 @@ export default function RazorpayPaymentGatewayPage({
                             <span className="text-muted-foreground">
                                 Webhook endpoint:{' '}
                             </span>
-                            <code className="break-all text-xs">
+                            <code className="text-xs break-all">
                                 {runtime.webhook_endpoint_url}
                             </code>
                             <span className="ml-2 text-muted-foreground">
@@ -157,8 +157,8 @@ export default function RazorpayPaymentGatewayPage({
                             />
                             {gateway.key_id_masked ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Current: {gateway.key_id_masked}. Leave blank
-                                    to keep.
+                                    Current: {gateway.key_id_masked}. Leave
+                                    blank to keep.
                                 </p>
                             ) : null}
                             {form.errors.key_id ? (

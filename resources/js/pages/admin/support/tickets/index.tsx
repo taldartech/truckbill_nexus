@@ -57,14 +57,20 @@ export default function AdminSupportTicketsIndex({
                 }
             >
                 <PortalFlashBanner flash={flash} />
-                <Form method="get" action={urls.index} className="mb-4 max-w-xs">
+                <Form
+                    method="get"
+                    action={urls.index}
+                    className="mb-4 max-w-xs"
+                >
                     <Label htmlFor="status">Status</Label>
                     <select
                         id="status"
                         name="status"
                         className={selectClass}
                         defaultValue={filters.status}
-                        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+                        onChange={(event) =>
+                            event.currentTarget.form?.requestSubmit()
+                        }
                     >
                         <option value="all">All</option>
                         {statuses.map((status) => (
