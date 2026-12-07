@@ -79,12 +79,11 @@ final class DirectSubscriptionPaymentService
      *     payment_mode: string,
      *     platform_billing_profile_id: string,
      *     payment_date: string,
-     *     amount_received: string|float|int,
      *     transaction_reference?: string|null,
      *     cheque_number?: string|null,
      *     cheque_cleared_on?: string|null,
      *     payer_name?: string|null,
-     *     remark: string,
+     *     remark?: string|null,
      *     lead_id?: string|null,
      *     activate_immediately?: bool,
      *     confirm_funds_received?: bool
@@ -108,21 +107,14 @@ final class DirectSubscriptionPaymentService
             throw new SubscriptionDomainException('Selected payment mode is not enabled for direct payments.');
         }
 
-        $remark = trim((string) $paymentInput['remark']);
-        if (mb_strlen($remark) < 5) {
-            throw new SubscriptionDomainException('A meaningful remark is required when recording a direct payment.');
-        }
+        $remarkRaw = trim((string) ($paymentInput['remark'] ?? ''));
+        $remark = $remarkRaw !== '' ? $remarkRaw : null;
 
         $profile = PlatformBillingProfile::query()
             ->whereKey((string) $paymentInput['platform_billing_profile_id'])
             ->first();
         if ($profile === null || ! $profile->is_active) {
             throw new SubscriptionDomainException('Select an active TruckBill receiving bank account.');
-        }
-
-        $amountReceived = DecimalMath::of((string) $paymentInput['amount_received'], 2);
-        if (DecimalMath::compare($amountReceived, '0', 2) <= 0) {
-            throw new SubscriptionDomainException('Amount received must be positive.');
         }
 
         $reference = trim((string) ($paymentInput['transaction_reference'] ?? ''));
@@ -170,7 +162,20 @@ final class DirectSubscriptionPaymentService
         /** @var PaymentIntent $intent */
         $intent = $checkout['intent'];
         $quote = $checkout['quote'];
+
+        if (! (bool) ($quote['billing_profile_configured'] ?? false)) {
+            throw new SubscriptionDomainException(
+                'Subscription GST configuration is incomplete. Configure the Platform Billing Profile GSTIN and Subscription Tax Rate before recording payment.'
+            );
+        }
+
         $payable = DecimalMath::of((string) ($quote['total_payable'] ?? $intent->amount), 2);
+        if (DecimalMath::compare($payable, '0', 2) <= 0) {
+            throw new SubscriptionDomainException('Authoritative payable amount must be positive.');
+        }
+
+        // CRM direct payment always records the exact authoritative Final Payable — never a client-supplied amount.
+        $amountReceived = $payable;
 
         $proofId = null;
         if ($proof !== null) {
@@ -340,41 +345,13 @@ final class DirectSubscriptionPaymentService
 
                 $payable = DecimalMath::of((string) $intent->amount, 2);
                 $received = DecimalMath::of((string) $locked->amount_received, 2);
-                $cmp = DecimalMath::compare($received, $payable, 2);
 
-                if ($cmp < 0) {
-                    $locked->forceFill([
-                        'verification_status' => DirectPaymentReceipt::STATUS_VERIFIED,
-                        'verified_by_user_id' => $actor->id,
-                        'verified_at' => now(),
-                        'allocated_amount' => '0.00',
-                        'unallocated_amount' => $received,
-                        'meta' => array_merge(is_array($locked->meta) ? $locked->meta : [], [
-                            'underpayment' => true,
-                            'outstanding' => DecimalMath::sub($payable, $received, 2),
-                        ]),
-                    ])->save();
-
-                    $this->audit->write(
-                        action: AuditAction::Updated,
-                        subjectType: 'direct_payment_receipt',
-                        subjectId: $locked->id,
-                        remark: 'Direct payment verified underpaid — subscription not activated',
-                        before: null,
-                        after: $locked->fresh()?->toArray(),
+                // Historical receipts may still diverge; normal CRM recording always stores exact payable.
+                if (DecimalMath::compare($received, $payable, 2) !== 0) {
+                    throw new SubscriptionDomainException(
+                        'Recorded payment amount ('.$received.') does not match the authoritative payable ('.$payable.'). Use approved reconciliation before activation.'
                     );
-
-                    return [
-                        'receipt' => $locked->fresh() ?? $locked,
-                        'intent' => $intent,
-                        'activated' => false,
-                    ];
                 }
-
-                $allocated = $payable;
-                $unallocated = $cmp > 0
-                    ? DecimalMath::sub($received, $payable, 2)
-                    : '0.00';
 
                 $intent->forceFill([
                     'status' => 'paid',
@@ -390,11 +367,10 @@ final class DirectSubscriptionPaymentService
                     'verified_by_user_id' => $actor->id,
                     'verified_at' => now(),
                     'applied_at' => now(),
-                    'allocated_amount' => $allocated,
-                    'unallocated_amount' => $unallocated,
+                    'allocated_amount' => $payable,
+                    'unallocated_amount' => '0.00',
                     'meta' => array_merge(is_array($locked->meta) ? $locked->meta : [], [
-                        'excess' => $cmp > 0,
-                        'unapplied_balance' => $unallocated,
+                        'exact_payable_settlement' => true,
                     ]),
                 ])->save();
 

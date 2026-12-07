@@ -168,7 +168,6 @@ test('internal team can record verify and activate a new subscription via direct
             'payment_mode' => 'neft',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => $payable,
             'transaction_reference' => 'UTRDPTEST0001',
             'remark' => 'Funds received in HDFC operating account.',
             'activate_immediately' => false,
@@ -221,7 +220,6 @@ test('record with activate immediately verifies and activates when funds match',
             'payment_mode' => 'imps',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => $payable,
             'transaction_reference' => 'UTRDPTEST0002',
             'remark' => 'Verified NEFT credit in platform account.',
             'activate_immediately' => true,
@@ -233,9 +231,18 @@ test('record with activate immediately verifies and activates when funds match',
         ->and($result['receipt']->verification_status)->toBe(DirectPaymentReceipt::STATUS_APPLIED);
 });
 
-test('underpayment verifies without activating subscription', function () {
+test('direct payment records authoritative payable without remarks and applies gst', function () {
     ['admin' => $admin, 'company' => $company, 'plan' => $plan, 'profile' => $profile] = directPaySetup();
     $service = app(DirectSubscriptionPaymentService::class);
+    $quote = app(SubscriptionPurchaseService::class)->quote($company, [
+        'plan_ids' => [$plan->id],
+        'addon_ids' => [],
+        'tenure' => 'yearly',
+        'skip_quote_persist' => true,
+    ]);
+
+    expect($quote['billing_profile_configured'])->toBeTrue()
+        ->and((float) ($quote['gst']['total_tax_amount'] ?? 0))->toBeGreaterThan(0.0);
 
     $result = $service->record(
         actor: $admin,
@@ -245,17 +252,43 @@ test('underpayment verifies without activating subscription', function () {
             'payment_mode' => 'neft',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => '1.00',
-            'transaction_reference' => 'UTRUNDERPAY001',
-            'remark' => 'Partial transfer received — underpayment case.',
-            'activate_immediately' => false,
+            'transaction_reference' => 'UTRNOREMARK001',
+            'remark' => null,
+            'activate_immediately' => true,
+            'confirm_funds_received' => true,
         ],
     );
 
-    $activated = $service->verifyAndActivate($admin, $result['receipt'], confirmFundsReceived: true);
-    expect($activated['activated'])->toBeFalse()
-        ->and($activated['receipt']->verification_status)->toBe(DirectPaymentReceipt::STATUS_VERIFIED)
-        ->and(CompanySubscription::query()->where('company_id', $company->id)->where('status', 'active')->exists())->toBeFalse();
+    expect($result['activated'])->toBeTrue()
+        ->and($result['receipt']->remark)->toBeNull()
+        ->and(bccomp((string) $result['receipt']->amount_received, (string) $quote['total_payable'], 2))->toBe(0)
+        ->and(bccomp((string) $result['receipt']->allocated_amount, (string) $quote['total_payable'], 2))->toBe(0);
+});
+
+test('direct payment quote endpoint accepts promo_code and create page omits amount received', function () {
+    ['admin' => $admin, 'company' => $company, 'plan' => $plan] = directPaySetup();
+    directPayLoginAs($admin);
+
+    $this->get(route('admin.direct-payments.create', ['customer_company' => $company->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/direct-payments/create')
+            ->missing('amount_received'));
+
+    $response = $this->postJson(route('admin.direct-payments.quote'), [
+        'customer_company' => $company->id,
+        'plan_ids' => [$plan->id],
+        'addon_ids' => [],
+        'tenure' => 'yearly',
+        'promo_code' => 'DOES-NOT-EXIST-XYZ',
+    ]);
+
+    // Invalid coupon should not silently succeed with a discounted payable.
+    expect($response->status())->toBeIn([200, 422]);
+    if ($response->status() === 200) {
+        $payload = $response->json('quote');
+        expect($payload['promo']['code'] ?? null)->toBeNull();
+    }
 });
 
 test('uncleared cheque cannot activate', function () {
@@ -270,7 +303,6 @@ test('uncleared cheque cannot activate', function () {
             'payment_mode' => 'cheque',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => '50000.00',
             'cheque_number' => 'CHQ778899',
             'remark' => 'Cheque deposited pending clearance.',
             'activate_immediately' => false,
@@ -293,7 +325,6 @@ test('duplicate transaction reference is rejected', function () {
             'payment_mode' => 'neft',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => '1000.00',
             'transaction_reference' => 'UTRDUPLICATE001',
             'remark' => 'First recording of this UTR.',
         ],
@@ -307,7 +338,6 @@ test('duplicate transaction reference is rejected', function () {
             'payment_mode' => 'neft',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => '1000.00',
             'transaction_reference' => 'UTRDUPLICATE001',
             'remark' => 'Duplicate UTR must be rejected.',
         ],
@@ -358,7 +388,6 @@ test('addon upgrade via direct payment preserves common renewal date', function 
             'payment_mode' => 'neft',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => (string) $baseQuote['total_payable'],
             'transaction_reference' => 'UTRBASEACTIVATE',
             'remark' => 'Base broker subscription activated.',
             'activate_immediately' => true,
@@ -406,7 +435,6 @@ test('addon upgrade via direct payment preserves common renewal date', function 
             'payment_mode' => 'upi',
             'platform_billing_profile_id' => $profile->id,
             'payment_date' => '2026-12-07',
-            'amount_received' => (string) $upgradeQuote['total_payable'],
             'transaction_reference' => 'UTRADDONACTIVATE',
             'remark' => 'Addon upgrade paid by UPI transfer.',
             'activate_immediately' => true,

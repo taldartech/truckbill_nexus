@@ -309,36 +309,52 @@ final class PlatformBillingProfileService
 
         [$customerState, $customerCode] = $this->resolveCompanyState($company);
 
-        if ($activeProfile === null) {
+        $unconfigured = function (
+            string $taxableAmountValue,
+            ?string $state,
+            ?string $code,
+        ) use ($defaultSac): array {
             return [
                 'configured' => false,
                 'gst_rate_percent' => '0.00',
                 'sac_code' => $defaultSac,
-                'place_of_supply_state' => $customerState,
-                'place_of_supply_code' => $customerCode,
+                'place_of_supply_state' => $state,
+                'place_of_supply_code' => $code,
                 'is_inter_state' => false,
-                'taxable_amount' => $taxable,
+                'taxable_amount' => $taxableAmountValue,
                 'cgst_amount' => '0.00',
                 'sgst_amount' => '0.00',
                 'igst_amount' => '0.00',
                 'total_tax_amount' => '0.00',
-                'grand_total' => $taxable,
+                'grand_total' => $taxableAmountValue,
             ];
+        };
+
+        if ($activeProfile === null) {
+            return $unconfigured($taxable, $customerState, $customerCode);
         }
 
         $rate = $snapshotRatePercent !== null
             ? DecimalMath::of($snapshotRatePercent, 2)
             : $this->subscriptionGstRatePercent();
+        $taxSettingPresent = $snapshotRatePercent !== null || $this->subscriptionTaxSetting() !== null;
         $supplierCode = $this->resolveProfileStateCode($activeProfile);
         $isInterState = $supplierCode !== null
             && $customerCode !== null
             && $supplierCode !== $customerCode;
 
-        $hasSupplierGst = filled($activeProfile->gstin) && DecimalMath::compare($rate, '0', 2) > 0;
-        if (! $hasSupplierGst || DecimalMath::compare($taxable, '0', 2) <= 0) {
+        // Incomplete tax master / missing supplier GSTIN must not silently present as genuine zero GST.
+        if (! $taxSettingPresent || ! filled($activeProfile->gstin) || DecimalMath::compare($rate, '0', 2) <= 0) {
+            return array_merge(
+                $unconfigured($taxable, $customerState ?? $activeProfile->state_name, $customerCode ?? $supplierCode),
+                ['is_inter_state' => $isInterState],
+            );
+        }
+
+        if (DecimalMath::compare($taxable, '0', 2) <= 0) {
             return [
                 'configured' => true,
-                'gst_rate_percent' => $hasSupplierGst ? $rate : '0.00',
+                'gst_rate_percent' => $rate,
                 'sac_code' => $defaultSac,
                 'place_of_supply_state' => $customerState ?? $activeProfile->state_name,
                 'place_of_supply_code' => $customerCode ?? $supplierCode,

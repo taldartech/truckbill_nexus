@@ -46,13 +46,25 @@ type PaymentMode = {
     enabled: boolean;
 };
 
+type QuoteGst = {
+    total_tax_amount?: string;
+    cgst_amount?: string;
+    sgst_amount?: string;
+    igst_amount?: string;
+    gst_rate_percent?: string | number;
+    configured?: boolean;
+    is_inter_state?: boolean;
+};
+
 type QuoteSummary = {
     total_payable?: string;
     taxable_amount?: string;
-    gst_amount?: string;
     discount_amount?: string;
+    coupon_discount_amount?: string;
     currency?: string;
     purpose?: string;
+    billing_profile_configured?: boolean;
+    gst?: QuoteGst;
     [key: string]: unknown;
 };
 
@@ -150,6 +162,7 @@ export default function AdminDirectPaymentCreate({
     const [quoteError, setQuoteError] = useState<string | null>(null);
     const [quoting, setQuoting] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [promoDraft, setPromoDraft] = useState('');
 
     const form = useForm({
         customer_company: initialCompany?.id ?? '',
@@ -160,12 +173,12 @@ export default function AdminDirectPaymentCreate({
         payment_mode: Object.keys(payment_modes)[0] ?? 'neft',
         platform_billing_profile_id: receiving_accounts[0]?.id ?? '',
         payment_date: new Date().toISOString().slice(0, 10),
-        amount_received: '',
         transaction_reference: '',
         cheque_number: '',
         cheque_cleared_on: '',
         payer_name: '',
         remark: '',
+        promo_code: '',
         proof: null as File | null,
         activate_immediately: false,
         confirm_funds_received: false,
@@ -247,6 +260,7 @@ export default function AdminDirectPaymentCreate({
                         plan_ids: planIds,
                         addon_ids: addonIds,
                         tenure,
+                        promo_code: form.data.promo_code || null,
                     }),
                 });
                 const payload = await response.json();
@@ -258,12 +272,6 @@ export default function AdminDirectPaymentCreate({
                     return;
                 }
                 setQuote(payload.quote ?? null);
-                if (payload.quote?.total_payable) {
-                    form.setData(
-                        'amount_received',
-                        String(payload.quote.total_payable),
-                    );
-                }
             } catch {
                 setQuoteError('Unable to calculate quote.');
                 setQuote(null);
@@ -274,7 +282,27 @@ export default function AdminDirectPaymentCreate({
 
         return () => window.clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [companyId, planIds, addonIds, tenure, urls.quote]);
+    }, [
+        companyId,
+        planIds,
+        addonIds,
+        tenure,
+        form.data.promo_code,
+        urls.quote,
+    ]);
+
+    const applyPromoCode = () => {
+        const code = promoDraft.trim();
+        if (code === '') {
+            return;
+        }
+        form.setData('promo_code', code);
+    };
+
+    const removePromoCode = () => {
+        setPromoDraft('');
+        form.setData('promo_code', '');
+    };
 
     const togglePlan = (moduleValue: string, planId: string) => {
         setPlanIds((current) => {
@@ -311,12 +339,26 @@ export default function AdminDirectPaymentCreate({
     };
 
     const companyMissing = !companyId;
+    const taxConfigurationBlocked =
+        quote != null &&
+        (quote.billing_profile_configured === false ||
+            quote.gst?.configured === false);
+    const totalPayableValue = Number.parseFloat(
+        String(quote?.total_payable ?? '0'),
+    );
+    const hasPositivePayable =
+        Number.isFinite(totalPayableValue) && totalPayableValue > 0;
+    const taxConfigurationReady =
+        quote != null &&
+        quote.gst?.configured === true &&
+        quote.billing_profile_configured !== false;
     const canSubmit =
         !companyMissing &&
         planIds.length > 0 &&
         form.data.platform_billing_profile_id !== '' &&
-        form.data.amount_received !== '' &&
-        form.data.remark.trim().length >= 5 &&
+        taxConfigurationReady &&
+        hasPositivePayable &&
+        !quoting &&
         !form.processing;
 
     return (
@@ -647,22 +689,19 @@ export default function AdminDirectPaymentCreate({
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <Label htmlFor="amount_received">
-                                        Amount received
+                                    <Label htmlFor="final_payable">
+                                        Final payable
                                     </Label>
-                                    <Input
-                                        id="amount_received"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
-                                        value={form.data.amount_received}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'amount_received',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
+                                    <div
+                                        id="final_payable"
+                                        className="flex h-9 items-center rounded-md border border-input bg-muted/30 px-3 text-sm"
+                                    >
+                                        {quote?.total_payable
+                                            ? formatAmount(
+                                                  String(quote.total_payable),
+                                              )
+                                            : '—'}
+                                    </div>
                                 </div>
                                 {selectedMode?.requires_reference !== false ? (
                                     <div className="space-y-1">
@@ -761,7 +800,7 @@ export default function AdminDirectPaymentCreate({
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="Mandatory note describing how funds were verified"
+                                        placeholder="Optional notes"
                                     />
                                 </div>
                             </div>
@@ -789,7 +828,7 @@ export default function AdminDirectPaymentCreate({
                                             setConfirmOpen(true);
                                         }}
                                     >
-                                        Verify Payment & Activate
+                                        Verify Payment & Activate Subscription
                                     </Button>
                                 ) : null}
                                 <Button asChild variant="ghost">
@@ -813,53 +852,184 @@ export default function AdminDirectPaymentCreate({
                                     {quoteError}
                                 </p>
                             ) : quote ? (
-                                <dl className="mt-3 space-y-2 text-sm">
-                                    <div className="flex justify-between gap-2">
-                                        <dt className="text-muted-foreground">
-                                            Taxable
-                                        </dt>
-                                        <dd>
-                                            {formatAmount(
-                                                String(
-                                                    quote.taxable_amount ?? '0',
-                                                ),
-                                            )}
-                                        </dd>
+                                <>
+                                    {taxConfigurationBlocked ? (
+                                        <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
+                                            Platform billing profile or GST
+                                            configuration is incomplete. Pricing
+                                            cannot be submitted until billing
+                                            and tax settings are configured.
+                                        </p>
+                                    ) : null}
+                                    <div className="mt-3 space-y-2 border-b pb-3">
+                                        <Label htmlFor="promo_code">
+                                            Coupon code
+                                        </Label>
+                                        {form.data.promo_code !== '' ? (
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-sm font-medium">
+                                                    {form.data.promo_code}
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={removePromoCode}
+                                                >
+                                                    Remove
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex gap-2">
+                                                <Input
+                                                    id="promo_code"
+                                                    value={promoDraft}
+                                                    onChange={(e) =>
+                                                        setPromoDraft(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Enter code"
+                                                    className="h-9"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    className="shrink-0"
+                                                    disabled={
+                                                        promoDraft.trim() ===
+                                                            '' || quoting
+                                                    }
+                                                    onClick={applyPromoCode}
+                                                >
+                                                    Apply
+                                                </Button>
+                                            </div>
+                                        )}
                                     </div>
-                                    <div className="flex justify-between gap-2">
-                                        <dt className="text-muted-foreground">
-                                            Discount
-                                        </dt>
-                                        <dd>
-                                            {formatAmount(
-                                                String(
-                                                    quote.discount_amount ??
-                                                        '0',
-                                                ),
-                                            )}
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-2">
-                                        <dt className="text-muted-foreground">
-                                            GST
-                                        </dt>
-                                        <dd>
-                                            {formatAmount(
-                                                String(quote.gst_amount ?? '0'),
-                                            )}
-                                        </dd>
-                                    </div>
-                                    <div className="flex justify-between gap-2 border-t pt-2 font-medium">
-                                        <dt>Total payable</dt>
-                                        <dd>
-                                            {formatAmount(
-                                                String(
-                                                    quote.total_payable ?? '0',
-                                                ),
-                                            )}
-                                        </dd>
-                                    </div>
-                                </dl>
+                                    <dl className="mt-3 space-y-2 text-sm">
+                                        <div className="flex justify-between gap-2">
+                                            <dt className="text-muted-foreground">
+                                                Taxable
+                                            </dt>
+                                            <dd>
+                                                {formatAmount(
+                                                    String(
+                                                        quote.taxable_amount ??
+                                                            '0',
+                                                    ),
+                                                )}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between gap-2">
+                                            <dt className="text-muted-foreground">
+                                                Discount
+                                            </dt>
+                                            <dd>
+                                                {formatAmount(
+                                                    String(
+                                                        quote.discount_amount ??
+                                                            '0',
+                                                    ),
+                                                )}
+                                            </dd>
+                                        </div>
+                                        {quote.coupon_discount_amount &&
+                                        Number.parseFloat(
+                                            String(
+                                                quote.coupon_discount_amount,
+                                            ),
+                                        ) > 0 ? (
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Coupon
+                                                </dt>
+                                                <dd>
+                                                    {formatAmount(
+                                                        String(
+                                                            quote.coupon_discount_amount,
+                                                        ),
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        ) : null}
+                                        {quote.gst?.is_inter_state ? (
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    IGST
+                                                    {quote.gst
+                                                        .gst_rate_percent !=
+                                                    null
+                                                        ? ` (${String(quote.gst.gst_rate_percent)}%)`
+                                                        : ''}
+                                                </dt>
+                                                <dd>
+                                                    {formatAmount(
+                                                        String(
+                                                            quote.gst
+                                                                .igst_amount ??
+                                                                quote.gst
+                                                                    .total_tax_amount ??
+                                                                '0',
+                                                        ),
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex justify-between gap-2">
+                                                    <dt className="text-muted-foreground">
+                                                        CGST
+                                                        {quote.gst
+                                                            ?.gst_rate_percent !=
+                                                        null
+                                                            ? ` (${String(Number(quote.gst.gst_rate_percent) / 2)}%)`
+                                                            : ''}
+                                                    </dt>
+                                                    <dd>
+                                                        {formatAmount(
+                                                            String(
+                                                                quote.gst
+                                                                    ?.cgst_amount ??
+                                                                    '0',
+                                                            ),
+                                                        )}
+                                                    </dd>
+                                                </div>
+                                                <div className="flex justify-between gap-2">
+                                                    <dt className="text-muted-foreground">
+                                                        SGST
+                                                        {quote.gst
+                                                            ?.gst_rate_percent !=
+                                                        null
+                                                            ? ` (${String(Number(quote.gst.gst_rate_percent) / 2)}%)`
+                                                            : ''}
+                                                    </dt>
+                                                    <dd>
+                                                        {formatAmount(
+                                                            String(
+                                                                quote.gst
+                                                                    ?.sgst_amount ??
+                                                                    '0',
+                                                            ),
+                                                        )}
+                                                    </dd>
+                                                </div>
+                                            </>
+                                        )}
+                                        <div className="flex justify-between gap-2 border-t pt-2 font-medium">
+                                            <dt>Final payable</dt>
+                                            <dd>
+                                                {formatAmount(
+                                                    String(
+                                                        quote.total_payable ??
+                                                            '0',
+                                                    ),
+                                                )}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </>
                             ) : (
                                 <p className="mt-2 text-xs text-muted-foreground">
                                     Select company and plans to load pricing.
@@ -890,16 +1060,6 @@ export default function AdminDirectPaymentCreate({
                                 </div>
                                 <div>
                                     <dt className="text-muted-foreground">
-                                        Amount received
-                                    </dt>
-                                    <dd>
-                                        {formatAmount(
-                                            form.data.amount_received || '0',
-                                        )}
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt className="text-muted-foreground">
                                         Mode
                                     </dt>
                                     <dd className="uppercase">
@@ -919,15 +1079,19 @@ export default function AdminDirectPaymentCreate({
                                             '—'}
                                     </dd>
                                 </div>
-                                <div className="sm:col-span-2">
+                                <div className="rounded-md border bg-muted/30 p-3 sm:col-span-2">
                                     <dt className="text-muted-foreground">
-                                        Total payable
+                                        Final payable received
                                     </dt>
-                                    <dd>
+                                    <dd className="mt-1 text-lg font-semibold">
                                         {formatAmount(
                                             String(quote?.total_payable ?? '0'),
                                         )}
                                     </dd>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Confirm that this exact amount was
+                                        received in the selected account.
+                                    </p>
                                 </div>
                             </dl>
                             <label className="mt-4 flex items-start gap-2 text-sm">
@@ -966,7 +1130,7 @@ export default function AdminDirectPaymentCreate({
                                         submit(true);
                                     }}
                                 >
-                                    Verify & Activate
+                                    Verify Payment & Activate Subscription
                                 </Button>
                             </div>
                         </div>

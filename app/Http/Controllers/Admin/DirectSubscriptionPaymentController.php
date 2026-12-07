@@ -125,6 +125,7 @@ class DirectSubscriptionPaymentController extends Controller
             'addon_quantities' => ['array'],
             'tenure' => ['nullable', 'string'],
             'mode' => ['nullable', 'string'],
+            'promo_code' => ['nullable', 'string', 'max:64'],
         ]);
 
         $company = Company::query()->whereKey($validated['customer_company'])->firstOrFail();
@@ -136,6 +137,7 @@ class DirectSubscriptionPaymentController extends Controller
                 'addon_quantities' => $validated['addon_quantities'] ?? [],
                 'tenure' => $validated['tenure'] ?? null,
                 'mode' => $validated['mode'] ?? null,
+                'promo_code' => $validated['promo_code'] ?? null,
                 'skip_quote_persist' => true,
             ]);
         } catch (SubscriptionDomainException $e) {
@@ -160,15 +162,15 @@ class DirectSubscriptionPaymentController extends Controller
             'addon_quantities' => ['array'],
             'tenure' => ['nullable', 'string'],
             'mode' => ['nullable', 'string'],
+            'promo_code' => ['nullable', 'string', 'max:64'],
             'payment_mode' => ['required', 'string', Rule::in($modes)],
             'platform_billing_profile_id' => ['required', 'uuid', 'exists:platform_billing_profiles,id'],
             'payment_date' => ['required', 'date'],
-            'amount_received' => ['required', 'numeric', 'gt:0'],
             'transaction_reference' => ['nullable', 'string', 'max:120'],
             'cheque_number' => ['nullable', 'string', 'max:80'],
             'cheque_cleared_on' => ['nullable', 'date'],
             'payer_name' => ['nullable', 'string', 'max:160'],
-            'remark' => ['required', 'string', 'min:5', 'max:2000'],
+            'remark' => ['nullable', 'string', 'max:2000'],
             'proof' => ['nullable', 'file', 'max:5120'],
             'activate_immediately' => ['sometimes', 'boolean'],
             'confirm_funds_received' => ['sometimes', 'boolean'],
@@ -190,17 +192,17 @@ class DirectSubscriptionPaymentController extends Controller
                     'addon_quantities' => $validated['addon_quantities'] ?? [],
                     'tenure' => $validated['tenure'] ?? null,
                     'mode' => $validated['mode'] ?? null,
+                    'promo_code' => $validated['promo_code'] ?? null,
                 ],
                 paymentInput: [
                     'payment_mode' => $validated['payment_mode'],
                     'platform_billing_profile_id' => $validated['platform_billing_profile_id'],
                     'payment_date' => $validated['payment_date'],
-                    'amount_received' => $validated['amount_received'],
                     'transaction_reference' => $validated['transaction_reference'] ?? null,
                     'cheque_number' => $validated['cheque_number'] ?? null,
                     'cheque_cleared_on' => $validated['cheque_cleared_on'] ?? null,
                     'payer_name' => $validated['payer_name'] ?? null,
-                    'remark' => $validated['remark'],
+                    'remark' => $validated['remark'] ?? null,
                     'lead_id' => $validated['crm_lead'] ?? null,
                     'activate_immediately' => (bool) ($validated['activate_immediately'] ?? false),
                     'confirm_funds_received' => (bool) ($validated['confirm_funds_received'] ?? false),
