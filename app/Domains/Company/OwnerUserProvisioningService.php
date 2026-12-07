@@ -3,9 +3,8 @@
 namespace App\Domains\Company;
 
 use App\Domains\Company\Exceptions\CompanyDomainException;
-use App\Domains\Invitation\Enums\InvitationStatus;
-use App\Domains\Invitation\Exceptions\InvitationException;
-use App\Domains\Invitation\InvitationService;
+use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Identity\IdentityLifecycleService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\Exceptions\RbacDomainException;
@@ -17,16 +16,16 @@ use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
-use App\Models\Invitation;
-use App\Models\InvitationBranchAccessIntent;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditedTransaction;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
- * Owner Panel user create: invitations for new identities, direct assign for existing members.
+ * Owner Panel user create: direct Customer identity creation with owner-set password,
+ * or direct access grant for existing active Customer identities.
  */
 final class OwnerUserProvisioningService
 {
@@ -44,7 +43,7 @@ final class OwnerUserProvisioningService
     public function __construct(
         private readonly CompanyAccessService $access = new CompanyAccessService,
         private readonly CompanyWorkspaceService $workspace = new CompanyWorkspaceService,
-        private readonly InvitationService $invitations = new InvitationService,
+        private readonly IdentityLifecycleService $identities = new IdentityLifecycleService,
         private readonly RoleAssignmentService $roles = new RoleAssignmentService,
         private readonly CompanyCapacityService $capacity = new CompanyCapacityService,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
@@ -57,7 +56,7 @@ final class OwnerUserProvisioningService
      * }>  $companyBlocks
      * @return array{
      *     outcome: string,
-     *     invitation_ids: list<string>,
+     *     user_id: int,
      *     membership_ids: list<string>,
      *     messages: list<string>
      * }
@@ -65,9 +64,10 @@ final class OwnerUserProvisioningService
     public function provision(
         User $actor,
         string $email,
-        ?string $inviteeName,
+        ?string $name,
         array $companyBlocks,
         string $remark,
+        ?string $password = null,
     ): array {
         $this->assertOwnerActor($actor);
 
@@ -80,79 +80,165 @@ final class OwnerUserProvisioningService
             throw new InvalidArgumentException('A remark is required for user access changes.');
         }
 
-        $existing = User::withTrashed()->where('email', $email)->first();
-        if ($existing !== null && $existing->isInternal()) {
-            throw new CompanyDomainException('Internal Team identities cannot be provisioned as Customer users.');
+        if (User::withTrashed()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'This email already exists.',
+            ]);
         }
 
-        $invitationIds = [];
-        $membershipIds = [];
-        $messages = [];
+        $trimmedName = trim((string) $name);
+        $missingErrors = [];
+        if ($trimmedName === '') {
+            $missingErrors['name'] = 'Name is required when creating a new user.';
+        }
+        if ($password === null || $password === '') {
+            $missingErrors['password'] = 'Password is required when creating a new user.';
+        }
+        if ($missingErrors !== []) {
+            throw ValidationException::withMessages($missingErrors);
+        }
 
-        foreach ($companyBlocks as $block) {
-            $company = $this->resolveOwnedCompany($actor, (string) $block['company_id']);
-            /** @var list<array{branch_id: string, role_id: string}> $assignments */
-            $assignments = $this->normalizeAssignments($company, $block['assignments']);
+        $resolvedBlocks = $this->resolveCompanyBlocks($actor, $companyBlocks);
 
-            $result = $this->auditedTransaction->run(function () use ($actor, $company, $existing, $email, $inviteeName, $assignments, $remark): array {
-                Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
-                $this->assertSeatCapacityForAssignments($company, $existing);
+        return $this->auditedTransaction->run(function () use ($actor, $email, $trimmedName, $password, $resolvedBlocks, $remark): array {
+            $targetUser = $this->identities->create([
+                'name' => $trimmedName,
+                'email' => $email,
+                'password' => (string) $password,
+                'identity_type' => IdentityType::Customer,
+            ]);
 
-                if ($existing !== null && $existing->isActive() && $existing->isCustomer()) {
-                    $membership = $this->access->activeMembership($existing, $company);
-                    if ($membership === null) {
-                        $membership = $this->workspace->addMembership($company, $existing, $remark);
-                    }
+            [$membershipIds, $messages] = $this->applyCompanyBlocks($actor, $targetUser, $resolvedBlocks, $remark, true);
 
-                    $this->applyAssignmentsToMembership($actor, $company, $membership, $assignments, $remark);
+            return [
+                'outcome' => 'created',
+                'user_id' => (int) $targetUser->id,
+                'membership_ids' => $membershipIds,
+                'messages' => $messages,
+            ];
+        });
+    }
 
-                    return ['type' => 'membership', 'id' => $membership->id];
-                }
+    /**
+     * Assign an existing active Customer user to one or more additional owned companies
+     * without modifying their profile, password, or existing company memberships.
+     *
+     * @param  list<array{
+     *     company_id: string,
+     *     assignments: list<array{branch_id: string, role_id: string}>
+     * }>  $companyBlocks
+     * @return array{
+     *     outcome: string,
+     *     user_id: int,
+     *     membership_ids: list<string>,
+     *     messages: list<string>
+     * }
+     */
+    public function assignCompaniesToExistingUser(
+        User $actor,
+        User $targetUser,
+        array $companyBlocks,
+        string $remark,
+    ): array {
+        $this->assertOwnerActor($actor);
 
-                $this->assertNoConflictingPendingInvitation($company, $email);
+        if (trim($remark) === '') {
+            throw new InvalidArgumentException('A remark is required for user access changes.');
+        }
 
-                $firstBranch = Branch::query()->findOrFail($assignments[0]['branch_id']);
-                $invitationResult = $this->invitations->create(
-                    $actor,
-                    $company,
-                    $email,
-                    $firstBranch,
-                    $inviteeName,
-                );
+        if ($targetUser->trashed() || ! $targetUser->isActive() || ! $targetUser->isCustomer()) {
+            throw new CompanyDomainException('Existing identity is not eligible for company access assignment.');
+        }
 
-                /** @var Invitation $invitation */
-                $invitation = $invitationResult['invitation'];
+        $resolvedBlocks = $this->resolveCompanyBlocks($actor, $companyBlocks);
 
-                foreach ($assignments as $assignment) {
-                    InvitationBranchAccessIntent::query()->create([
-                        'invitation_id' => $invitation->id,
-                        'branch_id' => $assignment['branch_id'],
-                        'role_id' => $assignment['role_id'],
-                    ]);
-                }
-
-                return ['type' => 'invitation', 'id' => $invitation->id];
-            });
-
-            if ($result['type'] === 'membership') {
-                $membershipIds[] = $result['id'];
-                $messages[] = 'Access updated for '.$company->name.'.';
-            } else {
-                $invitationIds[] = $result['id'];
-                $messages[] = 'Invitation sent for '.$company->name.'.';
+        foreach ($resolvedBlocks as $block) {
+            $company = $block['company'];
+            if ((int) $targetUser->id === (int) $company->owner_user_id) {
+                throw new CompanyDomainException('Company Owner access is managed automatically.');
+            }
+            if ($this->access->activeMembership($targetUser, $company) !== null) {
+                throw new CompanyDomainException('User is already assigned to '.$company->name.'.');
             }
         }
 
-        $outcome = $invitationIds !== [] && $membershipIds === []
-            ? 'invited'
-            : ($invitationIds === [] ? 'assigned' : 'mixed');
+        return $this->auditedTransaction->run(function () use ($actor, $targetUser, $resolvedBlocks, $remark): array {
+            [$membershipIds, $messages] = $this->applyCompanyBlocks($actor, $targetUser, $resolvedBlocks, $remark, false);
 
-        return [
-            'outcome' => $outcome,
-            'invitation_ids' => $invitationIds,
-            'membership_ids' => $membershipIds,
-            'messages' => $messages,
-        ];
+            return [
+                'outcome' => 'assigned',
+                'user_id' => (int) $targetUser->id,
+                'membership_ids' => $membershipIds,
+                'messages' => $messages,
+            ];
+        });
+    }
+
+    /**
+     * @param  list<array{
+     *     company_id: string,
+     *     assignments: list<array{branch_id: string, role_id: string}>
+     * }>  $companyBlocks
+     * @return list<array{company: Company, assignments: list<array{branch_id: string, role_id: string}>}>
+     */
+    private function resolveCompanyBlocks(User $actor, array $companyBlocks): array
+    {
+        $seenCompanies = [];
+        $resolvedBlocks = [];
+
+        foreach ($companyBlocks as $block) {
+            $companyId = (string) $block['company_id'];
+            if (isset($seenCompanies[$companyId])) {
+                throw new InvalidArgumentException('Duplicate company assignments are not allowed.');
+            }
+            $seenCompanies[$companyId] = true;
+
+            $company = $this->resolveOwnedCompany($actor, $companyId);
+            $assignments = $this->normalizeAssignments($company, $block['assignments']);
+            $resolvedBlocks[] = [
+                'company' => $company,
+                'assignments' => $assignments,
+            ];
+        }
+
+        return $resolvedBlocks;
+    }
+
+    /**
+     * @param  list<array{company: Company, assignments: list<array{branch_id: string, role_id: string}>}>  $resolvedBlocks
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function applyCompanyBlocks(
+        User $actor,
+        User $targetUser,
+        array $resolvedBlocks,
+        string $remark,
+        bool $createdNewUser,
+    ): array {
+        $membershipIds = [];
+        $messages = [];
+
+        foreach ($resolvedBlocks as $block) {
+            $company = $block['company'];
+            $assignments = $block['assignments'];
+
+            Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $this->assertSeatCapacityForAssignments($company, $targetUser);
+
+            $membership = $this->access->activeMembership($targetUser, $company);
+            if ($membership === null) {
+                $membership = $this->workspace->addMembership($company, $targetUser, $remark);
+            }
+
+            $this->applyAssignmentsToMembership($actor, $company, $membership, $assignments, $remark);
+
+            $membershipIds[] = $membership->id;
+            $messages[] = $createdNewUser
+                ? 'User created and access granted for '.$company->name.'.'
+                : 'Assigned to '.$company->name.'.';
+        }
+
+        return [$membershipIds, $messages];
     }
 
     /**
@@ -364,19 +450,6 @@ final class OwnerUserProvisioningService
             ->whereNull('deactivated_at')
             ->whereNull('deleted_at')
             ->exists();
-    }
-
-    private function assertNoConflictingPendingInvitation(Company $company, string $email): void
-    {
-        $pending = Invitation::query()
-            ->where('company_id', $company->id)
-            ->where('email', $email)
-            ->where('status', InvitationStatus::Pending)
-            ->exists();
-
-        if ($pending) {
-            throw new InvitationException('A pending invitation already exists for this email in '.$company->name.'.');
-        }
     }
 
     /**

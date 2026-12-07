@@ -6,15 +6,6 @@ export const ownerCompanySettingsUpdate =
 export const ownerCompanyBranchUpdate =
     '/management/companies/{company}/branches/{branch}' as const;
 
-export const ownerCompanyUsersInvite =
-    '/management/companies/{company}/users/invite' as const;
-
-export const ownerCompanyBranchUsersInvite =
-    '/management/companies/{company}/branches/{branch}/users/invite' as const;
-
-export const ownerCompanyUsersInvitationRevoke =
-    '/management/companies/{company}/users/invitations/{invitation}/revoke' as const;
-
 export const ownerCompanyMembershipAssignBranch =
     '/management/companies/{company}/users/{membership}/branches/{branch}/assign' as const;
 

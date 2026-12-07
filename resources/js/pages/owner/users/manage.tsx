@@ -4,16 +4,22 @@ import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
+    ConfirmationErrorSummary,
     ConfirmationInfoGrid,
     ConfirmationNotice,
     ConfirmationSection,
     ConfirmationStatusChange,
 } from '@/components/form-confirmation/confirmation-layout';
+import InputError from '@/components/input-error';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
+import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useConfirmationVisit } from '@/components/form-confirmation/use-confirmation-visit';
+import {
+    errorMessages,
+    useConfirmationVisit,
+} from '@/components/form-confirmation/use-confirmation-visit';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type MembershipBlock = {
@@ -34,7 +40,7 @@ type MembershipBlock = {
         branch: string | null;
         status: string;
     }>;
-    urls: { membership: string; invite_branch: string | null };
+    urls: { membership: string };
 };
 
 type Props = {
@@ -64,9 +70,11 @@ type Props = {
         created_at: string | null;
     }>;
     can_manage_account: boolean;
+    passwordRules: string;
     links: {
         index: string;
         create: string;
+        assign_company: string;
         update_profile: string;
         deactivate: string;
         reactivate: string;
@@ -77,7 +85,11 @@ type Props = {
 type FlashPageProps = { flash?: { success?: string | null } };
 
 type PendingAction =
-    | { kind: 'profile'; name: string }
+    | {
+          kind: 'profile';
+          name: string;
+          hasPasswordChange: boolean;
+      }
     | { kind: 'deactivate' }
     | { kind: 'reactivate' }
     | { kind: 'invalidate_sessions' };
@@ -89,16 +101,54 @@ export default function OwnerUsersManage({
     sessions,
     activity,
     can_manage_account,
+    passwordRules,
     links,
 }: Props) {
     const { flash } = usePage<FlashPageProps>().props;
     const [name, setName] = useState(user.name);
+    const [password, setPassword] = useState('');
+    const [passwordConfirmation, setPasswordConfirmation] = useState('');
+    const [passwordClientErrors, setPasswordClientErrors] = useState<{
+        password?: string;
+        password_confirmation?: string;
+    }>({});
     const [pending, setPending] = useState<PendingAction | null>(null);
     const visit = useConfirmationVisit();
 
     const openAction = (action: PendingAction) => {
         visit.clearErrors();
         setPending(action);
+    };
+
+    const openProfileUpdate = () => {
+        if (password !== '' && passwordConfirmation === '') {
+            setPasswordClientErrors({
+                password_confirmation:
+                    'Confirm password is required when changing the password.',
+            });
+            return;
+        }
+
+        if (password === '' && passwordConfirmation !== '') {
+            setPasswordClientErrors({
+                password: 'Enter a new password to confirm.',
+            });
+            return;
+        }
+
+        if (password !== passwordConfirmation) {
+            setPasswordClientErrors({
+                password_confirmation: 'Password confirmation does not match.',
+            });
+            return;
+        }
+
+        setPasswordClientErrors({});
+        openAction({
+            kind: 'profile',
+            name: name.trim(),
+            hasPasswordChange: password !== '',
+        });
     };
 
     const submitAction = (remark?: string) => {
@@ -114,8 +164,23 @@ export default function OwnerUsersManage({
                 visit.submit(
                     'post',
                     links.update_profile,
-                    { remark: trimmed, name: pending.name },
-                    { onSuccess },
+                    {
+                        remark: trimmed,
+                        name: pending.name,
+                        ...(pending.hasPasswordChange
+                            ? {
+                                  password,
+                                  password_confirmation: passwordConfirmation,
+                              }
+                            : {}),
+                    },
+                    {
+                        onSuccess: () => {
+                            setPending(null);
+                            setPassword('');
+                            setPasswordConfirmation('');
+                        },
+                    },
                 );
                 break;
             case 'deactivate':
@@ -216,23 +281,75 @@ export default function OwnerUsersManage({
                                 }
                                 disabled={!can_manage_account}
                             />
+                            <InputError message={visit.errors.name} />
                         </div>
                         {can_manage_account ? (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={
-                                    name.trim() === '' || name === user.name
-                                }
-                                onClick={() =>
-                                    openAction({
-                                        kind: 'profile',
-                                        name: name.trim(),
-                                    })
-                                }
-                            >
-                                Save name
-                            </Button>
+                            <>
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="password">
+                                            New password
+                                        </Label>
+                                        <PasswordInput
+                                            id="password"
+                                            name="password"
+                                            value={password}
+                                            onChange={(event) => {
+                                                setPassword(event.target.value);
+                                                setPasswordClientErrors({});
+                                            }}
+                                            autoComplete="new-password"
+                                        />
+                                        <InputError
+                                            message={
+                                                passwordClientErrors.password ??
+                                                visit.errors.password
+                                            }
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="password_confirmation">
+                                            Confirm password
+                                        </Label>
+                                        <PasswordInput
+                                            id="password_confirmation"
+                                            name="password_confirmation"
+                                            value={passwordConfirmation}
+                                            onChange={(event) => {
+                                                setPasswordConfirmation(
+                                                    event.target.value,
+                                                );
+                                                setPasswordClientErrors({});
+                                            }}
+                                            autoComplete="new-password"
+                                        />
+                                        <InputError
+                                            message={
+                                                passwordClientErrors.password_confirmation ??
+                                                visit.errors
+                                                    .password_confirmation
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Leave blank to keep the existing password.
+                                    {passwordRules ? ` ${passwordRules}` : ''}
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    disabled={
+                                        name.trim() === '' ||
+                                        (name.trim() === user.name &&
+                                            password === '' &&
+                                            passwordConfirmation === '')
+                                    }
+                                    onClick={openProfileUpdate}
+                                >
+                                    Save changes
+                                </Button>
+                            </>
                         ) : null}
                     </section>
 
@@ -282,11 +399,13 @@ export default function OwnerUsersManage({
                         <h2 className="text-sm font-semibold">
                             Company assignments
                         </h2>
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={links.create}>
-                                Assign another company
-                            </Link>
-                        </Button>
+                        {user.status === 'Active' ? (
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={links.assign_company}>
+                                    Assign another company
+                                </Link>
+                            </Button>
+                        ) : null}
                     </div>
                     {memberships.map((block) => (
                         <article
@@ -441,6 +560,14 @@ export default function OwnerUsersManage({
                 description="Provide a mandatory remark for audit history."
                 confirmLabel="Confirm"
                 processing={visit.processing}
+                error={
+                    errorMessages(visit.errors).length > 0 ? (
+                        <ConfirmationErrorSummary
+                            subject="User account"
+                            errors={errorMessages(visit.errors)}
+                        />
+                    ) : undefined
+                }
                 reason={{
                     label: 'Remark',
                     placeholder: 'Reason for this change',
@@ -454,10 +581,19 @@ export default function OwnerUsersManage({
                         icon={UserRound}
                         tone="business"
                     >
-                        <ConfirmationStatusChange
-                            current={user.name}
-                            next={pending.name}
-                        />
+                        {pending.name !== user.name ? (
+                            <ConfirmationStatusChange
+                                current={user.name}
+                                next={pending.name}
+                            />
+                        ) : null}
+                        {pending.hasPasswordChange ? (
+                            <ConfirmationNotice tone="info">
+                                Password will be updated and active sessions
+                                revoked. Share the new password with the user
+                                manually.
+                            </ConfirmationNotice>
+                        ) : null}
                     </ConfirmationSection>
                 ) : null}
                 {pending?.kind === 'deactivate' ? (

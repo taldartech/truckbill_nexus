@@ -13,7 +13,6 @@ use App\Http\Controllers\Admin\DirectSubscriptionPaymentController;
 use App\Http\Controllers\Admin\GstRateController;
 use App\Http\Controllers\Admin\IdentityLifecycleController;
 use App\Http\Controllers\Admin\InternalUserController;
-use App\Http\Controllers\Admin\InvitationController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\OwnershipTransferController;
 use App\Http\Controllers\Admin\PlatformBillingProfileController;
@@ -106,7 +105,6 @@ use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
-use App\Http\Controllers\InvitationAcceptanceController;
 use App\Http\Controllers\NotificationCentreController;
 use App\Http\Controllers\Owner\OwnerAuditController;
 use App\Http\Controllers\Owner\OwnerBranchesController;
@@ -154,11 +152,6 @@ Route::post('/api/v1/enquiries', EnquiryV1ApiController::class)
 Route::post('/api/v1/public/leads', [PublicLeadController::class, 'store'])
     ->middleware(['website.lead.key', 'throttle:30,1'])
     ->name('api.public.leads.store');
-
-Route::get('/invitations/accept/{token}', [InvitationAcceptanceController::class, 'show'])
-    ->name('invitations.accept');
-Route::post('/invitations/accept/{token}', [InvitationAcceptanceController::class, 'store'])
-    ->name('invitations.accept.store');
 
 Route::middleware([LeadOnboardingCors::class])->prefix('api/v1/public/onboarding/{token}')->group(function () {
     Route::match(['GET', 'OPTIONS'], '/', [PublicLeadOnboardingController::class, 'show'])
@@ -243,6 +236,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/management/users/create', [OwnerGlobalUsersController::class, 'createGlobal'])->name('owner.users.create.global');
     Route::post('/management/users', [OwnerGlobalUsersController::class, 'storeGlobal'])->name('owner.users.store.global');
     Route::get('/management/users/{user}', [OwnerGlobalUsersController::class, 'manage'])->name('owner.users.manage');
+    Route::get('/management/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'assignCompanyForm'])->name('owner.users.assign-company');
+    Route::post('/management/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'storeCompanyAssignment'])->name('owner.users.assign-company.store');
     Route::post('/management/users/{user}/profile', [OwnerGlobalUsersController::class, 'updateProfile'])->name('owner.users.manage.profile');
     Route::post('/management/users/{user}/deactivate', [OwnerGlobalUsersController::class, 'deactivateAccount'])->name('owner.users.manage.deactivate');
     Route::post('/management/users/{user}/reactivate', [OwnerGlobalUsersController::class, 'reactivateAccount'])->name('owner.users.manage.reactivate');
@@ -289,12 +284,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/management/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
         ->name('owner.companies.users.show');
-    Route::post('/management/companies/{company}/users/invite', [OwnerUsersController::class, 'invite'])
-        ->name('owner.companies.users.invite');
-    Route::post('/management/companies/{company}/branches/{branch}/users/invite', [OwnerUsersController::class, 'inviteForBranch'])
-        ->name('owner.companies.users.invite-for-branch');
-    Route::post('/management/companies/{company}/users/invitations/{invitation}/revoke', [OwnerUsersController::class, 'revokeInvitation'])
-        ->name('owner.companies.users.invitations.revoke');
     Route::post('/management/companies/{company}/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
         ->name('owner.companies.users.deactivate');
     Route::post('/management/companies/{company}/users/{membership}/branches/{branch}/assign', [OwnerUsersController::class, 'assignBranch'])
@@ -371,11 +360,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('owner.branches.deactivate');
 
         Route::get('/management/company/users', [OwnerUsersController::class, 'index'])->name('owner.users');
-        Route::post('/management/company/users/invite', [OwnerUsersController::class, 'invite'])->name('owner.users.invite');
-        Route::post('/management/company/branches/{branch}/users/invite', [OwnerUsersController::class, 'inviteForBranch'])
-            ->name('owner.users.invite-for-branch');
-        Route::post('/management/company/users/invitations/{invitation}/revoke', [OwnerUsersController::class, 'revokeInvitation'])
-            ->name('owner.users.invitations.revoke');
         Route::get('/management/company/users/{membership}', [OwnerUsersController::class, 'show'])
             ->name('owner.users.show');
         Route::post('/management/company/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
@@ -1056,15 +1040,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         return redirect('/operations', 301);
     })->where('any', '.*');
-
-    // Company/branch come from route model binding (server-resolved), never request body
-    // — RejectClientTenantIdentifiers forbids client-supplied company_id/branch_id.
-    Route::post('/admin/companies/{company}/invitations', [InvitationController::class, 'store'])
-        ->name('admin.invitations.store');
-    Route::post('/admin/companies/{company}/branches/{branch}/invitations', [InvitationController::class, 'storeForBranch'])
-        ->name('admin.invitations.store-for-branch');
-    Route::post('/admin/invitations/{invitation}/revoke', [InvitationController::class, 'revoke'])
-        ->name('admin.invitations.revoke');
 
     Route::get('/admin/companies', [CompanyLifecycleController::class, 'index'])
         ->name('admin.companies.index');

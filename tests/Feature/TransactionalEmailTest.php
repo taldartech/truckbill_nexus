@@ -7,7 +7,6 @@ use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\RoleAssignmentService;
-use App\Mail\InvitationMail;
 use App\Mail\LeadCapturedMail;
 use App\Mail\OnboardingInvitationMail;
 use App\Mail\OnboardingOtpMail;
@@ -103,7 +102,6 @@ test('every TruckBill mailable is queued after commit with retries', function (s
     OnboardingInvitationMail::class,
     OnboardingOtpMail::class,
     OnboardingWelcomeMail::class,
-    InvitationMail::class,
     SubscriptionInvoiceMail::class,
 ]);
 
@@ -236,7 +234,6 @@ test('emails render the shared legacy TruckBill layout', function () {
         new OnboardingInvitationMail('inv-1', 'Asha', 'https://truckbill.in/onboarding/abc', 7),
         new OnboardingOtpMail('otp-1', '482913', 3),
         new OnboardingWelcomeMail('inv-1', 'Asha', 'https://nexus.truckbill.test/login'),
-        new InvitationMail('https://nexus.truckbill.test/invitations/xyz', 'Asha Logistics'),
     ];
 
     foreach ($mails as $mail) {
