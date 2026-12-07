@@ -46,6 +46,7 @@ final class VoucherPaymentService
      *     bank_cash_account_id?: string|null,
      *     cash_reference?: string|null,
      *     pump_reference?: string|null,
+     *     pump_vendor_party_id?: string|null,
      *     confirm_duplicate?: bool,
      * }  $common
      * @return list<TransporterVoucher>
@@ -124,6 +125,7 @@ final class VoucherPaymentService
      *     bank_cash_account_id?: string|null,
      *     cash_reference?: string|null,
      *     pump_reference?: string|null,
+     *     pump_vendor_party_id?: string|null,
      *     confirm_duplicate?: bool,
      * }  $payload
      */

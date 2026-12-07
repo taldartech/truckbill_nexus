@@ -15,6 +15,10 @@ import {
     SearchableCombobox,
     type ComboboxOption,
 } from '@/components/searchable-combobox';
+import {
+    type PartyOption,
+    SearchablePartySelect,
+} from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -96,9 +100,15 @@ type PayContext = {
     payment_type_options: Option[];
     payment_mode_options: PaymentModeOption[];
     bank_cash_accounts: Array<{ id: string; name: string }>;
+    pump_vendors: PartyOption[];
     today: string;
     bank_cash_store_url: string;
-    permissions: { can_create_bank_cash: boolean };
+    parties_options_url: string;
+    parties_store_url: string | null;
+    permissions: {
+        can_create_bank_cash: boolean;
+        can_create_party: boolean;
+    };
 };
 
 type Preview = {
@@ -122,6 +132,7 @@ type PaymentForm = {
     payment_mode: string;
     voucher_date: string;
     bank_cash_account_id: string;
+    pump_vendor_party_id: string;
     pump_reference: string;
     remark: string;
     idempotency_key: string;
@@ -184,6 +195,7 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
         payment_mode: '',
         voucher_date: '',
         bank_cash_account_id: '',
+        pump_vendor_party_id: '',
         pump_reference: '',
         remark: '',
         idempotency_key: '',
@@ -312,9 +324,9 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
         }
         if (
             form.data.payment_mode === 'paid_to_pump' &&
-            form.data.pump_reference.trim() === ''
+            form.data.pump_vendor_party_id === ''
         ) {
-            errors.pump_reference = 'Enter the Pump Name for Paid to Pump.';
+            errors.pump_vendor_party_id = 'Select the Pump for Paid to Pump.';
         }
         if (form.data.voucher_date === '') {
             errors.voucher_date = 'Select the payment date.';
@@ -940,27 +952,48 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
 
                                     {form.data.payment_mode ===
                                     'paid_to_pump' ? (
-                                        <div className="space-y-1">
-                                            <Label
-                                                htmlFor="combined_pump_reference"
+                                        <div>
+                                            <SearchablePartySelect
+                                                id="combined_pump_vendor_party_id"
+                                                name="pump_vendor_party_id"
+                                                label="Pump Name"
                                                 required
-                                            >
-                                                Pump Name
-                                            </Label>
-                                            <Input
-                                                id="combined_pump_reference"
-                                                value={form.data.pump_reference}
-                                                onChange={(event) =>
-                                                    form.setData(
-                                                        'pump_reference',
-                                                        event.target.value,
-                                                    )
+                                                options={context.pump_vendors}
+                                                searchUrl={
+                                                    context.parties_options_url
                                                 }
-                                            />
-                                            <FieldError
-                                                message={errorFor(
-                                                    'pump_reference',
-                                                )}
+                                                role="pump_vendor"
+                                                createStoreUrl={
+                                                    context.permissions
+                                                        .can_create_party
+                                                        ? context.parties_store_url
+                                                        : null
+                                                }
+                                                createLabel="+ Add"
+                                                value={
+                                                    form.data
+                                                        .pump_vendor_party_id
+                                                }
+                                                onPartyChange={(party) => {
+                                                    form.setData((current) => ({
+                                                        ...current,
+                                                        pump_vendor_party_id:
+                                                            party?.id ?? '',
+                                                        pump_reference:
+                                                            party?.name ?? '',
+                                                    }));
+                                                    form.clearErrors(
+                                                        'pump_vendor_party_id',
+                                                        'pump_reference',
+                                                    );
+                                                }}
+                                                emptyMessage="No pump vendors in this branch."
+                                                error={
+                                                    errorFor(
+                                                        'pump_vendor_party_id',
+                                                    ) ??
+                                                    errorFor('pump_reference')
+                                                }
                                             />
                                         </div>
                                     ) : null}

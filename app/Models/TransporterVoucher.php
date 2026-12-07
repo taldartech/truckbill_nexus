@@ -18,8 +18,10 @@ use Illuminate\Support\Str;
  * @property string $amount
  * @property Carbon|null $voucher_date
  * @property string|null $transporter_party_id
+ * @property string|null $pump_vendor_party_id
  * @property-read BankCashAccount|null $bankCashAccount
  * @property-read Party|null $transporter
+ * @property-read Party|null $pumpVendor
  * @property-read LorryHire|null $lorryHire
  */
 class TransporterVoucher extends Model
@@ -68,6 +70,12 @@ class TransporterVoucher extends Model
     public function transporter(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'transporter_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function pumpVendor(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'pump_vendor_party_id');
     }
 
     /** @return BelongsTo<Vehicle, $this> */

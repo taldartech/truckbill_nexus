@@ -15,9 +15,13 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Exceptions\LorryReceiptAuthorizationException;
 use App\Domains\Consignment\Exceptions\LorryReceiptDomainException;
+use App\Domains\Master\Party\Enums\PartyRoleType;
+use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsBiltyForm;
 use App\Http\Controllers\Branch\Concerns\PresentsLinkedBiltyGroup;
@@ -261,6 +265,9 @@ class LinkedBiltyGroupController extends Controller
         $firstHire->loadMissing(['transporter', 'vehicle']);
         $groupPayable = array_reduce($members, fn (string $carry, array $row): string => bcadd($carry, $row['balance'], 2), '0.00');
 
+        $canCreateParty = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create']
+            && app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::MASTERS_PARTIES);
+
         return response()->json([
             'group' => [
                 'id' => $group->id,
@@ -291,11 +298,15 @@ class LinkedBiltyGroupController extends Controller
                 ->map(fn (BankCashAccount $account): array => ['id' => $account->id, 'name' => $account->name])
                 ->values()
                 ->all(),
+            'pump_vendors' => app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::PumpVendor),
             'today' => $this->vouchers->defaultVoucherDate($company),
             'bank_cash_store_url' => route('branch.bank-cash.store', absolute: false),
+            'parties_options_url' => route('branch.parties.options', absolute: false),
+            'parties_store_url' => $canCreateParty ? route('branch.parties.store', absolute: false) : null,
             'permissions' => [
                 'can_view_freight' => $maySeeFreight,
                 'can_create_bank_cash' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+                'can_create_party' => $canCreateParty,
             ],
         ]);
     }
@@ -319,6 +330,9 @@ class LinkedBiltyGroupController extends Controller
         } catch (BrokerDomainException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }
+
+        $canCreateParty = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create']
+            && app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::MASTERS_PARTIES);
 
         return response()->json([
             'payment_amount' => $amount($preview['payment_amount']),
@@ -348,7 +362,8 @@ class LinkedBiltyGroupController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_vendor_party_id' => ['nullable', 'uuid'],
+            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! filled($request->input('pump_vendor_party_id')))],
             'remark' => ['nullable', 'string', 'max:2000'],
             'idempotency_key' => ['required', 'string', 'max:128'],
             'confirm_duplicate' => ['sometimes', 'boolean'],
@@ -366,6 +381,7 @@ class LinkedBiltyGroupController extends Controller
                 'payment_mode' => (string) $validated['payment_mode'],
                 'voucher_date' => $validated['voucher_date'] ?? null,
                 'bank_cash_account_id' => $validated['bank_cash_account_id'] ?? null,
+                'pump_vendor_party_id' => $validated['pump_vendor_party_id'] ?? null,
                 'pump_reference' => $validated['pump_reference'] ?? null,
                 'remark' => $validated['remark'] ?? null,
                 'idempotency_key' => (string) $validated['idempotency_key'],

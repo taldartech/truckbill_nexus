@@ -12,6 +12,10 @@ import {
 } from '@/components/form-confirmation/confirmation-layout';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import InputError from '@/components/input-error';
+import {
+    type PartyOption,
+    SearchablePartySelect,
+} from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,6 +36,7 @@ type Props = {
         payment_mode: string;
         voucher_date: string;
         bank_cash_account_id: string;
+        pump_vendor_party_id: string;
         pump_reference: string;
         remark: string;
         max_amount: string | null;
@@ -42,9 +47,12 @@ type Props = {
     paymentTypeOptions: Array<{ value: string; label: string }>;
     paymentModeOptions: Array<{ value: string; label: string }>;
     bankCashAccounts: Array<{ id: string; name: string }>;
+    pumpVendors: PartyOption[];
     urls: {
         show: string;
         update: string;
+        parties_options: string;
+        parties_store: string | null;
     };
 };
 
@@ -53,6 +61,7 @@ export default function VoucherEdit({
     paymentTypeOptions,
     paymentModeOptions,
     bankCashAccounts,
+    pumpVendors,
     urls,
 }: Props) {
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -64,6 +73,7 @@ export default function VoucherEdit({
         payment_mode: voucher.payment_mode,
         voucher_date: voucher.voucher_date,
         bank_cash_account_id: voucher.bank_cash_account_id,
+        pump_vendor_party_id: voucher.pump_vendor_party_id,
         pump_reference: voucher.pump_reference,
         remark: voucher.remark,
     });
@@ -324,24 +334,43 @@ export default function VoucherEdit({
 
                             {form.data.payment_mode === 'paid_to_pump' ? (
                                 <div className="space-y-2">
-                                    <Label htmlFor="pump_reference" required>
-                                        Pump name / reference
-                                    </Label>
-                                    <Input
-                                        id="pump_reference"
-                                        name="pump_reference"
-                                        value={form.data.pump_reference}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'pump_reference',
-                                                e.target.value,
-                                            )
-                                        }
+                                    <SearchablePartySelect
+                                        id="pump_vendor_party_id"
+                                        name="pump_vendor_party_id"
+                                        label="Pump Name"
                                         required
+                                        options={pumpVendors}
+                                        searchUrl={urls.parties_options}
+                                        role="pump_vendor"
+                                        createStoreUrl={urls.parties_store}
+                                        createLabel="+ Add"
+                                        value={form.data.pump_vendor_party_id}
+                                        onPartyChange={(party) => {
+                                            form.setData((current) => ({
+                                                ...current,
+                                                pump_vendor_party_id:
+                                                    party?.id ?? '',
+                                                pump_reference:
+                                                    party?.name ?? '',
+                                            }));
+                                            form.clearErrors(
+                                                'pump_vendor_party_id',
+                                                'pump_reference',
+                                            );
+                                        }}
+                                        emptyMessage="No pump vendors in this branch."
+                                        error={
+                                            form.errors.pump_vendor_party_id ??
+                                            form.errors.pump_reference
+                                        }
                                     />
-                                    <InputError
-                                        message={form.errors.pump_reference}
-                                    />
+                                    {form.data.pump_vendor_party_id === '' &&
+                                    form.data.pump_reference !== '' ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Current pump reference:{' '}
+                                            {form.data.pump_reference}
+                                        </p>
+                                    ) : null}
                                 </div>
                             ) : null}
 
