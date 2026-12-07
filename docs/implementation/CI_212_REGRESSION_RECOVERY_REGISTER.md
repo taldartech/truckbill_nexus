@@ -3,7 +3,11 @@
 **Remote baseline HEAD:** `fc6212cbcd96141e14ee70f7fa05ea08ffaa4ed9`  
 **Actions:** https://github.com/taldartech/truckbill_nexus/actions/runs/47909951551  
 **Date opened:** 8 December 2026  
-**Status:** In progress (local corrective commits landing)
+**Status:** Local corrective verification complete (awaiting remote Actions after PO push)
+
+**Final local HEAD:** `a0d591f21a219465a7f15272195815c905051009`
+
+**composer ci:preflight:** exit 0 (Pint, Larastan 0, Wayfinder, vp check, tsc/build, unit, no-db, focused certification parallel)
 
 ## PostgreSQL failures (8) — root cause and correction
 

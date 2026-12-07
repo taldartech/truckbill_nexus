@@ -1,8 +1,9 @@
 # Production Readiness Register
 
 **Initial HEAD (this pass):** `d1f3d5a5`  
-**Last updated:** 2026-12-04  
-**Assignment:** Commercial subscription configurability, navigation/branding polish, legacy print parity, and multi-DB/browser certification
+**Last updated:** 2026-12-08  
+**CI #212 local recovery HEAD:** `a0d591f21a219465a7f15272195815c905051009`  
+**Assignment:** Commercial subscription configurability, navigation/branding polish, legacy print parity, multi-DB/browser certification, plus CI #212 Support/invoice recovery
 
 Classification: **Implemented and Verified** | **Implemented but Unverified** | **Partially Implemented** | **Missing** | **External Dependency** | **Product Owner Decision Required**
 
@@ -66,9 +67,24 @@ Local corrective pass against baseline `811623cf` completed (vehicle operating c
 
 Remaining for Phase 10 remote close-out: Product Owner push to run Actions MySQL OwnFleetAssets + Playwright transaction jobs.
 
+## CI #212 regression recovery (local)
+
+Baseline remote HEAD `fc6212cb` / Actions #212: 8 PostgreSQL failures. All eight corrected locally with Support consolidation, lifecycle integrity, Razorpay currency validation, SUP-01…09 Chromium certification, and focused preflight expansion. See `CI_212_REGRESSION_RECOVERY_REGISTER.md`.
+
+| Gate                                                | Local result        |
+| --------------------------------------------------- | ------------------- |
+| Eight previously failing PG files                   | 29/29 passed        |
+| Support + Razorpay MySQL `:3307` focused            | 44/44 passed        |
+| `--group=concurrency` PG                            | 19/19 passed        |
+| `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`) | exit 0              |
+| Support Playwright Chromium                         | 9/9 passed          |
+| Remote GitHub Actions on this HEAD                  | **Pending PO push** |
+
 ## Remaining external dependencies
 
-1. Live Razorpay merchant credentials & production gateway activation (`PO-P3-PAY-PROD` Pending).
+1. Live Razorpay merchant credentials & production gateway activation (`PO-P3-PAY-PROD` Pending) — application remains credential-driven without Test/Live restore.
 2. Statutory GST e-Invoice / IRN live integration where mandated.
 3. Remote GitHub Actions execution (user handles remote `git push` per local no-push policy).
 4. **PO-P10-ENQ-MV-FREIGHT** — multi-vehicle transporter hire allocation policy (even split vs mandatory per-vehicle).
+5. Support attachment upload HTTP UI (schema present; browser isolation certified at ticket/message level).
+6. SLA waiting-for-customer clock pause / breach scheduler (documented gaps; first-response semantics verified).

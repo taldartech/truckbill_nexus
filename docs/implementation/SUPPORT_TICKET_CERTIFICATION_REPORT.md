@@ -27,17 +27,30 @@ Genuine remaining external dependency: merchant onboarding / live settlement evi
 
 ## Browser
 
-| Journey                                        | Result                |
-| ---------------------------------------------- | --------------------- |
-| Login smoke (`e2e:ensure-auth-smoke`)          | 3 passed, 1 demo skip |
-| SUP-01 Owner raise ticket                      | passed                |
-| SUP-02 Branch raise ticket                     | passed                |
-| SUP-03 Internal assign / note / reply / status | passed                |
-| SUP-04 Customer cannot see internal notes      | passed                |
+| Journey                                        | Result |
+| ---------------------------------------------- | ------ |
+| SUP-01 Owner raise ticket                      | passed |
+| SUP-02 Branch raise ticket                     | passed |
+| SUP-03 Internal assign / note / reply / status | passed |
+| SUP-04 Customer cannot see internal notes      | passed |
+| SUP-05 Expired subscription support flow       | passed |
+| SUP-06 CRM integration / metrics reconcile     | passed |
+| SUP-07 Resolve → reopen → close lifecycle      | passed |
+| SUP-08 Cross-tenant + internal note isolation  | passed |
+| SUP-09 Configurable SLA enable/first-response  | passed |
 
-Evidence: `storage/app/e2e/support-tickets/` (`sup-01-*.png` … `sup-04-*.png`).
+**Chromium full support spec:** 9 passed, 0 failed, 0 skipped (system Chrome).
 
-`forceFreshLogin` clears cookies before persona switches.
+Evidence: `storage/app/e2e/support-tickets/` (`sup-01-*.png` … `sup-09-*.png`).
+
+`e2e:ensure-auth-smoke` now also provisions expired-subscription and tenant-B personas. `forceFreshLogin` clears cookies before persona switches.
+
+## CI #212 recovery additions
+
+- CRM → platform Support consolidation + legacy backfill (`ef8eb2f7`).
+- Lifecycle concurrency / idempotency / resolution history (`28578705`).
+- Security + SLA enablement gates (`1255caff`).
+- Focused certification expanded for CI #212 cross-domain files (`e89e5ffa`).
 
 ## Preflight
 
