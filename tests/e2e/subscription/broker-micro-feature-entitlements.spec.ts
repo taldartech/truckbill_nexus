@@ -43,9 +43,14 @@ if (! $owner) {
         'email' => '${E2E_OWNER_EMAIL}',
         'password' => Hash::make('${E2E_PASSWORD}'),
         'name' => 'E2E Broker Micro Owner',
+        'email_verified_at' => now(),
     ]);
 } else {
-    $owner->forceFill(['password' => Hash::make('${E2E_PASSWORD}')])->save();
+    $owner->forceFill([
+        'password' => Hash::make('${E2E_PASSWORD}'),
+        'email_verified_at' => now(),
+        'deactivated_at' => null,
+    ])->save();
 }
 
 $workspace = app(CompanyWorkspaceService::class);
@@ -55,6 +60,17 @@ $company = \\App\\Models\\Company::query()
     ->first();
 if (! $company) {
     $company = $workspace->createCompany($owner, '${COMPANY_NAME}');
+}
+// Paid Micro-only activation must not inherit first-company trial historical add-ons.
+\\App\\Models\\CompanySubscriptionTrial::query()->where('company_id', $company->id)->delete();
+\\App\\Models\\CompanySubscriptionTrial::query()->where('owner_user_id', $owner->id)->delete();
+CompanyCapabilityResolver::invalidate($company);
+
+$active = \\App\\Models\\CompanySubscription::query()
+    ->where('company_id', $company->id)
+    ->where('status', 'active')
+    ->exists();
+if (! $active) {
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
     $plan = SubscriptionPlan::query()
         ->where('catalogue_version_id', $catalogue->id)
@@ -126,10 +142,14 @@ test.describe('Broker Micro without feature add-ons', () => {
 
         await page.goto(`/management/companies/${companyId}/subscription`);
         await expect(
-            page.getByText(/Features & Add-ons|Purchased Add-ons/i),
+            page.getByRole('heading', { name: 'Features & Add-ons' }),
         ).toBeVisible();
-        await expect(page.getByText(/Lorry Hire\/Voucher/i)).toBeVisible();
-        await expect(page.getByText(/AVAILABLE ADD-ONS/i)).toBeVisible();
+        await expect(
+            page.getByText(/Lorry Hire\/Voucher/i).first(),
+        ).toBeVisible();
+        await expect(
+            page.getByText(/AVAILABLE ADD-ONS/i).first(),
+        ).toBeVisible();
 
         await enterBranch(page, COMPANY_NAME);
 
