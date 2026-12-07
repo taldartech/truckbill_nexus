@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin\Support;
+
+use App\Domains\Crm\LeadService;
+use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Support\Enums\SupportTicketStatus;
+use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Domains\Support\SupportTicketAccess;
+use App\Domains\Support\SupportTicketService;
+use App\Http\Controllers\Controller;
+use App\Models\Support\SupportTicket;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PlatformSupportTicketController extends Controller
+{
+    public function __construct(
+        private readonly SupportTicketService $tickets,
+        private readonly SupportTicketAccess $access,
+        private readonly LeadService $leads = new LeadService,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $actor = $this->assertInternal($request);
+        $this->access->assertInternalCanView($actor);
+
+        $status = trim((string) $request->query('status', 'all'));
+        $query = SupportTicket::query()
+            ->with(['company:id,name', 'assignee:id,name,email', 'category:id,name'])
+            ->orderByDesc('created_at');
+
+        if ($status !== '' && $status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        $tickets = $query->paginate(25)->withQueryString();
+
+        return Inertia::render('admin/support/tickets/index', [
+            'filters' => ['status' => $status === '' ? 'all' : $status],
+            'statuses' => array_map(fn (SupportTicketStatus $s): string => $s->value, SupportTicketStatus::cases()),
+            'tickets' => [
+                'data' => $tickets->getCollection()->map(fn (SupportTicket $ticket): array => [
+                    'id' => $ticket->id,
+                    'ticket_number' => $ticket->ticket_number,
+                    'subject' => $ticket->subject,
+                    'status' => $ticket->status->value,
+                    'priority' => $ticket->priority->value,
+                    'company_name' => $ticket->company?->name,
+                    'category' => $ticket->category?->name,
+                    'assignee' => $ticket->assignee?->email,
+                    'show_url' => route('admin.support.tickets.show', $ticket),
+                ])->values()->all(),
+                'meta' => [
+                    'current_page' => $tickets->currentPage(),
+                    'last_page' => $tickets->lastPage(),
+                    'total' => $tickets->total(),
+                ],
+            ],
+            'urls' => [
+                'index' => route('admin.support.tickets.index'),
+                'assigned' => route('admin.support.tickets.assigned'),
+            ],
+        ]);
+    }
+
+    public function assigned(Request $request): Response
+    {
+        $actor = $this->assertInternal($request);
+        $this->access->assertInternalCanView($actor);
+
+        $tickets = SupportTicket::query()
+            ->with(['company:id,name', 'category:id,name'])
+            ->where('assigned_to_user_id', $actor->id)
+            ->whereNotIn('status', [SupportTicketStatus::Closed->value])
+            ->orderByDesc('updated_at')
+            ->paginate(25)
+            ->withQueryString();
+
+        return Inertia::render('admin/support/tickets/assigned', [
+            'tickets' => [
+                'data' => $tickets->getCollection()->map(fn (SupportTicket $ticket): array => [
+                    'id' => $ticket->id,
+                    'ticket_number' => $ticket->ticket_number,
+                    'subject' => $ticket->subject,
+                    'status' => $ticket->status->value,
+                    'priority' => $ticket->priority->value,
+                    'company_name' => $ticket->company?->name,
+                    'show_url' => route('admin.support.tickets.show', $ticket),
+                ])->values()->all(),
+                'meta' => [
+                    'current_page' => $tickets->currentPage(),
+                    'last_page' => $tickets->lastPage(),
+                    'total' => $tickets->total(),
+                ],
+            ],
+            'urls' => [
+                'index' => route('admin.support.tickets.index'),
+            ],
+        ]);
+    }
+
+    public function show(Request $request, SupportTicket $ticket): Response
+    {
+        $actor = $this->assertInternal($request);
+        $this->access->assertInternalCanView($actor);
+
+        $ticket->load(['company:id,name', 'branch:id,name', 'assignee:id,name,email', 'category:id,name']);
+
+        $messages = $ticket->messages()->with('author:id,name,email')->orderBy('created_at')->get();
+
+        return Inertia::render('admin/support/tickets/show', [
+            'ticket' => [
+                'id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'subject' => $ticket->subject,
+                'description' => $ticket->description,
+                'status' => $ticket->status->value,
+                'priority' => $ticket->priority->value,
+                'source' => $ticket->source->value,
+                'company_name' => $ticket->company?->name,
+                'branch_name' => $ticket->branch?->name,
+                'category' => $ticket->category?->name,
+                'assignee' => $ticket->assignee?->email,
+                'allowed_transitions' => array_map(
+                    fn (SupportTicketStatus $status): string => $status->value,
+                    $ticket->status->allowedTransitions(),
+                ),
+            ],
+            'messages' => $messages->map(fn ($message): array => [
+                'id' => $message->id,
+                'body' => $message->body,
+                'visibility' => $message->visibility->value,
+                'author' => $message->author?->name ?? 'User',
+                'created_at' => $message->created_at?->toIso8601String(),
+            ])->values()->all(),
+            'assignable_users' => $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+            ])->values()->all(),
+            'urls' => [
+                'index' => route('admin.support.tickets.index'),
+                'assign' => route('admin.support.tickets.assign', $ticket),
+                'reply' => route('admin.support.tickets.reply', $ticket),
+                'internal_note' => route('admin.support.tickets.internal-note', $ticket),
+                'transition' => route('admin.support.tickets.transition', $ticket),
+                'escalate' => route('admin.support.tickets.escalate', $ticket),
+            ],
+        ]);
+    }
+
+    public function assign(Request $request, SupportTicket $ticket): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+
+        $validated = $request->validate([
+            'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $assignee = null;
+        if (! empty($validated['assigned_to_user_id'])) {
+            $assignee = User::query()
+                ->whereKey($validated['assigned_to_user_id'])
+                ->where('identity_type', IdentityType::Internal->value)
+                ->firstOrFail();
+        }
+
+        try {
+            $this->tickets->assign($actor, $ticket, $assignee, (string) ($validated['remark'] ?? ''));
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['assigned_to_user_id' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Ticket assignment updated.');
+    }
+
+    public function reply(Request $request, SupportTicket $ticket): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:10000'],
+            'customer_visible' => ['sometimes', 'boolean'],
+        ]);
+
+        try {
+            $this->tickets->replyInternal(
+                $actor,
+                $ticket,
+                $validated['body'],
+                (bool) ($validated['customer_visible'] ?? true),
+            );
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['body' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Reply posted.');
+    }
+
+    public function internalNote(Request $request, SupportTicket $ticket): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:10000'],
+        ]);
+
+        try {
+            $this->tickets->addInternalNote($actor, $ticket, $validated['body']);
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['body' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Internal note added.');
+    }
+
+    public function transition(Request $request, SupportTicket $ticket): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+
+        $validated = $request->validate([
+            'status' => ['required', Rule::enum(SupportTicketStatus::class)],
+            'remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->tickets->transition(
+                $actor,
+                $ticket,
+                SupportTicketStatus::from($validated['status']),
+                (string) ($validated['remark'] ?? ''),
+            );
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Ticket status updated.');
+    }
+
+    public function escalate(Request $request, SupportTicket $ticket): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+
+        $validated = $request->validate([
+            'remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->tickets->escalate($actor, $ticket, (string) ($validated['remark'] ?? ''));
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['remark' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Ticket escalated.');
+    }
+
+    private function assertInternal(Request $request): User
+    {
+        $actor = $request->user();
+        if (! $actor instanceof User || ! $actor->isInternal() || ! $actor->isActive()) {
+            abort(403, 'Internal support access required.');
+        }
+
+        return $actor;
+    }
+}

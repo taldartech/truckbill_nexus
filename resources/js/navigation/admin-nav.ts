@@ -81,6 +81,42 @@ export function buildAdminNavigation(options: {
         });
     }
 
+    const platformSupport = filterItems([
+        has('internal.support.view', 'internal.support.manage') &&
+            item('All Tickets', '/admin/support/tickets', Ticket, [
+                '/admin/support/tickets',
+            ]),
+        has('internal.support.view', 'internal.support.manage') &&
+            item('Assigned to Me', '/admin/support/tickets/assigned', UserCog, [
+                '/admin/support/tickets/assigned',
+            ]),
+        has('internal.support.configure', 'internal.support.manage') &&
+            item('Categories', '/admin/support/categories', Tag, [
+                '/admin/support/categories',
+            ]),
+        has('internal.support.configure', 'internal.support.manage') &&
+            item('Configuration', '/admin/support/configuration', Settings, [
+                '/admin/support/configuration',
+            ]),
+        has(
+            'internal.support.reports',
+            'internal.support.view',
+            'internal.support.manage',
+        ) &&
+            item('Reports', '/admin/support/reports', Percent, [
+                '/admin/support/reports',
+            ]),
+    ]);
+
+    if (platformSupport.length > 0) {
+        categories.push({
+            id: 'platform-support',
+            label: 'Support',
+            icon: LifeBuoy,
+            items: platformSupport,
+        });
+    }
+
     const customers = filterItems([
         has('internal.onboarding.view', 'internal.onboarding.manage') &&
             item('Companies', admin.companies.index.url(), Building2, [
