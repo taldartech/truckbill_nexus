@@ -86,14 +86,14 @@ final class CrmLeadWorkspacePresenter
 
         $batch = $this->subscriptions->evaluateBatch($companyIds);
 
-        return $companyIds
+        return array_values($companyIds
             ->filter(function (Company $company) use ($batch, $status): bool {
                 $lifecycle = $batch[$company->id]['lifecycle'] ?? $this->subscriptions->evaluate($company);
 
                 return $lifecycle['status'] === $status;
             })
             ->pluck('id')
-            ->all();
+            ->all());
     }
 
     /**
@@ -271,8 +271,8 @@ final class CrmLeadWorkspacePresenter
                 ->all();
 
         return [
-            'payments' => $payments,
-            'invoices' => $invoices,
+            'payments' => array_values($payments),
+            'invoices' => array_values($invoices),
         ];
     }
 
