@@ -7,7 +7,7 @@ use App\Models\PaymentIntent;
 
 /**
  * Fail-closed payment gateway bound when online payments are unavailable
- * (e.g., production while PO-P3-PAY-PROD is Pending, or unconfigured staging/local).
+ * (Razorpay disabled or credentials incomplete in the current deployment).
  */
 final class DisabledPaymentGateway implements PaymentGateway
 {
