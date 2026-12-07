@@ -1107,9 +1107,20 @@ final class DocumentPrintDataProvider
         }
 
         if ($brokerPayment !== null) {
-            $this->assertCapabilityRead($company, CompanyCapabilities::BROKER_INVOICES);
-            $this->assertActorPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
             $inv = $brokerPayment->brokerInvoice;
+            $inv?->loadMissing(['lines.lorryReceipt']);
+            $isOwnFleet = $inv !== null && $inv->lines->contains(
+                static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
+            );
+            if ($isOwnFleet) {
+                $this->assertCapabilityRead($company, CompanyCapabilities::OWNFLEET_INVOICES);
+                $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
+                $sourceLabel = 'Own Fleet';
+            } else {
+                $this->assertCapabilityRead($company, CompanyCapabilities::BROKER_INVOICES);
+                $this->assertActorPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
+                $sourceLabel = 'Broker';
+            }
             $receiptNo = (string) ($brokerPayment->receipt_number ?: 'BRK-REC-'.strtoupper(substr($brokerPayment->id, 0, 8)));
             $dateStr = $brokerPayment->payment_date?->format('d-m-Y') ?? '';
             $mode = (string) ($brokerPayment->payment_mode ?? '—');
@@ -1118,7 +1129,6 @@ final class DocumentPrintDataProvider
             $tds = $this->moneyStr($brokerPayment->tds_amount);
             $deduction = $this->moneyStr($brokerPayment->deduction_amount);
             $settled = DecimalMath::add($received, DecimalMath::add($tds, $deduction, 2), 2);
-            $sourceLabel = 'Broker';
             $invoiceNo = (string) ($inv->invoice_number ?? '—');
             $customerName = (string) ($inv->billingCustomer->name ?? '—');
             $balanceDue = $this->moneyStr($inv->balance_due ?? '0.00');

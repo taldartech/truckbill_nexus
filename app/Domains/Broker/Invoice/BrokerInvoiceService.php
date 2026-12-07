@@ -13,6 +13,8 @@ use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceCalculator;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
@@ -61,7 +63,13 @@ final class BrokerInvoiceService
         private readonly FtlInvoiceCalculator $calculator = new FtlInvoiceCalculator,
         private readonly MasterDataVisibilityResolver $visibility = new MasterDataVisibilityResolver,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
+        private readonly ?FtlInvoiceAccess $ftlAccess = null,
     ) {}
+
+    private function ftlAccess(): FtlInvoiceAccess
+    {
+        return $this->ftlAccess ?? app(FtlInvoiceAccess::class);
+    }
 
     /**
      * @return LengthAwarePaginator<int, BrokerInvoice>
@@ -680,8 +688,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertCanEdit($actor, $company, $branch);
-        $this->assertBrokerEntitled($company);
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'edit');
 
         try {
             return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $payload): BrokerInvoice {
@@ -883,8 +890,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertCanCreate($actor, $company, $branch);
-        $this->assertBrokerEntitled($company);
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'pay');
 
         return $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $payload): BrokerInvoicePayment {
             return $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $payload): BrokerInvoicePayment {
@@ -1016,8 +1022,7 @@ final class BrokerInvoiceService
     ): BrokerInvoice {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertCanCreate($actor, $company, $branch);
-        $this->assertBrokerEntitled($company);
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'pay');
 
         $reason = trim($reason);
         if ($reason === '') {
@@ -1121,8 +1126,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertCanCancel($actor, $company, $branch);
-        $this->assertBrokerEntitled($company);
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'cancel');
 
         $reason = trim($reason);
         if ($reason === '') {
@@ -1195,8 +1199,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertCanCancel($actor, $company, $branch);
-        $this->assertBrokerEntitled($company);
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'cancel');
 
         $remark = trim($remark);
         if ($remark === '') {
@@ -1711,6 +1714,112 @@ final class BrokerInvoiceService
         if (! $capabilities->allowsMutate($company, CompanyCapabilities::BROKER_INVOICES)) {
             throw new BrokerDomainException($capabilities->denyMessage($company, CompanyCapabilities::BROKER_INVOICES));
         }
+    }
+
+    /**
+     * HTTP / service entry for source-workflow authorization on an existing invoice.
+     *
+     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     */
+    public function assertAuthorizedForInvoice(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        BrokerInvoice $invoice,
+        string $operation,
+    ): void {
+        if (in_array($operation, ['view', 'print'], true)) {
+            $this->assertSourceWorkflowAccess($actor, $company, $branch, $invoice, $operation);
+
+            return;
+        }
+
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, $operation);
+    }
+
+    /**
+     * Authorize mutate/pay/cancel against the invoice's actual Bilty workflow sources.
+     * OwnFleet-only invoices must not require the Broker Invoice add-on.
+     *
+     * @param  'edit'|'pay'|'cancel'  $operation
+     */
+    private function assertSourceWorkflowMutation(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        BrokerInvoice $invoice,
+        string $operation,
+    ): void {
+        $this->entitlementGate->assertBranchMutationAllowed($company);
+        $this->assertSourceWorkflowAccess($actor, $company, $branch, $invoice, $operation);
+    }
+
+    /**
+     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     */
+    private function assertSourceWorkflowAccess(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        BrokerInvoice $invoice,
+        string $operation,
+    ): void {
+        $required = $this->workflowContextsForInvoice($invoice);
+        $access = $this->ftlAccess();
+        $allowed = match ($operation) {
+            'view' => $access->viewableContexts($actor, $company, $branch),
+            'edit' => $access->editableContexts($actor, $company, $branch),
+            'pay' => $access->payableContexts($actor, $company, $branch),
+            'cancel' => $access->cancellableContexts($actor, $company, $branch),
+            'print' => $access->printableContexts($actor, $company, $branch),
+            default => throw new BrokerDomainException('Unsupported invoice settlement operation.'),
+        };
+
+        try {
+            $access->assertCovers($required, $allowed, $operation);
+        } catch (FtlInvoiceAuthorizationException $e) {
+            throw new BrokerAuthorizationException($e->getMessage(), previous: $e);
+        }
+    }
+
+    /**
+     * @return list<LrWorkflowContext>
+     */
+    private function workflowContextsForInvoice(BrokerInvoice $invoice): array
+    {
+        $receiptIds = BrokerInvoiceLine::query()
+            ->where('broker_invoice_id', $invoice->id)
+            ->whereNotNull('lorry_receipt_id')
+            ->pluck('lorry_receipt_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($receiptIds === []) {
+            // Custom Broker invoices without LR linkage remain Broker-scoped.
+            return [LrWorkflowContext::Broker];
+        }
+
+        $contexts = LorryReceipt::query()
+            ->whereIn('id', $receiptIds)
+            ->get(['workflow_context'])
+            ->map(static function (LorryReceipt $receipt): LrWorkflowContext {
+                $value = $receipt->workflow_context;
+
+                return $value instanceof LrWorkflowContext
+                    ? $value
+                    : LrWorkflowContext::from((string) $value);
+            })
+            ->unique(static fn (LrWorkflowContext $context): string => $context->value)
+            ->values()
+            ->all();
+
+        if ($contexts === []) {
+            throw new BrokerDomainException('Invoice source workflow cannot be determined.');
+        }
+
+        return $contexts;
     }
 
     private function ensureTenantMatches(Company $company, Branch $branch): void

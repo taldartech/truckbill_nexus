@@ -618,7 +618,9 @@ class TripInvoiceController extends Controller
             $rows = $rows->merge($tripRows);
         }
 
-        if ($canBrokerPayments) {
+        // Unified FTL payments persist on BrokerInvoicePayment for both Broker and OwnFleet sources.
+        // OwnFleet-only companies must see OwnFleet-sourced rows without Broker Invoice entitlement.
+        if ($canBrokerPayments || $canOwnFleetPayments) {
             $brokerRows = BrokerInvoicePayment::query()
                 ->where('company_id', $company->id)
                 ->whereNull('deleted_at')
@@ -627,10 +629,18 @@ class TripInvoiceController extends Controller
                 ->orderByDesc('payment_date')
                 ->limit(200)
                 ->get()
-                ->map(function (BrokerInvoicePayment $payment) use ($maySeeFreight): array {
+                ->map(function (BrokerInvoicePayment $payment) use ($maySeeFreight, $canBrokerPayments, $canOwnFleetPayments): ?array {
                     $isOwnFleet = $payment->brokerInvoice?->lines->contains(
                         fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
                     ) ?? false;
+
+                    if ($isOwnFleet && ! $canOwnFleetPayments) {
+                        return null;
+                    }
+                    if (! $isOwnFleet && ! $canBrokerPayments) {
+                        return null;
+                    }
+
                     $settled = bcadd(
                         number_format((float) $payment->amount_received, 2, '.', ''),
                         bcadd(number_format((float) $payment->tds_amount, 2, '.', ''), number_format((float) $payment->deduction_amount, 2, '.', ''), 2),
@@ -655,7 +665,9 @@ class TripInvoiceController extends Controller
                             ? route('branch.broker.invoices.payments.print', [$payment->broker_invoice_id, $payment->id], absolute: false)
                             : null,
                     ];
-                });
+                })
+                ->filter()
+                ->values();
 
             $rows = $rows->merge($brokerRows);
         }

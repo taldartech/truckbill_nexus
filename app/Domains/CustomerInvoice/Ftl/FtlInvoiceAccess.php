@@ -38,6 +38,21 @@ final class FtlInvoiceAccess
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_VIEW],
     ];
 
+    private const PAY = [
+        LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_CREATE],
+        LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::PAYMENT_CREATE],
+    ];
+
+    private const CANCEL = [
+        LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_CANCEL],
+        LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_CANCEL],
+    ];
+
+    private const PRINT = [
+        LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_PRINT],
+        LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_PRINT],
+    ];
+
     public function __construct(
         private readonly CompanyCapabilityResolver $capabilities,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
@@ -67,7 +82,7 @@ final class FtlInvoiceAccess
     }
 
     /**
-     * Workflows whose issued FTL invoices the actor may view, print, pay or cancel.
+     * Workflows whose issued FTL invoices the actor may view or print.
      *
      * @return list<LrWorkflowContext>
      */
@@ -77,11 +92,47 @@ final class FtlInvoiceAccess
     }
 
     /**
+     * Workflows whose issued FTL invoices the actor may record or reverse payments on.
+     *
+     * @return list<LrWorkflowContext>
+     */
+    public function payableContexts(User $actor, Company $company, Branch $branch): array
+    {
+        return $this->allowedContexts(self::PAY, $actor, $company, $branch, mutate: true);
+    }
+
+    /**
+     * Workflows whose issued FTL invoices the actor may cancel or soft-delete.
+     *
+     * @return list<LrWorkflowContext>
+     */
+    public function cancellableContexts(User $actor, Company $company, Branch $branch): array
+    {
+        return $this->allowedContexts(self::CANCEL, $actor, $company, $branch, mutate: true);
+    }
+
+    /**
+     * Workflows whose issued FTL invoices / payment receipts the actor may print.
+     *
+     * @return list<LrWorkflowContext>
+     */
+    public function printableContexts(User $actor, Company $company, Branch $branch): array
+    {
+        return $this->allowedContexts(self::PRINT, $actor, $company, $branch, mutate: false);
+    }
+
+    /**
      * @param  list<LrWorkflowContext>  $required
      * @param  list<LrWorkflowContext>  $allowed
      */
     public function assertCovers(array $required, array $allowed, string $operation): void
     {
+        if ($required === []) {
+            throw new FtlInvoiceAuthorizationException(
+                'Invoice source workflow cannot be determined for '.$operation.'.',
+            );
+        }
+
         foreach ($required as $context) {
             if (! in_array($context, $allowed, true)) {
                 throw new FtlInvoiceAuthorizationException(

@@ -35,15 +35,33 @@ final class EnsureCompanyCapability
         }
 
         $requireMutation = $mode === 'mutate' || ! $request->isMethodSafe();
-        $allowed = $requireMutation
-            ? $this->capabilities->allowsMutate($company, $capability)
-            : $this->capabilities->allowsRead($company, $capability);
+        // "+" separates OR'd capabilities (Laravel reserves "|" for stacking middleware aliases).
+        // Example: company.capability:broker.invoices+customer_invoices for unified FTL settlement.
+        $capabilityOptions = array_values(array_filter(array_map(
+            static fn (string $value): string => trim($value),
+            explode('+', $capability),
+        )));
+        if ($capabilityOptions === []) {
+            $capabilityOptions = [$capability];
+        }
 
-        if ($allowed) {
+        $matchedCapability = null;
+        foreach ($capabilityOptions as $option) {
+            $allowed = $requireMutation
+                ? $this->capabilities->allowsMutate($company, $option)
+                : $this->capabilities->allowsRead($company, $option);
+            if ($allowed) {
+                $matchedCapability = $option;
+                break;
+            }
+        }
+
+        if ($matchedCapability !== null) {
             return $next($request);
         }
 
-        $message = $this->capabilities->denyMessage($company, $capability);
+        $message = $this->capabilities->denyMessage($company, $capabilityOptions[0]);
+        $capability = $capabilityOptions[0];
 
         if ($request->isMethodSafe() && ! $request->expectsJson()) {
             /** @var User|null $actor */

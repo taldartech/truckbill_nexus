@@ -521,6 +521,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/broker/custom-invoices/create', [BrokerInvoiceController::class, 'createCustom'])->name('branch.broker.custom-invoices.create');
             Route::get('/broker/custom-invoices/lr-by-number', [BrokerInvoiceController::class, 'lrByNumber'])->name('branch.broker.custom-invoices.lr-by-number');
             Route::post('/broker/custom-invoices', [BrokerInvoiceController::class, 'storeCustom'])->name('branch.broker.custom-invoices.store');
+        });
+
+        // Unified FTL BrokerInvoice settlement (OwnFleet and/or Broker source workflows).
+        Route::middleware('company.capability:broker.invoices+customer_invoices')->group(function () {
             Route::get('/broker/invoices/{brokerInvoice}', [BrokerInvoiceController::class, 'show'])->name('branch.broker.invoices.show');
             Route::get('/broker/invoices/{brokerInvoice}/edit', [BrokerInvoiceController::class, 'edit'])->name('branch.broker.invoices.edit');
             Route::match(['put', 'patch'], '/broker/invoices/{brokerInvoice}', [BrokerInvoiceController::class, 'update'])->name('branch.broker.invoices.update');

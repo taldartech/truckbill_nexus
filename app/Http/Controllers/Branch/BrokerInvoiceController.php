@@ -464,7 +464,7 @@ class BrokerInvoiceController extends Controller
     ): RedirectResponse|JsonResponse {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_CREATE);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'pay');
 
         if ($payment->broker_invoice_id !== $brokerInvoice->id) {
             abort(404);
@@ -494,7 +494,7 @@ class BrokerInvoiceController extends Controller
     ): Response {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_PRINT);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'print');
 
         if ($payment->broker_invoice_id !== $brokerInvoice->id) {
             abort(404);
@@ -724,6 +724,23 @@ class BrokerInvoiceController extends Controller
     {
         if (! $this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
             abort(403, 'Not authorized for Broker invoice operation.');
+        }
+    }
+
+    /**
+     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     */
+    private function assertSourceWorkflowPermission(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        BrokerInvoice $invoice,
+        string $operation,
+    ): void {
+        try {
+            $this->invoices->assertAuthorizedForInvoice($actor, $company, $branch, $invoice, $operation);
+        } catch (BrokerAuthorizationException|BrokerDomainException $e) {
+            abort(403, $e->getMessage());
         }
     }
 
