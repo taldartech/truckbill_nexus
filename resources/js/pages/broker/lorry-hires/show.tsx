@@ -393,13 +393,6 @@ export default function LorryHireShow({
                         <>
                             <FbDetailCard
                                 title={`Good Hire Information (${lorryHire.hire_number})`}
-                                badges={
-                                    lorryHire.status !== 'cancelled' ? (
-                                        <WorkspaceStatusBadge
-                                            status={lorryHire.status}
-                                        />
-                                    ) : undefined
-                                }
                                 actions={
                                     <>
                                         <AppIconAction
