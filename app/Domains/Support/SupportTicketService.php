@@ -140,6 +140,92 @@ final class SupportTicketService
         });
     }
 
+    /**
+     * Internal Team creates a ticket on behalf of a customer (source attribution remains Internal).
+     *
+     * @param  array{
+     *     category_id: string,
+     *     subject: string,
+     *     description: string,
+     *     priority?: string|SupportTicketPriority,
+     *     requester_user_id?: int|null
+     * }  $attributes
+     */
+    public function createInternalTicket(
+        User $actor,
+        Company $company,
+        ?Branch $branch,
+        array $attributes,
+    ): SupportTicket {
+        $this->access->assertInternalCanManage($actor);
+
+        if ($branch !== null && $branch->company_id !== $company->id) {
+            throw new SupportDomainException('Branch does not belong to company.');
+        }
+
+        $priority = $this->normalizePriority($attributes['priority'] ?? SupportTicketPriority::Normal);
+        $category = SupportCategory::query()->whereKey($attributes['category_id'])->where('is_active', true)->first();
+        if ($category === null) {
+            throw new SupportDomainException('Support category is invalid or inactive.');
+        }
+
+        $requesterId = isset($attributes['requester_user_id']) ? (int) $attributes['requester_user_id'] : (int) $company->owner_user_id;
+        $requester = User::query()->whereKey($requesterId)->first();
+        if ($requester === null || ! $requester->isActive()) {
+            throw new SupportDomainException('Requester must be an active customer user.');
+        }
+
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester): SupportTicket {
+                $sla = $this->sla->dueDatesFor($priority);
+                $ticket = SupportTicket::query()->create([
+                    'ticket_number' => $this->numbering->allocateNext(),
+                    'company_id' => $company->id,
+                    'branch_id' => $branch?->id,
+                    'category_id' => $category->id,
+                    'subject' => trim((string) $attributes['subject']),
+                    'description' => trim((string) $attributes['description']),
+                    'status' => SupportTicketStatus::Open,
+                    'priority' => $priority,
+                    'source' => SupportTicketSource::Internal,
+                    'requester_user_id' => $requester->id,
+                    'assigned_to_user_id' => null,
+                    'created_by_user_id' => $actor->id,
+                    'sla_rule_id' => $sla['sla_rule_id'],
+                    'first_response_due_at' => $sla['first_response_due_at'],
+                    'resolution_due_at' => $sla['resolution_due_at'],
+                ]);
+
+                SupportTicketMessage::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'author_user_id' => $actor->id,
+                    'body' => $ticket->description,
+                    'visibility' => SupportMessageVisibility::Customer,
+                    'idempotency_key' => null,
+                ]);
+
+                $this->auditWriter->write(
+                    AuditAction::Created,
+                    SupportTicket::class,
+                    $ticket->id,
+                    remark: 'Platform support ticket created by Internal Team on behalf of customer',
+                    before: null,
+                    after: [
+                        'id' => $ticket->id,
+                        'ticket_number' => $ticket->ticket_number,
+                        'source' => SupportTicketSource::Internal->value,
+                        'created_by_user_id' => $actor->id,
+                        'requester_user_id' => $requester->id,
+                    ],
+                );
+
+                $this->notifications->ticketCreated($ticket->refresh(), $actor);
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
     public function replyCustomer(
         User $actor,
         Company $company,
@@ -248,6 +334,10 @@ final class SupportTicketService
                     $ticket->forceFill(['status' => SupportTicketStatus::InProgress])->save();
                 }
 
+                if ($customerVisible) {
+                    $this->notifications->supportReply($ticket->refresh(), $actor);
+                }
+
                 return $message;
             });
         });
@@ -338,7 +428,15 @@ final class SupportTicketService
                     after: ['status' => $to->value],
                 );
 
-                return $ticket->refresh();
+                $fresh = $ticket->refresh();
+                match ($to) {
+                    SupportTicketStatus::Resolved => $this->notifications->resolved($fresh, $actor),
+                    SupportTicketStatus::Closed => $this->notifications->closed($fresh, $actor),
+                    SupportTicketStatus::Reopened => $this->notifications->reopened($fresh, $actor),
+                    default => null,
+                };
+
+                return $fresh;
             });
         });
     }

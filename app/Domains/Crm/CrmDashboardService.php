@@ -5,13 +5,13 @@ namespace App\Domains\Crm;
 use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
-use App\Domains\Crm\Enums\SupportTicketStatus;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Support\Enums\SupportTicketStatus as PlatformSupportTicketStatus;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadFollowUp;
-use App\Models\Crm\SupportTicket;
 use App\Models\InternalRoleAssignment;
+use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -45,7 +45,7 @@ final class CrmDashboardService
 
         $leadQuery = Lead::query();
         $followUpQuery = LeadFollowUp::query()->whereNull('completed_at');
-        $ticketQuery = SupportTicket::query();
+        $ticketQuery = PlatformSupportTicket::query();
 
         if (! $isAdmin) {
             $leadQuery->where('assigned_to_user_id', $actor->id);
@@ -108,15 +108,25 @@ final class CrmDashboardService
         ];
 
         $openStatuses = [
-            SupportTicketStatus::Open->value,
-            SupportTicketStatus::InProgress->value,
-            SupportTicketStatus::OnHold->value,
+            PlatformSupportTicketStatus::Open->value,
+            PlatformSupportTicketStatus::InProgress->value,
+            PlatformSupportTicketStatus::WaitingForCustomer->value,
+            PlatformSupportTicketStatus::Reopened->value,
         ];
         $ticketsOpen = (clone $ticketQuery)->whereIn('status', $openStatuses)->count();
         $ticketsOverdue = (clone $ticketQuery)
             ->whereIn('status', $openStatuses)
-            ->whereNotNull('due_at')
-            ->where('due_at', '<', $now)
+            ->where(function ($query) use ($now): void {
+                $query->where(function ($inner) use ($now): void {
+                    $inner->whereNotNull('first_response_due_at')
+                        ->whereNull('first_responded_at')
+                        ->where('first_response_due_at', '<', $now);
+                })->orWhere(function ($inner) use ($now): void {
+                    $inner->whereNotNull('resolution_due_at')
+                        ->whereNull('resolved_at')
+                        ->where('resolution_due_at', '<', $now);
+                });
+            })
             ->count();
 
         $recentLeads = (clone $leadQuery)
@@ -136,9 +146,10 @@ final class CrmDashboardService
         $recentTickets = (clone $ticketQuery)
             ->orderByDesc('created_at')
             ->limit(8)
-            ->get(['id', 'subject', 'status', 'created_at'])
-            ->map(fn (SupportTicket $ticket): array => [
+            ->get(['id', 'ticket_number', 'subject', 'status', 'created_at'])
+            ->map(fn (PlatformSupportTicket $ticket): array => [
                 'id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
                 'subject' => $ticket->subject,
                 'status' => $ticket->status->value,
                 'created_at' => $ticket->created_at?->toIso8601String(),

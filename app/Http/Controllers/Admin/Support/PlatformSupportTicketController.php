@@ -6,11 +6,15 @@ namespace App\Http\Controllers\Admin\Support;
 
 use App\Domains\Crm\LeadService;
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Support\Enums\SupportTicketPriority;
 use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Domains\Support\SupportCategoryService;
 use App\Domains\Support\SupportTicketAccess;
 use App\Domains\Support\SupportTicketService;
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\Support\SupportTicket;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -25,8 +29,69 @@ class PlatformSupportTicketController extends Controller
     public function __construct(
         private readonly SupportTicketService $tickets,
         private readonly SupportTicketAccess $access,
+        private readonly SupportCategoryService $categories = new SupportCategoryService,
         private readonly LeadService $leads = new LeadService,
     ) {}
+
+    public function create(Request $request): Response
+    {
+        $actor = $this->assertInternal($request);
+        $this->access->assertInternalCanManage($actor);
+
+        $companyId = trim((string) $request->query('company_id', ''));
+        $crmLeadId = trim((string) $request->query('crm_lead', ''));
+
+        return Inertia::render('admin/support/tickets/create', [
+            'categories' => array_map(
+                static fn ($category): array => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                ],
+                $this->categories->activeCategories(),
+            ),
+            'priorities' => array_map(fn (SupportTicketPriority $p): string => $p->value, SupportTicketPriority::cases()),
+            'prefill' => [
+                'company_id' => $companyId !== '' ? $companyId : null,
+                'crm_lead_id' => $crmLeadId !== '' ? $crmLeadId : null,
+            ],
+            'urls' => [
+                'index' => route('admin.support.tickets.index'),
+                'store' => route('admin.support.tickets.store'),
+            ],
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $actor = $this->assertInternal($request);
+        $this->access->assertInternalCanManage($actor);
+
+        $validated = $request->validate([
+            'company_id' => ['required', 'uuid', 'exists:companies,id'],
+            'branch_id' => ['nullable', 'uuid', 'exists:branches,id'],
+            'category_id' => ['required', 'uuid', 'exists:support_categories,id'],
+            'subject' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string', 'max:10000'],
+            'priority' => ['nullable', Rule::enum(SupportTicketPriority::class)],
+            'requester_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $company = Company::query()->whereKey($validated['company_id'])->firstOrFail();
+        $branch = null;
+        if (! empty($validated['branch_id'])) {
+            $branch = Branch::query()->whereKey($validated['branch_id'])->firstOrFail();
+        }
+
+        try {
+            $ticket = $this->tickets->createInternalTicket($actor, $company, $branch, $validated);
+        } catch (SupportDomainException $e) {
+            throw ValidationException::withMessages(['subject' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('admin.support.tickets.show', $ticket)
+            ->with('success', 'Support ticket '.$ticket->ticket_number.' created on behalf of the customer.');
+    }
 
     public function index(Request $request): Response
     {

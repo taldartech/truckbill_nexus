@@ -302,7 +302,7 @@ export default function CrmDashboard({ metrics, urls }: Props) {
                                             primary: ticket.subject,
                                             secondary: ticket.created_at,
                                             status: ticket.status,
-                                            href: `/admin/crm/tickets/${ticket.id}`,
+                                            href: `/admin/support/tickets/${ticket.id}`,
                                             actionLabel: 'View ticket',
                                             icon: Headphones,
                                         }),

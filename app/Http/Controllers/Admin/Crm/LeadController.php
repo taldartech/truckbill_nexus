@@ -12,6 +12,7 @@ use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
+use App\Domains\Support\SupportCrmSummaryService;
 use App\Http\Controllers\Controller;
 use App\Models\City;
 use App\Models\Company;
@@ -38,6 +39,7 @@ class LeadController extends Controller
         private readonly LeadOnboardingService $onboarding = new LeadOnboardingService,
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
         private readonly CrmLeadWorkspacePresenter $workspace = new CrmLeadWorkspacePresenter,
+        private readonly SupportCrmSummaryService $supportSummary = new SupportCrmSummaryService,
     ) {}
 
     public function index(Request $request): Response
@@ -393,6 +395,13 @@ class LeadController extends Controller
         );
         $billingSummary = $this->workspace->paymentAndInvoiceSummary($companyIds, $lead);
         $primaryCompanyId = $lead->converted_company_id ?? ($companyIds[0] ?? null);
+        $supportSummary = $this->supportSummary->forCompanies($companyIds);
+        if ($primaryCompanyId !== null) {
+            $supportSummary['create_url'] = route('admin.support.tickets.create', [
+                'company_id' => $primaryCompanyId,
+                'crm_lead' => $lead->id,
+            ]);
+        }
 
         return Inertia::render('admin/crm/leads/show', [
             'lead' => [
@@ -467,6 +476,7 @@ class LeadController extends Controller
             'onboarding' => $this->onboardingSummary($lead, $canSendOnboarding),
             'owner_workspace' => $ownerWorkspace,
             'billing_summary' => $billingSummary,
+            'support_summary' => $supportSummary,
             'can_record_direct_payment' => $canRecordDirectPayment && $primaryCompanyId !== null,
             'urls' => [
                 'index' => route('admin.crm.leads.index'),

@@ -1147,6 +1147,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.support.tickets.index');
     Route::get('/admin/support/tickets/assigned', [PlatformSupportTicketController::class, 'assigned'])
         ->name('admin.support.tickets.assigned');
+    Route::get('/admin/support/tickets/create', [PlatformSupportTicketController::class, 'create'])
+        ->name('admin.support.tickets.create');
+    Route::post('/admin/support/tickets', [PlatformSupportTicketController::class, 'store'])
+        ->name('admin.support.tickets.store');
     Route::get('/admin/support/tickets/{ticket}', [PlatformSupportTicketController::class, 'show'])
         ->name('admin.support.tickets.show');
     Route::post('/admin/support/tickets/{ticket}/assign', [PlatformSupportTicketController::class, 'assign'])

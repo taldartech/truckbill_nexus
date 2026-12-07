@@ -64,6 +64,50 @@ final class SupportNotificationDispatcher
         });
     }
 
+    public function supportReply(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.support_reply', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'author_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    public function resolved(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.resolved', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'resolved_by_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    public function reopened(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.reopened', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'reopened_by_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    public function closed(SupportTicket $ticket, User $actor): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $actor): void {
+            $this->outbox->enqueue('support.ticket.closed', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'closed_by_user_id' => $actor->id,
+            ]);
+        });
+    }
+
     private function withCompanyTenant(SupportTicket $ticket, callable $callback): void
     {
         $previous = TenantContextHolder::get();

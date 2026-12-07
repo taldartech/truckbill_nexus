@@ -172,6 +172,22 @@ type Props = {
             show_url: string;
         }[];
     };
+    support_summary: {
+        open_ticket_count: number;
+        waiting_for_customer_count: number;
+        latest_activity_at: string | null;
+        recent_tickets: {
+            id: string;
+            ticket_number: string;
+            subject: string;
+            status: string;
+            company_id: string;
+            company_name: string | null;
+            last_activity_at: string | null;
+            show_url: string;
+        }[];
+        create_url: string | null;
+    };
     urls: {
         index: string;
         transition: string;
@@ -275,6 +291,7 @@ export default function CrmLeadShow({
     onboarding,
     owner_workspace,
     billing_summary,
+    support_summary,
     urls,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -844,6 +861,78 @@ export default function CrmLeadShow({
                                     </li>
                                 ))}
                             </ul>
+                        </FormSection>
+                    ) : null}
+
+                    {owner_workspace.has_workspace ? (
+                        <FormSection
+                            title="Support tickets"
+                            description="Open platform support activity for linked companies."
+                            columns={1}
+                            compact
+                        >
+                            <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
+                                <span>
+                                    Open tickets:{' '}
+                                    <strong>
+                                        {support_summary.open_ticket_count}
+                                    </strong>
+                                </span>
+                                <span>
+                                    Waiting for customer:{' '}
+                                    <strong>
+                                        {
+                                            support_summary.waiting_for_customer_count
+                                        }
+                                    </strong>
+                                </span>
+                                {support_summary.create_url ? (
+                                    <Button
+                                        asChild
+                                        size="sm"
+                                        className="h-8 text-xs"
+                                    >
+                                        <a href={support_summary.create_url}>
+                                            Create ticket on behalf
+                                        </a>
+                                    </Button>
+                                ) : null}
+                            </div>
+                            {support_summary.recent_tickets.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    No support tickets yet.
+                                </p>
+                            ) : (
+                                <ul className="space-y-2">
+                                    {support_summary.recent_tickets.map(
+                                        (ticket) => (
+                                            <li
+                                                key={ticket.id}
+                                                className="rounded-md border border-border px-2.5 py-2"
+                                            >
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span>
+                                                        {ticket.ticket_number} ·{' '}
+                                                        {ticket.subject}
+                                                    </span>
+                                                    <WorkspaceStatusBadge
+                                                        status={ticket.status}
+                                                    />
+                                                </div>
+                                                <p className="mt-0.5 text-muted-foreground">
+                                                    {ticket.company_name ?? '—'}
+                                                </p>
+                                                <a
+                                                    href={ticket.show_url}
+                                                    className="mt-1 inline-block text-[var(--brand-blue)] underline-offset-4 hover:underline"
+                                                >
+                                                    Open ticket
+                                                </a>
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            )}
                         </FormSection>
                     ) : null}
 

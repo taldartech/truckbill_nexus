@@ -27,9 +27,9 @@ class CrmDashboardController extends Controller
             'metrics' => $this->dashboard->metrics($actor),
             'urls' => [
                 'leads' => route('admin.crm.leads.index'),
-                'tickets' => route('admin.crm.tickets.index'),
+                'tickets' => route('admin.support.tickets.index'),
                 'create_lead' => route('admin.crm.leads.create'),
-                'create_ticket' => route('admin.crm.tickets.create'),
+                'create_ticket' => route('admin.support.tickets.create'),
             ],
         ]);
     }

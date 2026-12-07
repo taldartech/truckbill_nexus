@@ -210,6 +210,29 @@ test('expired subscription still allows raising a branch support ticket', functi
     expect(SupportTicket::query()->where('company_id', $company->id)->count())->toBe(1);
 });
 
+test('internal team can create a ticket on behalf of a customer with internal source', function (): void {
+    $ctx = platformSupportIsolatedCompany();
+    $manager = platformSupportInternalManager();
+
+    $ticket = app(SupportTicketService::class)->createInternalTicket(
+        $manager,
+        $ctx['company'],
+        $ctx['branch'],
+        [
+            'category_id' => platformSupportCategory()->id,
+            'subject' => 'Phone call follow-up',
+            'description' => 'Customer called about invoice numbering.',
+            'priority' => 'normal',
+            'requester_user_id' => $ctx['owner']->id,
+        ],
+    );
+
+    expect($ticket->source)->toBe(SupportTicketSource::Internal)
+        ->and($ticket->created_by_user_id)->toBe($manager->id)
+        ->and($ticket->requester_user_id)->toBe($ctx['owner']->id)
+        ->and($ticket->ticket_number)->toMatch('/^TB-SUP-\d{6}$/');
+});
+
 test('internal manager can assign and reopen a platform support ticket', function (): void {
     $ctx = platformSupportIsolatedCompany();
     $manager = platformSupportInternalManager();
