@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domains\Support;
 
+use App\Domains\Crm\CrmSupportTicketCategoryMapper;
+use App\Domains\Crm\CrmSupportTicketPresenter;
+use App\Domains\Crm\CrmSupportTicketStatusMapper;
+use App\Domains\Crm\Enums\SupportTicketStatus as CrmSupportTicketStatus;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Support\Enums\SupportMessageVisibility;
@@ -13,6 +17,7 @@ use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Domains\Support\Exceptions\SupportDomainException;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Crm\Lead;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket;
 use App\Models\Support\SupportTicketAssignmentEvent;
@@ -25,6 +30,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 
 final class SupportTicketService
 {
@@ -347,6 +353,202 @@ final class SupportTicketService
     {
         $this->access->assertInternalCanAssign($actor);
 
+        return $this->applyAssign($actor, $ticket, $assignee, $remark);
+    }
+
+    public function transition(
+        User $actor,
+        SupportTicket $ticket,
+        SupportTicketStatus $to,
+        string $remark = '',
+    ): SupportTicket {
+        $this->access->assertInternalCanManage($actor);
+
+        return $this->applyTransition($actor, $ticket, $to, $remark);
+    }
+
+    public function resolve(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Resolved, $remark);
+    }
+
+    public function close(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Closed, $remark);
+    }
+
+    public function reopen(User $actor, SupportTicket $ticket, string $remark): SupportTicket
+    {
+        return $this->transition($actor, $ticket, SupportTicketStatus::Reopened, $remark);
+    }
+
+    /**
+     * CRM compatibility write path — does not grant unrestricted platform Support permissions.
+     *
+     * @param  array{
+     *     subject: string,
+     *     description: string,
+     *     category: string,
+     *     priority?: string|SupportTicketPriority,
+     *     assigned_to_user_id?: int|null,
+     *     related_company_id?: string|null,
+     *     crm_lead_id?: string|null,
+     *     due_at?: string|null
+     * }  $attributes
+     */
+    public function createFromCrmCompat(User $actor, array $attributes): SupportTicket
+    {
+        if (! $actor->isInternal() || ! $actor->isActive()) {
+            throw new SupportDomainException('Only active Internal users may manage support tickets.');
+        }
+
+        $presenter = new CrmSupportTicketPresenter;
+        $priority = $presenter->mapPriorityToPlatform($attributes['priority'] ?? 'medium');
+        $categoryId = (new CrmSupportTicketCategoryMapper)->resolveCategoryId((string) $attributes['category']);
+        $companyId = isset($attributes['related_company_id']) ? (string) $attributes['related_company_id'] : null;
+        $leadId = isset($attributes['crm_lead_id']) ? (string) $attributes['crm_lead_id'] : null;
+
+        if ($companyId === '') {
+            $companyId = null;
+        }
+        if ($leadId === '') {
+            $leadId = null;
+        }
+
+        if ($companyId === null && $leadId === null) {
+            // General CRM tickets without tenant context remain on platform support without fabricated companies.
+        }
+
+        $company = $companyId !== null ? Company::query()->whereKey($companyId)->first() : null;
+        if ($companyId !== null && $company === null) {
+            throw new SupportDomainException('Related company is invalid.');
+        }
+
+        $lead = $leadId !== null ? Lead::query()->whereKey($leadId)->first() : null;
+        if ($leadId !== null && $lead === null) {
+            throw new SupportDomainException('CRM lead is invalid.');
+        }
+
+        $requesterId = $company?->owner_user_id ?? $actor->id;
+
+        return $this->withPlatformTenant(function () use ($actor, $attributes, $priority, $categoryId, $company, $lead, $requesterId): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $attributes, $priority, $categoryId, $company, $lead, $requesterId): SupportTicket {
+                $sla = $this->sla->dueDatesFor($priority);
+                $resolutionDue = isset($attributes['due_at']) ? Carbon::parse((string) $attributes['due_at']) : $sla['resolution_due_at'];
+
+                $ticket = SupportTicket::query()->create([
+                    'ticket_number' => $this->numbering->allocateNext(),
+                    'company_id' => $company?->id,
+                    'branch_id' => null,
+                    'crm_lead_id' => $lead?->id,
+                    'category_id' => $categoryId,
+                    'subject' => trim((string) $attributes['subject']),
+                    'description' => trim((string) $attributes['description']),
+                    'status' => SupportTicketStatus::Open,
+                    'priority' => $priority,
+                    'source' => SupportTicketSource::CrmCompat,
+                    'requester_user_id' => (int) $requesterId,
+                    'assigned_to_user_id' => $attributes['assigned_to_user_id'] ?? null,
+                    'created_by_user_id' => $actor->id,
+                    'sla_rule_id' => $sla['sla_rule_id'],
+                    'first_response_due_at' => $sla['first_response_due_at'],
+                    'resolution_due_at' => $resolutionDue,
+                ]);
+
+                SupportTicketMessage::query()->create([
+                    'ticket_id' => $ticket->id,
+                    'author_user_id' => $actor->id,
+                    'body' => $ticket->description,
+                    'visibility' => SupportMessageVisibility::Customer,
+                    'idempotency_key' => null,
+                ]);
+
+                if ($ticket->assigned_to_user_id !== null) {
+                    SupportTicketAssignmentEvent::query()->create([
+                        'ticket_id' => $ticket->id,
+                        'from_user_id' => null,
+                        'to_user_id' => $ticket->assigned_to_user_id,
+                        'assigned_by_user_id' => $actor->id,
+                        'remark' => 'Initial assignment from CRM ticket create',
+                    ]);
+                }
+
+                $this->auditWriter->write(
+                    AuditAction::Created,
+                    SupportTicket::class,
+                    $ticket->id,
+                    remark: 'Platform support ticket created via CRM compatibility route',
+                    before: null,
+                    after: ['id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'source' => SupportTicketSource::CrmCompat->value],
+                );
+
+                return $ticket->refresh();
+            });
+        });
+    }
+
+    public function transitionFromCrmCompat(
+        User $actor,
+        SupportTicket $ticket,
+        CrmSupportTicketStatus $to,
+        string $remark = '',
+    ): SupportTicket {
+        if (! $actor->isInternal() || ! $actor->isActive()) {
+            throw new SupportDomainException('Only active Internal users may manage support tickets.');
+        }
+
+        $mapper = new CrmSupportTicketStatusMapper;
+        $fromCrm = $mapper->toCrm($ticket->status);
+
+        if ($fromCrm === $to) {
+            return $ticket;
+        }
+
+        if (! in_array($to, $fromCrm->allowedTransitions(), true)) {
+            throw new SupportDomainException("Ticket status cannot move from {$fromCrm->value} to {$to->value}.");
+        }
+
+        if ($fromCrm === CrmSupportTicketStatus::Resolved && $to === CrmSupportTicketStatus::InProgress && trim($remark) === '') {
+            throw new SupportDomainException('A reason is required to reopen a resolved ticket.');
+        }
+
+        if ($to === CrmSupportTicketStatus::Closed && trim($remark) === '') {
+            throw new SupportDomainException('A remark is required to close a ticket.');
+        }
+
+        if ($fromCrm === CrmSupportTicketStatus::Resolved && $to === CrmSupportTicketStatus::InProgress) {
+            $this->applyTransition($actor, $ticket, SupportTicketStatus::Reopened, $remark);
+
+            return $this->applyTransition($actor, $ticket->fresh(), SupportTicketStatus::InProgress);
+        }
+
+        return $this->applyTransition($actor, $ticket, $mapper->toPlatform($to), $remark);
+    }
+
+    public function assignFromCrmCompat(User $actor, SupportTicket $ticket, User $assignee, string $remark): SupportTicket
+    {
+        if (! $actor->isInternal() || ! $actor->isActive()) {
+            throw new SupportDomainException('Only active Internal users may manage support tickets.');
+        }
+
+        if (! $assignee->isInternal() || ! $assignee->isActive()) {
+            throw new SupportDomainException('Assignee must be an active Internal user.');
+        }
+
+        if (trim($remark) === '') {
+            throw new SupportDomainException('A remark is required for ticket assignment.');
+        }
+
+        $crmStatus = (new CrmSupportTicketStatusMapper)->toCrm($ticket->status);
+        if ($crmStatus === CrmSupportTicketStatus::Closed) {
+            throw new SupportDomainException('Closed tickets cannot be reassigned.');
+        }
+
+        return $this->applyAssign($actor, $ticket, $assignee, $remark);
+    }
+
+    private function applyAssign(User $actor, SupportTicket $ticket, ?User $assignee, string $remark = ''): SupportTicket
+    {
         return $this->withPlatformTenant(function () use ($actor, $ticket, $assignee, $remark): SupportTicket {
             return $this->auditedTransaction->run(function () use ($actor, $ticket, $assignee, $remark): SupportTicket {
                 $from = $ticket->assigned_to_user_id;
@@ -372,14 +574,12 @@ final class SupportTicketService
         });
     }
 
-    public function transition(
+    private function applyTransition(
         User $actor,
         SupportTicket $ticket,
         SupportTicketStatus $to,
         string $remark = '',
     ): SupportTicket {
-        $this->access->assertInternalCanManage($actor);
-
         $from = $ticket->status;
         if ($from === $to) {
             return $ticket;
@@ -419,6 +619,16 @@ final class SupportTicketService
                     ]);
                 }
 
+                if ($to === SupportTicketStatus::Closed && trim($remark) !== '') {
+                    SupportTicketMessage::query()->create([
+                        'ticket_id' => $ticket->id,
+                        'author_user_id' => $actor->id,
+                        'body' => trim($remark),
+                        'visibility' => SupportMessageVisibility::Internal,
+                        'idempotency_key' => null,
+                    ]);
+                }
+
                 $this->auditWriter->write(
                     AuditAction::Updated,
                     SupportTicket::class,
@@ -439,21 +649,6 @@ final class SupportTicketService
                 return $fresh;
             });
         });
-    }
-
-    public function resolve(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
-    {
-        return $this->transition($actor, $ticket, SupportTicketStatus::Resolved, $remark);
-    }
-
-    public function close(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket
-    {
-        return $this->transition($actor, $ticket, SupportTicketStatus::Closed, $remark);
-    }
-
-    public function reopen(User $actor, SupportTicket $ticket, string $remark): SupportTicket
-    {
-        return $this->transition($actor, $ticket, SupportTicketStatus::Reopened, $remark);
     }
 
     public function escalate(User $actor, SupportTicket $ticket, string $remark = ''): SupportTicket

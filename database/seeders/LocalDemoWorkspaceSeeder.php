@@ -99,7 +99,6 @@ use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
 use App\Models\Crm\Lead;
-use App\Models\Crm\SupportTicket;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
 use App\Models\FleetStore;
@@ -1415,7 +1414,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $leads->transition($sa, $lead->fresh(), LeadStatus::Qualified, 'Demo qualified');
         }
 
-        $existingTicket = SupportTicket::query()
+        $existingTicket = PlatformSupportTicket::query()
             ->where('subject', 'Demo support: login help')
             ->first();
         if ($existingTicket === null) {

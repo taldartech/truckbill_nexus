@@ -55,6 +55,8 @@ class SupportTicket extends Model
         'resolved_at',
         'closed_at',
         'resolution_notes',
+        'consolidated_at',
+        'platform_ticket_id',
     ];
 
     /**

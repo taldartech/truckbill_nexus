@@ -12,15 +12,27 @@ use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\LeadConversionService;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\SupportTicketService;
-use App\Models\Crm\SupportTicket;
+use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Rbac\PermissionMasterService;
+use App\Domains\Rbac\RoleAssignmentService;
+use App\Domains\Support\CrmSupportTicketBackfillService;
+use App\Domains\Support\Enums\SupportTicketSource;
+use App\Domains\Support\Enums\SupportTicketStatus as PlatformSupportTicketStatus;
+use App\Models\Crm\SupportTicket as LegacyCrmSupportTicket;
 use App\Models\GstRate;
+use App\Models\Permission;
+use App\Models\Support\SupportTicket;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
+use Database\Seeders\RbacSeeder;
+use Database\Seeders\SupportCategorySeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     TenantContextHolder::clear();
+    (new SupportCategorySeeder)->run();
 });
 
 afterEach(function () {
@@ -60,11 +72,13 @@ test('support ticket can be created and transitioned with reopen reason', functi
     ])->assertRedirect();
 
     $ticket = SupportTicket::query()->where('subject', 'Cannot login')->firstOrFail();
-    expect($ticket->status)->toBe(SupportTicketStatus::Open);
+    expect($ticket->status)->toBe(PlatformSupportTicketStatus::Open)
+        ->and($ticket->source)->toBe(SupportTicketSource::CrmCompat)
+        ->and(LegacyCrmSupportTicket::query()->where('subject', 'Cannot login')->exists())->toBeFalse();
 
     app(SupportTicketService::class)->transition($sa, $ticket, SupportTicketStatus::InProgress);
     app(SupportTicketService::class)->transition($sa, $ticket->fresh(), SupportTicketStatus::Resolved, 'Fixed session');
-    expect($ticket->fresh()->status)->toBe(SupportTicketStatus::Resolved);
+    expect($ticket->fresh()->status)->toBe(PlatformSupportTicketStatus::Resolved);
 
     expect(fn () => app(SupportTicketService::class)->transition(
         $sa,
@@ -79,7 +93,7 @@ test('support ticket can be created and transitioned with reopen reason', functi
         'Customer reports recurrence',
     );
 
-    expect($ticket->fresh()->status)->toBe(SupportTicketStatus::InProgress);
+    expect($ticket->fresh()->status)->toBe(PlatformSupportTicketStatus::InProgress);
 });
 
 test('qualified lead converts to customer company without overwriting existing password', function () {
@@ -162,6 +176,7 @@ test('support ticket can be assigned via http and appears on dashboard metrics',
     ])->assertRedirect();
 
     $ticket = SupportTicket::query()->where('subject', 'Billing question')->firstOrFail();
+    expect($ticket->source)->toBe(SupportTicketSource::CrmCompat);
 
     $this->post(route('admin.crm.tickets.assign', $ticket), [
         'assigned_to_user_id' => $sa->id,
@@ -175,4 +190,67 @@ test('support ticket can be assigned via http and appears on dashboard metrics',
         ->assertInertia(fn ($page) => $page
             ->component('admin/crm/dashboard')
             ->where('metrics.tickets_open', fn ($value) => $value >= 1));
+});
+
+test('legacy crm support tickets backfill into platform support idempotently', function () {
+    $actor = User::factory()->superAdmin()->create();
+
+    $legacy = LegacyCrmSupportTicket::query()->create([
+        'subject' => 'Legacy CRM ticket',
+        'description' => 'Historical CRM row.',
+        'category' => 'billing',
+        'priority' => SupportTicketPriority::Medium->value,
+        'status' => SupportTicketStatus::OnHold->value,
+        'created_by_user_id' => $actor->id,
+        'assigned_to_user_id' => $actor->id,
+        'due_at' => now()->addDay(),
+    ]);
+
+    app(CrmSupportTicketBackfillService::class)->run();
+    app(CrmSupportTicketBackfillService::class)->run();
+
+    $platform = SupportTicket::query()->whereKey($legacy->id)->firstOrFail();
+    expect($platform->id)->toBe($legacy->id)
+        ->and($platform->crm_legacy_ticket_id)->toBe($legacy->id)
+        ->and($platform->status)->toBe(PlatformSupportTicketStatus::WaitingForCustomer)
+        ->and($legacy->fresh()->platform_ticket_id)->toBe($platform->id)
+        ->and(SupportTicket::query()->where('crm_legacy_ticket_id', $legacy->id)->count())->toBe(1);
+});
+
+test('crm dashboard hides support ticket metrics without internal support view permission', function () {
+    (new RbacSeeder)->run();
+    $sa = User::factory()->superAdmin()->create();
+    $internal = User::factory()->internal()->create([
+        'password' => Hash::make('crm-only-secret'),
+    ]);
+
+    $role = app(PermissionMasterService::class)->createRole($sa, [
+        'domain' => PermissionDomain::Internal->value,
+        'name' => 'CRM Only Metrics Test',
+        'slug' => 'internal.crm_metrics_test',
+        'description' => 'CRM without platform support view',
+    ]);
+    foreach ([PermissionCodes::INTERNAL_CRM_VIEW, PermissionCodes::INTERNAL_CRM_MANAGE] as $code) {
+        $permission = Permission::query()->where('code', $code)->firstOrFail();
+        app(PermissionMasterService::class)->assignPermissionToRole($sa, $role, $permission, 'Grant '.$code);
+    }
+    app(RoleAssignmentService::class)->assignInternalRole($sa, $internal, $role, 'Assign CRM-only role');
+
+    $ticketService = app(App\Domains\Support\SupportTicketService::class);
+    $ticketService->createFromCrmCompat($internal, [
+        'subject' => 'Hidden from CRM metrics',
+        'description' => 'Created without support view permission.',
+        'category' => 'system',
+        'priority' => SupportTicketPriority::Low->value,
+        'assigned_to_user_id' => $internal->id,
+    ]);
+
+    crmSupportLogin($internal, 'crm-only-secret');
+
+    $this->get(route('admin.crm.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/crm/dashboard')
+            ->where('metrics.tickets_open', 0)
+            ->where('metrics.recent_tickets', []));
 });

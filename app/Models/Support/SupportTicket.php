@@ -9,6 +9,7 @@ use App\Domains\Support\Enums\SupportTicketSource;
 use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Crm\Lead;
 use App\Models\User;
 use Database\Factories\Support\SupportTicketFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -23,8 +24,10 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $ticket_number
- * @property string $company_id
+ * @property string|null $company_id
  * @property string|null $branch_id
+ * @property string|null $crm_lead_id
+ * @property string|null $crm_legacy_ticket_id
  * @property string $category_id
  * @property string $subject
  * @property string $description
@@ -54,6 +57,8 @@ class SupportTicket extends Model
         'ticket_number',
         'company_id',
         'branch_id',
+        'crm_lead_id',
+        'crm_legacy_ticket_id',
         'category_id',
         'subject',
         'description',
@@ -101,6 +106,14 @@ class SupportTicket extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @return BelongsTo<Lead, $this>
+     */
+    public function crmLead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class, 'crm_lead_id');
     }
 
     /**

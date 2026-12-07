@@ -110,6 +110,10 @@ final class SupportNotificationDispatcher
 
     private function withCompanyTenant(SupportTicket $ticket, callable $callback): void
     {
+        if ($ticket->company_id === null || $ticket->company_id === '') {
+            return;
+        }
+
         $previous = TenantContextHolder::get();
         TenantContextHolder::set(new TenantContext(
             companyId: $ticket->company_id,

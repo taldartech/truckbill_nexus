@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers\Admin\Crm;
 
+use App\Domains\Crm\CrmSupportTicketPresenter;
+use App\Domains\Crm\CrmSupportTicketStatusMapper;
 use App\Domains\Crm\Enums\SupportTicketPriority;
 use App\Domains\Crm\Enums\SupportTicketStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\SupportTicketService;
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Support\Enums\SupportTicketSource;
+use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Domains\Support\SupportTicketAccess;
 use App\Http\Controllers\Controller;
-use App\Models\Crm\SupportTicket;
-use App\Models\Crm\SupportTicketActivity;
+use App\Models\Support\SupportTicket;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,19 +30,27 @@ class SupportTicketController extends Controller
     public function __construct(
         private readonly SupportTicketService $tickets = new SupportTicketService,
         private readonly LeadService $leads = new LeadService,
+        private readonly CrmSupportTicketPresenter $presenter = new CrmSupportTicketPresenter,
+        private readonly SupportTicketAccess $supportAccess = new SupportTicketAccess,
+        private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
     public function index(Request $request): Response
     {
-        $this->assertInternal($request);
+        $actor = $this->assertInternal($request);
+        $this->assertCanViewSupportTickets($actor);
 
         $status = trim((string) $request->query('status', 'all'));
         $query = SupportTicket::query()
+            ->where('source', SupportTicketSource::CrmCompat->value)
             ->with(['assignee:id,name,email'])
             ->orderByDesc('created_at');
 
         if ($status !== '' && $status !== 'all') {
-            $query->where('status', $status);
+            $platformStatus = (new CrmSupportTicketStatusMapper)->toPlatform(
+                SupportTicketStatus::from($status),
+            );
+            $query->where('status', $platformStatus->value);
         }
 
         $tickets = $query->paginate(25)->withQueryString();
@@ -45,19 +59,7 @@ class SupportTicketController extends Controller
             'filters' => ['status' => $status === '' ? 'all' : $status],
             'statuses' => array_map(fn (SupportTicketStatus $s): string => $s->value, SupportTicketStatus::cases()),
             'tickets' => [
-                'data' => $tickets->getCollection()->map(fn (SupportTicket $ticket): array => [
-                    'id' => $ticket->id,
-                    'subject' => $ticket->subject,
-                    'category' => $ticket->category,
-                    'priority' => $ticket->priority->value,
-                    'status' => $ticket->status->value,
-                    'assignee' => $ticket->assignee?->email,
-                    'due_at' => $ticket->due_at?->toIso8601String(),
-                    'is_overdue' => $ticket->due_at !== null
-                        && $ticket->due_at->isPast()
-                        && ! in_array($ticket->status, [SupportTicketStatus::Resolved, SupportTicketStatus::Closed], true),
-                    'show_url' => route('admin.crm.tickets.show', $ticket),
-                ])->values()->all(),
+                'data' => $tickets->getCollection()->map(fn (SupportTicket $ticket): array => $this->presenter->listRow($ticket))->values()->all(),
                 'meta' => [
                     'current_page' => $tickets->currentPage(),
                     'last_page' => $tickets->lastPage(),
@@ -73,7 +75,8 @@ class SupportTicketController extends Controller
 
     public function create(Request $request): Response
     {
-        $this->assertInternal($request);
+        $actor = $this->assertInternal($request);
+        $this->assertCanMutateSupportTickets($actor);
 
         return Inertia::render('admin/crm/tickets/create', [
             'priorities' => array_map(fn (SupportTicketPriority $p): string => $p->value, SupportTicketPriority::cases()),
@@ -90,6 +93,7 @@ class SupportTicketController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $actor = $this->assertInternal($request);
+        $this->assertCanMutateSupportTickets($actor);
 
         $validated = $request->validate([
             'subject' => ['required', 'string', 'max:255'],
@@ -98,6 +102,8 @@ class SupportTicketController extends Controller
             'priority' => ['required', Rule::enum(SupportTicketPriority::class)],
             'due_at' => ['nullable', 'date'],
             'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'related_company_id' => ['nullable', 'uuid', 'exists:companies,id'],
+            'crm_lead_id' => ['nullable', 'uuid', 'exists:crm_leads,id'],
         ]);
 
         try {
@@ -113,36 +119,19 @@ class SupportTicketController extends Controller
 
     public function show(Request $request, SupportTicket $ticket): Response
     {
-        $this->assertInternal($request);
-        $ticket->load(['assignee:id,name,email', 'activities' => fn ($q) => $q->orderByDesc('created_at')->limit(50)]);
+        $actor = $this->assertInternal($request);
+        $this->assertCanViewSupportTicket($actor, $ticket);
+
+        $ticket->load(['assignee:id,name,email']);
 
         return Inertia::render('admin/crm/tickets/show', [
-            'ticket' => [
-                'id' => $ticket->id,
-                'subject' => $ticket->subject,
-                'description' => $ticket->description,
-                'category' => $ticket->category,
-                'priority' => $ticket->priority->value,
-                'status' => $ticket->status->value,
-                'assignee' => $ticket->assignee?->email,
-                'due_at' => $ticket->due_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
-                'allowed_transitions' => array_map(
-                    fn (SupportTicketStatus $s): string => $s->value,
-                    $ticket->status->allowedTransitions(),
-                ),
-                'can_assign' => $ticket->status !== SupportTicketStatus::Closed,
-            ],
+            'ticket' => $this->presenter->detail($ticket),
             'assignable_users' => $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
             ])->values()->all(),
-            'activities' => $ticket->activities->map(fn (SupportTicketActivity $activity): array => [
-                'id' => $activity->id,
-                'activity_type' => $activity->activity_type,
-                'body' => $activity->body,
-                'created_at' => $activity->created_at?->toIso8601String(),
-            ])->values()->all(),
+            'activities' => $this->presenter->activities($ticket),
             'urls' => [
                 'index' => route('admin.crm.tickets.index'),
                 'dashboard' => route('admin.crm.dashboard'),
@@ -155,6 +144,7 @@ class SupportTicketController extends Controller
     public function transition(Request $request, SupportTicket $ticket): RedirectResponse
     {
         $actor = $this->assertInternal($request);
+        $this->assertCanMutateSupportTicket($actor, $ticket);
 
         $validated = $request->validate([
             'status' => ['required', Rule::enum(SupportTicketStatus::class)],
@@ -180,6 +170,7 @@ class SupportTicketController extends Controller
     public function assign(Request $request, SupportTicket $ticket): RedirectResponse
     {
         $actor = $this->assertInternal($request);
+        $this->assertCanMutateSupportTicket($actor, $ticket);
 
         $validated = $request->validate([
             'assigned_to_user_id' => ['required', 'integer', 'exists:users,id'],
@@ -210,5 +201,59 @@ class SupportTicketController extends Controller
         }
 
         return $actor;
+    }
+
+    private function assertCanViewSupportTickets(User $actor): void
+    {
+        if ($actor->isSuperAdmin()) {
+            return;
+        }
+
+        if ($this->internalAuth->allowsAny($actor, [
+            PermissionCodes::INTERNAL_CRM_VIEW,
+            PermissionCodes::INTERNAL_CRM_CREATE,
+            PermissionCodes::INTERNAL_CRM_EDIT,
+            PermissionCodes::INTERNAL_CRM_MANAGE,
+        ])) {
+            return;
+        }
+
+        abort(403, 'CRM permission required.');
+    }
+
+    private function assertCanMutateSupportTickets(User $actor): void
+    {
+        if ($actor->isSuperAdmin()) {
+            return;
+        }
+
+        if ($this->internalAuth->allowsAny($actor, [
+            PermissionCodes::INTERNAL_CRM_CREATE,
+            PermissionCodes::INTERNAL_CRM_EDIT,
+            PermissionCodes::INTERNAL_CRM_MANAGE,
+        ])) {
+            return;
+        }
+
+        abort(403, 'CRM ticket mutation permission required.');
+    }
+
+    private function assertCanViewSupportTicket(User $actor, SupportTicket $ticket): void
+    {
+        $this->assertCanViewSupportTickets($actor);
+
+        if ($ticket->company_id !== null && $ticket->company !== null) {
+            try {
+                $this->supportAccess->assertInternalCanView($actor);
+            } catch (SupportDomainException) {
+                // CRM routes remain available without full platform Support visibility.
+            }
+        }
+    }
+
+    private function assertCanMutateSupportTicket(User $actor, SupportTicket $ticket): void
+    {
+        $this->assertCanMutateSupportTickets($actor);
+        $this->assertCanViewSupportTicket($actor, $ticket);
     }
 }

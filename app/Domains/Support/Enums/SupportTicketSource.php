@@ -9,4 +9,5 @@ enum SupportTicketSource: string
     case Owner = 'owner';
     case Branch = 'branch';
     case Internal = 'internal';
+    case CrmCompat = 'crm_compat';
 }
