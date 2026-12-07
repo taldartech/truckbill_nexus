@@ -14,7 +14,6 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\Enquiry;
 use App\Models\EnquiryQuotation;
-use App\Models\Invitation;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
@@ -882,25 +881,6 @@ final class OperationalNotificationBridge
     // -------------------------------------------------------------------------
     // Administration & Security Events
     // -------------------------------------------------------------------------
-
-    public function userInvited(Company $company, Invitation $invitation, User $actor): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: null,
-            actor: $actor,
-            requiredPermissions: [],
-            eventCode: 'admin.user.invited',
-            category: 'administration',
-            title: sprintf('Invitation sent to %s', $invitation->email),
-            bodyForViewer: fn (): string => sprintf('%s invited %s to %s.', $actor->name, $invitation->email, $company->name),
-            routeName: 'owner.users.all',
-            routeParams: [],
-            dedupeKey: 'admin.user.invited:'.$invitation->id,
-            sourceType: 'invitation',
-            sourceId: $invitation->id,
-        );
-    }
 
     public function membershipChanged(Company $company, User $target, string $summary, ?User $actor = null): void
     {

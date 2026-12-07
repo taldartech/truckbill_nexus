@@ -441,6 +441,8 @@ test('LEG-BRO-00250 owner provisions user with company branch and customer role'
     $response = $this->post(route('owner.users.store.global'), [
         'name' => 'Provisioned Branch Operator',
         'email' => 'provisioned.op@example.com',
+        'password' => 'Provisioned123!',
+        'password_confirmation' => 'Provisioned123!',
         'companies' => [
             [
                 'company_id' => $company->id,
@@ -455,9 +457,12 @@ test('LEG-BRO-00250 owner provisions user with company branch and customer role'
     ]);
 
     $response->assertRedirect(route('owner.users.all', ['company' => $company->id]));
-    $this->assertDatabaseHas('invitations', [
+    $created = User::query()->where('email', 'provisioned.op@example.com')->firstOrFail();
+    expect($created->isCustomer())->toBeTrue()
+        ->and(Hash::check('Provisioned123!', (string) $created->password))->toBeTrue();
+    $this->assertDatabaseHas('company_memberships', [
         'company_id' => $company->id,
-        'email' => 'provisioned.op@example.com',
+        'user_id' => $created->id,
     ]);
 });
 

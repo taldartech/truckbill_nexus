@@ -66,6 +66,62 @@ final class IdentityLifecycleService
         });
     }
 
+    /**
+     * Update an identity's display name and optionally reset its password with audit and session revocation.
+     */
+    public function updateProfile(User $user, string $name, string $remark, ?string $password = null): User
+    {
+        if (trim($remark) === '') {
+            throw new InvalidArgumentException('A remark is required.');
+        }
+
+        $normalized = trim($name);
+        if ($normalized === '') {
+            throw new InvalidArgumentException('Name is required.');
+        }
+
+        $passwordChanged = $password !== null && $password !== '';
+
+        $updated = $this->withPlatformTenant(function () use ($user, $normalized, $password, $passwordChanged, $remark): User {
+            return $this->auditedTransaction->run(function () use ($user, $normalized, $password, $passwordChanged, $remark): User {
+                $before = $this->auditableSnapshot($user);
+
+                $attributes = ['name' => $normalized];
+                if ($passwordChanged) {
+                    $attributes['password'] = $password;
+                }
+
+                $user->forceFill($attributes)->save();
+                $fresh = $user->refresh();
+
+                $after = $this->auditableSnapshot($fresh);
+                if ($passwordChanged) {
+                    $after['password_changed'] = true;
+                }
+
+                $this->auditWriter->write(
+                    AuditAction::Updated,
+                    User::class,
+                    $fresh->id,
+                    remark: $remark,
+                    before: $before,
+                    after: $after,
+                );
+
+                return $fresh;
+            });
+        });
+
+        if ($passwordChanged) {
+            $this->webSessions->revokeAllSessionsForSecurityEvent(
+                $updated,
+                'Password updated by administrator; all web sessions revoked',
+            );
+        }
+
+        return $updated;
+    }
+
     public function deactivate(User $user, string $remark): User
     {
         if ($user->isDeactivated()) {

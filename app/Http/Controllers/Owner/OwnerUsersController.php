@@ -6,8 +6,6 @@ use App\Domains\Communications\CommunicationEventDispatcher;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Exceptions\CompanyDomainException;
-use App\Domains\Invitation\Exceptions\InvitationException;
-use App\Domains\Invitation\InvitationService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\Exceptions\RbacDomainException;
@@ -19,7 +17,6 @@ use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
-use App\Models\Invitation;
 use App\Models\Role;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +26,7 @@ use Inertia\Response;
 use InvalidArgumentException;
 
 /**
- * Owner users, memberships, invitations, and branch role assignment UI.
+ * Owner users, memberships, and branch role assignment UI.
  */
 class OwnerUsersController extends Controller
 {
@@ -38,7 +35,6 @@ class OwnerUsersController extends Controller
     public function __construct(
         private readonly CompanyAccessService $access,
         private readonly CompanyWorkspaceService $workspace,
-        private readonly InvitationService $invitations,
         private readonly RoleAssignmentService $roles,
     ) {}
 
@@ -156,55 +152,6 @@ class OwnerUsersController extends Controller
         ]);
     }
 
-    public function invite(Request $request, Company $company): RedirectResponse
-    {
-        return $this->storeInvitation($request, $company, null);
-    }
-
-    public function inviteForBranch(Request $request): RedirectResponse
-    {
-        $company = $this->routeCompany($request);
-        $branch = $request->route('branch');
-        if (! $branch instanceof Branch) {
-            abort(404);
-        }
-
-        if ($branch->company_id !== $company->id) {
-            abort(404);
-        }
-
-        return $this->storeInvitation($request, $company, $branch);
-    }
-
-    public function revokeInvitation(Request $request): RedirectResponse
-    {
-        $company = $this->routeCompany($request);
-        $invitation = $request->route('invitation');
-        if (! $invitation instanceof Invitation) {
-            abort(404);
-        }
-
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-
-        if ($invitation->company_id !== $company->id) {
-            abort(404);
-        }
-
-        $validated = $request->validate([
-            'remark' => ['required', 'string', 'max:1000'],
-        ]);
-
-        try {
-            $this->invitations->revoke($user, $invitation, $validated['remark']);
-        } catch (InvitationException|InvalidArgumentException $e) {
-            throw ValidationException::withMessages(['remark' => $e->getMessage()]);
-        }
-
-        return redirect()
-            ->route('owner.users.all', ['company' => $company->id])
-            ->with('success', 'Invitation revoked.');
-    }
-
     public function deactivateMembership(Request $request): RedirectResponse
     {
         $company = $this->routeCompany($request);
@@ -319,25 +266,6 @@ class OwnerUsersController extends Controller
         }
 
         return $this->redirectAfterMembershipChange($company, $membership, 'Branch role assigned.');
-    }
-
-    private function storeInvitation(Request $request, Company $company, ?Branch $branch): RedirectResponse
-    {
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-
-        $validated = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
-        ]);
-
-        try {
-            $this->invitations->create($user, $company, $validated['email'], $branch);
-        } catch (InvitationException $e) {
-            throw ValidationException::withMessages(['email' => $e->getMessage()]);
-        }
-
-        return redirect()
-            ->route('owner.users.all', ['company' => $company->id])
-            ->with('success', 'Invitation created.');
     }
 
     public function revokeRole(Request $request): RedirectResponse

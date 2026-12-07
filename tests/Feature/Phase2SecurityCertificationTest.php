@@ -121,13 +121,7 @@ test('owner cannot mutate or audit another company via owner panel routes', func
 
     $this->get(route('owner.companies.settings', ['company' => $companyA]))->assertOk();
 
-    $this->post(route('owner.users.invite'), [
-        'email' => 'cross.invite@example.com',
-    ])->assertRedirect(route('owner.users.all', ['company' => $companyA->id]));
-
-    $this->post(route('owner.users.invite-for-branch', ['branch' => $branchB]), [
-        'email' => 'cross.branch.invite@example.com',
-    ])->assertNotFound();
+    $this->get(route('owner.users.show', ['membership' => $membershipB]))->assertNotFound();
 
     $this->get(route('owner.audit'))
         ->assertRedirect(route('owner.audit.all', ['company' => $companyA->id]));
@@ -158,8 +152,11 @@ test('owner panel rejects client-supplied tenant identifiers on management route
         'company_id' => $company->id,
     ])->assertForbidden();
 
-    $this->post(route('owner.users.invite'), [
+    $this->post(route('owner.users.store.global'), [
+        'name' => 'Tenant Key',
         'email' => 'tenant.key@example.com',
+        'password' => 'SecretPass123!',
+        'password_confirmation' => 'SecretPass123!',
         'branch_id' => '00000000-0000-0000-0000-000000000001',
     ])->assertForbidden();
 
@@ -337,6 +334,7 @@ test('internal context cannot download customer files even with matching company
 });
 
 test('deactivated company blocks branch panel and owner write routes while audit remains readable', function () {
+    (new RbacSeeder)->run();
     ['ownerA' => $owner, 'companyA' => $company, 'branchA' => $branch] = certTwoOwnedCompanies();
     $sa = User::factory()->superAdmin()->create();
     certWorkspace()->deactivateCompany($sa, $company, 'Cert deactivate');
@@ -355,9 +353,31 @@ test('deactivated company blocks branch panel and owner write routes while audit
         'remark' => 'Write while deactivated',
     ])->assertForbidden();
 
-    $this->post(route('owner.users.invite'), [
-        'email' => 'deactivated.invite@example.com',
+    $this->post(route('owner.branches.store'), [
+        'name' => 'Blocked Branch',
     ])->assertForbidden();
+
+    $this->from(route('owner.users.create.global'))
+        ->post(route('owner.users.store.global'), [
+            'name' => 'Deactivated User',
+            'email' => 'deactivated.invite@example.com',
+            'password' => 'SecretPass123!',
+            'password_confirmation' => 'SecretPass123!',
+            'companies' => [
+                [
+                    'company_id' => $company->id,
+                    'assignments' => [
+                        [
+                            'branch_id' => $branch->id,
+                            'role_id' => Role::query()->where('slug', 'customer.viewer')->value('id'),
+                        ],
+                    ],
+                ],
+            ],
+        ])
+        ->assertSessionHasErrors('email');
+
+    expect(User::query()->where('email', 'deactivated.invite@example.com')->exists())->toBeFalse();
 
     $this->post(route('workspace.context.branch', [
         'company' => $company,
@@ -401,8 +421,11 @@ test('member cannot escalate to owner panel or assign customer roles', function 
         $this->get($url)->assertForbidden();
     }
 
-    $this->post(route('owner.users.invite'), [
+    $this->post(route('owner.users.store.global'), [
+        'name' => 'Escalation User',
         'email' => 'escalation@example.com',
+        'password' => 'SecretPass123!',
+        'password_confirmation' => 'SecretPass123!',
     ])->assertForbidden();
 
     $role = Role::query()

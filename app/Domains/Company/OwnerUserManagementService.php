@@ -8,7 +8,6 @@ use App\Domains\Auth\WebSessionService;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Identity\IdentityLifecycleService;
-use App\Models\Branch;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
 use App\Models\Company;
@@ -85,12 +84,6 @@ final class OwnerUserManagementService
                 ->get();
 
             $snapshot = $this->provisioning->seatCapacitySnapshot($company);
-            $firstBranchId = Branch::query()
-                ->where('company_id', $company->id)
-                ->whereNull('deactivated_at')
-                ->whereNull('deleted_at')
-                ->orderBy('name')
-                ->value('id');
 
             return [
                 'membership_id' => $membership->id,
@@ -124,12 +117,6 @@ final class OwnerUserManagementService
                         'company' => $company,
                         'membership' => $membership,
                     ]),
-                    'invite_branch' => $firstBranchId !== null
-                        ? route('owner.companies.users.invite-for-branch', [
-                            'company' => $company,
-                            'branch' => $firstBranchId,
-                        ])
-                        : null,
                 ],
             ];
         })->values()->all();
@@ -191,22 +178,15 @@ final class OwnerUserManagementService
         ];
     }
 
-    public function updateProfile(User $owner, User $target, ?string $name, string $remark): User
+    public function updateProfile(User $owner, User $target, ?string $name, string $remark, ?string $password = null): User
     {
         $this->assertOwnerCanManageUser($owner, $target);
 
-        if (trim($remark) === '') {
-            throw new InvalidArgumentException('A remark is required.');
+        if ($password !== null && $password !== '') {
+            $this->assertCanOwnerMutateGlobalAccount($owner, $target);
         }
 
-        $normalized = is_string($name) ? trim($name) : '';
-        if ($normalized === '') {
-            throw new InvalidArgumentException('Name is required.');
-        }
-
-        $target->forceFill(['name' => $normalized])->save();
-
-        return $target->refresh();
+        return $this->identities->updateProfile($target, (string) $name, $remark, $password);
     }
 
     public function deactivateAccount(User $owner, User $target, string $remark): User
