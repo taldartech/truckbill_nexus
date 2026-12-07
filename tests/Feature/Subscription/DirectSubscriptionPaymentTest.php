@@ -18,7 +18,10 @@ use App\Models\GstRate;
 use App\Models\PlatformBillingProfile;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
+use App\Models\SubscriptionPricingPolicy;
+use App\Models\SubscriptionPromoCode;
 use App\Models\SubscriptionTaxSetting;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -263,6 +266,98 @@ test('direct payment records authoritative payable without remarks and applies g
         ->and($result['receipt']->remark)->toBeNull()
         ->and(bccomp((string) $result['receipt']->amount_received, (string) $quote['total_payable'], 2))->toBe(0)
         ->and(bccomp((string) $result['receipt']->allocated_amount, (string) $quote['total_payable'], 2))->toBe(0);
+});
+
+test('direct payment coupon and configured gst produce authoritative payable matching subscription invoice', function () {
+    ['admin' => $admin, 'company' => $company, 'plan' => $plan, 'profile' => $profile] = directPaySetup();
+
+    $policy = SubscriptionPricingPolicy::current()
+        ?? SubscriptionPricingPolicy::query()->create([
+            'id' => (string) Str::uuid(),
+            'code' => 'default',
+            'promo_codes_enabled' => true,
+            'bundle_discount_enabled' => false,
+            'period_discount_enabled' => false,
+            'renewal_discount_enabled' => false,
+            'mid_term_discount_enabled' => false,
+            'proration_enabled' => true,
+            'monetary_cap_enabled' => false,
+            'monetary_cap_percent' => '0.00',
+            'stacking_mode' => SubscriptionPricingPolicy::STACKING_HIGHEST_ONLY,
+            'quote_expiry_minutes' => 60,
+        ]);
+    $policy->forceFill([
+        'promo_codes_enabled' => true,
+        'bundle_discount_enabled' => false,
+        'period_discount_enabled' => false,
+        'renewal_discount_enabled' => false,
+        'mid_term_discount_enabled' => false,
+        'monetary_cap_enabled' => false,
+    ])->save();
+
+    // Illustrative: ₹5,000 list − ₹500 coupon = ₹4,500 taxable @ configured 18% GST ⇒ ₹5,310 payable.
+    $plan->forceFill(['annual_price' => '5000.00'])->save();
+
+    SubscriptionPromoCode::query()->create([
+        'id' => (string) Str::uuid(),
+        'code' => 'DP500OFF',
+        'discount_type' => SubscriptionPromoCode::TYPE_FIXED,
+        'discount_value' => '500.00',
+        'extra_months' => 0,
+        'applicable_modules' => ['broker'],
+        'starts_on' => '2025-01-01',
+        'ends_on' => null,
+        'max_uses' => null,
+        'uses_count' => 0,
+        'is_active' => true,
+        'created_by_user_id' => $admin->id,
+    ]);
+
+    $quote = app(SubscriptionPurchaseService::class)->quote($company, [
+        'plan_ids' => [$plan->id],
+        'addon_ids' => [],
+        'tenure' => 'yearly',
+        'promo_code' => 'DP500OFF',
+        'skip_quote_persist' => true,
+    ]);
+
+    expect($quote['billing_profile_configured'])->toBeTrue()
+        ->and((string) $quote['subtotal_amount'])->toBe('5000.00')
+        ->and((string) $quote['taxable_amount'])->toBe('4500.00')
+        ->and((string) $quote['gst']['total_tax_amount'])->toBe('810.00')
+        ->and((string) $quote['total_payable'])->toBe('5310.00');
+
+    $result = app(DirectSubscriptionPaymentService::class)->record(
+        actor: $admin,
+        company: $company,
+        quoteInput: [
+            'plan_ids' => [$plan->id],
+            'addon_ids' => [],
+            'tenure' => 'yearly',
+            'promo_code' => 'DP500OFF',
+        ],
+        paymentInput: [
+            'payment_mode' => 'neft',
+            'platform_billing_profile_id' => $profile->id,
+            'payment_date' => '2026-12-07',
+            'transaction_reference' => 'UTRCOUPONGST001',
+            'remark' => null,
+            'activate_immediately' => true,
+            'confirm_funds_received' => true,
+        ],
+    );
+
+    expect($result['activated'])->toBeTrue()
+        ->and((string) $result['receipt']->amount_received)->toBe('5310.00');
+
+    $invoice = SubscriptionInvoice::query()
+        ->where('company_id', $company->id)
+        ->orderByDesc('created_at')
+        ->first();
+    expect($invoice)->not->toBeNull()
+        ->and((string) $invoice->taxable_amount)->toBe('4500.00')
+        ->and((string) $invoice->total_tax_amount)->toBe('810.00')
+        ->and((string) $invoice->amount)->toBe('5310.00');
 });
 
 test('direct payment quote endpoint accepts promo_code and create page omits amount received', function () {
