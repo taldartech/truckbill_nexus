@@ -179,6 +179,8 @@ class PlatformSupportTicketController extends Controller
         $actor = $this->assertInternal($request);
         $this->access->assertInternalCanView($actor);
 
+        $this->tickets->markInternalRead($ticket);
+
         $ticket->load(['company:id,name', 'branch:id,name', 'assignee:id,name,email', 'category:id,name']);
 
         $messages = $ticket->messages()->with('author:id,name,email')->orderBy('created_at')->get();

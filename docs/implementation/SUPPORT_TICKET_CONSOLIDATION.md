@@ -15,6 +15,12 @@ Legacy CRM surfaces (`admin.crm.tickets.*`, `App\Domains\Crm\SupportTicketServic
 
 Historical rows in `crm_support_tickets` are backfilled idempotently; legacy tables are **not** dropped.
 
+## Lifecycle integrity (CI #212 Parts H–J)
+
+- **Concurrency:** ticket mutations lock the `support_tickets` row (`lockForUpdate`), re-read status, then apply changes; outbox notifications dispatch via `DB::afterCommit`.
+- **Unread (per side):** `customer_unread_since` bumps on customer-visible support replies; `internal_unread_since` bumps on customer replies. Customer show routes clear `customer_unread_since`; internal show clears `internal_unread_since` — reading one side does not clear the other.
+- **Resolution history:** `support_ticket_resolution_events` retains each resolve/reopen cycle; reopen clears current ticket resolution fields without deleting events.
+
 ## Schema
 
 ### `support_tickets` extensions

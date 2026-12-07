@@ -44,6 +44,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $resolved_at
  * @property Carbon|null $closed_at
  * @property Carbon|null $escalated_at
+ * @property Carbon|null $last_activity_at
+ * @property Carbon|null $last_customer_reply_at
+ * @property Carbon|null $last_support_reply_at
+ * @property Carbon|null $internal_last_activity_at
+ * @property Carbon|null $customer_unread_since
+ * @property Carbon|null $internal_unread_since
+ * @property string|null $resolution_summary
+ * @property int|null $resolved_by_user_id
  */
 class SupportTicket extends Model
 {
@@ -75,6 +83,14 @@ class SupportTicket extends Model
         'resolved_at',
         'closed_at',
         'escalated_at',
+        'last_activity_at',
+        'last_customer_reply_at',
+        'last_support_reply_at',
+        'internal_last_activity_at',
+        'customer_unread_since',
+        'internal_unread_since',
+        'resolution_summary',
+        'resolved_by_user_id',
     ];
 
     /**
@@ -92,6 +108,12 @@ class SupportTicket extends Model
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
             'escalated_at' => 'datetime',
+            'last_activity_at' => 'datetime',
+            'last_customer_reply_at' => 'datetime',
+            'last_support_reply_at' => 'datetime',
+            'internal_last_activity_at' => 'datetime',
+            'customer_unread_since' => 'datetime',
+            'internal_unread_since' => 'datetime',
         ];
     }
 
@@ -194,5 +216,21 @@ class SupportTicket extends Model
     public function feedback(): HasOne
     {
         return $this->hasOne(SupportTicketFeedback::class, 'ticket_id');
+    }
+
+    /**
+     * @return HasMany<SupportTicketResolutionEvent, $this>
+     */
+    public function resolutionEvents(): HasMany
+    {
+        return $this->hasMany(SupportTicketResolutionEvent::class, 'ticket_id')->orderBy('resolved_at');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function resolvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resolved_by_user_id');
     }
 }

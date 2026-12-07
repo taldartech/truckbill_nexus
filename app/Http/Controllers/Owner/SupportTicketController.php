@@ -164,6 +164,8 @@ class SupportTicketController extends Controller
             abort(403, $e->getMessage());
         }
 
+        $this->tickets->markCustomerRead($ticket);
+
         $messages = $this->ticketAccess
             ->customerVisibleMessagesQuery($ticket, false)
             ->with('author:id,name,email')

@@ -7,6 +7,7 @@ namespace App\Domains\Support;
 use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Models\Support\SupportTicket;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * CRM Lead/Company workspace support summaries from platform tickets (authorized company scope).
@@ -62,11 +63,12 @@ final class SupportCrmSummaryService
         /** @var Collection<int, SupportTicket> $recent */
         $recent = (clone $base)
             ->with(['company:id,name'])
-            ->orderByDesc('updated_at')
+            ->orderByDesc(DB::raw('COALESCE(last_activity_at, updated_at)'))
             ->limit(8)
             ->get();
 
-        $latest = $recent->first()?->updated_at?->toIso8601String();
+        $latestTicket = $recent->first();
+        $latest = ($latestTicket?->last_activity_at ?? $latestTicket?->updated_at)?->toIso8601String();
 
         return [
             'open_ticket_count' => $openCount,
@@ -79,7 +81,7 @@ final class SupportCrmSummaryService
                 'status' => $ticket->status->value,
                 'company_id' => $ticket->company_id,
                 'company_name' => $ticket->company?->name,
-                'last_activity_at' => $ticket->updated_at?->toIso8601String(),
+                'last_activity_at' => ($ticket->last_activity_at ?? $ticket->updated_at)?->toIso8601String(),
                 'show_url' => route('admin.support.tickets.show', $ticket),
             ])->all()),
             'create_url' => route('admin.support.tickets.create'),
