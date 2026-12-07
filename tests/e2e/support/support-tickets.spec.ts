@@ -52,16 +52,20 @@ async function capture(page: import('@playwright/test').Page, name: string) {
 }
 
 function runTinker<T = unknown>(php: string): T {
-    const stdout = execFileSync('php', ['artisan', 'tinker', '--execute', php], {
-        cwd: process.cwd(),
-        env: {
-            ...e2eProcessEnv(),
-            CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+    const stdout = execFileSync(
+        'php',
+        ['artisan', 'tinker', '--execute', php],
+        {
+            cwd: process.cwd(),
+            env: {
+                ...e2eProcessEnv(),
+                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+            },
+            encoding: 'utf8',
+            timeout: 120_000,
+            stdio: ['ignore', 'pipe', 'pipe'],
         },
-        encoding: 'utf8',
-        timeout: 120_000,
-        stdio: ['ignore', 'pipe', 'pipe'],
-    }).trim();
+    ).trim();
 
     return JSON.parse(stdout) as T;
 }
@@ -435,7 +439,8 @@ test.describe.serial('platform support tickets', () => {
     });
 });
 
-test.describe.serial('platform support tickets — advanced certification', () => {
+test.describe
+    .serial('platform support tickets — advanced certification', () => {
     test('SUP-05 expired subscription blocks mutate but support flow completes', async ({
         page,
     }) => {
@@ -537,9 +542,7 @@ test.describe.serial('platform support tickets — advanced certification', () =
             page.getByRole('link', { name: /create ticket on behalf/i }),
         ).toHaveCount(0);
 
-        await page.goto(
-            `/admin/crm/leads/${fixture.crm_lead_with_company_id}`,
-        );
+        await page.goto(`/admin/crm/leads/${fixture.crm_lead_with_company_id}`);
         const supportSection = page.getByRole('heading', {
             name: 'Support tickets',
         });
@@ -556,7 +559,9 @@ test.describe.serial('platform support tickets — advanced certification', () =
             )?.trim() ?? '0',
         );
 
-        await page.getByRole('link', { name: /create ticket on behalf/i }).click();
+        await page
+            .getByRole('link', { name: /create ticket on behalf/i })
+            .click();
         await expect(page).toHaveURL(/\/admin\/support\/tickets\/create/);
         await expect(page.locator('#customer_company')).toHaveValue(
             fixture.company_id,
@@ -589,9 +594,7 @@ test.describe.serial('platform support tickets — advanced certification', () =
                 .click();
         }
 
-        await page.goto(
-            `/admin/crm/leads/${fixture.crm_lead_with_company_id}`,
-        );
+        await page.goto(`/admin/crm/leads/${fixture.crm_lead_with_company_id}`);
         const supportAfter = page.getByRole('heading', {
             name: 'Support tickets',
         });

@@ -33,14 +33,14 @@ In-app operational notifications for support ticket created use `dispatchInAppAf
 
 ## SLA configuration (current behaviour)
 
-| Setting / feature | Status |
-| ----------------- | ------ |
-| `support_settings.sla_enabled` | **Honoured** — when `false`, new tickets do not receive `first_response_due_at`, `resolution_due_at`, or `sla_rule_id`. |
-| Active `support_sla_rules` matched by ticket `priority` | **Honoured** when `sla_enabled` is `true`. |
-| `support_settings.default_sla_rule_id` | **Not applied** to per-ticket due-date calculation (UI field only until a PO decision links defaults to ticket creation). |
-| `waiting_for_customer` SLA clock pause | **Not implemented** — resolution timers continue while waiting for the customer. |
-| Scheduled SLA breach detection / duplicate breach prevention | **Not implemented** — no console scheduler or breach outbox events yet. |
-| `first_responded_at` | **Honoured** — set on the first customer-visible Internal Team reply only (not internal notes, assignments, or hidden internal replies). |
+| Setting / feature                                            | Status                                                                                                                                   |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `support_settings.sla_enabled`                               | **Honoured** — when `false`, new tickets do not receive `first_response_due_at`, `resolution_due_at`, or `sla_rule_id`.                  |
+| Active `support_sla_rules` matched by ticket `priority`      | **Honoured** when `sla_enabled` is `true`.                                                                                               |
+| `support_settings.default_sla_rule_id`                       | **Not applied** to per-ticket due-date calculation (UI field only until a PO decision links defaults to ticket creation).                |
+| `waiting_for_customer` SLA clock pause                       | **Not implemented** — resolution timers continue while waiting for the customer.                                                         |
+| Scheduled SLA breach detection / duplicate breach prevention | **Not implemented** — no console scheduler or breach outbox events yet.                                                                  |
+| `first_responded_at`                                         | **Honoured** — set on the first customer-visible Internal Team reply only (not internal notes, assignments, or hidden internal replies). |
 
 ## Attachments
 
