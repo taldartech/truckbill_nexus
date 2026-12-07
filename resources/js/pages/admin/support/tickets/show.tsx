@@ -67,7 +67,7 @@ export default function AdminSupportTicketShow({
                     </Button>
                 }
             >
-                <PortalFlashBanner flash={flash} />
+                <PortalFlashBanner message={flash?.success} />
                 <ConfigurationSummary ticket={ticket} />
                 <Conversation messages={messages} />
                 <div className="mt-8 grid gap-8 lg:grid-cols-2">

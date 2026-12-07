@@ -53,7 +53,7 @@ export default function OwnerSupportTicketShow({
                     </Button>
                 }
             >
-                <PortalFlashBanner flash={flash} />
+                <PortalFlashBanner message={flash?.success} />
                 <div className="mb-6 flex flex-wrap gap-3 text-sm text-muted-foreground">
                     <span>{ticket.company_name}</span>
                     <WorkspaceStatusBadge status={ticket.status} />

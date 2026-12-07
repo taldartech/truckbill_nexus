@@ -56,7 +56,7 @@ export default function AdminSupportTicketsIndex({
                     </Link>
                 }
             >
-                <PortalFlashBanner flash={flash} />
+                <PortalFlashBanner message={flash?.success} />
                 <Form
                     method="get"
                     action={urls.index}

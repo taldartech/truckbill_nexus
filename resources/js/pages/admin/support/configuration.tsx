@@ -42,7 +42,7 @@ export default function AdminSupportConfiguration({
                 title="Support Configuration"
                 description="Platform support SLA toggle and ticket numbering (next sequence is read-only here)."
             >
-                <PortalFlashBanner flash={flash} />
+                <PortalFlashBanner message={flash?.success} />
                 <p className="mb-4 text-sm text-muted-foreground">
                     Next ticket sequence: {settings.next_ticket_sequence}
                 </p>

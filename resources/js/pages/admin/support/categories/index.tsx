@@ -35,7 +35,7 @@ export default function AdminSupportCategoriesIndex({
                 title="Support Categories"
                 description="Manage customer-visible ticket categories."
             >
-                <PortalFlashBanner flash={flash} />
+                <PortalFlashBanner message={flash?.success} />
                 <div className="mb-8 overflow-hidden rounded-lg border">
                     <table className="w-full text-sm">
                         <thead className="bg-muted/40 text-left">
