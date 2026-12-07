@@ -205,7 +205,7 @@ class PlatformSupportTicketController extends Controller
                 'id' => $message->id,
                 'body' => $message->body,
                 'visibility' => $message->visibility->value,
-                'author' => $message->author?->name ?? 'User',
+                'author' => $message->author !== null ? $message->author->name : 'User',
                 'created_at' => $message->created_at?->toIso8601String(),
             ])->values()->all(),
             'assignable_users' => $this->leads->assignableInternalUsers()->map(fn (User $user): array => [

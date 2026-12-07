@@ -30,9 +30,9 @@ class SupportConfigurationController extends Controller
 
         return Inertia::render('admin/support/configuration', [
             'settings' => [
-                'sla_enabled' => (bool) ($settings?->sla_enabled ?? false),
+                'sla_enabled' => $settings !== null ? (bool) $settings->sla_enabled : false,
                 'default_sla_rule_id' => $settings?->default_sla_rule_id,
-                'next_ticket_sequence' => (int) ($settings?->next_ticket_sequence ?? 1),
+                'next_ticket_sequence' => $settings !== null ? (int) $settings->next_ticket_sequence : 1,
             ],
             'sla_rules' => $slaRules->map(fn (SupportSlaRule $rule): array => [
                 'id' => $rule->id,

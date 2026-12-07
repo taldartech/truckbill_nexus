@@ -32,12 +32,12 @@ class SupportReportController extends Controller
         return Inertia::render('admin/support/reports', [
             'summary' => [
                 'total' => SupportTicket::query()->count(),
-                'open' => $byStatus[SupportTicketStatus::Open->value] ?? 0,
-                'in_progress' => $byStatus[SupportTicketStatus::InProgress->value] ?? 0,
-                'waiting_for_customer' => $byStatus[SupportTicketStatus::WaitingForCustomer->value] ?? 0,
-                'resolved' => $byStatus[SupportTicketStatus::Resolved->value] ?? 0,
-                'closed' => $byStatus[SupportTicketStatus::Closed->value] ?? 0,
-                'reopened' => $byStatus[SupportTicketStatus::Reopened->value] ?? 0,
+                'open' => $byStatus[SupportTicketStatus::Open->value],
+                'in_progress' => $byStatus[SupportTicketStatus::InProgress->value],
+                'waiting_for_customer' => $byStatus[SupportTicketStatus::WaitingForCustomer->value],
+                'resolved' => $byStatus[SupportTicketStatus::Resolved->value],
+                'closed' => $byStatus[SupportTicketStatus::Closed->value],
+                'reopened' => $byStatus[SupportTicketStatus::Reopened->value],
             ],
         ]);
     }

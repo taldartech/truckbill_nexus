@@ -538,6 +538,9 @@ final class PermissionCodes
         ];
     }
 
+    /**
+     * @return list<string>
+     */
     public static function internalTeamCatalogue(): array
     {
         return [

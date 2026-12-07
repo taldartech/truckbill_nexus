@@ -73,7 +73,7 @@ class PaymentGatewayConfig extends Model
 
         $keys = [];
         foreach ($creds as $key => $value) {
-            if (is_string($value) && trim($value) !== '') {
+            if (trim($value) !== '') {
                 $keys[] = (string) $key;
             }
         }
@@ -120,9 +120,9 @@ class PaymentGatewayConfig extends Model
         $status = 'unconfigured';
         if ($this->is_enabled && $complete) {
             $status = 'ready';
-        } elseif ($this->is_enabled && ! $complete) {
+        } elseif ($this->is_enabled) {
             $status = 'incomplete_credentials';
-        } elseif (! $this->is_enabled && $complete) {
+        } elseif ($complete) {
             $status = 'configured_disabled';
         } elseif ($keyId !== '' || $keySecretConfigured || $webhookConfigured) {
             $status = 'partial';

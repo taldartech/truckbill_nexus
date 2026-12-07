@@ -72,7 +72,7 @@ final class SupportCrmSummaryService
             'open_ticket_count' => $openCount,
             'waiting_for_customer_count' => $waitingCount,
             'latest_activity_at' => $latest,
-            'recent_tickets' => $recent->map(static fn (SupportTicket $ticket): array => [
+            'recent_tickets' => array_values($recent->map(static fn (SupportTicket $ticket): array => [
                 'id' => $ticket->id,
                 'ticket_number' => $ticket->ticket_number,
                 'subject' => $ticket->subject,
@@ -81,7 +81,7 @@ final class SupportCrmSummaryService
                 'company_name' => $ticket->company?->name,
                 'last_activity_at' => $ticket->updated_at?->toIso8601String(),
                 'show_url' => route('admin.support.tickets.show', $ticket),
-            ])->values()->all(),
+            ])->all()),
             'create_url' => route('admin.support.tickets.create'),
         ];
     }

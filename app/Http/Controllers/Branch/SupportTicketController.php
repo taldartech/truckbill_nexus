@@ -20,6 +20,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket;
+use App\Models\Support\SupportTicketMessage;
 use App\Models\User;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\RedirectResponse;
@@ -157,12 +158,14 @@ class SupportTicketController extends Controller
                 'category' => $ticket->category?->name,
                 'created_at' => $ticket->created_at?->toIso8601String(),
             ],
-            'messages' => $messages->map(fn ($message): array => [
-                'id' => $message->id,
-                'body' => $message->body,
-                'author' => $message->author?->name ?? 'User',
-                'created_at' => $message->created_at?->toIso8601String(),
-            ])->values()->all(),
+            'messages' => $messages->map(function (SupportTicketMessage $message): array {
+                return [
+                    'id' => $message->id,
+                    'body' => $message->body,
+                    'author' => $message->author !== null ? $message->author->name : 'User',
+                    'created_at' => $message->created_at?->toIso8601String(),
+                ];
+            })->values()->all(),
             'can_reply' => $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_REPLY, $company, $branch),
             'urls' => [
                 'index' => route('branch.support.tickets.index'),

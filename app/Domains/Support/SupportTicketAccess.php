@@ -128,6 +128,9 @@ final class SupportTicketAccess
         }
     }
 
+    /**
+     * @return Builder<SupportTicketMessage>
+     */
     public function customerVisibleMessagesQuery(SupportTicket $ticket, bool $includeInternal): Builder
     {
         $query = SupportTicketMessage::query()->where('ticket_id', $ticket->id);

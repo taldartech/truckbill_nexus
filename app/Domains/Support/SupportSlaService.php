@@ -32,7 +32,7 @@ final class SupportSlaService
      */
     public function dueDatesFor(SupportTicketPriority $priority, ?Carbon $anchor = null): array
     {
-        $anchor ??= now();
+        $anchor = Carbon::parse($anchor ?? now());
 
         $rule = SupportSlaRule::query()
             ->where('is_active', true)

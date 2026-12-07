@@ -163,7 +163,7 @@ final class PaymentIntentService
                 $locked->status = 'order_created';
                 $intentMeta = $locked->meta ?? [];
                 $intentMeta['order'] = $order;
-                $orderMeta = is_array($order['meta'] ?? null) ? $order['meta'] : [];
+                $orderMeta = $order['meta'];
                 if (isset($orderMeta['credential_fingerprint']) && is_string($orderMeta['credential_fingerprint'])) {
                     $intentMeta['credential_fingerprint'] = $orderMeta['credential_fingerprint'];
                 }

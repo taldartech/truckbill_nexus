@@ -75,12 +75,12 @@ final class SupportCategoryService
      */
     public function activeCategories(): array
     {
-        return SupportCategory::query()
+        return array_values(SupportCategory::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
-            ->all();
+            ->all());
     }
 
     /**

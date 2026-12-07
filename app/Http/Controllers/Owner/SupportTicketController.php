@@ -18,6 +18,7 @@ use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Company;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket;
+use App\Models\Support\SupportTicketMessage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -179,12 +180,14 @@ class SupportTicketController extends Controller
                 'company_name' => $company->name,
                 'created_at' => $ticket->created_at?->toIso8601String(),
             ],
-            'messages' => $messages->map(fn ($message): array => [
-                'id' => $message->id,
-                'body' => $message->body,
-                'author' => $message->author?->name ?? 'User',
-                'created_at' => $message->created_at?->toIso8601String(),
-            ])->values()->all(),
+            'messages' => $messages->map(function (SupportTicketMessage $message): array {
+                return [
+                    'id' => $message->id,
+                    'body' => $message->body,
+                    'author' => $message->author !== null ? $message->author->name : 'User',
+                    'created_at' => $message->created_at?->toIso8601String(),
+                ];
+            })->values()->all(),
             'can_reply' => ($head = $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->first()) !== null
                 && $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_REPLY, $company, $head),
             'urls' => [

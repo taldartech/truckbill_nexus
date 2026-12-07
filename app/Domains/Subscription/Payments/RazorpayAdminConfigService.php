@@ -65,12 +65,20 @@ final class RazorpayAdminConfigService
             ? trim($input['webhook_secret'])
             : trim((string) ($existing['webhook_secret'] ?? ''));
 
-        $enabled = (bool) ($input['is_enabled'] ?? false);
+        $enabled = $input['is_enabled'];
 
         if ($enabled && ($keyId === '' || $keySecret === '' || $webhookSecret === '')) {
             throw ValidationException::withMessages([
                 'is_enabled' => 'Enable Razorpay only when Key ID, Key Secret, and Webhook Secret are all configured.',
             ]);
+        }
+
+        if ($enabled) {
+            $healthStatus = $row->health_status === 'healthy' ? 'healthy' : 'ready';
+        } elseif ($keyId !== '' || $keySecret !== '' || $webhookSecret !== '') {
+            $healthStatus = 'partial';
+        } else {
+            $healthStatus = 'unconfigured';
         }
 
         $row->forceFill([
@@ -81,9 +89,7 @@ final class RazorpayAdminConfigService
                 'webhook_secret' => $webhookSecret,
             ],
             'updated_by_user_id' => $actor->id,
-            'health_status' => $enabled && $keyId !== '' && $keySecret !== '' && $webhookSecret !== ''
-                ? ($row->health_status === 'healthy' ? 'healthy' : 'ready')
-                : ($keyId !== '' || $keySecret !== '' || $webhookSecret !== '' ? 'partial' : 'unconfigured'),
+            'health_status' => $healthStatus,
         ])->save();
 
         $this->store->forgetCache();
