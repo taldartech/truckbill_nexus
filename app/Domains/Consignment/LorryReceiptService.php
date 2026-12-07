@@ -1325,16 +1325,7 @@ final class LorryReceiptService
     ): array {
         $errors = [];
 
-        if ($context === LrWorkflowContext::Broker) {
-            if ($fromStationId !== null) {
-                $errors['from_station_id'] = 'From station is not used for Broker LRs.';
-            }
-            if ($toStationId !== null) {
-                $errors['to_station_id'] = 'To station is not used for Broker LRs.';
-            }
-            $fromStationId = null;
-            $toStationId = null;
-        } else {
+        if ($context !== LrWorkflowContext::Broker) {
             if ($fromText !== null) {
                 $errors['from_text'] = 'From text is not used for OwnFleet/Partload LRs.';
             }
