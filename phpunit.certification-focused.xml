@@ -42,6 +42,8 @@
             <file>tests/Feature/OwnFleetAssets/PurchaseReturnValuationAndTransferTest.php</file>
             <file>tests/Feature/OwnFleetAssets/FleetAssetReportExportScalabilityTest.php</file>
             <file>tests/Feature/PlatformSupportTicketTest.php</file>
+            <file>tests/Feature/PlatformSupportSecurityAndSlaTest.php</file>
+            <file>tests/Feature/Support/SupportTicketLifecycleIntegrityTest.php</file>
             <file>tests/Feature/CrmSupportTicketTest.php</file>
             <file>tests/Feature/Subscription/RazorpayCredentialDrivenConfigTest.php</file>
             <file>tests/Feature/ProductionPaymentProvidersTest.php</file>
