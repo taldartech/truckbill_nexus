@@ -247,8 +247,13 @@ test('ownfleet bilty status lifecycle flows pending to in progress to delivered 
 
     expect($lr->fresh()?->status)->toBe(LrStatus::Delivered);
 
-    // Manage Expenses + Bilty Register + Bilty Show now expose Create Invoice link.
-    $expectedInvoiceCreate = route('branch.trip-invoices.create', ['lorry_receipt_id' => $lr->id], false);
+    // Manage Expenses + Bilty Register + Bilty Show expose unified FTL Create Invoice.
+    $lr->refresh();
+    $expectedInvoiceCreate = route(
+        'branch.ftl-invoices.create',
+        ['customer_id' => $lr->billing_customer_party_id],
+        false,
+    );
     tripExpenseHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.trips.expenses', [$trip]))
         ->assertOk()
