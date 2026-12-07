@@ -6,6 +6,7 @@ use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceNumberingService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Http\Controllers\Controller;
@@ -28,6 +29,7 @@ class SubscriptionInvoiceController extends Controller
         private readonly SubscriptionInvoiceService $invoices = new SubscriptionInvoiceService,
         private readonly SubscriptionInvoiceDocumentService $documents = new SubscriptionInvoiceDocumentService,
         private readonly PlatformBillingProfileService $billingProfiles = new PlatformBillingProfileService,
+        private readonly SubscriptionInvoiceNumberingService $invoiceNumbering = new SubscriptionInvoiceNumberingService,
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
@@ -201,8 +203,12 @@ class SubscriptionInvoiceController extends Controller
         $maxDate = $todayIst->lessThan($deadline) ? $todayIst : $deadline;
         $defaultDate = $maxDate->lessThan($paymentDate) ? $paymentDate : $maxDate;
 
+        $numberingFinancialYear = filled($invoice->financial_year)
+            ? (string) $invoice->financial_year
+            : $this->invoices->financialYear($defaultDate);
+
         $activeProfiles = ! $isApproved
-            ? $this->billingProfiles->listActive()->map(function (PlatformBillingProfile $profile) use ($invoice): array {
+            ? $this->billingProfiles->listActive()->map(function (PlatformBillingProfile $profile) use ($invoice, $numberingFinancialYear): array {
                 $compat = $this->invoices->checkBillingProfileCompatibility($invoice, $profile);
 
                 return [
@@ -225,6 +231,10 @@ class SubscriptionInvoiceController extends Controller
                     'notes_terms' => $profile->notes_terms,
                     'compatible' => $compat['compatible'],
                     'compatibility_message' => $compat['message'],
+                    'suggested_invoice_number' => $this->invoiceNumbering->suggestNext(
+                        $profile->supplierRegistrationKey(),
+                        $numberingFinancialYear,
+                    ),
                 ];
             })->values()->all()
             : [];

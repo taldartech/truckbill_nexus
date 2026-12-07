@@ -38,6 +38,7 @@ type ActiveProfileOption = {
     notes_terms: string | null;
     compatible: boolean;
     compatibility_message: string | null;
+    suggested_invoice_number: string;
 };
 
 type Props = {
@@ -125,11 +126,20 @@ export default function AdminSubscriptionInvoiceShow({
         [activeProfiles],
     );
 
+    const suggestedInvoiceNumberForProfile = (profileId: string): string =>
+        activeProfiles.find((p) => p.id === profileId)
+            ?.suggested_invoice_number ?? '';
+
+    const initialInvoiceNumber =
+        suggestedInvoiceNumberForProfile(firstCompatible);
+
     const approvalForm = useForm({
         billing_profile_id: firstCompatible,
-        invoice_number: '',
+        invoice_number: initialInvoiceNumber,
         invoice_date: approvalDefaults.invoice_date,
     });
+
+    const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
 
     const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -251,10 +261,10 @@ export default function AdminSubscriptionInvoiceShow({
                                 Approve &amp; Issue Subscription Invoice
                             </h2>
                             <p className="text-xs text-muted-foreground">
-                                Select an active Billing Profile, enter the
-                                manual Invoice Number, and verify the Invoice
-                                Date. Payment amount and activated entitlements
-                                remain unchanged.
+                                Select an active Billing Profile, review the
+                                suggested Invoice Number (editable), and verify
+                                the Invoice Date. Payment amount and activated
+                                entitlements remain unchanged.
                             </p>
                         </div>
 
@@ -267,12 +277,18 @@ export default function AdminSubscriptionInvoiceShow({
                                     id="billing_profile_id"
                                     required
                                     value={approvalForm.data.billing_profile_id}
-                                    onChange={(e) =>
-                                        approvalForm.setData(
-                                            'billing_profile_id',
-                                            e.target.value,
-                                        )
-                                    }
+                                    onChange={(e) => {
+                                        const profileId = e.target.value;
+                                        approvalForm.setData((data) => ({
+                                            ...data,
+                                            billing_profile_id: profileId,
+                                            invoice_number: invoiceNumberDirty
+                                                ? data.invoice_number
+                                                : suggestedInvoiceNumberForProfile(
+                                                      profileId,
+                                                  ),
+                                        }));
+                                    }}
                                     className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                 >
                                     <option value="">
@@ -296,14 +312,15 @@ export default function AdminSubscriptionInvoiceShow({
                                     required
                                     maxLength={64}
                                     className="font-mono"
-                                    placeholder="TB/2026-27/0001"
+                                    placeholder="TB/2026-2027/000001"
                                     value={approvalForm.data.invoice_number}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                        setInvoiceNumberDirty(true);
                                         approvalForm.setData(
                                             'invoice_number',
                                             e.target.value,
-                                        )
-                                    }
+                                        );
+                                    }}
                                 />
                             </div>
 
