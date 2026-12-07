@@ -253,6 +253,22 @@ class PrivateFileService
      * Store a platform-owned image (e.g. Billing Profile logo) using the same validation,
      * private disk, SHA-256 checksum, and malware scanner without weakening Customer isolation.
      */
+    /**
+     * Platform-owned payment proof (screenshot / deposit slip / PDF extract).
+     */
+    public function storePlatformEvidence(UploadedFile $upload): StoredFile
+    {
+        $this->assertAuthorizedPlatformActor();
+        $this->validator->validate($upload);
+
+        $extension = strtolower((string) $upload->getClientOriginalExtension());
+        if (! in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'pdf'], true)) {
+            throw new FileValidationException('Payment proof must be a JPG, PNG, WEBP, or PDF file.');
+        }
+
+        return $this->storePlatformUpload($upload, $extension, 'Failed to store payment proof.');
+    }
+
     public function storePlatformImage(UploadedFile $upload): StoredFile
     {
         $this->assertAuthorizedPlatformActor();
@@ -262,6 +278,12 @@ class PrivateFileService
         if (! in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
             throw new FileValidationException('Company logo must be a JPG, JPEG, PNG, or WEBP image.');
         }
+
+        return $this->storePlatformUpload($upload, $extension, 'Failed to store platform image.');
+    }
+
+    private function storePlatformUpload(UploadedFile $upload, string $extension, string $storeFailureMessage): StoredFile
+    {
 
         $scanner = $this->scanner();
         $disk = (string) config('files.disk', 'private_files');
@@ -282,11 +304,11 @@ class PrivateFileService
                 basename($path),
             );
         } catch (Throwable $e) {
-            throw new RuntimeException('Failed to store platform image.', 0, $e);
+            throw new RuntimeException($storeFailureMessage, 0, $e);
         }
 
         if (! Storage::disk($disk)->exists($path)) {
-            throw new RuntimeException('Stored platform image path is missing after write.');
+            throw new RuntimeException($storeFailureMessage.' Path missing after write.');
         }
 
         try {
@@ -308,12 +330,12 @@ class PrivateFileService
         } catch (Throwable $e) {
             $this->deletePath($disk, $path, $e);
 
-            throw new RuntimeException('Failed to persist platform image metadata.', 0, $e);
+            throw new RuntimeException('Failed to persist platform file metadata.', 0, $e);
         }
 
         $finalized = $this->scanAndFinalize($file, $scanner);
         if (! $finalized->isDownloadable()) {
-            throw new FileNotAvailableException('Uploaded company logo failed malware validation.');
+            throw new FileNotAvailableException('Uploaded platform file failed malware validation.');
         }
 
         return $finalized;

@@ -67,5 +67,18 @@ return [
             'key_secret' => env('RAZORPAY_KEY_SECRET', ''),
             'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', ''),
         ],
+        // Offline bank-transfer modes for Internal CRM direct payment recording.
+        'direct_payment' => [
+            'modes' => [
+                'neft' => ['label' => 'NEFT', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+                'rtgs' => ['label' => 'RTGS', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+                'imps' => ['label' => 'IMPS', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+                'upi' => ['label' => 'UPI', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+                'cheque' => ['label' => 'Cheque', 'requires_reference' => false, 'requires_cheque' => true, 'enabled' => true],
+                'bank_deposit' => ['label' => 'Direct Bank Deposit', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+                'cash' => ['label' => 'Cash', 'requires_reference' => false, 'requires_cheque' => false, 'enabled' => (bool) env('SUBSCRIPTION_DIRECT_CASH_ENABLED', false)],
+                'other' => ['label' => 'Other Approved Mode', 'requires_reference' => true, 'requires_cheque' => false, 'enabled' => true],
+            ],
+        ],
     ],
 ];

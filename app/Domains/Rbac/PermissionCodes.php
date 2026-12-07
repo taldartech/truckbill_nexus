@@ -287,6 +287,12 @@ final class PermissionCodes
 
     public const INTERNAL_SUBSCRIPTION_BILLING_MANAGE = 'internal.subscription_billing.manage';
 
+    public const INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VIEW = 'internal.subscription_direct_payment.view';
+
+    public const INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD = 'internal.subscription_direct_payment.record';
+
+    public const INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY = 'internal.subscription_direct_payment.verify';
+
     public const INTERNAL_SUBSCRIPTION_PROMOS_VIEW = 'internal.subscription_promos.view';
 
     public const INTERNAL_SUBSCRIPTION_PROMOS_MANAGE = 'internal.subscription_promos.manage';
@@ -530,6 +536,9 @@ final class PermissionCodes
             self::INTERNAL_TDS_MANAGE,
             self::INTERNAL_SUBSCRIPTION_BILLING_VIEW,
             self::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+            self::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VIEW,
+            self::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+            self::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY,
             self::INTERNAL_SUBSCRIPTION_PROMOS_VIEW,
             self::INTERNAL_SUBSCRIPTION_PROMOS_MANAGE,
             self::INTERNAL_SETTINGS_VIEW,

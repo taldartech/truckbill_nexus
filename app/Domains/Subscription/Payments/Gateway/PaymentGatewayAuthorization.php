@@ -136,6 +136,12 @@ final class PaymentGatewayAuthorization
 
     public function assertGatewayAllowed(string $gatewayName): void
     {
+        if ($gatewayName === 'direct_payment') {
+            // Offline bank-transfer receipts verified by Internal Team — allowed in all environments
+            // including production without enabling FakePaymentGateway or Razorpay.
+            return;
+        }
+
         if ($gatewayName === 'fake') {
             if (! $this->isFakeGatewayAllowed()) {
                 throw new SubscriptionDomainException(
