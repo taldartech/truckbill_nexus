@@ -12,6 +12,7 @@ use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Payments\PaymentEventProcessor;
 use App\Domains\Subscription\Payments\PaymentIntentService;
+use App\Domains\Subscription\Payments\RazorpayCredentialStore;
 use App\Domains\Subscription\Payments\RazorpayWebhookNormalizer;
 use App\Domains\Subscription\Payments\Support\RazorpayMoney;
 use App\Models\City;
@@ -35,10 +36,12 @@ beforeEach(function () {
     (new RbacSeeder)->run();
     (new SubscriptionCatalogueSeeder)->run();
     config([
+        'subscription.payments.razorpay.enabled' => false,
         'subscription.payments.razorpay.key_id' => '',
         'subscription.payments.razorpay.key_secret' => '',
         'subscription.payments.razorpay.webhook_secret' => '',
     ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
 });
 
 afterEach(function () {
@@ -86,6 +89,7 @@ function makeNonTestingApp(bool $production = false): Application
     $app->shouldReceive('isProduction')->andReturn($production);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
     $app->shouldReceive('environment')->with('local')->andReturn(false);
+    $app->shouldReceive('make')->with(RazorpayCredentialStore::class)->andReturn(new RazorpayCredentialStore);
 
     return $app;
 }
@@ -96,12 +100,14 @@ test('paise conversion is exact', function () {
         ->and(RazorpayMoney::toPaise('99.99'))->toBe(9999);
 });
 
-test('production and staging reject fake razorpay test and keep online checkout unavailable', function () {
+test('disabled configuration rejects simulated gateways and keeps online checkout unavailable', function () {
     config([
+        'subscription.payments.razorpay.enabled' => false,
         'subscription.payments.razorpay.key_id' => 'rzp_test_ci_key',
         'subscription.payments.razorpay.key_secret' => 'test_secret',
         'subscription.payments.razorpay.webhook_secret' => 'wh_secret',
     ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
 
     $prodAuth = new PaymentGatewayAuthorization(makeNonTestingApp(production: true));
     expect(fn () => $prodAuth->assertGatewayAllowed('razorpay_test'))->toThrow(SubscriptionDomainException::class)
@@ -117,15 +123,40 @@ test('production and staging reject fake razorpay test and keep online checkout 
         ->and($stagingAuth->isOnlineCheckoutAvailable())->toBeFalse();
 });
 
-test('missing razorpay credentials fail closed without harness fallback outside testing', function () {
-    $auth = new PaymentGatewayAuthorization(makeNonTestingApp());
+test('enabled configuration accepts credentials without test or live prefix restrictions', function () {
     config([
+        'subscription.payments.razorpay.enabled' => true,
+        'subscription.payments.razorpay.key_id' => 'rzp_test_ci_key',
+        'subscription.payments.razorpay.key_secret' => 'test_secret',
+        'subscription.payments.razorpay.webhook_secret' => 'wh_secret',
+    ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
+
+    $auth = new PaymentGatewayAuthorization(makeNonTestingApp());
+    expect($auth->selectedGateway())->toBe('razorpay')
+        ->and($auth->isOnlineCheckoutAvailable())->toBeTrue()
+        ->and(fn () => $auth->assertGatewayAllowed('razorpay'))->not->toThrow(Throwable::class);
+
+    config(['subscription.payments.razorpay.key_id' => 'rzp_live_merchant']);
+    app(RazorpayCredentialStore::class)->forgetCache();
+    $live = new PaymentGatewayAuthorization(makeNonTestingApp(production: true));
+    expect($live->selectedGateway())->toBe('razorpay')
+        ->and(fn () => $live->assertGatewayAllowed('razorpay'))->not->toThrow(Throwable::class);
+});
+
+test('missing razorpay credentials fail closed without harness fallback outside testing', function () {
+    config([
+        'subscription.payments.razorpay.enabled' => true,
         'subscription.payments.razorpay.key_id' => '',
         'subscription.payments.razorpay.key_secret' => '',
         'subscription.payments.razorpay.webhook_secret' => '',
     ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
+
+    $auth = new PaymentGatewayAuthorization(makeNonTestingApp());
 
     expect(fn () => $auth->assertGatewayAllowed('razorpay_test'))->toThrow(SubscriptionDomainException::class)
+        ->and(fn () => $auth->assertGatewayAllowed('razorpay'))->toThrow(SubscriptionDomainException::class)
         ->and($auth->selectedGateway())->toBe('disabled')
         ->and($auth->isOnlineCheckoutAvailable())->toBeFalse();
 });

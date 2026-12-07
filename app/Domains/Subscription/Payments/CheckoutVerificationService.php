@@ -63,6 +63,12 @@ final class CheckoutVerificationService
             throw new SubscriptionDomainException('Checkout order id does not match the stored payment intent.');
         }
 
+        $intentMeta = is_array($intent->meta) ? $intent->meta : [];
+        $fingerprint = isset($intentMeta['credential_fingerprint']) && is_string($intentMeta['credential_fingerprint'])
+            ? $intentMeta['credential_fingerprint']
+            : null;
+        $auth->assertCredentialFingerprintMatches($fingerprint);
+
         $ok = $this->gateway->verifyCheckoutSignature([
             'razorpay_order_id' => $orderId,
             'razorpay_payment_id' => $paymentId,

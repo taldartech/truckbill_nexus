@@ -10,6 +10,7 @@ use App\Domains\Subscription\Payments\Gateway\DisabledPaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Payments\PaymentIntentService;
+use App\Domains\Subscription\Payments\RazorpayCredentialStore;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Models\Company;
 use App\Models\SubscriptionPlan;
@@ -27,6 +28,7 @@ function makeProductionApp(): Application
     $app->shouldReceive('isProduction')->andReturn(true);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
     $app->shouldReceive('environment')->with('local')->andReturn(false);
+    $app->shouldReceive('make')->with(RazorpayCredentialStore::class)->andReturn(new RazorpayCredentialStore);
 
     return $app;
 }
@@ -37,6 +39,7 @@ function makeStagingApp(): Application
     $app->shouldReceive('isProduction')->andReturn(false);
     $app->shouldReceive('environment')->with('testing')->andReturn(false);
     $app->shouldReceive('environment')->with('local')->andReturn(false);
+    $app->shouldReceive('make')->with(RazorpayCredentialStore::class)->andReturn(new RazorpayCredentialStore);
 
     return $app;
 }
@@ -68,13 +71,14 @@ function setupPaySafetyCompany(): array
     return compact('owner', 'company', 'plan');
 }
 
-test('production fails closed without live razorpay authorization and rejects fake or test gateways', function () {
+test('disabled razorpay rejects simulated gateways and keeps checkout unavailable', function () {
     config([
-        'subscription.payments.live_enabled' => true,
+        'subscription.payments.razorpay.enabled' => false,
         'subscription.payments.razorpay.key_id' => 'rzp_test_123456',
         'subscription.payments.razorpay.key_secret' => 'sec_123',
         'subscription.payments.razorpay.webhook_secret' => 'wh_123',
     ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
 
     $auth = new PaymentGatewayAuthorization(makeProductionApp());
 
@@ -88,19 +92,30 @@ test('production fails closed without live razorpay authorization and rejects fa
         ->and(fn () => $auth->assertGatewayAllowed('direct_payment'))->not->toThrow(Throwable::class);
 });
 
-test('staging rejects test keys and keeps online checkout unavailable until live authorization', function () {
+test('enabled razorpay accepts configured credentials without test or live prefix restrictions', function () {
     config([
+        'subscription.payments.razorpay.enabled' => true,
         'subscription.payments.razorpay.key_id' => 'rzp_test_ci_key',
         'subscription.payments.razorpay.key_secret' => 'test_secret',
         'subscription.payments.razorpay.webhook_secret' => 'wh_secret',
     ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
 
     $auth = new PaymentGatewayAuthorization(makeStagingApp());
 
-    expect($auth->selectedGateway())->toBe('disabled')
-        ->and($auth->isOnlineCheckoutAvailable())->toBeFalse()
+    expect($auth->selectedGateway())->toBe('razorpay')
+        ->and($auth->isOnlineCheckoutAvailable())->toBeTrue()
         ->and(fn () => $auth->assertGatewayAllowed('razorpay_test'))->toThrow(SubscriptionDomainException::class)
-        ->and(fn () => $auth->assertGatewayAllowed('razorpay'))->toThrow(SubscriptionDomainException::class);
+        ->and(fn () => $auth->assertGatewayAllowed('razorpay'))->not->toThrow(Throwable::class);
+
+    config([
+        'subscription.payments.razorpay.key_id' => 'rzp_live_ci_key',
+    ]);
+    app(RazorpayCredentialStore::class)->forgetCache();
+
+    $liveAuth = new PaymentGatewayAuthorization(makeProductionApp());
+    expect($liveAuth->selectedGateway())->toBe('razorpay')
+        ->and(fn () => $liveAuth->assertGatewayAllowed('razorpay'))->not->toThrow(Throwable::class);
 });
 
 test('harness gateway is rejected outside testing but allowed when APP_ENV is testing', function () {
@@ -111,6 +126,7 @@ test('harness gateway is rejected outside testing but allowed when APP_ENV is te
     $testingApp->shouldReceive('isProduction')->andReturn(false);
     $testingApp->shouldReceive('environment')->with('testing')->andReturn(true);
     $testingApp->shouldReceive('environment')->with('local')->andReturn(false);
+    $testingApp->shouldReceive('make')->with(RazorpayCredentialStore::class)->andReturn(new RazorpayCredentialStore);
 
     $testing = new PaymentGatewayAuthorization($testingApp);
     expect(fn () => $testing->assertGatewayAllowed('harness'))->not->toThrow(Throwable::class);
@@ -121,7 +137,7 @@ test('simulate checkout routes are removed from the application', function () {
         ->and(Route::has('owner.subscription.checkout.simulate'))->toBeFalse();
 });
 
-test('owner checkout intent route fails closed when live online checkout is unavailable', function () {
+test('owner checkout intent route fails closed when online checkout is unavailable', function () {
     ['owner' => $owner, 'company' => $company, 'plan' => $plan] = setupPaySafetyCompany();
     $this->actingAs($owner);
 

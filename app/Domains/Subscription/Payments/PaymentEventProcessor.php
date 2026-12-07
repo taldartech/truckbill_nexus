@@ -175,6 +175,16 @@ final class PaymentEventProcessor
             }
 
             $meta = is_array($intent->meta) ? $intent->meta : [];
+            $fingerprint = isset($meta['credential_fingerprint']) && is_string($meta['credential_fingerprint'])
+                ? $meta['credential_fingerprint']
+                : null;
+            try {
+                $auth = $this->authorization ?? app(PaymentGatewayAuthorization::class);
+                $auth->assertCredentialFingerprintMatches($fingerprint);
+            } catch (SubscriptionDomainException $e) {
+                return $this->quarantine($event, $e->getMessage());
+            }
+
             $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : null;
             if ($quote !== null) {
                 if (! empty($quote['company_id']) && (string) $quote['company_id'] !== (string) $intent->company_id) {
