@@ -8,13 +8,13 @@
 
 TruckBill retains a single application gateway: `razorpay`, plus independent `direct_payment`.
 
-| Control | Behaviour |
-| --- | --- |
-| Enable Razorpay | Administration Yes/No (`payment_gateway_configs.is_enabled` or `RAZORPAY_ENABLED`) |
-| Credentials | Key ID, Key Secret, Webhook Secret (DB encrypted preferred; env fallback per deployment) |
-| Provider environment | Determined by Razorpay from the configured API keys — **not** by app prefix checks |
-| Fail-closed | Disabled or incomplete credentials → `DisabledPaymentGateway` |
-| Direct Payment | Unaffected by Razorpay enablement |
+| Control              | Behaviour                                                                                |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| Enable Razorpay      | Administration Yes/No (`payment_gateway_configs.is_enabled` or `RAZORPAY_ENABLED`)       |
+| Credentials          | Key ID, Key Secret, Webhook Secret (DB encrypted preferred; env fallback per deployment) |
+| Provider environment | Determined by Razorpay from the configured API keys — **not** by app prefix checks       |
+| Fail-closed          | Disabled or incomplete credentials → `DisabledPaymentGateway`                            |
+| Direct Payment       | Unaffected by Razorpay enablement                                                        |
 
 ## Removed restrictions
 

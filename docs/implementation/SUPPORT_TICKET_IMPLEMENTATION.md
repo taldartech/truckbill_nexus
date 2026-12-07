@@ -5,10 +5,10 @@
 
 ## Surfaces
 
-| Audience | Routes |
-| --- | --- |
-| Owner | `/management/support`, create, detail |
-| Branch | `/support` (capability `platform.support`) |
+| Audience | Routes                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------- |
+| Owner    | `/management/support`, create, detail                                                    |
+| Branch   | `/support` (capability `platform.support`)                                               |
 | Internal | `/admin/support/tickets`, assigned, create-on-behalf, categories, configuration, reports |
 
 ## Lifecycle

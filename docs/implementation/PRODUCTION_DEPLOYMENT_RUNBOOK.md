@@ -2,7 +2,7 @@
 
 **Status:** Application runbook (no secrets; no automatic production deploy)  
 **Stack:** Laravel 13 / PHP 8.5 / React+Inertia / PostgreSQL / Redis / AWS-aligned hosting  
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-08
 
 ## 1. Infrastructure prerequisites
 
@@ -29,7 +29,7 @@ Set and verify (values never committed):
 - `REDIS_*`, `CACHE_STORE`, `QUEUE_CONNECTION`, `SESSION_DRIVER`
 - `SESSION_SECURE_COOKIE` defaults to `true` in `config/session.php` when `APP_ENV=production` or `APP_URL` is HTTPS (`http_only=true`, `same_site=lax`)
 - `MAIL_*`, SMS/WhatsApp provider keys when approved; keep `COMMUNICATIONS_ALLOW_SANDBOX=false` in production (fail-closed)
-- Razorpay: live keys only after `PO-P3-PAY-PROD`; keep `SUBSCRIPTION_ALLOW_FAKE_GATEWAY=false` (fail-closed `DisabledPaymentGateway` in production)
+- Razorpay: configure Key ID / Key Secret / Webhook Secret per deployment via Administration (`payment_gateway_configs`) or environment injection — no application Test/Live mode selector; keep fake/simulated gateways disabled; do not claim merchant settlement until live evidence exists
 - GST / e-Invoice / ULIP credentials only when statutory integrations are approved
 
 Session security: secure cookies, HTTPS-only, SameSite as approved architecture.

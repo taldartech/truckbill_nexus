@@ -110,9 +110,13 @@ Migrated to CRM Direct Payment helper `tests/e2e/fixtures/direct-payment.ts`.
 | `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`)                                   | **Exit 0**                                    |
 | Remote CI after push                                                                  | **Not claimed** — Product Owner push required |
 
+## Preservation note (2026-12-08)
+
+Razorpay credential-driven simplification and platform Support Ticket delivery **did not** reintroduce the CI #202 Broker Invoice / Lorry Hire / OwnFleet FTL / round-trip / operating-cost fixture regressions. Focused PG payment+support and MySQL `:3307` slices remain green on disposable engines. Remote Actions after push remain Product Owner–owned.
+
 ## Genuine external gates
 
-- **PO-P3-PAY-PROD** — live Razorpay credentials/authorization
+- Live Razorpay merchant onboarding / settlement evidence (credential-driven app config is local; production merchant approval is external)
 - Remote GitHub Actions green on pushed HEAD
 
 ## Negative entitlement preservation
