@@ -128,6 +128,17 @@ final class SupportTicketAccess
         }
     }
 
+    public function assertInternalCanViewReports(User $actor): void
+    {
+        if ($actor->isSuperAdmin()) {
+            return;
+        }
+
+        if (! $this->authorizer->allowsInternal($actor, PermissionCodes::INTERNAL_SUPPORT_REPORTS)) {
+            throw new SupportDomainException('Internal support reports are not permitted.');
+        }
+    }
+
     /**
      * @return Builder<SupportTicketMessage>
      */

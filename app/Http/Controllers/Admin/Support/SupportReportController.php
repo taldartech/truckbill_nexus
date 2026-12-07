@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Support;
 
 use App\Domains\Support\Enums\SupportTicketStatus;
+use App\Domains\Support\Exceptions\SupportDomainException;
 use App\Domains\Support\SupportTicketAccess;
 use App\Http\Controllers\Controller;
 use App\Models\Support\SupportTicket;
@@ -23,6 +24,12 @@ class SupportReportController extends Controller
     {
         $actor = $this->assertInternal($request);
         $this->access->assertInternalCanView($actor);
+
+        try {
+            $this->access->assertInternalCanViewReports($actor);
+        } catch (SupportDomainException $e) {
+            abort(403, $e->getMessage());
+        }
 
         $byStatus = [];
         foreach (SupportTicketStatus::cases() as $status) {
