@@ -99,14 +99,16 @@ Migrated to CRM Direct Payment helper `tests/e2e/fixtures/direct-payment.ts`.
 
 ## Verification status (local)
 
-| Gate                                                                                  | Status                                              |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Focused PG Feature regressions (Broker/FTL/Entitlement/OwnFleet/Phase3/OperatingCost) | Passed (105/105)                                    |
-| LegacyParity Broker + DayBook + Print                                                 | Passed (316/316)                                    |
-| Direct Payment GST+coupon illustrative                                                | Passed                                              |
-| Disposable MySQL `:3307`                                                              | Container restored; certification pending execution |
-| `composer ci:preflight`                                                               | Pending final run                                   |
-| Remote CI after push                                                                  | **Not claimed** — Product Owner push required       |
+| Gate                                                                                  | Status                                        |
+| ------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Focused PG Feature regressions (Broker/FTL/Entitlement/OwnFleet/Phase3/OperatingCost) | **Passed (105/105)**                          |
+| LegacyParity Broker + DayBook + Print (PG)                                            | **Passed (316/316)**                          |
+| Direct Payment GST+coupon illustrative                                                | **Passed**                                    |
+| Disposable MySQL `:3307` Feature slice                                                | **Passed (89/89)**                            |
+| Disposable MySQL LegacyParity Broker + DP + numbering                                 | **Passed (322/322)**                          |
+| Financial concurrency group                                                           | **Passed (13/13)**                            |
+| `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`)                                   | **Exit 0**                                    |
+| Remote CI after push                                                                  | **Not claimed** — Product Owner push required |
 
 ## Genuine external gates
 

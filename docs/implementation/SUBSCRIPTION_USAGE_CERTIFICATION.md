@@ -76,5 +76,5 @@ Unauthorized historical Hire/Invoice/Challan records created under the prior res
 - [ ] Add-on upgrade same-session browser journey (hire then invoice)
 - [ ] Enquiry Create Bilty vs Create Bilty & Lorry Hire browser pair
 - [ ] OwnFleet / Partload optional feature isolation browser
-- [ ] MySQL 8.4 focused regression (local disposable `:3307` was not running during this certification pass)
+- [x] MySQL 8.4 focused regression (local disposable `:3307` restored; CI #202 affected Feature **89/89** + LegacyParity Broker/DP/numbering **322/322**)
 - [ ] Remote CI green on final pushed HEAD (Product Owner push)

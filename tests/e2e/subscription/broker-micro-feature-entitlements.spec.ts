@@ -49,7 +49,10 @@ if (! $owner) {
 }
 
 $workspace = app(CompanyWorkspaceService::class);
-$company = $owner->ownedCompanies()->where('name', '${COMPANY_NAME}')->first();
+$company = \\App\\Models\\Company::query()
+    ->where('owner_user_id', $owner->id)
+    ->where('name', '${COMPANY_NAME}')
+    ->first();
 if (! $company) {
     $company = $workspace->createCompany($owner, '${COMPANY_NAME}');
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
