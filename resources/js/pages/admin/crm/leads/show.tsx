@@ -103,6 +103,7 @@ type Props = {
     can_assign: boolean;
     can_delete?: boolean;
     can_invite?: boolean;
+    can_record_direct_payment?: boolean;
     onboarding: OnboardingSummary;
     urls: {
         index: string;
@@ -114,6 +115,7 @@ type Props = {
         invite_resend: string;
         invite_revoke: string;
         destroy?: string;
+        direct_payment?: string | null;
     };
 };
 
@@ -202,6 +204,7 @@ export default function CrmLeadShow({
     assignable_users,
     can_assign,
     can_delete = false,
+    can_record_direct_payment = false,
     onboarding,
     urls,
 }: Props) {
@@ -271,6 +274,17 @@ export default function CrmLeadShow({
                 badges={<WorkspaceStatusBadge status={lead.status} />}
                 actions={
                     <div className="flex flex-wrap items-center gap-1.5">
+                        {can_record_direct_payment && urls.direct_payment ? (
+                            <Button
+                                asChild
+                                size="sm"
+                                className="h-8 px-2.5 text-xs"
+                            >
+                                <a href={urls.direct_payment}>
+                                    Record Payment & Activate Subscription
+                                </a>
+                            </Button>
+                        ) : null}
                         {lead.edit_url ? (
                             <Button
                                 asChild

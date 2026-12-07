@@ -146,6 +146,9 @@ export function buildAdminNavigation(options: {
         has(
             'internal.subscription_billing.view',
             'internal.subscription_billing.manage',
+            'internal.subscription_direct_payment.view',
+            'internal.subscription_direct_payment.record',
+            'internal.subscription_direct_payment.verify',
         ) &&
             item(
                 'Subscription Invoices',
@@ -153,6 +156,16 @@ export function buildAdminNavigation(options: {
                 CreditCard,
                 ['/admin/subscription-invoices'],
             ),
+        has(
+            'internal.subscription_direct_payment.view',
+            'internal.subscription_direct_payment.record',
+            'internal.subscription_direct_payment.verify',
+            'internal.subscription_billing.view',
+            'internal.subscription_billing.manage',
+        ) &&
+            item('Direct Payments', '/admin/direct-payments', Receipt, [
+                '/admin/direct-payments',
+            ]),
         has(
             'internal.subscription_billing.view',
             'internal.subscription_billing.manage',

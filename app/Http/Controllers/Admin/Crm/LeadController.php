@@ -406,6 +406,11 @@ class LeadController extends Controller
             'can_delete' => $this->isAdmin($actor),
             'can_invite' => $canInvite,
             'onboarding' => $this->onboardingSummary($lead, $canSendOnboarding),
+            'can_record_direct_payment' => $lead->converted_company_id !== null
+                && $this->internalAuth->allowsAny($actor, [
+                    PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+                    PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+                ]),
             'urls' => [
                 'index' => route('admin.crm.leads.index'),
                 'transition' => route('admin.crm.leads.transition', $lead),
@@ -416,6 +421,12 @@ class LeadController extends Controller
                 'invite_resend' => route('admin.crm.leads.invite.resend', $lead),
                 'invite_revoke' => route('admin.crm.leads.invite.revoke', $lead),
                 'destroy' => route('admin.crm.leads.destroy', $lead),
+                'direct_payment' => $lead->converted_company_id !== null
+                    ? route('admin.direct-payments.create', [
+                        'customer_company' => $lead->converted_company_id,
+                        'crm_lead' => $lead->id,
+                    ])
+                    : null,
             ],
         ]);
     }

@@ -20,6 +20,8 @@ type PaymentRow = {
     status: string;
     verification_status: string;
     gateway: string;
+    gateway_label?: string | null;
+    payment_mode_label?: string | null;
     gateway_order_id: string | null;
     gateway_payment_id: string | null;
     invoice_status?: string | null;
@@ -59,6 +61,15 @@ export default function SubscriptionPayments({
                 header: 'Payment Status',
                 priority: 1,
                 cell: (row) => `${row.status} / ${row.verification_status}`,
+            },
+            {
+                id: 'source',
+                header: 'Payment Mode',
+                priority: 2,
+                cell: (row) =>
+                    row.gateway_label ||
+                    row.payment_mode_label ||
+                    row.gateway.replaceAll('_', ' '),
             },
             {
                 id: 'amount',

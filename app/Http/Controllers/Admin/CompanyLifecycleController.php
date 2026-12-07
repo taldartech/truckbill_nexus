@@ -180,12 +180,23 @@ class CompanyLifecycleController extends Controller
                 'revoke_url' => route('admin.companies.enquiry-webhook-credentials.revoke', [$company, $row]),
                 'update_url' => route('admin.companies.enquiry-webhook-credentials.update', [$company, $row]),
             ])->values()->all(),
+            'can_record_direct_payment' => ($request->user() instanceof User)
+                && app(InternalAuthorization::class)->allowsAny(
+                    $request->user(),
+                    [
+                        PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+                        PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+                    ],
+                ),
             'urls' => [
                 'index' => route('admin.companies.index'),
                 'deactivate' => route('admin.companies.deactivate', $company),
                 'reactivate' => route('admin.companies.reactivate', $company),
                 'transfer' => route('admin.companies.ownership-transfers.store', $company),
                 'enquiry_webhook_store' => route('admin.companies.enquiry-webhook-credentials.store', $company),
+                'direct_payment' => route('admin.direct-payments.create', [
+                    'customer_company' => $company->id,
+                ]),
             ],
         ]);
     }

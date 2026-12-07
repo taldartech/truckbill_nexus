@@ -650,8 +650,24 @@ class OwnerSubscriptionController extends Controller
                     'status' => $intent->status,
                     'verification_status' => $intent->verification_status,
                     'gateway' => $intent->gateway,
+                    'gateway_label' => match ($intent->gateway) {
+                        'direct_payment' => 'Bank Transfer — Verified',
+                        'razorpay', 'razorpay_test' => 'Razorpay',
+                        'fake' => 'Simulated checkout',
+                        default => str_replace('_', ' ', (string) $intent->gateway),
+                    },
+                    'payment_mode_label' => $intent->gateway === 'direct_payment'
+                        ? (string) (data_get($intent->meta, 'payment_mode')
+                            ?? data_get($intent->meta, 'direct_payment_mode')
+                            ?? 'Bank transfer')
+                        : null,
                     'gateway_order_id' => $intent->gateway_order_id,
-                    'gateway_payment_id' => $intent->gateway_payment_id,
+                    'gateway_payment_id' => $intent->gateway === 'direct_payment'
+                        ? (string) (data_get($intent->meta, 'transaction_reference')
+                            ?? $intent->gateway_payment_id
+                            ?? $intent->gateway_order_id
+                            ?? '')
+                        : $intent->gateway_payment_id,
                     'invoice_status' => $invoice !== null ? ($isApproved ? 'approved' : 'pending_approval') : null,
                     'invoice_label' => $invoice !== null
                         ? ($isApproved ? ($invoice->invoice_number ?? $invoice->approved_number) : 'Invoice Pending Approval')

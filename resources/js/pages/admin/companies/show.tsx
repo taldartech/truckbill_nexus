@@ -67,12 +67,14 @@ type Props = {
         revoke_url: string;
         update_url: string;
     }[];
+    can_record_direct_payment?: boolean;
     urls: {
         index: string;
         deactivate: string;
         reactivate: string;
         transfer: string;
         enquiry_webhook_store?: string;
+        direct_payment?: string;
     };
 };
 
@@ -97,6 +99,7 @@ export default function AdminCompanyShow({
     branches = [],
     enquiries_entitled = false,
     enquiry_webhook_credentials = [],
+    can_record_direct_payment = false,
     urls,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -136,6 +139,13 @@ export default function AdminCompanyShow({
                 }
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {can_record_direct_payment && urls.direct_payment ? (
+                            <Button asChild size="sm">
+                                <a href={urls.direct_payment}>
+                                    Record Payment & Activate Subscription
+                                </a>
+                            </Button>
+                        ) : null}
                         <AppIconAction
                             icon={ArrowLeft}
                             label="Back to companies"

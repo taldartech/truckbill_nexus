@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\CompanyLifecycleController;
 use App\Http\Controllers\Admin\Crm\CrmDashboardController;
 use App\Http\Controllers\Admin\Crm\LeadController as CrmLeadController;
 use App\Http\Controllers\Admin\Crm\SupportTicketController as CrmSupportTicketController;
+use App\Http\Controllers\Admin\DirectSubscriptionPaymentController;
 use App\Http\Controllers\Admin\GstRateController;
 use App\Http\Controllers\Admin\IdentityLifecycleController;
 use App\Http\Controllers\Admin\InternalUserController;
@@ -425,6 +426,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/enquiries/{enquiry}/assign', [EnquiryController::class, 'assign'])->name('branch.enquiries.assign');
             Route::post('/enquiries/{enquiry}/follow-ups', [EnquiryController::class, 'storeFollowUp'])->name('branch.enquiries.follow-ups.store');
             Route::post('/enquiries/{enquiry}/follow-ups/{followUp}/complete', [EnquiryController::class, 'completeFollowUp'])->name('branch.enquiries.follow-ups.complete');
+            Route::get('/enquiries/{enquiry}/request-quotations', [EnquiryController::class, 'createQuotationRequest'])->name('branch.enquiries.quotation-requests.create');
             Route::post('/enquiries/{enquiry}/quotation-requests', [EnquiryController::class, 'storeQuotationRequests'])->name('branch.enquiries.quotation-requests.store');
             Route::post('/enquiries/{enquiry}/quotation-requests/{link}/resend', [EnquiryController::class, 'resendQuotationRequest'])->name('branch.enquiries.quotation-requests.resend');
             Route::post('/enquiries/{enquiry}/quotations', [EnquiryController::class, 'storeQuotation'])->name('branch.enquiries.quotations.store');
@@ -1195,6 +1197,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.subscription-invoices.approve');
     Route::post('/admin/subscription-invoices/{invoice}/credit-note', [SubscriptionInvoiceController::class, 'issueCreditNote'])
         ->name('admin.subscription-invoices.credit-note');
+
+    Route::get('/admin/direct-payments', [DirectSubscriptionPaymentController::class, 'index'])
+        ->name('admin.direct-payments.index');
+    Route::get('/admin/direct-payments/create', [DirectSubscriptionPaymentController::class, 'create'])
+        ->name('admin.direct-payments.create');
+    Route::post('/admin/direct-payments/quote', [DirectSubscriptionPaymentController::class, 'quote'])
+        ->name('admin.direct-payments.quote');
+    Route::post('/admin/direct-payments', [DirectSubscriptionPaymentController::class, 'store'])
+        ->name('admin.direct-payments.store');
+    Route::get('/admin/direct-payments/{receipt}', [DirectSubscriptionPaymentController::class, 'show'])
+        ->name('admin.direct-payments.show');
+    Route::post('/admin/direct-payments/{receipt}/verify', [DirectSubscriptionPaymentController::class, 'verify'])
+        ->name('admin.direct-payments.verify');
+    Route::post('/admin/direct-payments/{receipt}/reject', [DirectSubscriptionPaymentController::class, 'reject'])
+        ->name('admin.direct-payments.reject');
+    Route::get('/admin/direct-payments/{receipt}/proof', [DirectSubscriptionPaymentController::class, 'proof'])
+        ->name('admin.direct-payments.proof');
 
     Route::get('/admin/subscription-catalogue', [SubscriptionCatalogueController::class, 'index'])
         ->name('admin.subscription-catalogue');
