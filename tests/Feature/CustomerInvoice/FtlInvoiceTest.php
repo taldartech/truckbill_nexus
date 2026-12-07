@@ -7,6 +7,7 @@ use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Rbac\Enums\PermissionDomain;
@@ -55,9 +56,10 @@ afterEach(function () {
  * @param  list<string>  $addonCodes
  * @return array<string, mixed>
  */
-function ftlWorkspace(array $addonCodes = ['lorry_hire_voucher', 'invoice']): array
+function ftlWorkspace(array $addonCodes = []): array
 {
-    $ctx = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value], $addonCodes);
+    $addons = array_values(array_unique(array_merge(['lorry_hire_voucher', 'invoice'], $addonCodes)));
+    $ctx = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value], $addons);
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
     $ctx['customer'] = tripCreateBillingCustomer($ctx);
@@ -397,7 +399,7 @@ test('users without ownfleet invoice permission cannot invoice ownfleet bilties'
     expect($ownFleet->fresh()->status)->toBe(LrStatus::Delivered);
 });
 
-test('companies without the broker invoice lifecycle keep the trip invoice entry point', function () {
+test('ownfleet-only companies can create unified ftl invoices without broker invoice add-on', function () {
     $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
@@ -405,15 +407,39 @@ test('companies without the broker invoice lifecycle keep the trip invoice entry
     $ownFleet = ftlDeliveredOwnFleetLr($ctx);
 
     rbacHttpAs($ctx['member'], $ctx);
-    $this->get(route('branch.ftl-invoices.create'))->assertForbidden();
+    $this->get(route('branch.ftl-invoices.create'))->assertOk();
 
     rbacHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.lorry-receipts.show', [$ownFleet]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where(
             'primaryOperation.invoice_create_url',
-            route('branch.trip-invoices.create', ['lorry_receipt_id' => $ownFleet->id], absolute: false),
+            route('branch.ftl-invoices.create', ['customer_id' => $ctx['customer']->id], absolute: false),
         ));
+});
+
+test('broker without invoice add-on cannot create unified ftl invoices for broker bilties', function () {
+    $ctx = tripWorkspace(
+        [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+        ['lorry_hire_voucher'],
+    );
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    brokerGrantInvoicePermissions();
+    $ctx['customer'] = tripCreateBillingCustomer($ctx);
+    $brokerLr = ftlDeliveredBrokerLr($ctx, 'MEMO-NO-INV');
+    $ownFleet = ftlDeliveredOwnFleetLr($ctx);
+
+    $ftl = app(FtlInvoiceService::class);
+    expect($ftl->eligibleReceipts($ctx['member'], $ctx['company'], $ctx['branch'], $ctx['customer'])->modelKeys())
+        ->toBe([$ownFleet->id])
+        ->and(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+            'billing_customer_party_id' => $ctx['customer']->id,
+            'lorry_receipt_ids' => [$brokerLr->id],
+            'invoice_date' => tripCompanyToday($ctx),
+            'invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+            'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+        ]))->toThrow(FtlInvoiceAuthorizationException::class);
 });
 
 test('delivered ownfleet bilties link to the unified invoice screen', function () {

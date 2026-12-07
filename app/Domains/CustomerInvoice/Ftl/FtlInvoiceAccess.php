@@ -15,10 +15,11 @@ use App\Models\Company;
 use App\Models\User;
 
 /**
- * Per-workflow authority over unified FTL invoices: Broker Bilties need the Broker invoice
- * capability and permission, OwnFleet Bilties the OwnFleet invoice capability and permission.
- * Issued FTL invoices are viewed, printed, paid and cancelled on the Broker invoice screens, so
- * the unified screen is closed to actors who cannot view Broker invoices.
+ * Per-workflow authority over unified FTL invoices.
+ *
+ * Broker Bilties require the Broker Invoice add-on and Broker invoice permissions.
+ * OwnFleet Bilties require OwnFleet invoicing entitlement and OwnFleet invoice permissions.
+ * Shared invoice screens must not gate OwnFleet work behind the Broker Invoice add-on.
  */
 final class FtlInvoiceAccess
 {
@@ -30,6 +31,11 @@ final class FtlInvoiceAccess
     private const EDIT = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_EDIT],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_EDIT],
+    ];
+
+    private const VIEW = [
+        LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_VIEW],
+        LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_VIEW],
     ];
 
     public function __construct(
@@ -61,6 +67,16 @@ final class FtlInvoiceAccess
     }
 
     /**
+     * Workflows whose issued FTL invoices the actor may view, print, pay or cancel.
+     *
+     * @return list<LrWorkflowContext>
+     */
+    public function viewableContexts(User $actor, Company $company, Branch $branch): array
+    {
+        return $this->allowedContexts(self::VIEW, $actor, $company, $branch, mutate: false);
+    }
+
+    /**
      * @param  list<LrWorkflowContext>  $required
      * @param  list<LrWorkflowContext>  $allowed
      */
@@ -79,17 +95,21 @@ final class FtlInvoiceAccess
      * @param  array<string, array{0: string, 1: string}>  $rules
      * @return list<LrWorkflowContext>
      */
-    private function allowedContexts(array $rules, User $actor, Company $company, Branch $branch): array
-    {
-        if (! $this->capabilities->allowsRead($company, CompanyCapabilities::BROKER_INVOICES)
-            || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch)) {
-            return [];
-        }
-
+    private function allowedContexts(
+        array $rules,
+        User $actor,
+        Company $company,
+        Branch $branch,
+        bool $mutate = true,
+    ): array {
         $allowed = [];
+
         foreach ($rules as $context => [$capability, $permission]) {
-            if ($this->capabilities->allowsMutate($company, $capability)
-                && $this->authorizer->allowsCustomer($actor, $permission, $company, $branch)) {
+            $capabilityOk = $mutate
+                ? $this->capabilities->allowsMutate($company, $capability)
+                : $this->capabilities->allowsRead($company, $capability);
+
+            if ($capabilityOk && $this->authorizer->allowsCustomer($actor, $permission, $company, $branch)) {
                 $allowed[] = LrWorkflowContext::from($context);
             }
         }
