@@ -136,7 +136,8 @@ final class SupportSlaService
 
         $now = Carbon::parse($now);
         $pausedAt = Carbon::parse($ticket->sla_paused_at);
-        $elapsedSeconds = max(0, $pausedAt->diffInSeconds($now));
+        // Carbon 3 may return fractional seconds; the column is an integer.
+        $elapsedSeconds = (int) max(0, (int) round((float) $pausedAt->diffInSeconds($now)));
         $extensionKey = 'sla:deadline_extended:'.$ticket->id.':'.$pausedAt->getTimestamp();
 
         $updates = [

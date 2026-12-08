@@ -1056,9 +1056,21 @@ export default function AdminDirectPaymentCreate({
                 </div>
 
                 {confirmOpen ? (
-                    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-                        <div className="w-full max-w-lg rounded-lg border bg-background p-4 shadow-lg">
-                            <h2 className="text-base font-semibold">
+                    <div
+                        className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+                        data-testid="direct-payment-confirm-overlay"
+                    >
+                        <div
+                            className="w-full max-w-lg rounded-lg border bg-background p-4 shadow-lg"
+                            data-testid="direct-payment-confirm-dialog"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="direct-payment-confirm-title"
+                        >
+                            <h2
+                                id="direct-payment-confirm-title"
+                                className="text-base font-semibold"
+                            >
                                 Confirm funds received
                             </h2>
                             <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">

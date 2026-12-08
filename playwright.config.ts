@@ -2,6 +2,22 @@ import { defineConfig, devices } from '@playwright/test';
 import { e2eProcessEnv } from './tests/e2e/e2e-environment';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8000';
+const webServerPort = (() => {
+    try {
+        const parsed = new URL(baseURL);
+
+        return parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+    } catch {
+        return '8000';
+    }
+})();
+const webServerHost = (() => {
+    try {
+        return new URL(baseURL).hostname || '127.0.0.1';
+    } catch {
+        return '127.0.0.1';
+    }
+})();
 
 /**
  * Playwright E2E — Chromium only (PO-P1-DEPS-E2E).
@@ -55,12 +71,20 @@ export default defineConfig({
     )
         ? undefined
         : {
-              command:
-                  'php artisan serve --host=127.0.0.1 --port=8000 --no-reload',
+              command: `php artisan serve --host=${webServerHost} --port=${webServerPort} --no-reload`,
               url: `${baseURL}/login`,
               // Merge inherited DB_*/APP_* so isolated nexus_test runs do not fall back to .env.
               env: e2eProcessEnv(),
-              reuseExistingServer: !process.env.CI,
+              // Never reuse a stray `artisan serve` when targeting disposable nexus_test —
+              // that server almost always points at the developer's .env application DB.
+              reuseExistingServer:
+                  !process.env.CI &&
+                  process.env.DB_DATABASE !== 'nexus_test' &&
+                  !['1', 'true', 'yes'].includes(
+                      String(
+                          process.env.PLAYWRIGHT_FORCE_WEBSERVER ?? '',
+                      ).toLowerCase(),
+                  ),
               timeout: 180_000,
               stdout: 'pipe',
               stderr: 'pipe',

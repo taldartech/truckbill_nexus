@@ -142,17 +142,14 @@ export async function activateSubscriptionViaDirectPayment(
         .first()
         .click();
 
-    const confirm = page.getByText(
-        /I confirm that the payment has been received/i,
-    );
-    if (await confirm.isVisible().catch(() => false)) {
-        await page.locator('input[type="checkbox"]').last().check();
-        await page
-            .getByRole('button', {
-                name: /^Verify Payment & Activate Subscription$/i,
-            })
-            .click();
-    }
+    const confirmDialog = page.getByTestId('direct-payment-confirm-dialog');
+    await expect(confirmDialog).toBeVisible({ timeout: 15_000 });
+    await confirmDialog.locator('input[type="checkbox"]').check();
+    await confirmDialog
+        .getByRole('button', {
+            name: /^Verify Payment & Activate Subscription$/i,
+        })
+        .click();
 
     await expect(page).toHaveURL(/\/admin\/direct-payments\/[^/]+$/, {
         timeout: 30_000,
@@ -198,7 +195,10 @@ async function assertCompanyContext(
 }
 
 function normalizeModuleKey(moduleLabel: string): string {
-    return moduleLabel.trim().toLowerCase().replace(/[\s_-]+/g, '');
+    return moduleLabel
+        .trim()
+        .toLowerCase()
+        .replace(/[\s_-]+/g, '');
 }
 
 function escapeRegExp(value: string): string {

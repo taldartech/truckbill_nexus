@@ -362,7 +362,8 @@ $activateModuleCo = static function (string $name, array $modules, array $addonC
 };
 
 $activateModuleCo('${COMPANIES.ownFleet}', ['ownfleet']);
-$activateModuleCo('${COMPANIES.partload}', ['partload']);
+// Challan/Main Challan is a Partload feature add-on (not included in base Partload).
+$activateModuleCo('${COMPANIES.partload}', ['partload'], ['challan_main_challan']);
 $activateModuleCo('${COMPANIES.accounting}', ['broker'], ['accounting']);
 
 echo json_encode(['brokerCoId' => $brokerCo->id]);
@@ -738,15 +739,24 @@ test.describe
             page.getByRole('heading', { name: /Challan/i }),
         ).toBeVisible();
 
-        // Accounting add-on + Broker
+        // Accounting add-on + Broker base (no Lorry Hire/Voucher add-on — Micro-style restrictions).
         await enterCompanyBranch(page, COMPANIES.accounting);
         await expect(
             sidebar.getByRole('button', { name: 'Accounting', exact: true }),
         ).toBeVisible();
         await ensureSidebarCategoryExpanded(sidebar, 'Operations — FTL');
         await expect(
-            sidebar.getByRole('link', { name: 'Lorry Hire', exact: true }),
+            sidebar.getByRole('link', { name: 'Bilty', exact: true }),
         ).toBeVisible();
+        await expect(
+            sidebar.getByRole('link', { name: 'Lorry Hire', exact: true }),
+        ).toHaveCount(0);
+        await expect(
+            sidebar.getByRole('link', {
+                name: 'Voucher Payments',
+                exact: true,
+            }),
+        ).toHaveCount(0);
         await page.goto('/accounting/vouchers', { waitUntil: 'networkidle' });
         await expect(
             page.getByRole('heading', { name: /Day Book/i }),

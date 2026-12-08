@@ -187,6 +187,37 @@ test('attachment validation rejects oversized uploads', function (): void {
     ])->assertSessionHasErrors('attachments.0');
 });
 
+test('short waiting-for-customer pause stores integer waiting seconds', function (): void {
+    supportAdvancedEnableSla(30, 120);
+    $ctx = platformSupportIsolatedCompany();
+    $manager = platformSupportInternalManager();
+    $ticket = supportAdvancedCreateTicket($ctx);
+
+    Carbon::setTestNow($ticket->created_at?->copy()->addMinutes(5) ?? now());
+    app(SupportTicketService::class)->transition(
+        $manager,
+        $ticket,
+        SupportTicketStatus::WaitingForCustomer,
+    );
+
+    // Sub-second pause windows previously produced fractional seconds (Carbon 3)
+    // that PostgreSQL rejected for the integer sla_waiting_seconds column.
+    Carbon::setTestNow(now()->addMilliseconds(2218));
+    app(SupportTicketService::class)->transition(
+        $manager,
+        $ticket->fresh(),
+        SupportTicketStatus::Resolved,
+        'Documented workaround for the customer',
+    );
+
+    $resolved = $ticket->fresh();
+    expect($resolved->status)->toBe(SupportTicketStatus::Resolved)
+        ->and($resolved->sla_paused_at)->toBeNull()
+        ->and($resolved->sla_waiting_seconds)->toBeInt()
+        ->and($resolved->sla_waiting_seconds)->toBeGreaterThanOrEqual(2)
+        ->and($resolved->sla_waiting_seconds)->toBeLessThanOrEqual(3);
+});
+
 test('waiting for customer pauses sla and resume extends deadlines once', function (): void {
     supportAdvancedEnableSla(30, 120);
     $ctx = platformSupportIsolatedCompany();

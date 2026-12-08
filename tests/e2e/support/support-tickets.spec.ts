@@ -190,11 +190,29 @@ async function internalAssignReplyAndStatus(
     }
 
     if (options.status) {
-        await page.locator('#status').selectOption(options.status);
+        const statusForm = page.locator('form').filter({
+            has: page.locator('#status'),
+        });
+        await statusForm.locator('#status').selectOption(options.status);
         if (options.statusRemark) {
-            await page.locator('#status_remark').fill(options.statusRemark);
+            await statusForm
+                .locator('#status_remark')
+                .fill(options.statusRemark);
         }
-        await page.getByRole('button', { name: /update status/i }).click();
+        await statusForm
+            .getByRole('button', { name: /update status/i })
+            .click();
+        const humanStatus = options.status.replaceAll('_', ' ');
+        // Status badge lives outside the transition <select>; avoid matching hidden <option> text.
+        await expect(
+            page
+                .locator('main')
+                .locator('span, div, p')
+                .filter({ hasText: new RegExp(`^${humanStatus}$`, 'i') })
+                .first(),
+        ).toBeVisible({ timeout: 20_000 });
+        const db = assertSupportTicketDb(ticketId);
+        expect(db.status).toBe(options.status);
     }
 }
 
