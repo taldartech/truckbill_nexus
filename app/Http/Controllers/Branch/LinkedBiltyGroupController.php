@@ -362,14 +362,14 @@ class LinkedBiltyGroupController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_vendor_party_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! filled($request->input('pump_vendor_party_id')))],
+            'pump_vendor_party_id' => ['nullable', 'uuid', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_reference' => ['nullable', 'string', 'max:128'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'idempotency_key' => ['required', 'string', 'max:128'],
             'confirm_duplicate' => ['sometimes', 'boolean'],
         ], [
             'amount.required' => 'Enter the Combined Payment amount.',
-            'pump_reference.required' => 'Enter the Pump Name for Paid to Pump.',
+            'pump_vendor_party_id.required' => 'Select a Pump Vendor for Paid to Pump.',
         ]);
 
         $group = $this->groups->findForBranch($company, $branch, $linkedBiltyGroup->id);

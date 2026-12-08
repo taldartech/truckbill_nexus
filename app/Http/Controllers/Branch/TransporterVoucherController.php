@@ -201,14 +201,14 @@ class TransporterVoucherController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_vendor_party_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! filled($request->input('pump_vendor_party_id')))],
+            'pump_vendor_party_id' => ['nullable', 'uuid', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_reference' => ['nullable', 'string', 'max:128'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'confirm_duplicate' => ['sometimes', 'boolean'],
         ], [
             'lines.*.amount.required' => 'Enter the payment amount.',
             'lines.*.amount.min' => 'Payment amount must be greater than zero.',
-            'pump_reference.required' => 'Enter the Pump Name for Paid to Pump.',
+            'pump_vendor_party_id.required' => 'Select a Pump Vendor for Paid to Pump.',
         ]);
 
         try {
@@ -378,10 +378,11 @@ class TransporterVoucherController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_vendor_party_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! filled($request->input('pump_vendor_party_id')))],
+            'pump_vendor_party_id' => ['nullable', 'uuid', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! ($voucher->pump_vendor_party_id === null && filled($voucher->pump_reference)))],
+            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && $voucher->pump_vendor_party_id === null && filled($voucher->pump_reference) && ! filled($request->input('pump_vendor_party_id')))],
             'remark' => ['required', 'string', 'max:2000'],
         ], [
+            'pump_vendor_party_id.required' => 'Select a Pump Vendor for Paid to Pump.',
             'pump_reference.required' => 'Enter the Pump Name for Paid to Pump.',
         ]);
 

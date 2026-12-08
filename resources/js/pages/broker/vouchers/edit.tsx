@@ -277,12 +277,19 @@ export default function VoucherEdit({
                                     id="payment_mode"
                                     name="payment_mode"
                                     value={form.data.payment_mode}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'payment_mode',
-                                            e.target.value,
-                                        )
-                                    }
+                                    onChange={(e) => {
+                                        const nextMode = e.target.value;
+                                        form.setData((current) => ({
+                                            ...current,
+                                            payment_mode: nextMode,
+                                            ...(nextMode !== 'paid_to_pump'
+                                                ? {
+                                                      pump_vendor_party_id: '',
+                                                      pump_reference: '',
+                                                  }
+                                                : {}),
+                                        }));
+                                    }}
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     required
                                 >

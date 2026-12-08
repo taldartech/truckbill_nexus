@@ -829,10 +829,20 @@ export function VoucherPaymentDialog({
                                             id="voucher_payment_mode"
                                             value={form.data.payment_mode}
                                             onChange={(event) => {
+                                                const nextMode =
+                                                    event.target.value;
                                                 form.setData((current) => ({
                                                     ...current,
-                                                    payment_mode:
-                                                        event.target.value,
+                                                    payment_mode: nextMode,
+                                                    ...(nextMode !==
+                                                    'paid_to_pump'
+                                                        ? {
+                                                              pump_vendor_party_id:
+                                                                  '',
+                                                              pump_reference:
+                                                                  '',
+                                                          }
+                                                        : {}),
                                                     confirm_duplicate: false,
                                                 }));
                                                 form.clearErrors();

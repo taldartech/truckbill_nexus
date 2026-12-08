@@ -596,6 +596,7 @@ final class TransporterVoucherService
                         $paymentMode,
                         filled($payload['pump_vendor_party_id'] ?? null) ? (string) $payload['pump_vendor_party_id'] : null,
                         filled($payload['pump_reference'] ?? null) ? (string) $payload['pump_reference'] : null,
+                        requirePumpVendor: ! ($locked->pump_vendor_party_id === null && filled($locked->pump_reference)),
                     ),
                     'remark' => $remark,
                 ])->save();
@@ -982,6 +983,7 @@ final class TransporterVoucherService
         VoucherPaymentMode $paymentMode,
         ?string $pumpVendorPartyId,
         ?string $pumpReference,
+        bool $requirePumpVendor = true,
     ): array {
         if ($paymentMode !== VoucherPaymentMode::PaidToPump) {
             return [
@@ -1012,6 +1014,12 @@ final class TransporterVoucherService
                 'pump_vendor_party_id' => $pumpParty->id,
                 'pump_reference' => mb_substr(trim($pumpParty->name), 0, 128),
             ];
+        }
+
+        if ($requirePumpVendor) {
+            throw ValidationException::withMessages([
+                'pump_vendor_party_id' => 'Select a valid Pump Vendor party.',
+            ]);
         }
 
         return [

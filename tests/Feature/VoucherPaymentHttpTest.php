@@ -324,3 +324,114 @@ test('voucher update stores pump_vendor_party_id and clears pump fields when mod
     expect($voucher->pump_vendor_party_id)->toBeNull()
         ->and($voucher->pump_reference)->toBeNull();
 });
+
+test('paid_to_pump rejects free-text pump_reference without pump_vendor_party_id on new vouchers', function () {
+    $ctx = seedBrokerLorryHireContext();
+    $hire = brokerCreateLorryHire($ctx);
+
+    actAsVoucherOperator($ctx);
+
+    $this->post(route('branch.broker.vouchers.store'), [
+        'lines' => [['lorry_hire_id' => $hire->id, 'amount' => '300.00']],
+        'payment_type' => 'advance',
+        'payment_mode' => 'paid_to_pump',
+        'voucher_date' => now()->toDateString(),
+        'pump_reference' => 'Free Text Bypass Pump',
+    ])->assertSessionHasErrors('pump_vendor_party_id');
+
+    expect(TransporterVoucher::query()->where('lorry_hire_id', $hire->id)->count())->toBe(0);
+});
+
+test('paid_to_pump rejects cross-company, inactive-role, and soft-deleted pump vendor parties', function () {
+    $ctx = seedBrokerLorryHireContext();
+    $hire = brokerCreateLorryHire($ctx);
+
+    $otherCtx = seedBrokerLorryHireContext();
+    $otherCompanyPump = app(PartyService::class)->create($otherCtx['company'], $otherCtx['branch'], $otherCtx['member'], [
+        'name' => 'Other Company Pump',
+        'roles' => [PartyRoleType::PumpVendor->value],
+    ]);
+
+    $inactiveRolePump = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'name' => 'Inactive Role Pump',
+        'roles' => [PartyRoleType::PumpVendor->value],
+    ]);
+    $inactiveRolePump->roles()->where('role', PartyRoleType::PumpVendor->value)->update(['deactivated_at' => now()]);
+
+    $deletedPump = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'name' => 'Deleted Pump',
+        'roles' => [PartyRoleType::PumpVendor->value],
+    ]);
+    $deletedPump->delete();
+
+    foreach ([$otherCompanyPump->id, $inactiveRolePump->id, $deletedPump->id] as $invalidPartyId) {
+        actAsVoucherOperator($ctx);
+
+        $this->post(route('branch.broker.vouchers.store'), [
+            'lines' => [['lorry_hire_id' => $hire->id, 'amount' => '250.00']],
+            'payment_type' => 'advance',
+            'payment_mode' => 'paid_to_pump',
+            'voucher_date' => now()->toDateString(),
+            'pump_vendor_party_id' => $invalidPartyId,
+        ])->assertSessionHasErrors('pump_vendor_party_id');
+    }
+
+    expect(TransporterVoucher::query()->where('lorry_hire_id', $hire->id)->count())->toBe(0);
+});
+
+test('historical free-text paid_to_pump voucher is preserved on edit without fabricating party master association', function () {
+    $ctx = seedBrokerLorryHireContext();
+    $hire = brokerCreateLorryHire($ctx);
+    $pumpParty = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'name' => 'Valid Pump',
+        'roles' => [PartyRoleType::PumpVendor->value],
+    ]);
+
+    actAsVoucherOperator($ctx);
+    $this->post(route('branch.broker.vouchers.store'), [
+        'lines' => [['lorry_hire_id' => $hire->id, 'amount' => '400.00']],
+        'payment_type' => 'advance',
+        'payment_mode' => 'paid_to_pump',
+        'voucher_date' => now()->toDateString(),
+        'pump_vendor_party_id' => $pumpParty->id,
+    ])->assertRedirect();
+
+    $voucher = TransporterVoucher::query()->where('lorry_hire_id', $hire->id)->firstOrFail();
+    $voucher->forceFill([
+        'pump_vendor_party_id' => null,
+        'pump_reference' => 'Legacy Free Text Pump',
+    ])->save();
+
+    actAsVoucherOperator($ctx);
+    $this->patch(route('branch.broker.vouchers.update', [$voucher]), [
+        'amount' => '400.00',
+        'payment_type' => 'advance',
+        'payment_mode' => 'paid_to_pump',
+        'voucher_date' => now()->toDateString(),
+        'pump_reference' => 'Legacy Free Text Pump',
+        'remark' => 'Updated remark only',
+    ])->assertRedirect();
+
+    $voucher->refresh();
+    expect($voucher->pump_vendor_party_id)->toBeNull()
+        ->and($voucher->pump_reference)->toBe('Legacy Free Text Pump')
+        ->and($voucher->remark)->toBe('Updated remark only');
+});
+
+test('payment_context hides parties_store_url when actor lacks party create permission', function () {
+    $ctx = seedBrokerLorryHireContext();
+    $hire = brokerCreateLorryHire($ctx);
+
+    $ctx['member']->roles()->detach();
+    $role = \App\Models\Role::query()->where('code', 'company_viewer')->first();
+    if ($role !== null) {
+        $ctx['member']->roles()->attach($role->id, ['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id]);
+    }
+
+    actAsVoucherOperator($ctx);
+
+    $this->getJson(route('branch.broker.vouchers.payment-context', ['lorry_hire_id' => $hire->id]))
+        ->assertOk()
+        ->assertJsonPath('parties_store_url', null)
+        ->assertJsonPath('permissions.can_create_party', false);
+});
