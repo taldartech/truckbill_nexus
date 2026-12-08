@@ -50,12 +50,12 @@ Disposable PostgreSQL `nexus_test` on port **5433**, dedicated Playwright webSer
 
 ## Open PR integration (local main)
 
-| PR                          | Verdict                    | Merge / corrective      |
-| --------------------------- | -------------------------- | ----------------------- |
-| #1 actions/cache v6         | Approved and Integrated    | `0977ae49`              |
-| #3 Goods Hire status        | Approved and Integrated    | `cba3e34e`              |
-| #4 OwnFleet label alignment | Approved and Integrated    | `d80b5da4`              |
-| #5 Pump Vendor Paid to Pump | Approved After Corrections | `9fa10f2e` + `02e180f4` |
+| PR                          | Verdict                                                           | Merge / corrective                          |
+| --------------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
+| #1 actions/cache v6         | Approved and Integrated                                           | `0977ae49`                                  |
+| #3 Goods Hire status        | Approved and Integrated                                           | `cba3e34e`                                  |
+| #4 OwnFleet label alignment | Approved and Integrated                                           | `d80b5da4`                                  |
+| #5 Pump Vendor Paid to Pump | Changes Requested — removed from local main (developer ownership) | PR branch `voucher_pump_dropdown` unchanged |
 
 Reports: `docs/PRs/`.
 
