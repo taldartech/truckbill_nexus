@@ -2,6 +2,7 @@ import {
     Building2,
     Calculator,
     CreditCard,
+    FileSearch,
     Landmark,
     LayoutDashboard,
     LifeBuoy,
@@ -259,6 +260,10 @@ export function buildAdminNavigation(options: {
         has('internal.users.view', 'internal.users.manage') &&
             item('Internal Users', admin.internalUsers.index.url(), UserCog, [
                 '/admin/internal-users',
+            ]),
+        has('internal.audit.view', 'internal.audit.export') &&
+            item('Platform Audit', '/admin/audit', FileSearch, [
+                '/admin/audit',
             ]),
         has('internal.settings.view', 'internal.settings.manage') &&
             item('Roles & Permissions', '/admin/roles', Settings, [
