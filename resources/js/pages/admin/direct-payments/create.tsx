@@ -591,9 +591,7 @@ export default function AdminDirectPaymentCreate({
                                                     key={addon.id}
                                                     data-testid="direct-payment-addon"
                                                     data-addon-code={addon.code}
-                                                    data-addon-name={
-                                                        addon.name
-                                                    }
+                                                    data-addon-name={addon.name}
                                                     className="flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm"
                                                 >
                                                     <input
