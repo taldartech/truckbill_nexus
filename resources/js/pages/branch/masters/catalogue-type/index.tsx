@@ -29,6 +29,9 @@ type Props = {
     company: { id: string; name: string; status: string };
     branch: { id: string; name: string; status: string };
     canManageOwnerCatalogues: boolean;
+    canCreateOwnerCatalogues?: boolean;
+    canEditOwnerCatalogues?: boolean;
+    canDeleteOwnerCatalogues?: boolean;
     catalogue: {
         type: string;
         title: string;
@@ -50,6 +53,9 @@ type Props = {
 export default function CatalogueTypeIndex({
     branch,
     canManageOwnerCatalogues,
+    canCreateOwnerCatalogues,
+    canEditOwnerCatalogues,
+    canDeleteOwnerCatalogues,
     catalogue,
     filters,
     items,
@@ -59,13 +65,17 @@ export default function CatalogueTypeIndex({
     const usesCode = catalogue.uses_code ?? catalogue.type === 'document_type';
     const singularLabel = singularMasterLabel(catalogue.title);
     const addLabel = addMasterActionLabel(catalogue.title);
+    const canCreate = canCreateOwnerCatalogues ?? canManageOwnerCatalogues;
+    const canEdit = canEditOwnerCatalogues ?? canManageOwnerCatalogues;
+    const canDelete = canDeleteOwnerCatalogues ?? canManageOwnerCatalogues;
+    const showActions = canEdit || canDelete;
 
     const [createOpen, setCreateOpen] = useState(false);
     const [editItem, setEditItem] = useState<Item | null>(null);
     const [deleteItem, setDeleteItem] = useState<Item | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
 
-    const colSpan = 2 + (usesCode ? 1 : 0) + (canManageOwnerCatalogues ? 1 : 0);
+    const colSpan = 2 + (usesCode ? 1 : 0) + (showActions ? 1 : 0);
 
     return (
         <>
@@ -74,7 +84,7 @@ export default function CatalogueTypeIndex({
                 <AppIndexListCard
                     title={catalogue.title}
                     toolbar={
-                        canManageOwnerCatalogues ? (
+                        canCreate ? (
                             <Button
                                 type="button"
                                 className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
@@ -132,8 +142,9 @@ export default function CatalogueTypeIndex({
 
                     {!canManageOwnerCatalogues ? (
                         <p className="border-b border-[#e5e7eb] px-4 py-2 text-sm text-slate-500">
-                            Owner-only create, edit, and delete for shared
-                            catalogue masters.
+                            You can browse shared catalogue masters. Create,
+                            edit, and delete require the applicable Master
+                            permissions.
                         </p>
                     ) : null}
 
@@ -144,7 +155,7 @@ export default function CatalogueTypeIndex({
                                     <th>Name</th>
                                     <th>Status</th>
                                     {usesCode ? <th>Code</th> : null}
-                                    {canManageOwnerCatalogues ? (
+                                    {showActions ? (
                                         <th className="text-center">Actions</th>
                                     ) : null}
                                 </tr>
@@ -155,7 +166,7 @@ export default function CatalogueTypeIndex({
                                         <td colSpan={colSpan}>
                                             <p className="app-index-empty">
                                                 No {singularLabel} yet.
-                                                {canManageOwnerCatalogues
+                                                {canCreate
                                                     ? ` Use ${addLabel} to add one.`
                                                     : null}
                                             </p>
@@ -181,31 +192,35 @@ export default function CatalogueTypeIndex({
                                                     {item.code ?? '—'}
                                                 </td>
                                             ) : null}
-                                            {canManageOwnerCatalogues ? (
+                                            {showActions ? (
                                                 <td>
                                                     <div className="flex items-center justify-center gap-1">
-                                                        <AppIconAction
-                                                            icon={Pencil}
-                                                            label={`Edit ${singularLabel}`}
-                                                            type="button"
-                                                            variant="warning"
-                                                            onClick={() =>
-                                                                setEditItem(
-                                                                    item,
-                                                                )
-                                                            }
-                                                        />
-                                                        <AppIconAction
-                                                            icon={Trash2}
-                                                            label={`Delete ${singularLabel}`}
-                                                            type="button"
-                                                            variant="destructive"
-                                                            onClick={() =>
-                                                                setDeleteItem(
-                                                                    item,
-                                                                )
-                                                            }
-                                                        />
+                                                        {canEdit ? (
+                                                            <AppIconAction
+                                                                icon={Pencil}
+                                                                label={`Edit ${singularLabel}`}
+                                                                type="button"
+                                                                variant="warning"
+                                                                onClick={() =>
+                                                                    setEditItem(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                            />
+                                                        ) : null}
+                                                        {canDelete ? (
+                                                            <AppIconAction
+                                                                icon={Trash2}
+                                                                label={`Delete ${singularLabel}`}
+                                                                type="button"
+                                                                variant="destructive"
+                                                                onClick={() =>
+                                                                    setDeleteItem(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                            />
+                                                        ) : null}
                                                     </div>
                                                 </td>
                                             ) : null}
@@ -226,63 +241,63 @@ export default function CatalogueTypeIndex({
                 </AppIndexListCard>
             </AppIndexPage>
 
-            {canManageOwnerCatalogues ? (
-                <>
-                    <QuickCreateCatalogueSheet
-                        open={createOpen}
-                        onOpenChange={setCreateOpen}
-                        title={singularLabel}
-                        storeUrl={links.store}
-                        usesCode={usesCode}
-                        sheetDescription={`Add a ${singularLabel} to this register.`}
-                        onCreated={() => {
-                            router.reload();
-                        }}
-                    />
-                    <EditOwnerCatalogueSheet
-                        open={editItem !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setEditItem(null);
-                            }
-                        }}
-                        pageTitle={catalogue.title}
-                        item={editItem}
-                        updateUrl={
-                            editItem
-                                ? `/catalogues/${editItem.id}`
-                                : '/catalogues'
+            {canCreate ? (
+                <QuickCreateCatalogueSheet
+                    open={createOpen}
+                    onOpenChange={setCreateOpen}
+                    title={singularLabel}
+                    storeUrl={links.store}
+                    usesCode={usesCode}
+                    sheetDescription={`Add a ${singularLabel} to this register. Changes are shared across companies under this owner.`}
+                    onCreated={() => {
+                        router.reload();
+                    }}
+                />
+            ) : null}
+            {canEdit ? (
+                <EditOwnerCatalogueSheet
+                    open={editItem !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEditItem(null);
                         }
-                        usesCode={usesCode}
-                    />
-                    <MasterAuditRemarkDialog
-                        open={deleteItem !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setDeleteItem(null);
+                    }}
+                    pageTitle={catalogue.title}
+                    item={editItem}
+                    updateUrl={
+                        editItem ? `/catalogues/${editItem.id}` : '/catalogues'
+                    }
+                    usesCode={usesCode}
+                />
+            ) : null}
+            {canDelete ? (
+                <MasterAuditRemarkDialog
+                    open={deleteItem !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeleteItem(null);
+                            setDeleteProcessing(false);
+                        }
+                    }}
+                    title={`Delete ${singularLabel}?`}
+                    description={`Soft-delete this ${singularLabel} from the register. Deletion affects availability across companies under this owner.`}
+                    confirmLabel="Delete"
+                    processing={deleteProcessing}
+                    onConfirm={(remark) => {
+                        if (!deleteItem) {
+                            return;
+                        }
+                        setDeleteProcessing(true);
+                        router.delete(`/catalogues/${deleteItem.id}`, {
+                            data: { remark },
+                            preserveScroll: true,
+                            onFinish: () => {
                                 setDeleteProcessing(false);
-                            }
-                        }}
-                        title={`Delete ${singularLabel}?`}
-                        description={`Soft-delete this ${singularLabel} from the register.`}
-                        confirmLabel="Delete"
-                        processing={deleteProcessing}
-                        onConfirm={(remark) => {
-                            if (!deleteItem) {
-                                return;
-                            }
-                            setDeleteProcessing(true);
-                            router.delete(`/catalogues/${deleteItem.id}`, {
-                                data: { remark },
-                                preserveScroll: true,
-                                onFinish: () => {
-                                    setDeleteProcessing(false);
-                                    setDeleteItem(null);
-                                },
-                            });
-                        }}
-                    />
-                </>
+                                setDeleteItem(null);
+                            },
+                        });
+                    }}
+                />
             ) : null}
         </>
     );

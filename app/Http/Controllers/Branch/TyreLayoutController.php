@@ -50,7 +50,10 @@ class TyreLayoutController extends Controller
             'company' => $this->companyPayload($company),
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
-            'canManageOwnerCatalogues' => $permissions['is_owner'],
+            'canManageOwnerCatalogues' => $permissions['can_create'] || $permissions['can_edit'] || $permissions['can_delete'],
+            'canCreateOwnerCatalogues' => $permissions['can_create'],
+            'canEditOwnerCatalogues' => $permissions['can_edit'],
+            'canDeleteOwnerCatalogues' => $permissions['can_delete'],
             'filters' => [
                 'q' => $request->string('q')->toString(),
             ],

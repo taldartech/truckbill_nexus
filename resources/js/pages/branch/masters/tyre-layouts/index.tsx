@@ -43,6 +43,9 @@ type LayoutItem = {
 type Props = {
     branch: { id: string; name: string; status: string };
     canManageOwnerCatalogues: boolean;
+    canCreateOwnerCatalogues?: boolean;
+    canEditOwnerCatalogues?: boolean;
+    canDeleteOwnerCatalogues?: boolean;
     filters: { q: string };
     items: {
         data: LayoutItem[];
@@ -58,6 +61,9 @@ type Props = {
 export default function TyreLayoutsIndex({
     branch,
     canManageOwnerCatalogues,
+    canCreateOwnerCatalogues,
+    canEditOwnerCatalogues,
+    canDeleteOwnerCatalogues,
     filters,
     items,
     links,
@@ -67,8 +73,12 @@ export default function TyreLayoutsIndex({
     const [editItem, setEditItem] = useState<LayoutItem | null>(null);
     const [deleteItem, setDeleteItem] = useState<LayoutItem | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const canCreate = canCreateOwnerCatalogues ?? canManageOwnerCatalogues;
+    const canEdit = canEditOwnerCatalogues ?? canManageOwnerCatalogues;
+    const canDelete = canDeleteOwnerCatalogues ?? canManageOwnerCatalogues;
+    const showActions = canEdit || canDelete;
 
-    const colSpan = canManageOwnerCatalogues ? 7 : 6;
+    const colSpan = showActions ? 7 : 6;
 
     return (
         <>
@@ -77,7 +87,7 @@ export default function TyreLayoutsIndex({
                 <AppIndexListCard
                     title="Tyre layouts"
                     toolbar={
-                        canManageOwnerCatalogues ? (
+                        canCreate ? (
                             <Button
                                 type="button"
                                 className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
@@ -137,8 +147,9 @@ export default function TyreLayoutsIndex({
 
                     {!canManageOwnerCatalogues ? (
                         <p className="border-b border-[#e5e7eb] px-4 py-2 text-sm text-slate-500">
-                            Owner-only create, edit, and delete for tyre
-                            layouts.
+                            You can browse shared tyre layouts. Create, edit,
+                            and delete require the applicable Master
+                            permissions.
                         </p>
                     ) : null}
 
@@ -152,7 +163,7 @@ export default function TyreLayoutsIndex({
                                     <th>Spare</th>
                                     <th>Total</th>
                                     <th>Notes</th>
-                                    {canManageOwnerCatalogues ? (
+                                    {showActions ? (
                                         <th className="text-center">Actions</th>
                                     ) : null}
                                 </tr>
@@ -163,7 +174,7 @@ export default function TyreLayoutsIndex({
                                         <td colSpan={colSpan}>
                                             <p className="app-index-empty">
                                                 No tyre layouts yet.
-                                                {canManageOwnerCatalogues
+                                                {canCreate
                                                     ? ' Use Add tyre layout to create one.'
                                                     : null}
                                             </p>
@@ -192,31 +203,35 @@ export default function TyreLayoutsIndex({
                                                     ? 'Needs axle completion'
                                                     : '—'}
                                             </td>
-                                            {canManageOwnerCatalogues ? (
+                                            {showActions ? (
                                                 <td>
                                                     <div className="flex items-center justify-center gap-1">
-                                                        <AppIconAction
-                                                            icon={Pencil}
-                                                            label="Edit tyre layout"
-                                                            type="button"
-                                                            variant="warning"
-                                                            onClick={() =>
-                                                                setEditItem(
-                                                                    item,
-                                                                )
-                                                            }
-                                                        />
-                                                        <AppIconAction
-                                                            icon={Trash2}
-                                                            label="Delete tyre layout"
-                                                            type="button"
-                                                            variant="destructive"
-                                                            onClick={() =>
-                                                                setDeleteItem(
-                                                                    item,
-                                                                )
-                                                            }
-                                                        />
+                                                        {canEdit ? (
+                                                            <AppIconAction
+                                                                icon={Pencil}
+                                                                label="Edit tyre layout"
+                                                                type="button"
+                                                                variant="warning"
+                                                                onClick={() =>
+                                                                    setEditItem(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                            />
+                                                        ) : null}
+                                                        {canDelete ? (
+                                                            <AppIconAction
+                                                                icon={Trash2}
+                                                                label="Delete tyre layout"
+                                                                type="button"
+                                                                variant="destructive"
+                                                                onClick={() =>
+                                                                    setDeleteItem(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                            />
+                                                        ) : null}
                                                     </div>
                                                 </td>
                                             ) : null}
@@ -237,58 +252,60 @@ export default function TyreLayoutsIndex({
                 </AppIndexListCard>
             </AppIndexPage>
 
-            {canManageOwnerCatalogues ? (
-                <>
-                    <QuickCreateTyreLayoutSheet
-                        open={createOpen}
-                        onOpenChange={setCreateOpen}
-                        storeUrl={links.store}
-                        onCreated={() => {
-                            router.reload();
-                        }}
-                    />
-                    <EditTyreLayoutSheet
-                        open={editItem !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setEditItem(null);
-                            }
-                        }}
-                        item={editItem}
-                        updateUrl={
-                            editItem
-                                ? `/tyre-layouts/${editItem.id}`
-                                : '/tyre-layouts'
+            {canCreate ? (
+                <QuickCreateTyreLayoutSheet
+                    open={createOpen}
+                    onOpenChange={setCreateOpen}
+                    storeUrl={links.store}
+                    onCreated={() => {
+                        router.reload();
+                    }}
+                />
+            ) : null}
+            {canEdit ? (
+                <EditTyreLayoutSheet
+                    open={editItem !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setEditItem(null);
                         }
-                    />
-                    <MasterAuditRemarkDialog
-                        open={deleteItem !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setDeleteItem(null);
+                    }}
+                    item={editItem}
+                    updateUrl={
+                        editItem
+                            ? `/tyre-layouts/${editItem.id}`
+                            : '/tyre-layouts'
+                    }
+                />
+            ) : null}
+            {canDelete ? (
+                <MasterAuditRemarkDialog
+                    open={deleteItem !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeleteItem(null);
+                            setDeleteProcessing(false);
+                        }
+                    }}
+                    title="Delete tyre layout?"
+                    description="Soft-delete this tyre layout from the register. Deletion affects availability across companies under this owner."
+                    confirmLabel="Delete"
+                    processing={deleteProcessing}
+                    onConfirm={(remark) => {
+                        if (!deleteItem) {
+                            return;
+                        }
+                        setDeleteProcessing(true);
+                        router.delete(`/tyre-layouts/${deleteItem.id}`, {
+                            data: { remark },
+                            preserveScroll: true,
+                            onFinish: () => {
                                 setDeleteProcessing(false);
-                            }
-                        }}
-                        title="Delete tyre layout?"
-                        description="Soft-delete this tyre layout from the register."
-                        confirmLabel="Delete"
-                        processing={deleteProcessing}
-                        onConfirm={(remark) => {
-                            if (!deleteItem) {
-                                return;
-                            }
-                            setDeleteProcessing(true);
-                            router.delete(`/tyre-layouts/${deleteItem.id}`, {
-                                data: { remark },
-                                preserveScroll: true,
-                                onFinish: () => {
-                                    setDeleteProcessing(false);
-                                    setDeleteItem(null);
-                                },
-                            });
-                        }}
-                    />
-                </>
+                                setDeleteItem(null);
+                            },
+                        });
+                    }}
+                />
             ) : null}
         </>
     );

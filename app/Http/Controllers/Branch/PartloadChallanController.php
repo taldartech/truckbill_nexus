@@ -172,7 +172,7 @@ class PartloadChallanController extends Controller
                     $this->access,
                     $this->authorizer,
                 )['can_create'],
-                'can_quick_create_stations' => (int) $actor->id === (int) $company->owner_user_id,
+                'can_quick_create_stations' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
                 'allowed_vehicle_ownerships' => array_map(
                     static fn ($ownership): string => $ownership->value,
                     $capabilities->allowedVehicleOwnerships($company, forMutation: true),
@@ -292,7 +292,7 @@ class PartloadChallanController extends Controller
                     $this->access,
                     $this->authorizer,
                 )['can_create'],
-                'can_quick_create_stations' => (int) $actor->id === (int) $company->owner_user_id,
+                'can_quick_create_stations' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
                 'allowed_vehicle_ownerships' => array_map(
                     static fn ($ownership): string => $ownership->value,
                     $capabilities->allowedVehicleOwnerships($company, forMutation: true),

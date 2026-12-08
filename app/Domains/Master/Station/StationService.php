@@ -37,9 +37,8 @@ final class StationService
      */
     public function create(User $actor, Company $company, array $attributes, string $remark = 'Create station'): Station
     {
-        $this->access->assertOwnsCompany($actor, $company);
         $branch = $this->access->resolveActorBranch($actor, $company);
-        $this->access->assertCanMutate($actor, $company, $branch);
+        $this->access->assertCanCreate($actor, $company, $branch);
 
         $name = trim((string) ($attributes['name'] ?? ''));
         if ($name === '') {
@@ -49,10 +48,10 @@ final class StationService
         }
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $name, $remark): Station {
-            return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $attributes, $name, $remark): Station {
+            return $this->access->withTenant($actor, $company, $branch, function () use ($company, $attributes, $name, $remark): Station {
                 $station = Station::query()->create([
                     'id' => (string) Str::uuid(),
-                    'owner_user_id' => $actor->id,
+                    'owner_user_id' => $company->owner_user_id,
                     'name' => $name,
                     'state' => $attributes['state'] ?? null,
                     'state_id' => $attributes['state_id'] ?? null,
@@ -80,8 +79,7 @@ final class StationService
      */
     public function update(User $actor, Station $station, Company $company, array $attributes, string $remark): Station
     {
-        $this->assertOwnerStation($actor, $station);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertStationBelongsToCompanyOwner($company, $station);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanEdit($actor, $company, $branch);
 
@@ -114,8 +112,7 @@ final class StationService
 
     public function softDelete(User $actor, Station $station, Company $company, string $remark): void
     {
-        $this->assertOwnerStation($actor, $station);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertStationBelongsToCompanyOwner($company, $station);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanDelete($actor, $company, $branch);
 
@@ -144,8 +141,7 @@ final class StationService
         ?Party $transporter,
         string $remark,
     ): StationDefaultTransporter {
-        $this->assertOwnerStation($actor, $station);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertStationBelongsToCompanyOwner($company, $station);
         $this->access->assertCanEdit($actor, $company, $branch);
 
         if ((int) $company->owner_user_id !== (int) $station->owner_user_id) {
@@ -257,10 +253,10 @@ final class StationService
         return $this->effectiveDefaultTransporters($company, $branch, [$station->id])[$station->id] ?? null;
     }
 
-    private function assertOwnerStation(User $actor, Station $station): void
+    private function assertStationBelongsToCompanyOwner(Company $company, Station $station): void
     {
-        if ((int) $station->owner_user_id !== (int) $actor->id) {
-            throw new MasterDomainException('Station does not belong to this owner.');
+        if ((int) $station->owner_user_id !== (int) $company->owner_user_id) {
+            throw new MasterDomainException('Station does not belong to this company owner.');
         }
     }
 }

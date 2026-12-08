@@ -646,7 +646,11 @@ class EnquiryController extends Controller
             'package_types' => $this->catalogueOptions($company, OwnerCatalogueType::PackageType),
             'vehicle_types' => $this->catalogueOptions($company, OwnerCatalogueType::TruckType),
             'rate_type_options' => FreightRateTypeCatalog::inertiaOptions(),
-            'vehicle_quick_create' => $this->vehicleQuickCreateOptions($company, $branch),
+            'vehicle_quick_create' => $this->vehicleQuickCreateOptions(
+                $company,
+                $branch,
+                $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+            ),
             'branches' => $this->branchOptions($company),
             'assignable_users' => $this->assignableUsers($company, $branch),
             'booking_details' => $bookingDetails,

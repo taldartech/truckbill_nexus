@@ -449,11 +449,13 @@ class LinkedBiltyGroupController extends Controller
     {
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
+        $canCreateMasters = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'];
+
         return [
-            'formOptions' => $this->biltyFormOptions($company, $branch, [VehicleOwnership::Market]),
+            'formOptions' => $this->biltyFormOptions($company, $branch, [VehicleOwnership::Market], $canCreateMasters),
             'permissions' => [
                 ...$this->groupPermissions($actor, $company, $branch, $maySeeFreight),
-                'can_quick_create_catalogues' => (int) $actor->id === (int) $company->owner_user_id,
+                'can_quick_create_catalogues' => $canCreateMasters,
             ],
             'limits' => [
                 'min_members' => LinkedBiltyGroupService::MIN_MEMBERS,

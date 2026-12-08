@@ -41,7 +41,6 @@ type Props = {
     };
 };
 export default function StationShow({
-    canManageOwnerStations,
     permissions,
     transporterOptions = [],
     station,
@@ -76,15 +75,13 @@ export default function StationShow({
                     actions={
                         <MasterRecordActions
                             noun="station"
-                            editHref={
-                                canManageOwnerStations ? links.edit : null
-                            }
+                            editHref={permissions.can_edit ? links.edit : null}
                             destroy={
-                                canManageOwnerStations && permissions.can_delete
+                                permissions.can_delete
                                     ? {
                                           url: links.destroy,
                                           description:
-                                              'Soft-delete this station from the shared directory.',
+                                              'Soft-delete this station from the shared directory. Deletion affects availability across companies under this owner.',
                                       }
                                     : null
                             }
@@ -108,7 +105,7 @@ export default function StationShow({
                     </FbInfoGrid>
                 </FbDetailCard>
 
-                {canManageOwnerStations ? (
+                {permissions.can_edit ? (
                     <FbDetailCard title="Default transporter">
                         <Form
                             action={links.set_default_transporter}

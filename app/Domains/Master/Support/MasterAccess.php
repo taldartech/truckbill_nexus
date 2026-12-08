@@ -18,6 +18,9 @@ use App\Support\Tenant\TenantContextHolder;
 /**
  * Shared company/branch permission gates for Phase 3 master services.
  * Mirrors PartyService authorization semantics.
+ *
+ * Owner-scoped masters are shared across an Owner's companies — they are not
+ * Owner-exclusive to create/edit/delete. Ordinary management uses PLATFORM_* RBAC.
  */
 final class MasterAccess
 {
@@ -39,91 +42,61 @@ final class MasterAccess
         }
     }
 
+    public function assertCanCreate(User $actor, Company $company, ?Branch $branch): void
+    {
+        $this->assertBranchOrCompanyPermission(
+            $actor,
+            $company,
+            $branch,
+            [PermissionCodes::PLATFORM_CREATE],
+            'Not authorized to create master data.',
+        );
+    }
+
+    /**
+     * @deprecated Prefer assertCanCreate / assertCanEdit for separate create vs edit gates.
+     */
     public function assertCanMutate(User $actor, Company $company, ?Branch $branch): void
     {
-        if ($branch === null) {
-            if ($this->access->isCompanyOwner($actor, $company) && $company->isActive()) {
-                return;
-            }
-
-            $membership = $this->access->activeMembership($actor, $company);
-            if ($membership === null || ! $company->isActive()) {
-                throw new MasterDomainException('Not authorized to manage master data.');
-            }
-
-            $anyBranch = $company->branches()->whereNull('deactivated_at')->get()
-                ->first(fn (Branch $b) => $this->authorizer->allowsCustomer(
-                    $actor,
-                    PermissionCodes::PLATFORM_CREATE,
-                    $company,
-                    $b,
-                ));
-
-            if ($anyBranch === null) {
-                throw new MasterDomainException('Not authorized to manage master data.');
-            }
-
-            return;
-        }
-
-        $this->assertCompanyBranchAccess($actor, $company, $branch);
-
-        if ($this->access->isCompanyOwner($actor, $company)) {
-            return;
-        }
-
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_CREATE, $company, $branch)
-            && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EDIT, $company, $branch)) {
-            throw new MasterDomainException('Not authorized to manage master data.');
-        }
+        $this->assertBranchOrCompanyPermission(
+            $actor,
+            $company,
+            $branch,
+            [PermissionCodes::PLATFORM_CREATE, PermissionCodes::PLATFORM_EDIT],
+            'Not authorized to manage master data.',
+        );
     }
 
     public function assertCanEdit(User $actor, Company $company, ?Branch $branch): void
     {
-        if ($branch === null) {
-            if ($this->access->isCompanyOwner($actor, $company) && $company->isActive()) {
-                return;
-            }
-
-            throw new MasterDomainException('Not authorized to edit master data.');
-        }
-
-        $this->assertCompanyBranchAccess($actor, $company, $branch);
-
-        if ($this->access->isCompanyOwner($actor, $company)) {
-            return;
-        }
-
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EDIT, $company, $branch)) {
-            throw new MasterDomainException('Not authorized to edit master data.');
-        }
+        $this->assertBranchOrCompanyPermission(
+            $actor,
+            $company,
+            $branch,
+            [PermissionCodes::PLATFORM_EDIT],
+            'Not authorized to edit master data.',
+        );
     }
 
     public function assertCanDelete(User $actor, Company $company, ?Branch $branch): void
     {
-        if ($branch === null) {
-            if ($this->access->isCompanyOwner($actor, $company) && $company->isActive()) {
-                return;
-            }
-
-            throw new MasterDomainException('Not authorized to delete master data.');
-        }
-
-        $this->assertCompanyBranchAccess($actor, $company, $branch);
-
-        if ($this->access->isCompanyOwner($actor, $company)) {
-            return;
-        }
-
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_DELETE, $company, $branch)) {
-            throw new MasterDomainException('Not authorized to delete master data.');
-        }
+        $this->assertBranchOrCompanyPermission(
+            $actor,
+            $company,
+            $branch,
+            [PermissionCodes::PLATFORM_DELETE],
+            'Not authorized to delete master data.',
+        );
     }
 
+    /**
+     * Reserved for true Owner-exclusive administration (company ownership transfer,
+     * subscription ownership, etc.). Do not use for ordinary owner-scoped master CRUD.
+     */
     public function assertOwnsCompany(User $actor, Company $company): void
     {
         if (! $company->isOwnedBy($actor) || ! $company->isActive()) {
-            throw new MasterDomainException('Only the company owner may manage owner-scoped masters.');
+            throw new MasterDomainException('Only the company owner may perform this owner-exclusive action.');
         }
     }
 
@@ -215,5 +188,60 @@ final class MasterAccess
                 TenantContextHolder::set($previous);
             }
         }
+    }
+
+    /**
+     * @param  list<string>  $allowedCodes
+     */
+    private function assertBranchOrCompanyPermission(
+        User $actor,
+        Company $company,
+        ?Branch $branch,
+        array $allowedCodes,
+        string $errorMessage,
+    ): void {
+        if ($branch === null) {
+            if ($this->access->isCompanyOwner($actor, $company) && $company->isActive()) {
+                return;
+            }
+
+            $membership = $this->access->activeMembership($actor, $company);
+            if ($membership === null || ! $company->isActive()) {
+                throw new MasterDomainException($errorMessage);
+            }
+
+            $anyBranch = $company->branches()->whereNull('deactivated_at')->get()
+                ->first(fn (Branch $b): bool => $this->actorHasAnyPermission($actor, $company, $b, $allowedCodes));
+
+            if ($anyBranch === null) {
+                throw new MasterDomainException($errorMessage);
+            }
+
+            return;
+        }
+
+        $this->assertCompanyBranchAccess($actor, $company, $branch);
+
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return;
+        }
+
+        if (! $this->actorHasAnyPermission($actor, $company, $branch, $allowedCodes)) {
+            throw new MasterDomainException($errorMessage);
+        }
+    }
+
+    /**
+     * @param  list<string>  $codes
+     */
+    private function actorHasAnyPermission(User $actor, Company $company, Branch $branch, array $codes): bool
+    {
+        foreach ($codes as $code) {
+            if ($this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

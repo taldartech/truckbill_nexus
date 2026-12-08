@@ -61,7 +61,10 @@ class StationController extends Controller
             'company' => $this->companyPayload($company),
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
-            'canManageOwnerStations' => $permissions['is_owner'],
+            'canManageOwnerStations' => $permissions['can_create'] || $permissions['can_edit'] || $permissions['can_delete'],
+            'canCreateOwnerStations' => $permissions['can_create'],
+            'canEditOwnerStations' => $permissions['can_edit'],
+            'canDeleteOwnerStations' => $permissions['can_delete'],
             'transporterOptions' => $this->transporterOptions($company, $branch),
             'filters' => ['q' => $request->string('q')->toString()],
             'stations' => [
@@ -94,8 +97,8 @@ class StationController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
 
-        if (! $permissions['is_owner']) {
-            abort(403, 'Only the company owner may create stations.');
+        if (! $permissions['can_create']) {
+            abort(403, 'Not authorized to create stations.');
         }
 
         return redirect()->route('branch.stations.index');
@@ -174,7 +177,10 @@ class StationController extends Controller
             'company' => $this->companyPayload($company),
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
-            'canManageOwnerStations' => $permissions['is_owner'],
+            'canManageOwnerStations' => $permissions['can_create'] || $permissions['can_edit'] || $permissions['can_delete'],
+            'canCreateOwnerStations' => $permissions['can_create'],
+            'canEditOwnerStations' => $permissions['can_edit'],
+            'canDeleteOwnerStations' => $permissions['can_delete'],
             'transporterOptions' => $this->transporterOptions($company, $branch),
             'station' => [
                 'id' => $station->id,
@@ -204,8 +210,8 @@ class StationController extends Controller
         $this->assertStationVisible($company, $station);
         $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
 
-        if (! $permissions['is_owner']) {
-            abort(403);
+        if (! $permissions['can_edit']) {
+            abort(403, 'Not authorized to edit stations.');
         }
 
         return Inertia::render('branch/masters/stations/form', [

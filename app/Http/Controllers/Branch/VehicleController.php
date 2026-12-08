@@ -194,10 +194,13 @@ class VehicleController extends Controller
             'links' => array_merge($this->branchMasterNavLinks(), [
                 'index' => route('branch.vehicles.index', absolute: false),
                 'store' => route('branch.vehicles.store', absolute: false),
+                // can_create already enforced above for this create screen.
                 'truckTypesStoreUrl' => $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TRUCK_TYPES)
                     ? route('branch.truck-types.store', absolute: false)
                     : null,
-                'tyreLayoutsStoreUrl' => $ownsAllowed ? route('branch.tyre-layouts.store', absolute: false) : null,
+                'tyreLayoutsStoreUrl' => $ownsAllowed
+                    ? route('branch.tyre-layouts.store', absolute: false)
+                    : null,
                 'partiesOptionsUrl' => route('branch.parties.options', absolute: false),
                 'partiesStoreUrl' => $canCreateParty ? route('branch.parties.store', absolute: false) : null,
             ]),
@@ -403,10 +406,12 @@ class VehicleController extends Controller
                 'index' => route('branch.vehicles.index', absolute: false),
                 'show' => route('branch.vehicles.show', [$vehicle], absolute: false),
                 'update' => route('branch.vehicles.update', [$vehicle], absolute: false),
-                'truckTypesStoreUrl' => $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TRUCK_TYPES)
+                'truckTypesStoreUrl' => $permissions['can_create'] && $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TRUCK_TYPES)
                     ? route('branch.truck-types.store', absolute: false)
                     : null,
-                'tyreLayoutsStoreUrl' => $ownsAllowed ? route('branch.tyre-layouts.store', absolute: false) : null,
+                'tyreLayoutsStoreUrl' => $permissions['can_create'] && $ownsAllowed
+                    ? route('branch.tyre-layouts.store', absolute: false)
+                    : null,
                 'partiesOptionsUrl' => route('branch.parties.options', absolute: false),
                 'partiesStoreUrl' => $canCreateParty ? route('branch.parties.store', absolute: false) : null,
             ]),

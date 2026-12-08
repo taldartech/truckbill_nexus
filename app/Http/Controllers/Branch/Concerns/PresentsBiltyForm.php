@@ -39,8 +39,12 @@ trait PresentsBiltyForm
      * @param  list<VehicleOwnership>|null  $vehicleOwnerships  null omits vehicles (Partload form)
      * @return array<string, mixed>
      */
-    protected function biltyFormOptions(Company $company, Branch $branch, ?array $vehicleOwnerships): array
-    {
+    protected function biltyFormOptions(
+        Company $company,
+        Branch $branch,
+        ?array $vehicleOwnerships,
+        bool $canCreateMasters = false,
+    ): array {
         $partyOptions = app(PartyOptionQuery::class);
         $capabilities = app(CompanyCapabilityResolver::class);
 
@@ -94,7 +98,7 @@ trait PresentsBiltyForm
                         'account_type' => (string) $acc->account_kind,
                     ])->values()->all()
                 : [],
-            'vehicleQuickCreate' => $this->vehicleQuickCreateOptions($company, $branch),
+            'vehicleQuickCreate' => $this->vehicleQuickCreateOptions($company, $branch, $canCreateMasters),
         ];
     }
 
@@ -155,12 +159,12 @@ trait PresentsBiltyForm
      *     truckTypesAvailable: bool,
      *     truckTypes: list<array{id: string, name: string}>,
      *     tyreLayouts: list<array{id: string, name: string}>,
-     *     drivers: list<array{id: string, name: string}>,
+     *     drivers: list<array{id: string, name: string, driver_type?: mixed}>,
      *     truckTypesStoreUrl: ?string,
      *     tyreLayoutsStoreUrl: ?string
      * }
      */
-    private function vehicleQuickCreateOptions(Company $company, Branch $branch): array
+    protected function vehicleQuickCreateOptions(Company $company, Branch $branch, bool $canCreateMasters = false): array
     {
         $capabilities = app(CompanyCapabilityResolver::class);
         $allowedOwnerships = $capabilities->allowedVehicleOwnerships($company);
@@ -197,10 +201,12 @@ trait PresentsBiltyForm
                 'name' => (string) $driver['name'],
                 'driver_type' => $driver['driver_type'] ?? null,
             ])->all()),
-            'truckTypesStoreUrl' => $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TRUCK_TYPES)
+            'truckTypesStoreUrl' => $canCreateMasters && $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_TRUCK_TYPES)
                 ? route('branch.truck-types.store', absolute: false)
                 : null,
-            'tyreLayoutsStoreUrl' => $allowsOwn ? route('branch.tyre-layouts.store', absolute: false) : null,
+            'tyreLayoutsStoreUrl' => $canCreateMasters && $allowsOwn
+                ? route('branch.tyre-layouts.store', absolute: false)
+                : null,
         ];
     }
 

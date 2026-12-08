@@ -13,11 +13,13 @@ use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\VehicleService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\RoleAssignmentService;
+use App\Models\OwnerCatalogueItem;
 use App\Models\Party;
 use App\Models\PaymentMode;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -255,4 +257,124 @@ test('owner catalogue and seeded payment modes', function () {
     masterActingAsCustomer($otherOwner);
     expect(fn () => $service->update($otherOwner, $goods, $otherCompany, ['name' => 'x'], 'steal'))
         ->toThrow(MasterDomainException::class);
+});
+
+test('authorized admin and operator create owner-scoped catalogues with company owner id', function () {
+    [
+        'owner' => $owner,
+        'company' => $company,
+        'companyB' => $companyB,
+        'branch' => $branch,
+        'branchB' => $branchB,
+        'member' => $admin,
+        'viewer' => $viewer,
+    ] = masterWorkspace();
+
+    $workspace = app(CompanyWorkspaceService::class);
+    $rbac = app(RoleAssignmentService::class);
+
+    $operator = User::factory()->customer()->create(['password' => Hash::make('operator-secret')]);
+    $operatorMembership = $workspace->addMembership($company, $operator, 'Join operator');
+    $operatorAssignment = $workspace->assignBranch($operatorMembership, $branch, 'Assign operator');
+    $rbac->assignCustomerBranchRole(
+        $owner,
+        $operatorMembership,
+        $branch,
+        $operatorAssignment,
+        masterCustomerRole('customer.operator'),
+        'Grant operator',
+    );
+
+    $service = app(OwnerCatalogueService::class);
+
+    masterActingAsCustomer($admin);
+    $adminTruck = $service->create($admin, $company, OwnerCatalogueType::TruckType, [
+        'name' => 'Admin Small Truck',
+    ]);
+    expect($adminTruck->owner_user_id)->toBe($company->owner_user_id)
+        ->and((int) $adminTruck->owner_user_id)->not->toBe((int) $admin->id);
+
+    masterActingAsCustomer($operator);
+    $operatorTruck = $service->create($operator, $company, OwnerCatalogueType::TruckType, [
+        'name' => 'Operator Small Truck',
+    ]);
+    expect($operatorTruck->owner_user_id)->toBe($company->owner_user_id)
+        ->and((int) $operatorTruck->owner_user_id)->not->toBe((int) $operator->id);
+
+    $pageB = $service->search($owner, $companyB, $branchB, OwnerCatalogueType::TruckType);
+    expect($pageB->getCollection()->pluck('name')->all())->toContain('Admin Small Truck', 'Operator Small Truck');
+
+    masterActingAsCustomer($viewer);
+    expect(fn () => $service->create($viewer, $company, OwnerCatalogueType::TruckType, [
+        'name' => 'Viewer Truck',
+    ]))->toThrow(MasterDomainException::class);
+
+    masterActingAsCustomer($operator);
+    expect(fn () => $service->update($operator, $adminTruck, $company, ['name' => 'Hijack'], 'no edit'))
+        ->toThrow(MasterDomainException::class);
+    expect(fn () => $service->softDelete($operator, $adminTruck, $company, 'no delete'))
+        ->toThrow(MasterDomainException::class);
+
+    masterActingAsCustomer($admin);
+    expect(fn () => $service->create($admin, $company, OwnerCatalogueType::TruckType, [
+        'name' => 'operator small truck',
+    ]))->toThrow(ValidationException::class);
+});
+
+test('authorized non-owner creates stations and tyre layouts for company owner scope', function () {
+    [
+        'owner' => $owner,
+        'company' => $company,
+        'companyB' => $companyB,
+        'branch' => $branch,
+        'branchB' => $branchB,
+        'member' => $admin,
+        'otherOwner' => $otherOwner,
+        'otherCompany' => $otherCompany,
+        'otherBranch' => $otherBranch,
+    ] = masterWorkspace();
+
+    masterActingAsCustomer($admin);
+
+    $station = app(StationService::class)->create($admin, $company, [
+        'name' => 'Operator Hub',
+        'city' => 'Nagpur',
+    ]);
+    expect($station->owner_user_id)->toBe($company->owner_user_id);
+
+    $layout = app(TyreLayoutService::class)->create($admin, $company, [
+        'name' => 'Admin layout',
+        'spare_tyre_count' => 1,
+        'axles' => [
+            ['sequence' => 1, 'configuration' => 'dual'],
+        ],
+    ]);
+    expect($layout->owner_user_id)->toBe($company->owner_user_id);
+
+    expect(app(StationService::class)->search($owner, $companyB, $branchB)->total())->toBe(1);
+    expect(app(TyreLayoutService::class)->search($owner, $companyB, $branchB)->total())->toBe(1);
+
+    masterActingAsCustomer($otherOwner);
+    expect(fn () => app(StationService::class)->update($otherOwner, $station, $otherCompany, ['name' => 'x'], 'steal'))
+        ->toThrow(MasterDomainException::class);
+});
+
+test('owner-scoped catalogue audit attributes the acting branch user', function () {
+    ['owner' => $owner, 'company' => $company, 'member' => $admin] = masterWorkspace();
+
+    masterActingAsCustomer($admin);
+    $item = app(OwnerCatalogueService::class)->create($admin, $company, OwnerCatalogueType::GoodsType, [
+        'name' => 'Audited Goods',
+    ]);
+
+    $entry = AuditEntry::query()
+        ->where('subject_type', OwnerCatalogueItem::class)
+        ->where('subject_id', $item->id)
+        ->latest('id')
+        ->first();
+
+    expect($entry)->not->toBeNull()
+        ->and($entry->actor_id)->toBe((string) $admin->id)
+        ->and($entry->actor_id)->not->toBe((string) $owner->id)
+        ->and($item->owner_user_id)->toBe($owner->id);
 });

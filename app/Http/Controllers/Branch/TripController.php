@@ -717,7 +717,7 @@ class TripController extends Controller
             'can_create_invoice' => app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::OWNFLEET_INVOICES)
                 && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_CREATE, $company, $branch),
             'can_view_freight' => $maySeeFreight,
-            'can_quick_create_catalogues' => (int) $actor->id === (int) $company->owner_user_id,
+            'can_quick_create_catalogues' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
             'can_create_bank_cash' => $this->masterPermissions(
                 $actor,
                 $company,

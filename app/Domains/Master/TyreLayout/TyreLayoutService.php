@@ -39,17 +39,16 @@ final class TyreLayoutService
         array $attributes,
         string $remark = 'Create tyre layout',
     ): OwnerTyreLayout {
-        $this->access->assertOwnsCompany($actor, $company);
         $branch = $this->access->resolveActorBranch($actor, $company);
-        $this->access->assertCanMutate($actor, $company, $branch);
+        $this->access->assertCanCreate($actor, $company, $branch);
 
-        $normalized = $this->normalizeInput($actor, $attributes, null);
+        $normalized = $this->normalizeInput($company, $attributes, null);
 
         return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $normalized, $attributes, $remark): OwnerTyreLayout {
-            return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $normalized, $attributes, $remark): OwnerTyreLayout {
+            return $this->access->withTenant($actor, $company, $branch, function () use ($company, $normalized, $attributes, $remark): OwnerTyreLayout {
                 $layout = OwnerTyreLayout::query()->create([
                     'id' => (string) Str::uuid(),
-                    'owner_user_id' => $actor->id,
+                    'owner_user_id' => $company->owner_user_id,
                     'name' => $normalized['name'],
                     'spare_tyre_count' => $normalized['spare'],
                     'drive_tyre_count' => count($this->deriver->derive($normalized['axles'])),
@@ -84,14 +83,13 @@ final class TyreLayoutService
         array $attributes,
         string $remark,
     ): OwnerTyreLayout {
-        $this->assertOwnerLayout($actor, $layout);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertLayoutBelongsToCompanyOwner($company, $layout);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanEdit($actor, $company, $branch);
 
         $hasAxles = array_key_exists('axles', $attributes);
         $name = array_key_exists('name', $attributes)
-            ? $this->normalizeName($actor, (string) $attributes['name'], $layout)
+            ? $this->normalizeName($company, (string) $attributes['name'], $layout)
             : $layout->name;
         $spareCount = array_key_exists('spare_tyre_count', $attributes)
             ? $this->normalizeSpareCount($attributes['spare_tyre_count'])
@@ -144,8 +142,7 @@ final class TyreLayoutService
 
     public function softDelete(User $actor, OwnerTyreLayout $layout, Company $company, string $remark): void
     {
-        $this->assertOwnerLayout($actor, $layout);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertLayoutBelongsToCompanyOwner($company, $layout);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanDelete($actor, $company, $branch);
 
@@ -217,16 +214,16 @@ final class TyreLayoutService
      * @param  array<string, mixed>  $attributes
      * @return array{name: string, spare: int, axles: list<array{sequence: int, configuration: TyreAxleConfiguration}>}
      */
-    private function normalizeInput(User $actor, array $attributes, ?OwnerTyreLayout $existing): array
+    private function normalizeInput(Company $company, array $attributes, ?OwnerTyreLayout $existing): array
     {
-        $name = $this->normalizeName($actor, (string) ($attributes['name'] ?? ''), $existing);
+        $name = $this->normalizeName($company, (string) ($attributes['name'] ?? ''), $existing);
         $spare = $this->normalizeSpareCount($attributes['spare_tyre_count'] ?? 0);
         $axles = $this->normalizeAxles($attributes['axles'] ?? []);
 
         return ['name' => $name, 'spare' => $spare, 'axles' => $axles];
     }
 
-    private function normalizeName(User $actor, string $name, ?OwnerTyreLayout $existing): string
+    private function normalizeName(Company $company, string $name, ?OwnerTyreLayout $existing): string
     {
         $name = trim($name);
         if ($name === '') {
@@ -234,7 +231,7 @@ final class TyreLayoutService
         }
 
         $duplicate = OwnerTyreLayout::query()
-            ->where('owner_user_id', $actor->id)
+            ->where('owner_user_id', $company->owner_user_id)
             ->when($existing !== null, fn ($q) => $q->whereKeyNot($existing->id))
             ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
             ->exists();
@@ -434,10 +431,10 @@ final class TyreLayoutService
         });
     }
 
-    private function assertOwnerLayout(User $actor, OwnerTyreLayout $layout): void
+    private function assertLayoutBelongsToCompanyOwner(Company $company, OwnerTyreLayout $layout): void
     {
-        if ((int) $layout->owner_user_id !== (int) $actor->id) {
-            throw new MasterDomainException('Tyre layout does not belong to this owner.');
+        if ((int) $layout->owner_user_id !== (int) $company->owner_user_id) {
+            throw new MasterDomainException('Tyre layout does not belong to this company owner.');
         }
     }
 }

@@ -30,6 +30,9 @@ type Props = {
     company: { id: string; name: string; status: string };
     branch: { id: string; name: string; status: string };
     canManageOwnerStations: boolean;
+    canCreateOwnerStations?: boolean;
+    canEditOwnerStations?: boolean;
+    canDeleteOwnerStations?: boolean;
     transporterOptions?: TransporterOption[];
     filters: { q: string };
     stations: {
@@ -54,6 +57,9 @@ function geographyLabel(row: Row): string {
 export default function StationsIndex({
     branch,
     canManageOwnerStations,
+    canCreateOwnerStations,
+    canEditOwnerStations,
+    canDeleteOwnerStations,
     transporterOptions = [],
     filters,
     stations,
@@ -63,6 +69,9 @@ export default function StationsIndex({
     const [createOpen, setCreateOpen] = useState(false);
     const [deleteRow, setDeleteRow] = useState<Row | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const canCreate = canCreateOwnerStations ?? canManageOwnerStations;
+    const canEdit = canEditOwnerStations ?? canManageOwnerStations;
+    const canDelete = canDeleteOwnerStations ?? canManageOwnerStations;
     const showUrl = (id: string) => `/stations/${id}`;
     const editUrl = (id: string) => `/stations/${id}/edit`;
 
@@ -73,7 +82,7 @@ export default function StationsIndex({
                 <AppIndexListCard
                     title="Stations"
                     toolbar={
-                        canManageOwnerStations ? (
+                        canCreate ? (
                             <Button
                                 type="button"
                                 className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
@@ -128,8 +137,9 @@ export default function StationsIndex({
 
                     {!canManageOwnerStations ? (
                         <p className="border-b border-[#e5e7eb] px-4 py-2 text-sm text-slate-500">
-                            Station creation is owner-only. Branch members can
-                            browse the shared directory.
+                            You can browse the shared station directory. Create,
+                            edit, and delete require the applicable Master
+                            permissions.
                         </p>
                     ) : null}
 
@@ -149,7 +159,7 @@ export default function StationsIndex({
                                         <td colSpan={4}>
                                             <p className="app-index-empty">
                                                 No stations yet.
-                                                {canManageOwnerStations
+                                                {canCreate
                                                     ? ' Use Add station to create one.'
                                                     : null}
                                             </p>
@@ -179,28 +189,28 @@ export default function StationsIndex({
                                                         href={showUrl(row.id)}
                                                         variant="info"
                                                     />
-                                                    {canManageOwnerStations ? (
-                                                        <>
-                                                            <AppIconAction
-                                                                icon={Pencil}
-                                                                label="Edit station"
-                                                                href={editUrl(
-                                                                    row.id,
-                                                                )}
-                                                                variant="warning"
-                                                            />
-                                                            <AppIconAction
-                                                                icon={Trash2}
-                                                                label="Delete station"
-                                                                type="button"
-                                                                variant="destructive"
-                                                                onClick={() =>
-                                                                    setDeleteRow(
-                                                                        row,
-                                                                    )
-                                                                }
-                                                            />
-                                                        </>
+                                                    {canEdit ? (
+                                                        <AppIconAction
+                                                            icon={Pencil}
+                                                            label="Edit station"
+                                                            href={editUrl(
+                                                                row.id,
+                                                            )}
+                                                            variant="warning"
+                                                        />
+                                                    ) : null}
+                                                    {canDelete ? (
+                                                        <AppIconAction
+                                                            icon={Trash2}
+                                                            label="Delete station"
+                                                            type="button"
+                                                            variant="destructive"
+                                                            onClick={() =>
+                                                                setDeleteRow(
+                                                                    row,
+                                                                )
+                                                            }
+                                                        />
                                                     ) : null}
                                                 </div>
                                             </td>
@@ -221,46 +231,46 @@ export default function StationsIndex({
                 </AppIndexListCard>
             </AppIndexPage>
 
-            {canManageOwnerStations ? (
-                <>
-                    <QuickCreateStationSheet
-                        open={createOpen}
-                        onOpenChange={setCreateOpen}
-                        storeUrl={links.store}
-                        showActiveToggle
-                        transporterOptions={transporterOptions}
-                        onCreated={() => {
-                            router.reload({ only: ['stations', 'flash'] });
-                        }}
-                    />
-                    <MasterAuditRemarkDialog
-                        open={deleteRow !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setDeleteRow(null);
+            {canCreate ? (
+                <QuickCreateStationSheet
+                    open={createOpen}
+                    onOpenChange={setCreateOpen}
+                    storeUrl={links.store}
+                    showActiveToggle
+                    transporterOptions={transporterOptions}
+                    onCreated={() => {
+                        router.reload({ only: ['stations', 'flash'] });
+                    }}
+                />
+            ) : null}
+            {canDelete ? (
+                <MasterAuditRemarkDialog
+                    open={deleteRow !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeleteRow(null);
+                            setDeleteProcessing(false);
+                        }
+                    }}
+                    title="Delete station?"
+                    description="Soft-delete this station from the shared directory. Deletion affects availability across companies under this owner."
+                    confirmLabel="Delete"
+                    processing={deleteProcessing}
+                    onConfirm={(remark) => {
+                        if (!deleteRow) {
+                            return;
+                        }
+                        setDeleteProcessing(true);
+                        router.delete(`/stations/${deleteRow.id}`, {
+                            data: { remark },
+                            preserveScroll: true,
+                            onFinish: () => {
                                 setDeleteProcessing(false);
-                            }
-                        }}
-                        title="Delete station?"
-                        description="Soft-delete this station from the shared directory."
-                        confirmLabel="Delete"
-                        processing={deleteProcessing}
-                        onConfirm={(remark) => {
-                            if (!deleteRow) {
-                                return;
-                            }
-                            setDeleteProcessing(true);
-                            router.delete(`/stations/${deleteRow.id}`, {
-                                data: { remark },
-                                preserveScroll: true,
-                                onFinish: () => {
-                                    setDeleteProcessing(false);
-                                    setDeleteRow(null);
-                                },
-                            });
-                        }}
-                    />
-                </>
+                                setDeleteRow(null);
+                            },
+                        });
+                    }}
+                />
             ) : null}
         </>
     );

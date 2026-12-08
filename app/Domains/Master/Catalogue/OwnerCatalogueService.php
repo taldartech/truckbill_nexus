@@ -16,6 +16,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -37,16 +38,13 @@ final class OwnerCatalogueService
         array $attributes,
         string $remark = 'Create catalogue item',
     ): OwnerCatalogueItem {
-        $this->access->assertOwnsCompany($actor, $company);
         $branch = $this->access->resolveActorBranch($actor, $company);
-        $this->access->assertCanMutate($actor, $company, $branch);
+        $this->access->assertCanCreate($actor, $company, $branch);
 
         $name = trim((string) ($attributes['name'] ?? ''));
         if ($name === '') {
             throw ValidationException::withMessages(['name' => 'Name is required.']);
         }
-
-        $this->assertUniqueName($actor, $type, $name);
 
         $code = null;
         if ($type->usesCode()) {
@@ -54,34 +52,46 @@ final class OwnerCatalogueService
             if ($code === '') {
                 throw ValidationException::withMessages(['code' => 'Code is required.']);
             }
-            $this->assertUniqueCode($actor, $type, $code);
         }
 
-        return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $type, $attributes, $code, $name, $remark): OwnerCatalogueItem {
-            return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $type, $attributes, $code, $name, $remark): OwnerCatalogueItem {
-                $item = OwnerCatalogueItem::query()->create([
-                    'id' => (string) Str::uuid(),
-                    'owner_user_id' => $actor->id,
-                    'catalogue_type' => $type->value,
-                    'code' => $code,
-                    'name' => $name,
-                    'attributes' => $attributes['attributes'] ?? null,
-                    'is_active' => $attributes['is_active'] ?? true,
-                    'sort_order' => $attributes['sort_order'] ?? 0,
-                ]);
+        try {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $type, $attributes, $code, $name, $remark): OwnerCatalogueItem {
+                return $this->access->withTenant($actor, $company, $branch, function () use ($company, $type, $attributes, $code, $name, $remark): OwnerCatalogueItem {
+                    $this->assertUniqueName($company, $type, $name);
+                    if ($code !== null) {
+                        $this->assertUniqueCode($company, $type, $code);
+                    }
 
-                $this->audit->write(
-                    AuditAction::Created,
-                    OwnerCatalogueItem::class,
-                    $item->id,
-                    remark: $remark,
-                    before: null,
-                    after: $item->toArray(),
-                );
+                    $item = OwnerCatalogueItem::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'owner_user_id' => $company->owner_user_id,
+                        'catalogue_type' => $type->value,
+                        'code' => $code,
+                        'name' => $name,
+                        'attributes' => $attributes['attributes'] ?? null,
+                        'is_active' => $attributes['is_active'] ?? true,
+                        'sort_order' => $attributes['sort_order'] ?? 0,
+                    ]);
 
-                return $item;
+                    $this->audit->write(
+                        AuditAction::Created,
+                        OwnerCatalogueItem::class,
+                        $item->id,
+                        remark: $remark,
+                        before: null,
+                        after: $item->toArray(),
+                    );
+
+                    return $item;
+                });
             });
-        });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                $type->usesCode() ? 'code' : 'name' => $type->usesCode()
+                    ? 'Catalogue code already exists for this owner and type.'
+                    : 'Catalogue name already exists for this owner and type.',
+            ]);
+        }
     }
 
     /**
@@ -94,46 +104,50 @@ final class OwnerCatalogueService
         array $attributes,
         string $remark,
     ): OwnerCatalogueItem {
-        $this->assertOwnerItem($actor, $item);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertItemBelongsToCompanyOwner($company, $item);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanEdit($actor, $company, $branch);
 
-        return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $item, $attributes, $remark): OwnerCatalogueItem {
-            return $this->access->withTenant($actor, $company, $branch, function () use ($actor, $item, $attributes, $remark): OwnerCatalogueItem {
-                $before = $item->toArray();
+        try {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $item, $attributes, $remark): OwnerCatalogueItem {
+                return $this->access->withTenant($actor, $company, $branch, function () use ($company, $item, $attributes, $remark): OwnerCatalogueItem {
+                    $before = $item->toArray();
 
-                if (array_key_exists('name', $attributes)) {
-                    $name = trim((string) $attributes['name']);
-                    if ($name === '') {
-                        throw ValidationException::withMessages(['name' => 'Name is required.']);
+                    if (array_key_exists('name', $attributes)) {
+                        $name = trim((string) $attributes['name']);
+                        if ($name === '') {
+                            throw ValidationException::withMessages(['name' => 'Name is required.']);
+                        }
+                        $type = OwnerCatalogueType::from($item->catalogue_type);
+                        $this->assertUniqueName($company, $type, $name, $item);
+                        $item->name = $name;
                     }
-                    $type = OwnerCatalogueType::from($item->catalogue_type);
-                    $this->assertUniqueName($actor, $type, $name, $item);
-                    $item->name = $name;
-                }
 
-                $item->fill(collect($attributes)->only(['attributes', 'is_active', 'sort_order'])->all());
-                $item->save();
+                    $item->fill(collect($attributes)->only(['attributes', 'is_active', 'sort_order'])->all());
+                    $item->save();
 
-                $this->audit->write(
-                    AuditAction::Updated,
-                    OwnerCatalogueItem::class,
-                    $item->id,
-                    remark: $remark,
-                    before: $before,
-                    after: $item->fresh()?->toArray(),
-                );
+                    $this->audit->write(
+                        AuditAction::Updated,
+                        OwnerCatalogueItem::class,
+                        $item->id,
+                        remark: $remark,
+                        before: $before,
+                        after: $item->fresh()?->toArray(),
+                    );
 
-                return $item->fresh() ?? $item;
+                    return $item->fresh() ?? $item;
+                });
             });
-        });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'name' => 'Catalogue name already exists for this owner and type.',
+            ]);
+        }
     }
 
     public function softDelete(User $actor, OwnerCatalogueItem $item, Company $company, string $remark): void
     {
-        $this->assertOwnerItem($actor, $item);
-        $this->access->assertOwnsCompany($actor, $company);
+        $this->assertItemBelongsToCompanyOwner($company, $item);
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanDelete($actor, $company, $branch);
 
@@ -198,15 +212,15 @@ final class OwnerCatalogueService
         return $builder->get();
     }
 
-    private function assertOwnerItem(User $actor, OwnerCatalogueItem $item): void
+    private function assertItemBelongsToCompanyOwner(Company $company, OwnerCatalogueItem $item): void
     {
-        if ((int) $item->owner_user_id !== (int) $actor->id) {
-            throw new MasterDomainException('Catalogue item does not belong to this owner.');
+        if ((int) $item->owner_user_id !== (int) $company->owner_user_id) {
+            throw new MasterDomainException('Catalogue item does not belong to this company owner.');
         }
     }
 
     private function assertUniqueName(
-        User $actor,
+        Company $company,
         OwnerCatalogueType $type,
         string $name,
         ?OwnerCatalogueItem $ignore = null,
@@ -216,10 +230,11 @@ final class OwnerCatalogueService
         }
 
         $exists = OwnerCatalogueItem::query()
-            ->where('owner_user_id', $actor->id)
+            ->where('owner_user_id', $company->owner_user_id)
             ->where('catalogue_type', $type->value)
             ->when($ignore !== null, fn ($q) => $q->whereKeyNot($ignore->id))
             ->whereRaw('lower(name) = ?', [mb_strtolower($name)])
+            ->lockForUpdate()
             ->exists();
 
         if ($exists) {
@@ -227,12 +242,13 @@ final class OwnerCatalogueService
         }
     }
 
-    private function assertUniqueCode(User $actor, OwnerCatalogueType $type, string $code): void
+    private function assertUniqueCode(Company $company, OwnerCatalogueType $type, string $code): void
     {
         if (OwnerCatalogueItem::query()
-            ->where('owner_user_id', $actor->id)
+            ->where('owner_user_id', $company->owner_user_id)
             ->where('catalogue_type', $type->value)
             ->where('code', $code)
+            ->lockForUpdate()
             ->exists()) {
             throw ValidationException::withMessages(['code' => 'Catalogue code already exists for this owner and type.']);
         }

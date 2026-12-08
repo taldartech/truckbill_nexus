@@ -162,7 +162,12 @@ class PartloadBiltyController extends Controller
         return Inertia::render('partload/bilties/create', [
             'mode' => 'create',
             'bilty' => null,
-            'formOptions' => $this->biltyFormOptions($company, $branch, null),
+            'formOptions' => $this->biltyFormOptions(
+                $company,
+                $branch,
+                null,
+                $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+            ),
             'gstSettings' => $this->gstSettingsPayload($company, $branch),
             'paymentTermOptions' => $this->paymentTermOptions(),
             'gstLiabilityOptions' => $this->gstLiabilityOptions(),
@@ -343,7 +348,12 @@ class PartloadBiltyController extends Controller
         return Inertia::render('partload/bilties/edit', [
             'mode' => 'edit',
             'bilty' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),
-            'formOptions' => $this->biltyFormOptions($company, $branch, null),
+            'formOptions' => $this->biltyFormOptions(
+                $company,
+                $branch,
+                null,
+                $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+            ),
             'gstSettings' => $this->gstSettingsPayload($company, $branch),
             'paymentTermOptions' => $this->paymentTermOptions(),
             'gstLiabilityOptions' => $this->gstLiabilityOptions(),
@@ -670,7 +680,7 @@ class PartloadBiltyController extends Controller
             'can_cancel' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CANCEL),
             'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
             'can_view_freight' => $maySeeFreight,
-            'can_quick_create_catalogues' => (int) $actor->id === (int) $company->owner_user_id,
+            'can_quick_create_catalogues' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
         ];
     }
 

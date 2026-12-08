@@ -830,7 +830,7 @@ class LorryReceiptController extends Controller
                 $branch,
                 PermissionCodes::TRIP_VIEW,
             ),
-            'can_quick_create_catalogues' => (int) $actor->id === (int) $company->owner_user_id,
+            'can_quick_create_catalogues' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
         ];
     }
 
@@ -1020,7 +1020,9 @@ class LorryReceiptController extends Controller
             }
         }
 
-        return $this->biltyFormOptions($company, $branch, $ownershipFilter);
+        $canCreateMasters = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'];
+
+        return $this->biltyFormOptions($company, $branch, $ownershipFilter, $canCreateMasters);
     }
 
     private function capabilities(): CompanyCapabilityResolver
