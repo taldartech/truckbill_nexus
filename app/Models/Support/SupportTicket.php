@@ -40,6 +40,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $sla_rule_id
  * @property Carbon|null $first_response_due_at
  * @property Carbon|null $resolution_due_at
+ * @property Carbon|null $sla_paused_at
+ * @property int $sla_waiting_seconds
  * @property Carbon|null $first_responded_at
  * @property Carbon|null $resolved_at
  * @property Carbon|null $closed_at
@@ -79,6 +81,8 @@ class SupportTicket extends Model
         'sla_rule_id',
         'first_response_due_at',
         'resolution_due_at',
+        'sla_paused_at',
+        'sla_waiting_seconds',
         'first_responded_at',
         'resolved_at',
         'closed_at',
@@ -104,6 +108,8 @@ class SupportTicket extends Model
             'source' => SupportTicketSource::class,
             'first_response_due_at' => 'datetime',
             'resolution_due_at' => 'datetime',
+            'sla_paused_at' => 'datetime',
+            'sla_waiting_seconds' => 'integer',
             'first_responded_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -224,6 +230,14 @@ class SupportTicket extends Model
     public function resolutionEvents(): HasMany
     {
         return $this->hasMany(SupportTicketResolutionEvent::class, 'ticket_id')->orderBy('resolved_at');
+    }
+
+    /**
+     * @return HasMany<SupportTicketSlaEvent, $this>
+     */
+    public function slaEvents(): HasMany
+    {
+        return $this->hasMany(SupportTicketSlaEvent::class, 'ticket_id')->orderBy('occurred_at');
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\Outbox\OutboxWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use Carbon\CarbonInterface;
 
 /**
  * Support ticket lifecycle notifications (in-app + outbox).
@@ -104,6 +105,57 @@ final class SupportNotificationDispatcher
                 'ticket_id' => $ticket->id,
                 'ticket_number' => $ticket->ticket_number,
                 'closed_by_user_id' => $actor->id,
+            ]);
+        });
+    }
+
+    public function slaApproaching(SupportTicket $ticket, string $kind, \DateTimeInterface $dueAt): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket, $kind, $dueAt): void {
+            $this->outbox->enqueue('support.ticket.sla_approaching', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'kind' => $kind,
+                'due_at' => $dueAt instanceof CarbonInterface
+                    ? $dueAt->toIso8601String()
+                    : $dueAt->format(\DateTimeInterface::ATOM),
+                'assigned_to_user_id' => $ticket->assigned_to_user_id,
+            ]);
+        });
+    }
+
+    public function slaFirstResponseOverdue(SupportTicket $ticket): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket): void {
+            $this->outbox->enqueue('support.ticket.sla_first_response_overdue', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'due_at' => $ticket->first_response_due_at?->toIso8601String(),
+                'assigned_to_user_id' => $ticket->assigned_to_user_id,
+            ]);
+        });
+    }
+
+    public function slaResolutionOverdue(SupportTicket $ticket): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket): void {
+            $this->outbox->enqueue('support.ticket.sla_resolution_overdue', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'due_at' => $ticket->resolution_due_at?->toIso8601String(),
+                'assigned_to_user_id' => $ticket->assigned_to_user_id,
+            ]);
+        });
+    }
+
+    public function slaEscalated(SupportTicket $ticket): void
+    {
+        $this->withCompanyTenant($ticket, function () use ($ticket): void {
+            $this->outbox->enqueue('support.ticket.sla_escalated', [
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'escalated_at' => $ticket->escalated_at?->toIso8601String(),
+                'assigned_to_user_id' => $ticket->assigned_to_user_id,
             ]);
         });
     }

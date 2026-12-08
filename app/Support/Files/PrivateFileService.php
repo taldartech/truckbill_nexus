@@ -282,6 +282,57 @@ class PrivateFileService
         return $this->storePlatformUpload($upload, $extension, 'Failed to store platform image.');
     }
 
+    /**
+     * Platform-scoped support ticket attachment (case-work evidence).
+     *
+     * Authorization for who may upload/download is enforced by Support domain services,
+     * not by customer vault tenant metadata (PO-P2-FILE-INTERNAL remains intact for
+     * customer-uploaded company vault files).
+     */
+    public function storeSupportAttachment(UploadedFile $upload): StoredFile
+    {
+        if (! Auth::user() instanceof Authenticatable) {
+            abort(403, 'Authentication is required for private file access.');
+        }
+
+        $this->validator->validate($upload);
+
+        $extension = strtolower((string) $upload->getClientOriginalExtension());
+
+        return $this->storePlatformUpload($upload, $extension, 'Failed to store support attachment.');
+    }
+
+    /**
+     * Stream a previously authorized support attachment. Callers must enforce SupportTicketAccess
+     * and message visibility before invoking this method.
+     */
+    public function streamAuthorizedSupportFile(StoredFile $file, bool $inline = false): StreamedResponse
+    {
+        if ($file->company_id !== StoredFile::PLATFORM_SCOPE) {
+            abort(403, 'Cross-scope support file access denied.');
+        }
+
+        if (! $file->isDownloadable()) {
+            throw new FileNotAvailableException('File is not available for download.');
+        }
+
+        $disk = Storage::disk($file->disk);
+        if (! $disk->exists($file->path)) {
+            throw new FileNotAvailableException('Stored object is missing.');
+        }
+
+        if ($inline) {
+            return $disk->response($file->path, $file->original_name, [
+                'Content-Type' => $file->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+            ], 'inline');
+        }
+
+        return $disk->download($file->path, $file->original_name, [
+            'Content-Type' => $file->mime_type,
+        ]);
+    }
+
     private function storePlatformUpload(UploadedFile $upload, string $extension, string $storeFailureMessage): StoredFile
     {
 

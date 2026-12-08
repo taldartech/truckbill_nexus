@@ -31,6 +31,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -40,6 +41,7 @@ final class SupportTicketService
         private readonly SupportTicketNumberingService $numbering = new SupportTicketNumberingService,
         private readonly SupportTicketAccess $access = new SupportTicketAccess,
         private readonly SupportSlaService $sla = new SupportSlaService,
+        private readonly SupportAttachmentService $attachments = new SupportAttachmentService,
         private readonly SupportNotificationDispatcher $notifications = new SupportNotificationDispatcher,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $auditWriter = new AuditWriter,
@@ -54,6 +56,7 @@ final class SupportTicketService
      *     priority?: string|SupportTicketPriority,
      *     idempotency_key?: string|null
      * }  $attributes
+     * @param  list<UploadedFile>  $uploads
      */
     public function createCustomerTicket(
         User $actor,
@@ -61,6 +64,7 @@ final class SupportTicketService
         ?Branch $branch,
         SupportTicketSource $source,
         array $attributes,
+        array $uploads = [],
     ): SupportTicket {
         $this->access->assertCustomerCanCreate($actor, $company, $branch);
 
@@ -74,8 +78,8 @@ final class SupportTicketService
             throw new SupportDomainException('Support category is invalid or inactive.');
         }
 
-        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $source, $attributes, $priority, $category): SupportTicket {
-            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $source, $attributes, $priority, $category): SupportTicket {
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $source, $attributes, $priority, $category, $uploads): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $source, $attributes, $priority, $category, $uploads): SupportTicket {
                 $idempotencyKey = isset($attributes['idempotency_key']) ? trim((string) $attributes['idempotency_key']) : null;
                 if ($idempotencyKey !== null && $idempotencyKey !== '') {
                     $existingMessage = SupportTicketMessage::query()
@@ -110,7 +114,7 @@ final class SupportTicketService
                 ]);
 
                 try {
-                    SupportTicketMessage::query()->create([
+                    $message = SupportTicketMessage::query()->create([
                         'ticket_id' => $ticket->id,
                         'author_user_id' => $actor->id,
                         'body' => $ticket->description,
@@ -131,6 +135,8 @@ final class SupportTicketService
 
                     throw new SupportDomainException('Duplicate support ticket request.');
                 }
+
+                $this->attachments->attachToMessage($ticket, $message, $actor, $uploads);
 
                 $now = now();
                 $ticket->forceFill(array_merge(
@@ -165,12 +171,14 @@ final class SupportTicketService
      *     priority?: string|SupportTicketPriority,
      *     requester_user_id?: int|null
      * }  $attributes
+     * @param  list<UploadedFile>  $uploads
      */
     public function createInternalTicket(
         User $actor,
         Company $company,
         ?Branch $branch,
         array $attributes,
+        array $uploads = [],
     ): SupportTicket {
         $this->access->assertInternalCanManage($actor);
 
@@ -190,8 +198,8 @@ final class SupportTicketService
             throw new SupportDomainException('Requester must be an active customer user.');
         }
 
-        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester): SupportTicket {
-            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester): SupportTicket {
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester, $uploads): SupportTicket {
+            return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $priority, $category, $requester, $uploads): SupportTicket {
                 $sla = $this->sla->dueDatesFor($priority);
                 $ticket = SupportTicket::query()->create([
                     'ticket_number' => $this->numbering->allocateNext(),
@@ -211,13 +219,15 @@ final class SupportTicketService
                     'resolution_due_at' => $sla['resolution_due_at'],
                 ]);
 
-                SupportTicketMessage::query()->create([
+                $message = SupportTicketMessage::query()->create([
                     'ticket_id' => $ticket->id,
                     'author_user_id' => $actor->id,
                     'body' => $ticket->description,
                     'visibility' => SupportMessageVisibility::Customer,
                     'idempotency_key' => null,
                 ]);
+
+                $this->attachments->attachToMessage($ticket, $message, $actor, $uploads);
 
                 $this->auditWriter->write(
                     AuditAction::Created,
@@ -245,6 +255,9 @@ final class SupportTicketService
         });
     }
 
+    /**
+     * @param  list<UploadedFile>  $uploads
+     */
     public function replyCustomer(
         User $actor,
         Company $company,
@@ -252,6 +265,7 @@ final class SupportTicketService
         SupportTicket $ticket,
         string $body,
         ?string $idempotencyKey = null,
+        array $uploads = [],
     ): SupportTicketMessage {
         $this->access->assertCustomerCanReply($actor, $company, $branch, $ticket);
         $body = trim($body);
@@ -259,8 +273,8 @@ final class SupportTicketService
             throw new SupportDomainException('Reply body is required.');
         }
 
-        return $this->withCompanyTenant($company, $branch, function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
-            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
+        return $this->withCompanyTenant($company, $branch, function () use ($actor, $ticket, $body, $idempotencyKey, $uploads): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $idempotencyKey, $uploads): SupportTicketMessage {
                 $locked = $this->lockTicket($ticket);
                 $normalizedKey = $this->normalizeIdempotencyKey($idempotencyKey);
 
@@ -286,11 +300,14 @@ final class SupportTicketService
                     throw new SupportDomainException('Duplicate support ticket reply.');
                 }
 
+                $this->attachments->attachToMessage($locked, $message, $actor, $uploads);
+
                 $now = now();
                 $statusUpdates = $this->activityUpdatesForCustomerReply($now);
                 if ($locked->status === SupportTicketStatus::WaitingForCustomer) {
                     $statusUpdates['status'] = SupportTicketStatus::InProgress;
                 }
+                $statusUpdates = array_merge($statusUpdates, $this->sla->resumeUpdatesForTicket($locked, $now));
                 $locked->forceFill($statusUpdates)->save();
 
                 $freshTicket = $locked->refresh();
@@ -301,7 +318,10 @@ final class SupportTicketService
         });
     }
 
-    public function addInternalNote(User $actor, SupportTicket $ticket, string $body, ?string $idempotencyKey = null): SupportTicketMessage
+    /**
+     * @param  list<UploadedFile>  $uploads
+     */
+    public function addInternalNote(User $actor, SupportTicket $ticket, string $body, ?string $idempotencyKey = null, array $uploads = []): SupportTicketMessage
     {
         $this->access->assertInternalCanManage($actor);
         $body = trim($body);
@@ -309,8 +329,8 @@ final class SupportTicketService
             throw new SupportDomainException('Internal note body is required.');
         }
 
-        return $this->withPlatformTenant(function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
-            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $idempotencyKey): SupportTicketMessage {
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $body, $idempotencyKey, $uploads): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $idempotencyKey, $uploads): SupportTicketMessage {
                 $locked = $this->lockTicket($ticket);
                 $normalizedKey = $this->normalizeIdempotencyKey($idempotencyKey);
 
@@ -336,6 +356,8 @@ final class SupportTicketService
                     throw new SupportDomainException('Duplicate internal support note.');
                 }
 
+                $this->attachments->attachToMessage($locked, $message, $actor, $uploads);
+
                 $locked->forceFill([
                     'internal_last_activity_at' => now(),
                 ])->save();
@@ -345,12 +367,16 @@ final class SupportTicketService
         });
     }
 
+    /**
+     * @param  list<UploadedFile>  $uploads
+     */
     public function replyInternal(
         User $actor,
         SupportTicket $ticket,
         string $body,
         bool $customerVisible = true,
         ?string $idempotencyKey = null,
+        array $uploads = [],
     ): SupportTicketMessage {
         if (! $this->canReplyInternal($actor)) {
             throw new SupportDomainException('Internal support reply is not permitted.');
@@ -361,8 +387,8 @@ final class SupportTicketService
             throw new SupportDomainException('Reply body is required.');
         }
 
-        return $this->withPlatformTenant(function () use ($actor, $ticket, $body, $customerVisible, $idempotencyKey): SupportTicketMessage {
-            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $customerVisible, $idempotencyKey): SupportTicketMessage {
+        return $this->withPlatformTenant(function () use ($actor, $ticket, $body, $customerVisible, $idempotencyKey, $uploads): SupportTicketMessage {
+            return $this->auditedTransaction->run(function () use ($actor, $ticket, $body, $customerVisible, $idempotencyKey, $uploads): SupportTicketMessage {
                 $locked = $this->lockTicket($ticket);
                 $normalizedKey = $this->normalizeIdempotencyKey($idempotencyKey);
 
@@ -392,6 +418,8 @@ final class SupportTicketService
                     throw new SupportDomainException('Duplicate internal support reply.');
                 }
 
+                $this->attachments->attachToMessage($locked, $message, $actor, $uploads);
+
                 $now = now();
                 $updates = [];
                 if ($customerVisible) {
@@ -407,6 +435,7 @@ final class SupportTicketService
                     $updates['status'] = SupportTicketStatus::InProgress;
                 } elseif ($customerVisible && $locked->status === SupportTicketStatus::WaitingForCustomer) {
                     $updates['status'] = SupportTicketStatus::InProgress;
+                    $updates = array_merge($updates, $this->sla->resumeUpdatesForTicket($locked, $now));
                 }
 
                 if ($updates !== []) {
@@ -732,6 +761,12 @@ final class SupportTicketService
                         ])->save();
                     }
                 }
+
+                if ($from === SupportTicketStatus::WaitingForCustomer && $to !== SupportTicketStatus::WaitingForCustomer) {
+                    $updates = array_merge($updates, $this->sla->resumeUpdatesForTicket($locked, $now));
+                }
+
+                $updates = array_merge($updates, $this->sla->pauseUpdatesForTransition($locked, $to, $now));
 
                 $locked->forceFill($updates)->save();
 

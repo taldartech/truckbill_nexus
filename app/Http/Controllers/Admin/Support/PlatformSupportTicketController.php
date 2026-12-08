@@ -9,9 +9,11 @@ use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Support\Enums\SupportTicketPriority;
 use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Domains\Support\SupportAttachmentService;
 use App\Domains\Support\SupportCategoryService;
 use App\Domains\Support\SupportTicketAccess;
 use App\Domains\Support\SupportTicketService;
+use App\Http\Controllers\Concerns\ValidatesSupportAttachments;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
@@ -26,9 +28,12 @@ use Inertia\Response;
 
 class PlatformSupportTicketController extends Controller
 {
+    use ValidatesSupportAttachments;
+
     public function __construct(
         private readonly SupportTicketService $tickets,
         private readonly SupportTicketAccess $access,
+        private readonly SupportAttachmentService $attachments = new SupportAttachmentService,
         private readonly SupportCategoryService $categories = new SupportCategoryService,
         private readonly LeadService $leads = new LeadService,
     ) {}
@@ -50,6 +55,10 @@ class PlatformSupportTicketController extends Controller
                 $this->categories->activeCategories(),
             ),
             'priorities' => array_map(fn (SupportTicketPriority $p): string => $p->value, SupportTicketPriority::cases()),
+            'attachment_limits' => [
+                'max_files' => SupportAttachmentService::MAX_ATTACHMENTS_PER_MESSAGE,
+                'max_bytes' => (int) config('files.max_bytes'),
+            ],
             'prefill' => [
                 'customer_company' => $companyId !== '' ? $companyId : null,
                 'crm_lead_id' => $crmLeadId !== '' ? $crmLeadId : null,
@@ -66,7 +75,7 @@ class PlatformSupportTicketController extends Controller
         $actor = $this->assertInternal($request);
         $this->access->assertInternalCanManage($actor);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             // Never accept company_id/branch_id — RejectClientTenantIdentifiers (TB-SEC-002).
             'customer_company' => ['required', 'uuid', 'exists:companies,id'],
             'customer_branch' => ['nullable', 'uuid', 'exists:branches,id'],
@@ -75,7 +84,7 @@ class PlatformSupportTicketController extends Controller
             'description' => ['required', 'string', 'max:10000'],
             'priority' => ['nullable', Rule::enum(SupportTicketPriority::class)],
             'requester_user_id' => ['nullable', 'integer', 'exists:users,id'],
-        ]);
+        ], $this->supportAttachmentRules()));
 
         $company = Company::query()->whereKey($validated['customer_company'])->firstOrFail();
         $branch = null;
@@ -84,7 +93,13 @@ class PlatformSupportTicketController extends Controller
         }
 
         try {
-            $ticket = $this->tickets->createInternalTicket($actor, $company, $branch, $validated);
+            $ticket = $this->tickets->createInternalTicket(
+                $actor,
+                $company,
+                $branch,
+                $validated,
+                $this->attachments->normalizeUploads($request->file('attachments')),
+            );
         } catch (SupportDomainException $e) {
             throw ValidationException::withMessages(['subject' => $e->getMessage()]);
         }
@@ -183,7 +198,10 @@ class PlatformSupportTicketController extends Controller
 
         $ticket->load(['company:id,name', 'branch:id,name', 'assignee:id,name,email', 'category:id,name']);
 
-        $messages = $ticket->messages()->with('author:id,name,email')->orderBy('created_at')->get();
+        $messages = $ticket->messages()
+            ->with(['author:id,name,email', 'attachments.storedFile'])
+            ->orderBy('created_at')
+            ->get();
 
         return Inertia::render('admin/support/tickets/show', [
             'ticket' => [
@@ -209,12 +227,21 @@ class PlatformSupportTicketController extends Controller
                 'visibility' => $message->visibility->value,
                 'author' => $message->author !== null ? $message->author->name : 'User',
                 'created_at' => $message->created_at?->toIso8601String(),
+                'attachments' => $this->attachments->presentForMessage(
+                    $message,
+                    true,
+                    'admin.support.attachments.download',
+                ),
             ])->values()->all(),
             'assignable_users' => $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
             ])->values()->all(),
+            'attachment_limits' => [
+                'max_files' => SupportAttachmentService::MAX_ATTACHMENTS_PER_MESSAGE,
+                'max_bytes' => (int) config('files.max_bytes'),
+            ],
             'urls' => [
                 'index' => route('admin.support.tickets.index'),
                 'assign' => route('admin.support.tickets.assign', $ticket),
@@ -256,10 +283,10 @@ class PlatformSupportTicketController extends Controller
     {
         $actor = $this->assertInternal($request);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:10000'],
             'customer_visible' => ['sometimes', 'boolean'],
-        ]);
+        ], $this->supportAttachmentRules()));
 
         try {
             $this->tickets->replyInternal(
@@ -267,9 +294,11 @@ class PlatformSupportTicketController extends Controller
                 $ticket,
                 $validated['body'],
                 (bool) ($validated['customer_visible'] ?? true),
+                null,
+                $this->attachments->normalizeUploads($request->file('attachments')),
             );
         } catch (SupportDomainException $e) {
-            throw ValidationException::withMessages(['body' => $e->getMessage()]);
+            throw ValidationException::withMessages(['attachments' => $e->getMessage()]);
         }
 
         return back()->with('success', 'Reply posted.');
@@ -279,14 +308,20 @@ class PlatformSupportTicketController extends Controller
     {
         $actor = $this->assertInternal($request);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:10000'],
-        ]);
+        ], $this->supportAttachmentRules()));
 
         try {
-            $this->tickets->addInternalNote($actor, $ticket, $validated['body']);
+            $this->tickets->addInternalNote(
+                $actor,
+                $ticket,
+                $validated['body'],
+                null,
+                $this->attachments->normalizeUploads($request->file('attachments')),
+            );
         } catch (SupportDomainException $e) {
-            throw ValidationException::withMessages(['body' => $e->getMessage()]);
+            throw ValidationException::withMessages(['attachments' => $e->getMessage()]);
         }
 
         return back()->with('success', 'Internal note added.');

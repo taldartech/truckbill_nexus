@@ -831,4 +831,48 @@ test.describe
         await page.locator('input[name="sla_enabled"]').uncheck();
         await page.getByRole('button', { name: /save configuration/i }).click();
     });
+
+    test('SUP-10 owner can attach a file when raising a ticket', async ({
+        page,
+    }) => {
+        const fixture = loadAuthSmokeFixture();
+        test.skip(
+            fixture === null,
+            'Run php artisan e2e:ensure-auth-smoke against the Playwright database first.',
+        );
+
+        await loginAs(page, fixture.owner_email, fixture.password, {
+            forceFreshLogin: true,
+        });
+
+        await page.goto('/management/support/tickets/create');
+        await page.locator('#category_id').selectOption({ index: 1 });
+        await page.locator('#subject').fill(`E2E attachment ${Date.now()}`);
+        await page
+            .locator('#description')
+            .fill(
+                'Ticket includes a small attachment for download verification.',
+            );
+
+        const fileInput = page.locator('input[type="file"]').first();
+        await fileInput.setInputFiles({
+            name: 'sup-10-upload.pdf',
+            mimeType: 'application/pdf',
+            buffer: Buffer.from(
+                '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+            ),
+        });
+        await expect(page.getByText('sup-10-upload.pdf')).toBeVisible();
+
+        await Promise.all([
+            page.waitForURL(
+                /\/management\/support\/tickets\/(?!create)[0-9a-f-]{36}/i,
+                { timeout: 30_000 },
+            ),
+            page.getByRole('button', { name: /submit ticket/i }).click(),
+        ]);
+
+        await expect(page.getByText('sup-10-upload.pdf')).toBeVisible();
+        await capture(page, 'sup-10-owner-attachment');
+    });
 });

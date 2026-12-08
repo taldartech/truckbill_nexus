@@ -27,6 +27,7 @@ use App\Http\Controllers\Admin\Support\PlatformSupportTicketController;
 use App\Http\Controllers\Admin\Support\SupportCategoryController;
 use App\Http\Controllers\Admin\Support\SupportConfigurationController;
 use App\Http\Controllers\Admin\Support\SupportReportController;
+use App\Http\Controllers\Admin\Support\SupportTicketAttachmentController as AdminSupportTicketAttachmentController;
 use App\Http\Controllers\Admin\TdsRuleController;
 use App\Http\Controllers\Api\EnquiryV1ApiController;
 use App\Http\Controllers\Api\GeographyController;
@@ -99,6 +100,7 @@ use App\Http\Controllers\Branch\PartloadPendingLoadingController;
 use App\Http\Controllers\Branch\PartloadReportController;
 use App\Http\Controllers\Branch\PartyController;
 use App\Http\Controllers\Branch\StationController;
+use App\Http\Controllers\Branch\SupportTicketAttachmentController as BranchSupportTicketAttachmentController;
 use App\Http\Controllers\Branch\SupportTicketController as BranchSupportTicketController;
 use App\Http\Controllers\Branch\TransporterBookBalanceController;
 use App\Http\Controllers\Branch\TransporterVoucherController;
@@ -125,6 +127,7 @@ use App\Http\Controllers\Owner\OwnerSettingsController;
 use App\Http\Controllers\Owner\OwnerSubscriptionController;
 use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
+use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
@@ -270,6 +273,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/management/support/tickets', [OwnerSupportTicketController::class, 'store'])->name('owner.support.tickets.store');
     Route::get('/management/support/tickets/{ticket}', [OwnerSupportTicketController::class, 'show'])->name('owner.support.tickets.show');
     Route::post('/management/support/tickets/{ticket}/reply', [OwnerSupportTicketController::class, 'reply'])->name('owner.support.tickets.reply');
+    Route::get('/management/support/attachments/{attachment}', [OwnerSupportTicketAttachmentController::class, 'download'])
+        ->name('owner.support.attachments.download');
 
     /*
     |--------------------------------------------------------------------------
@@ -411,6 +416,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/support/tickets', [BranchSupportTicketController::class, 'store'])->name('branch.support.tickets.store');
             Route::get('/support/tickets/{ticket}', [BranchSupportTicketController::class, 'show'])->name('branch.support.tickets.show');
             Route::post('/support/tickets/{ticket}/reply', [BranchSupportTicketController::class, 'reply'])->name('branch.support.tickets.reply');
+            Route::get('/support/attachments/{attachment}', [BranchSupportTicketAttachmentController::class, 'download'])
+                ->name('branch.support.attachments.download');
         });
 
         Route::middleware('company.capability:enquiries')->group(function () {
@@ -1167,6 +1174,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.support.tickets.transition');
     Route::post('/admin/support/tickets/{ticket}/escalate', [PlatformSupportTicketController::class, 'escalate'])
         ->name('admin.support.tickets.escalate');
+    Route::get('/admin/support/attachments/{attachment}', [AdminSupportTicketAttachmentController::class, 'download'])
+        ->name('admin.support.attachments.download');
     Route::get('/admin/support/categories', [SupportCategoryController::class, 'index'])
         ->name('admin.support.categories.index');
     Route::post('/admin/support/categories', [SupportCategoryController::class, 'store'])

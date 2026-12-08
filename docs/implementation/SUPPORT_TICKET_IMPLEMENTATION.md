@@ -33,15 +33,15 @@ In-app operational notifications for support ticket created use `dispatchInAppAf
 
 ## SLA configuration (current behaviour)
 
-| Setting / feature                                            | Status                                                                                                                                   |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `support_settings.sla_enabled`                               | **Honoured** — when `false`, new tickets do not receive `first_response_due_at`, `resolution_due_at`, or `sla_rule_id`.                  |
-| Active `support_sla_rules` matched by ticket `priority`      | **Honoured** when `sla_enabled` is `true`.                                                                                               |
-| `support_settings.default_sla_rule_id`                       | **Not applied** to per-ticket due-date calculation (UI field only until a PO decision links defaults to ticket creation).                |
-| `waiting_for_customer` SLA clock pause                       | **Not implemented** — resolution timers continue while waiting for the customer.                                                         |
-| Scheduled SLA breach detection / duplicate breach prevention | **Not implemented** — no console scheduler or breach outbox events yet.                                                                  |
-| `first_responded_at`                                         | **Honoured** — set on the first customer-visible Internal Team reply only (not internal notes, assignments, or hidden internal replies). |
+| Setting / feature                                            | Status                                                                                                                                                                             |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `support_settings.sla_enabled`                               | **Honoured** — when `false`, new tickets do not receive `first_response_due_at`, `resolution_due_at`, or `sla_rule_id`.                                                            |
+| Active `support_sla_rules` matched by ticket `priority`      | **Honoured** when `sla_enabled` is `true`.                                                                                                                                         |
+| `support_settings.default_sla_rule_id`                       | **Not applied** to per-ticket due-date calculation (UI field only until a PO decision links defaults to ticket creation).                                                          |
+| `waiting_for_customer` SLA clock pause                       | **Implemented** — `sla_paused_at` / `sla_waiting_seconds`; resume extends due dates once per pause via `support_ticket_sla_events`.                                                |
+| Scheduled SLA breach detection / duplicate breach prevention | **Implemented** — `support:check-sla` every five minutes (`withoutOverlapping`); approaching / first-response / resolution overdue + escalate outbox events with idempotency keys. |
+| `first_responded_at`                                         | **Honoured** — set on the first customer-visible Internal Team reply only (not internal notes, assignments, or hidden internal replies).                                           |
 
 ## Attachments
 
-`support_ticket_attachments` exists at the persistence layer. Customer and internal HTTP upload/download routes are **not wired** in this module yet; tenant isolation for attachments will be enforced on those routes when added.
+`support_ticket_attachments` are wired for Owner/Branch create + reply and Internal reply / private notes. Files are stored as platform-scoped support evidence (`PrivateFileService::storeSupportAttachment`) with SupportTicketAccess-authorized downloads. Internal-note attachments are excluded from customer Inertia props and customer download routes.

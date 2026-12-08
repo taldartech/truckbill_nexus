@@ -10,9 +10,11 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Support\Enums\SupportTicketPriority;
 use App\Domains\Support\Enums\SupportTicketSource;
 use App\Domains\Support\Exceptions\SupportDomainException;
+use App\Domains\Support\SupportAttachmentService;
 use App\Domains\Support\SupportCategoryService;
 use App\Domains\Support\SupportTicketAccess;
 use App\Domains\Support\SupportTicketService;
+use App\Http\Controllers\Concerns\ValidatesSupportAttachments;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Company;
@@ -29,12 +31,14 @@ use Inertia\Response;
 class SupportTicketController extends Controller
 {
     use AuthorizesOwnerPanel;
+    use ValidatesSupportAttachments;
 
     public function __construct(
         private readonly CompanyAccessService $access,
         private readonly SupportTicketService $tickets,
         private readonly SupportCategoryService $categories,
         private readonly SupportTicketAccess $ticketAccess,
+        private readonly SupportAttachmentService $attachments,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
     ) {}
 
@@ -97,6 +101,10 @@ class SupportTicketController extends Controller
                 'name' => $c->name,
             ])->values()->all(),
             'priorities' => array_map(fn (SupportTicketPriority $p): string => $p->value, SupportTicketPriority::cases()),
+            'attachment_limits' => [
+                'max_files' => SupportAttachmentService::MAX_ATTACHMENTS_PER_MESSAGE,
+                'max_bytes' => (int) config('files.max_bytes'),
+            ],
             'store_url' => route('owner.support.tickets.store'),
             'index_url' => route('owner.support.tickets.index'),
         ]);
@@ -106,7 +114,7 @@ class SupportTicketController extends Controller
     {
         $user = $this->authorizeOwnerIdentity($request);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             // Never accept company_id — RejectClientTenantIdentifiers (TB-SEC-002).
             'customer_company' => ['required', 'uuid', 'exists:companies,id'],
             'category_id' => ['required', 'uuid', 'exists:support_categories,id'],
@@ -114,7 +122,7 @@ class SupportTicketController extends Controller
             'description' => ['required', 'string', 'max:10000'],
             'priority' => ['nullable', Rule::enum(SupportTicketPriority::class)],
             'idempotency_key' => ['nullable', 'string', 'max:128'],
-        ]);
+        ], $this->supportAttachmentRules()));
 
         /** @var Company $company */
         $company = Company::query()->findOrFail($validated['customer_company']);
@@ -138,6 +146,7 @@ class SupportTicketController extends Controller
                 $headBranch,
                 SupportTicketSource::Owner,
                 $validated,
+                $this->attachments->normalizeUploads($request->file('attachments')),
             );
         } catch (SupportDomainException $e) {
             throw ValidationException::withMessages(['ticket' => $e->getMessage()]);
@@ -168,7 +177,7 @@ class SupportTicketController extends Controller
 
         $messages = $this->ticketAccess
             ->customerVisibleMessagesQuery($ticket, false)
-            ->with('author:id,name,email')
+            ->with(['author:id,name,email', 'attachments.storedFile'])
             ->get();
 
         return Inertia::render('owner/support/tickets/show', [
@@ -188,10 +197,19 @@ class SupportTicketController extends Controller
                     'body' => $message->body,
                     'author' => $message->author !== null ? $message->author->name : 'User',
                     'created_at' => $message->created_at?->toIso8601String(),
+                    'attachments' => $this->attachments->presentForMessage(
+                        $message,
+                        false,
+                        'owner.support.attachments.download',
+                    ),
                 ];
             })->values()->all(),
             'can_reply' => ($head = $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->first()) !== null
                 && $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_REPLY, $company, $head),
+            'attachment_limits' => [
+                'max_files' => SupportAttachmentService::MAX_ATTACHMENTS_PER_MESSAGE,
+                'max_bytes' => (int) config('files.max_bytes'),
+            ],
             'urls' => [
                 'index' => route('owner.support.tickets.index'),
                 'reply' => route('owner.support.tickets.reply', $ticket),
@@ -209,10 +227,10 @@ class SupportTicketController extends Controller
 
         $this->authorizeOwnerPanel($request, $company, $this->access);
 
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'body' => ['required', 'string', 'max:10000'],
             'idempotency_key' => ['nullable', 'string', 'max:128'],
-        ]);
+        ], $this->supportAttachmentRules()));
 
         try {
             $this->tickets->replyCustomer(
@@ -222,11 +240,23 @@ class SupportTicketController extends Controller
                 $ticket,
                 $validated['body'],
                 $validated['idempotency_key'] ?? null,
+                $this->attachments->normalizeUploads($request->file('attachments')),
             );
         } catch (SupportDomainException $e) {
-            throw ValidationException::withMessages(['body' => $e->getMessage()]);
+            throw ValidationException::withMessages([
+                $this->supportExceptionField($e->getMessage()) => $e->getMessage(),
+            ]);
         }
 
         return back()->with('success', 'Reply sent to TruckBill Support.');
+    }
+
+    private function supportExceptionField(string $message): string
+    {
+        $normalized = strtolower($message);
+
+        return str_contains($normalized, 'attachment') || str_contains($normalized, 'file')
+            ? 'attachments'
+            : 'body';
     }
 }

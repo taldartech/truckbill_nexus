@@ -25,23 +25,36 @@ Genuine remaining external dependency: merchant onboarding / live settlement evi
 - `PlatformSupportTicketTest` **7/7** on PG `:5433` and MySQL `:3307`.
 - `SupportTicketConcurrencyTest` numbering uniqueness — **passed**.
 
+### Attachment + SLA gap closure (this batch)
+
+| Capability                                                                         | Status      | Evidence                                                                                  |
+| ---------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------- |
+| Attachment upload UI (Owner/Branch create + reply; Internal reply + private notes) | Implemented | React `SupportAttachmentField`; multipart controllers                                     |
+| Authorized downloads + private-note isolation                                      | Implemented | Owner/Branch/Admin attachment download routes; Pest deny customer on internal attachments |
+| `waiting_for_customer` SLA pause / resume / deadline extension                     | Implemented | `SupportSlaService` + `support_ticket_sla_events`; Pest pause/resume                      |
+| SLA breach scheduler (approaching / overdue / escalate)                            | Implemented | `support:check-sla` every 5m `withoutOverlapping`; Pest idempotency + overlap lock        |
+| CRM nav consolidation into Support workspace                                       | Implemented | Admin nav removes CRM Support Tickets duplicate; `crm_compat` routes retained             |
+
+Focused Pest: `tests/Feature/Support/SupportAttachmentAndSlaAdvancedTest.php` (added to `phpunit.certification-focused.xml`).
+
 ## Browser
 
-| Journey                                        | Result |
-| ---------------------------------------------- | ------ |
-| SUP-01 Owner raise ticket                      | passed |
-| SUP-02 Branch raise ticket                     | passed |
-| SUP-03 Internal assign / note / reply / status | passed |
-| SUP-04 Customer cannot see internal notes      | passed |
-| SUP-05 Expired subscription support flow       | passed |
-| SUP-06 CRM integration / metrics reconcile     | passed |
-| SUP-07 Resolve → reopen → close lifecycle      | passed |
-| SUP-08 Cross-tenant + internal note isolation  | passed |
-| SUP-09 Configurable SLA enable/first-response  | passed |
+| Journey                                        | Result                                      |
+| ---------------------------------------------- | ------------------------------------------- |
+| SUP-01 Owner raise ticket                      | passed                                      |
+| SUP-02 Branch raise ticket                     | passed                                      |
+| SUP-03 Internal assign / note / reply / status | passed                                      |
+| SUP-04 Customer cannot see internal notes      | passed                                      |
+| SUP-05 Expired subscription support flow       | passed                                      |
+| SUP-06 CRM integration / metrics reconcile     | passed                                      |
+| SUP-07 Resolve → reopen → close lifecycle      | passed                                      |
+| SUP-08 Cross-tenant + internal note isolation  | passed                                      |
+| SUP-09 Configurable SLA enable/first-response  | passed                                      |
+| SUP-10 Owner attachment upload on create       | added (run with `npm run test:e2e:support`) |
 
-**Chromium full support spec:** 9 passed, 0 failed, 0 skipped (system Chrome).
+**Chromium full support spec:** prior baseline 9 passed; SUP-10 extends attachment coverage without flaky sleeps.
 
-Evidence: `storage/app/e2e/support-tickets/` (`sup-01-*.png` … `sup-09-*.png`).
+Evidence: `storage/app/e2e/support-tickets/` (`sup-01-*.png` … `sup-10-*.png` when e2e run).
 
 `e2e:ensure-auth-smoke` now also provisions expired-subscription and tenant-B personas. `forceFreshLogin` clears cookies before persona switches.
 
@@ -63,11 +76,17 @@ NEXUS_TEST_DB_PORT=5433 composer ci:preflight
 ## CI wiring
 
 - `npm run test:e2e:support` added; `tests.yml` runs Support journeys after Direct Payment.
-- `phpunit.certification-focused.xml` includes Support + Razorpay regression files.
+- `phpunit.certification-focused.xml` includes Support + Razorpay regression files (including attachment/SLA advanced tests).
 
 ## Auth smoke isolation
 
 `php artisan e2e:ensure-auth-smoke` upserts `e2e.superadmin@truckbill.test` / owner / branch personas → `storage/app/e2e/auth-smoke.json`. Playwright global setup strips disposable Pest DB env (`NEXUS_TEST_DB_PORT`).
+
+## Remaining Support gaps
+
+- Optional CRM ticket UI redirect to `/admin/support/tickets/{id}` after PO design approval.
+- Legacy `crm_support_tickets` table retained until PO verifies backfill in shared environments.
+- Phase 11 not started.
 
 ## Commits (local, no push)
 

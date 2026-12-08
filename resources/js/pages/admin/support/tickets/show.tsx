@@ -1,4 +1,10 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import {
+    SupportAttachmentField,
+    SupportAttachmentList,
+    type SupportAttachmentLimits,
+    type SupportMessageAttachment,
+} from '@/components/support/support-attachment-field';
 import { PortalFlashBanner } from '@/components/admin/portal-feedback';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
@@ -11,6 +17,7 @@ type Message = {
     visibility: string;
     author: string;
     created_at: string | null;
+    attachments: SupportMessageAttachment[];
 };
 
 type Props = {
@@ -30,6 +37,7 @@ type Props = {
     };
     messages: Message[];
     assignable_users: { id: number; name: string; email: string }[];
+    attachment_limits: SupportAttachmentLimits;
     urls: {
         index: string;
         assign: string;
@@ -49,6 +57,7 @@ export default function AdminSupportTicketShow({
     ticket,
     messages,
     assignable_users,
+    attachment_limits,
     urls,
 }: Props) {
     const { flash } = usePage<{
@@ -84,6 +93,7 @@ export default function AdminSupportTicketShow({
                     reply_url={urls.reply}
                     internal_note_url={urls.internal_note}
                     escalate_url={urls.escalate}
+                    attachment_limits={attachment_limits}
                 />
             </PageShell>
         </>
@@ -123,6 +133,9 @@ function Conversation({ messages }: { messages: Message[] }) {
                     <p className="text-sm whitespace-pre-wrap">
                         {message.body}
                     </p>
+                    <SupportAttachmentList
+                        attachments={message.attachments ?? []}
+                    />
                 </div>
             ))}
         </div>
@@ -198,27 +211,71 @@ function ReplyForms({
     reply_url,
     internal_note_url,
     escalate_url,
+    attachment_limits,
 }: {
     reply_url: string;
     internal_note_url: string;
     escalate_url: string;
+    attachment_limits: SupportAttachmentLimits;
 }) {
     return (
         <div className="mt-8 grid gap-8 lg:grid-cols-2">
-            <Form action={reply_url} method="post" className="space-y-3">
-                <h3 className="font-medium">Customer-visible reply</h3>
-                <textarea name="body" className={textareaClass} required />
-                <input type="hidden" name="customer_visible" value="1" />
-                <Button type="submit">Post reply</Button>
+            <Form
+                action={reply_url}
+                method="post"
+                encType="multipart/form-data"
+                className="space-y-3"
+            >
+                {({ errors }) => (
+                    <>
+                        <h3 className="font-medium">Customer-visible reply</h3>
+                        <textarea
+                            name="body"
+                            className={textareaClass}
+                            required
+                        />
+                        <input
+                            type="hidden"
+                            name="customer_visible"
+                            value="1"
+                        />
+                        <SupportAttachmentField
+                            limits={attachment_limits}
+                            error={
+                                typeof errors.attachments === 'string'
+                                    ? errors.attachments
+                                    : undefined
+                            }
+                        />
+                        <Button type="submit">Post reply</Button>
+                    </>
+                )}
             </Form>
             <Form
                 action={internal_note_url}
                 method="post"
+                encType="multipart/form-data"
                 className="space-y-3"
             >
-                <h3 className="font-medium">Internal note</h3>
-                <textarea name="body" className={textareaClass} required />
-                <Button type="submit">Add internal note</Button>
+                {({ errors }) => (
+                    <>
+                        <h3 className="font-medium">Internal note</h3>
+                        <textarea
+                            name="body"
+                            className={textareaClass}
+                            required
+                        />
+                        <SupportAttachmentField
+                            limits={attachment_limits}
+                            error={
+                                typeof errors.attachments === 'string'
+                                    ? errors.attachments
+                                    : undefined
+                            }
+                        />
+                        <Button type="submit">Add internal note</Button>
+                    </>
+                )}
             </Form>
             <Form action={escalate_url} method="post" className="space-y-3">
                 <h3 className="font-medium">Escalate</h3>

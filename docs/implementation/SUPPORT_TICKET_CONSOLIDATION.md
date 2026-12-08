@@ -58,6 +58,10 @@ Migration `2026_12_08_030000_consolidate_crm_support_tickets_into_platform_suppo
 - `tests/Feature/CrmSupportTicketTest.php` — HTTP create/assign, reopen rules, dashboard metrics, backfill idempotency, support-metrics permission gate.
 - Run focused suite: `NEXUS_TEST_DB_PORT=5433 php artisan test --compact tests/Feature/CrmSupportTicketTest.php`
 
+## Navigation
+
+Admin CRM navigation no longer duplicates a separate Support Tickets entry. Ticket work lives under the platform **Support** workspace (`/admin/support/tickets*`). Legacy `admin.crm.tickets.*` routes remain as `crm_compat` façades for bookmarks and historical links.
+
 ## Remaining gaps
 
 - CRM ticket index lists only `crm_compat` source tickets (not all platform tickets).

@@ -44,6 +44,7 @@
             <file>tests/Feature/PlatformSupportTicketTest.php</file>
             <file>tests/Feature/PlatformSupportSecurityAndSlaTest.php</file>
             <file>tests/Feature/Support/SupportTicketLifecycleIntegrityTest.php</file>
+            <file>tests/Feature/Support/SupportAttachmentAndSlaAdvancedTest.php</file>
             <file>tests/Feature/CrmSupportTicketTest.php</file>
             <file>tests/Feature/Subscription/RazorpayCredentialDrivenConfigTest.php</file>
             <file>tests/Feature/ProductionPaymentProvidersTest.php</file>

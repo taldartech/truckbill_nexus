@@ -1,4 +1,10 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
+import {
+    SupportAttachmentField,
+    SupportAttachmentList,
+    type SupportAttachmentLimits,
+    type SupportMessageAttachment,
+} from '@/components/support/support-attachment-field';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -10,6 +16,7 @@ type Message = {
     body: string;
     author: string;
     created_at: string | null;
+    attachments: SupportMessageAttachment[];
 };
 
 type Props = {
@@ -25,6 +32,7 @@ type Props = {
     };
     messages: Message[];
     can_reply: boolean;
+    attachment_limits: SupportAttachmentLimits;
     urls: { index: string; reply: string };
 };
 
@@ -35,6 +43,7 @@ export default function BranchSupportTicketShow({
     ticket,
     messages,
     can_reply,
+    attachment_limits,
     urls,
 }: Props) {
     const { flash } = usePage<{
@@ -69,6 +78,9 @@ export default function BranchSupportTicketShow({
                             <p className="text-sm whitespace-pre-wrap">
                                 {message.body}
                             </p>
+                            <SupportAttachmentList
+                                attachments={message.attachments ?? []}
+                            />
                         </div>
                     ))}
                 </div>
@@ -76,16 +88,29 @@ export default function BranchSupportTicketShow({
                     <Form
                         action={urls.reply}
                         method="post"
+                        encType="multipart/form-data"
                         className="mt-8 space-y-3"
                     >
-                        <Label htmlFor="body">Reply to Support</Label>
-                        <textarea
-                            id="body"
-                            name="body"
-                            className={textareaClass}
-                            required
-                        />
-                        <Button type="submit">Send Reply</Button>
+                        {({ errors }) => (
+                            <>
+                                <Label htmlFor="body">Reply to Support</Label>
+                                <textarea
+                                    id="body"
+                                    name="body"
+                                    className={textareaClass}
+                                    required
+                                />
+                                <SupportAttachmentField
+                                    limits={attachment_limits}
+                                    error={
+                                        typeof errors.attachments === 'string'
+                                            ? errors.attachments
+                                            : undefined
+                                    }
+                                />
+                                <Button type="submit">Send Reply</Button>
+                            </>
+                        )}
                     </Form>
                 ) : null}
             </PageShell>
