@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
  * @property string $uuid
  * @property string $actor_type
  * @property string|null $actor_id
+ * @property string|null $actor_label
+ * @property string|null $actor_role_snapshot
  * @property string|null $company_id
  * @property string|null $branch_id
  * @property string|null $owner_id
@@ -21,6 +23,9 @@ use Illuminate\Support\Str;
  * @property bool $is_owner_scope
  * @property string $subject_type
  * @property string $subject_id
+ * @property string|null $module
+ * @property string|null $submodule
+ * @property string|null $record_number
  * @property string $action
  * @property array<string, mixed>|null $before
  * @property array<string, mixed>|null $after

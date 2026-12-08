@@ -2,6 +2,7 @@
 
 namespace App\Support\Audit;
 
+use App\Models\User;
 use App\Support\Audit\Exceptions\AuditRemarkRequiredException;
 use App\Support\Observability\CorrelationContext;
 use App\Support\Tenant\TenantContextHolder;
@@ -22,10 +23,14 @@ class AuditWriter
 
     public function __construct(
         private readonly SensitiveFieldFilter $sensitiveFieldFilter = new SensitiveFieldFilter,
+        private readonly AuditSubjectCatalog $subjectCatalog = new AuditSubjectCatalog,
     ) {}
 
     /**
      * Temporarily represent a non-user system actor (e.g. website webhook intake).
+     *
+     * Prefer encoding job subtypes in actor_id (scheduled_job:… / background_job:…)
+     * rather than expanding actor_type beyond user|system for consumer compatibility.
      *
      * @template TReturn
      *
@@ -88,11 +93,16 @@ class AuditWriter
             throw new InvalidArgumentException('subject_type and subject_id are required.');
         }
 
-        [$actorType, $actorId] = $this->resolveActor();
+        $filteredBefore = $this->sensitiveFieldFilter->filter($before);
+        $filteredAfter = $this->sensitiveFieldFilter->filter($after);
+        $catalog = $this->subjectCatalog->resolve($subjectType, $filteredBefore, $filteredAfter);
+        [$actorType, $actorId, $actorLabel, $actorRoleSnapshot] = $this->resolveActor();
 
         return AuditEntry::insertAppendOnly([
             'actor_type' => $actorType,
             'actor_id' => $actorId,
+            'actor_label' => $actorLabel,
+            'actor_role_snapshot' => $actorRoleSnapshot,
             'company_id' => $tenant->companyId,
             'branch_id' => $tenant->branchId,
             'owner_id' => $tenant->ownerId,
@@ -100,10 +110,13 @@ class AuditWriter
             'is_owner_scope' => $tenant->isOwnerScope,
             'subject_type' => $subjectType,
             'subject_id' => $subjectId,
+            'module' => $catalog['module'],
+            'submodule' => $catalog['submodule'],
+            'record_number' => $catalog['record_number'],
             'action' => $action->value,
-            'before' => $this->sensitiveFieldFilter->filter($before),
-            'after' => $this->sensitiveFieldFilter->filter($after),
-            'remark' => $action === AuditAction::Created ? $normalizedRemark : $normalizedRemark,
+            'before' => $filteredBefore,
+            'after' => $filteredAfter,
+            'remark' => $normalizedRemark,
             'cancellation_reason' => $action->requiresCancellationDetails()
                 ? trim((string) $cancellationReason)
                 : null,
@@ -113,7 +126,7 @@ class AuditWriter
     }
 
     /**
-     * @return array{0: string, 1: string|null}
+     * @return array{0: string, 1: string|null, 2: string|null, 3: string|null}
      */
     private function resolveActor(): array
     {
@@ -121,11 +134,45 @@ class AuditWriter
 
         if ($user instanceof Authenticatable) {
             $id = $user->getAuthIdentifier();
+            $label = null;
+            $roleSnapshot = null;
 
-            return ['user', $id !== null ? (string) $id : null];
+            if ($user instanceof User) {
+                $name = trim((string) $user->name);
+                $label = $name !== '' ? $name : $user->email;
+                $roleSnapshot = $this->roleSnapshotFor($user);
+            }
+
+            return ['user', $id !== null ? (string) $id : null, $label, $roleSnapshot];
         }
 
-        return ['system', self::$systemActorOverride ?? 'phase1-system'];
+        $override = self::$systemActorOverride;
+        $actorId = $override ?? 'phase1-system';
+        $label = match (true) {
+            $override !== null && str_starts_with($override, 'scheduled_job:') => 'Scheduled job',
+            $override !== null && str_starts_with($override, 'background_job:') => 'Background job',
+            $override !== null && str_starts_with($override, 'webhook:') => 'Webhook',
+            default => 'System',
+        };
+
+        return ['system', $actorId, $label, null];
+    }
+
+    private function roleSnapshotFor(User $user): ?string
+    {
+        if ($user->isSuperAdmin()) {
+            return 'Super Admin';
+        }
+
+        if ($user->isInternal()) {
+            return 'Internal';
+        }
+
+        if ($user->isCustomer()) {
+            return 'Customer';
+        }
+
+        return null;
     }
 
     /**
