@@ -164,6 +164,7 @@ final class JobCardController extends Controller
             'workshop_job_cards',
             requireMutation: false,
         );
+        $this->fleetAccess->assertJobCardAccessible($actor, $company, $branch, $jobCard);
 
         $jc = $this->jobCards->findForCompany($company, $jobCard->id);
         $maySeeAmounts = $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_VIEW_FREIGHT, $company, $branch)
@@ -559,6 +560,7 @@ final class JobCardController extends Controller
             'workshop_job_cards',
             requireMutation: false,
         );
+        $this->fleetAccess->assertJobCardAccessible($actor, $company, $branch, $jobCard);
 
         $variant = $request->string('variant')->toString() ?: 'job_card';
         $document = $this->jobCards->printDocument($company, $branch, $jobCard, $variant);
@@ -586,6 +588,7 @@ final class JobCardController extends Controller
             'workshop_job_cards',
             requireMutation: false,
         );
+        $this->fleetAccess->assertJobCardAccessible($actor, $company, $branch, $jobCard);
 
         $variant = $request->string('variant')->toString() ?: 'job_card';
         $document = $this->jobCards->printDocument($company, $branch, $jobCard, $variant);

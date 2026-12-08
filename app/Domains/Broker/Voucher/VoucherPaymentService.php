@@ -17,8 +17,10 @@ use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Formatting\DisplayNumberFormatter;
+use App\Support\Money\DecimalMoney;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * Records Voucher Payments for one or more Lorry Hires of the same transporter and vehicle (Rules §11).
@@ -210,13 +212,20 @@ final class VoucherPaymentService
 
         foreach ($lines as $index => $line) {
             $raw = $line['amount'] ?? null;
-            if ($raw === null || $raw === '' || ! is_numeric($raw)) {
+            if ($raw === null || $raw === '') {
                 $errors["lines.{$index}.amount"] = 'Enter the payment amount.';
 
                 continue;
             }
 
-            $formatted = number_format((float) $raw, 2, '.', '');
+            try {
+                $formatted = DecimalMoney::normalize($raw, 2);
+            } catch (InvalidArgumentException) {
+                $errors["lines.{$index}.amount"] = 'Enter the payment amount.';
+
+                continue;
+            }
+
             if (bccomp($formatted, '0', 2) !== 1) {
                 $errors["lines.{$index}.amount"] = 'Payment amount must be greater than zero.';
 

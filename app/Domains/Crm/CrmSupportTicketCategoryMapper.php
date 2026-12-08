@@ -53,13 +53,19 @@ final class CrmSupportTicketCategoryMapper
         return $fallback->id;
     }
 
+    /** @var array<string, string> */
+    private array $labelCache = [];
+
     public function labelForCategoryId(string $categoryId): string
     {
-        $category = SupportCategory::query()->whereKey($categoryId)->first();
-        if ($category === null) {
-            return 'other';
+        if (isset($this->labelCache[$categoryId])) {
+            return $this->labelCache[$categoryId];
         }
 
-        return $category->slug;
+        $category = SupportCategory::query()->whereKey($categoryId)->first();
+        $label = $category?->slug ?? 'other';
+        $this->labelCache[$categoryId] = $label;
+
+        return $label;
     }
 }

@@ -43,7 +43,7 @@ class SupportTicketController extends Controller
         $status = trim((string) $request->query('status', 'all'));
         $query = SupportTicket::query()
             ->where('source', SupportTicketSource::CrmCompat->value)
-            ->with(['assignee:id,name,email'])
+            ->with(['assignee:id,name,email', 'category:id,slug,name'])
             ->orderByDesc('created_at');
 
         if ($status !== '' && $status !== 'all') {
@@ -241,6 +241,7 @@ class SupportTicketController extends Controller
     private function assertCanViewSupportTicket(User $actor, SupportTicket $ticket): void
     {
         $this->assertCanViewSupportTickets($actor);
+        $this->assertCrmCompatSource($ticket);
 
         if ($ticket->company_id !== null && $ticket->company !== null) {
             try {
@@ -255,5 +256,15 @@ class SupportTicketController extends Controller
     {
         $this->assertCanMutateSupportTickets($actor);
         $this->assertCanViewSupportTicket($actor, $ticket);
+    }
+
+    /**
+     * CRM bookmark routes must not open Branch/Owner/Internal platform tickets.
+     */
+    private function assertCrmCompatSource(SupportTicket $ticket): void
+    {
+        if ($ticket->source !== SupportTicketSource::CrmCompat) {
+            abort(404);
+        }
     }
 }

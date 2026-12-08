@@ -42,7 +42,7 @@ final class CrmSupportTicketPresenter
         return [
             'id' => $ticket->id,
             'subject' => $ticket->subject,
-            'category' => $this->categories->labelForCategoryId($ticket->category_id),
+            'category' => $this->categoryLabel($ticket),
             'priority' => $this->mapPriorityToCrm($ticket->priority)->value,
             'status' => $crmStatus->value,
             'assignee' => $ticket->assignee?->email,
@@ -76,7 +76,7 @@ final class CrmSupportTicketPresenter
             'id' => $ticket->id,
             'subject' => $ticket->subject,
             'description' => $ticket->description,
-            'category' => $this->categories->labelForCategoryId($ticket->category_id),
+            'category' => $this->categoryLabel($ticket),
             'priority' => $this->mapPriorityToCrm($ticket->priority)->value,
             'status' => $crmStatus->value,
             'assignee' => $ticket->assignee?->email,
@@ -163,5 +163,14 @@ final class CrmSupportTicketPresenter
             PlatformPriority::Urgent => CrmPriority::Urgent,
             default => CrmPriority::Medium,
         };
+    }
+
+    private function categoryLabel(SupportTicket $ticket): string
+    {
+        if ($ticket->relationLoaded('category') && $ticket->category !== null) {
+            return $ticket->category->slug;
+        }
+
+        return $this->categories->labelForCategoryId($ticket->category_id);
     }
 }

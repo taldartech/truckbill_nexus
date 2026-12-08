@@ -616,6 +616,8 @@ final class SupportTicketService
             throw new SupportDomainException('Only active Internal users may manage support tickets.');
         }
 
+        $this->assertCrmCompatTicket($ticket);
+
         $mapper = new CrmSupportTicketStatusMapper;
         $fromCrm = $mapper->toCrm($ticket->status);
 
@@ -649,6 +651,8 @@ final class SupportTicketService
         if (! $actor->isInternal() || ! $actor->isActive()) {
             throw new SupportDomainException('Only active Internal users may manage support tickets.');
         }
+
+        $this->assertCrmCompatTicket($ticket);
 
         if (! $assignee->isInternal() || ! $assignee->isActive()) {
             throw new SupportDomainException('Assignee must be an active Internal user.');
@@ -953,6 +957,13 @@ final class SupportTicketService
             ->where('idempotency_key', $idempotencyKey)
             ->where('author_user_id', $authorUserId)
             ->first();
+    }
+
+    private function assertCrmCompatTicket(SupportTicket $ticket): void
+    {
+        if ($ticket->source !== SupportTicketSource::CrmCompat) {
+            throw new SupportDomainException('Only CRM compatibility tickets may be managed through CRM routes.');
+        }
     }
 
     private function assertMeaningfulResolutionSummary(string $remark): void
