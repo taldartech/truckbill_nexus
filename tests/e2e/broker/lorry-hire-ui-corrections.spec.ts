@@ -167,6 +167,14 @@ test.describe('Lorry Hire UI corrections and display formatting', () => {
         await expect(page.getByText(consignee).first()).toBeVisible();
         await expect(page.getByText('8 MT').first()).toBeVisible();
         await expect(page.getByText(/8\.000 MT/)).toHaveCount(0);
+        const goodHireHeader = page
+            .locator('.fb-detail-card-header')
+            .filter({ hasText: 'Good Hire Information' })
+            .locator('.app-card-header__main');
+        await expect(goodHireHeader).toBeVisible();
+        await expect(
+            goodHireHeader.getByText(/Pending|Active|Delivered|Cancelled/i),
+        ).toHaveCount(0);
         await page.screenshot({ path: `${SHOTS}/view.png`, fullPage: true });
 
         await expectModalOpensClosesReopens(
