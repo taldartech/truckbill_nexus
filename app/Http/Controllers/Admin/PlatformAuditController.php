@@ -41,7 +41,7 @@ class PlatformAuditController extends Controller
         $filters = AuditQueryFilters::fromRequestArray($request->query());
         $perPage = max(1, min(100, (int) $request->integer('per_page', 25)));
         $paginator = $this->queries->paginateForInternal($filters, $perPage);
-        $entries = $paginator->getCollection()->all();
+        $entries = array_values($paginator->getCollection()->all());
         $context = $this->presentation->loadContext($entries);
 
         /** @var User $actor */
@@ -60,7 +60,7 @@ class PlatformAuditController extends Controller
                     ->map(static fn (Company $company): array => [
                         'id' => $company->id,
                         'name' => $company->name,
-                        'owner_id' => $company->owner_user_id !== null ? (string) $company->owner_user_id : null,
+                        'owner_id' => (string) $company->owner_user_id,
                     ])
                     ->values()
                     ->all(),

@@ -271,7 +271,7 @@ final class AuditSubjectCatalog
         return null;
     }
 
-    private function guessModule(string $subjectType): ?string
+    private function guessModule(string $subjectType): string
     {
         $haystack = strtolower($subjectType);
 

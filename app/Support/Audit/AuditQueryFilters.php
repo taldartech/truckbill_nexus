@@ -83,7 +83,7 @@ final class AuditQueryFilters
     }
 
     /**
-     * @return array<string, string|bool>
+     * @return array<string, string>
      */
     public function toArray(): array
     {
@@ -126,10 +126,10 @@ final class AuditQueryFilters
     {
         $query = [];
         foreach ($this->toArray() as $key => $value) {
-            if ($value === '' || $value === null) {
+            if ($value === '') {
                 continue;
             }
-            $query[$key] = (string) $value;
+            $query[$key] = $value;
         }
 
         return $query;

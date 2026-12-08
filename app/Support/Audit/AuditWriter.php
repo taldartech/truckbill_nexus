@@ -7,7 +7,6 @@ use App\Support\Audit\Exceptions\AuditRemarkRequiredException;
 use App\Support\Observability\CorrelationContext;
 use App\Support\Tenant\TenantContextHolder;
 use Closure;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use RuntimeException;
@@ -132,16 +131,11 @@ class AuditWriter
     {
         $user = Auth::user();
 
-        if ($user instanceof Authenticatable) {
+        if ($user !== null) {
             $id = $user->getAuthIdentifier();
-            $label = null;
-            $roleSnapshot = null;
-
-            if ($user instanceof User) {
-                $name = trim((string) $user->name);
-                $label = $name !== '' ? $name : $user->email;
-                $roleSnapshot = $this->roleSnapshotFor($user);
-            }
+            $name = trim((string) $user->name);
+            $label = $name !== '' ? $name : $user->email;
+            $roleSnapshot = $this->roleSnapshotFor($user);
 
             return ['user', $id !== null ? (string) $id : null, $label, $roleSnapshot];
         }

@@ -58,10 +58,6 @@ final class SupportAttachmentService
         $created = [];
 
         foreach ($uploads as $upload) {
-            if (! $upload instanceof UploadedFile) {
-                throw new SupportDomainException('Invalid support attachment upload.');
-            }
-
             try {
                 $stored = $this->files->storeSupportAttachment($upload);
             } catch (FileValidationException $e) {
@@ -83,6 +79,7 @@ final class SupportAttachmentService
     }
 
     /**
+     * @param  array<string, int|string>  $downloadRouteParams
      * @return list<array{id: string, original_name: string, mime_type: string|null, size_bytes: int|null, download_url: string, preview_url: string|null}>
      */
     public function presentForMessage(

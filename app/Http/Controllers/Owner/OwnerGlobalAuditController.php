@@ -38,7 +38,7 @@ class OwnerGlobalAuditController extends Controller
         $filters = AuditQueryFilters::fromRequestArray($request->query());
         $perPage = max(1, min(100, (int) $request->integer('per_page', 25)));
         $paginator = $this->queries->paginateForOwner($user, $filters, $perPage);
-        $entries = $paginator->getCollection()->all();
+        $entries = array_values($paginator->getCollection()->all());
         $context = $this->presentation->loadContext($entries);
 
         $branchOptions = Branch::query()

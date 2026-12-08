@@ -113,7 +113,7 @@ final class AuditChangeDiff
         $flat = [];
 
         if ($this->isList($payload)) {
-            $indexed = $this->indexList($payload);
+            $indexed = $this->indexList(array_values($payload));
             foreach ($indexed as $identity => $value) {
                 $path = $prefix === '' ? (string) $identity : $prefix.'.'.$identity;
                 if (is_array($value)) {

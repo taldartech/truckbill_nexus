@@ -54,7 +54,7 @@ final class AuditExportService
 
             $query->clone()->orderBy('id')->chunkById(200, function ($entries) use ($handle): void {
                 /** @var Collection<int, AuditEntry> $entries */
-                $context = $this->presentation->loadContext($entries->all());
+                $context = $this->presentation->loadContext(array_values($entries->all()));
                 foreach ($entries as $entry) {
                     fputcsv($handle, $this->sanitizeRow($this->row($entry, $context)));
                 }
@@ -85,7 +85,7 @@ final class AuditExportService
 
             $query->clone()->orderBy('id')->chunkById(200, function ($entries) use ($handle): void {
                 /** @var Collection<int, AuditEntry> $entries */
-                $context = $this->presentation->loadContext($entries->all());
+                $context = $this->presentation->loadContext(array_values($entries->all()));
                 foreach ($entries as $entry) {
                     $cells = [];
                     foreach ($this->row($entry, $context) as $value) {
@@ -153,7 +153,7 @@ final class AuditExportService
 
         return [
             (string) $entry->uuid,
-            $entry->created_at?->toIso8601String() ?? '',
+            $entry->created_at->toIso8601String(),
             (string) ($presented['company']['name'] ?? ''),
             (string) ($presented['branch']['name'] ?? ''),
             (string) ($entry->module ?? ''),

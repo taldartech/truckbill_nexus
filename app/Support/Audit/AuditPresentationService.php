@@ -163,7 +163,7 @@ final class AuditPresentationService
             'actor_id' => $entry->actor_id,
             'actor_label' => $entry->actor_label ?? $entry->actor_id,
             'actor_role_snapshot' => $entry->actor_role_snapshot,
-            'created_at' => $entry->created_at?->toIso8601String(),
+            'created_at' => $entry->created_at->toIso8601String(),
             'company' => [
                 'id' => $entry->company_id,
                 'name' => $context['companies'][$entry->company_id] ?? '—',
@@ -184,12 +184,12 @@ final class AuditPresentationService
 
     /**
      * @param  array{
-     *     lrs?: array<string, LorryReceipt>,
-     *     hires?: array<string, LorryHire>,
-     *     vouchers?: array<string, TransporterVoucher>,
-     *     invoices?: array<string, BrokerInvoice>,
-     *     companies?: array<string, string>,
-     *     branches?: array<string, string>
+     *     lrs: array<string, LorryReceipt>,
+     *     hires: array<string, LorryHire>,
+     *     vouchers: array<string, TransporterVoucher>,
+     *     invoices: array<string, BrokerInvoice>,
+     *     companies: array<string, string>,
+     *     branches: array<string, string>
      * }|null  $context
      * @return array<string, mixed>
      */
@@ -327,7 +327,7 @@ final class AuditPresentationService
         return [
             'subject_label' => $subjectLabel,
             'summary' => $summary,
-            'record_name' => is_string($recordName) ? $recordName : (string) $entry->subject_id,
+            'record_name' => $recordName,
         ];
     }
 }

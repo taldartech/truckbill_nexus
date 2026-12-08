@@ -63,7 +63,7 @@ final class CrmSupportTicketCategoryMapper
         }
 
         $category = SupportCategory::query()->whereKey($categoryId)->first();
-        $label = $category?->slug ?? 'other';
+        $label = $category === null ? 'other' : $category->slug;
         $this->labelCache[$categoryId] = $label;
 
         return $label;

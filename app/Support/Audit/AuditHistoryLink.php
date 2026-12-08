@@ -47,11 +47,17 @@ final class AuditHistoryLink
         return self::ownerQuery($companyId, $subjectType, $subjectId, $recordNumber, $module, $extra);
     }
 
+    /**
+     * @param  array<string, string>  $query
+     */
     public static function ownerUrl(array $query = []): string
     {
         return route('owner.audit.all', $query);
     }
 
+    /**
+     * @param  array<string, string>  $query
+     */
     public static function internalUrl(array $query = []): string
     {
         return route('admin.audit.index', $query);

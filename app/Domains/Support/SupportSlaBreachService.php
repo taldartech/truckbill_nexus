@@ -97,8 +97,6 @@ final class SupportSlaBreachService
         $now = Carbon::parse($now);
         $windowEnd = $now->copy()->addMinutes(SupportSlaService::APPROACHING_MINUTES);
 
-        $due = null;
-        $kind = null;
         if ($ticket->first_responded_at === null
             && $ticket->first_response_due_at !== null
             && $ticket->first_response_due_at->greaterThan($now)
@@ -113,9 +111,7 @@ final class SupportSlaBreachService
         ) {
             $due = $ticket->resolution_due_at;
             $kind = 'resolution';
-        }
-
-        if ($due === null || $kind === null) {
+        } else {
             return false;
         }
 
@@ -217,9 +213,11 @@ final class SupportSlaBreachService
             return false;
         }
 
-        $dueStamp = $resolutionOverdue
-            ? $ticket->resolution_due_at?->getTimestamp()
-            : $ticket->first_response_due_at?->getTimestamp();
+        if ($resolutionOverdue) {
+            $dueStamp = $ticket->resolution_due_at->getTimestamp();
+        } else {
+            $dueStamp = $ticket->first_response_due_at->getTimestamp();
+        }
         $key = 'sla:escalated:'.$ticket->id.':'.(string) $dueStamp;
 
         $event = $this->sla->recordEvent(
