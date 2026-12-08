@@ -79,6 +79,11 @@
             "npm run build",
             "@test:preflight"
         ],
+        "ci:preflight:release": [
+            "Composer\\Config::disableProcessTimeout",
+            "@ci:preflight",
+            "npm run test:e2e:release:local"
+        ],
         "test:preflight": [
             "Composer\\Config::disableProcessTimeout",
             "@php -r '$port = getenv(\"NEXUS_TEST_DB_PORT\") ?: (getenv(\"CI\") ? \"\" : ((($sock = @fsockopen(\"127.0.0.1\", 5433, $e, $s, 0.2)) !== false) ? (fclose($sock) || true ? \"5433\" : \"5433\") : \"\")); if ($port !== \"\") { putenv(\"NEXUS_TEST_DB_PORT={$port}\"); $_SERVER[\"NEXUS_TEST_DB_PORT\"] = $port; }'",

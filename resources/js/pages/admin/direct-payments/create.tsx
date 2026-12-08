@@ -522,6 +522,9 @@ export default function AdminDirectPaymentCreate({
                                 {modules.map((module) => (
                                     <div
                                         key={module.value}
+                                        data-testid="direct-payment-module"
+                                        data-module={module.value}
+                                        data-module-label={module.label}
                                         className="space-y-2 rounded-md border p-3"
                                     >
                                         <div className="text-sm font-medium">
@@ -534,6 +537,11 @@ export default function AdminDirectPaymentCreate({
                                                 return (
                                                     <label
                                                         key={plan.id}
+                                                        data-testid="direct-payment-plan"
+                                                        data-plan-id={plan.id}
+                                                        data-plan-name={
+                                                            plan.name
+                                                        }
                                                         className="flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm"
                                                     >
                                                         <input
@@ -570,7 +578,10 @@ export default function AdminDirectPaymentCreate({
                                     </div>
                                 ))}
                                 {eligibleAddons.length > 0 ? (
-                                    <div className="space-y-2">
+                                    <div
+                                        data-testid="direct-payment-addons"
+                                        className="space-y-2"
+                                    >
                                         <div className="text-sm font-medium">
                                             Eligible add-ons
                                         </div>
@@ -578,6 +589,11 @@ export default function AdminDirectPaymentCreate({
                                             {eligibleAddons.map((addon) => (
                                                 <label
                                                     key={addon.id}
+                                                    data-testid="direct-payment-addon"
+                                                    data-addon-code={addon.code}
+                                                    data-addon-name={
+                                                        addon.name
+                                                    }
                                                     className="flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm"
                                                 >
                                                     <input

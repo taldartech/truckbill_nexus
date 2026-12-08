@@ -434,6 +434,7 @@ test.describe
             adminPassword: E2E_PASSWORD,
             companyId: brokerCoId,
             moduleLabel: 'Broker',
+            planLabel: 'Broker Micro',
             addonLabels: ['Lorry Hire', 'Invoice'],
             transactionReference: `E2E-SUB-ACT-${Date.now()}`,
         });

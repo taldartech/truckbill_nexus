@@ -8,7 +8,16 @@ export type DirectPaymentActivationInput = {
     /** Prefer companyId when known — avoids ambiguous select labels. */
     companyId?: string;
     companyName?: string;
+    /**
+     * Module group label as rendered on Direct Payment create
+     * (e.g. "Broker", "OwnFleet", "Partload", "Accounting").
+     */
     moduleLabel: string;
+    /**
+     * Explicit plan checkbox accessible name (e.g. "Broker Micro").
+     * When omitted, the first plan under the module group is selected.
+     */
+    planLabel?: string;
     addonLabels?: string[];
     promoCode?: string;
     paymentModeValue?: string;
@@ -18,6 +27,9 @@ export type DirectPaymentActivationInput = {
 /**
  * CRM Direct Payment browser helper for disposable test DBs.
  * Uses the real Internal Team Direct Payment UI — no simulate routes.
+ *
+ * Direct Payment create selects plans via checkbox-in-label cards under a
+ * non-interactive module heading — not owner-purchase plan buttons.
  */
 export async function activateSubscriptionViaDirectPayment(
     page: Page,
@@ -49,36 +61,61 @@ export async function activateSubscriptionViaDirectPayment(
         ).toBeVisible({ timeout: 15_000 });
     }
 
-    await page
-        .locator('button')
-        .filter({ hasText: new RegExp(input.moduleLabel, 'i') })
-        .first()
-        .click();
+    await assertCompanyContext(page, input);
+
+    const moduleKey = normalizeModuleKey(input.moduleLabel);
+    const moduleSection = page.locator(
+        `[data-testid="direct-payment-module"][data-module="${moduleKey}"]`,
+    );
+    await expect(
+        moduleSection,
+        `Module "${input.moduleLabel}" (${moduleKey}) must be available in the live catalogue`,
+    ).toBeVisible({ timeout: 15_000 });
+
+    const planCheckbox = resolvePlanCheckbox(moduleSection, page, input);
+    await expect(
+        planCheckbox,
+        `Plan for module "${input.moduleLabel}" must be selectable`,
+    ).toBeVisible({ timeout: 10_000 });
+    await planCheckbox.check();
+    await expect(planCheckbox).toBeChecked();
 
     for (const addon of input.addonLabels ?? []) {
-        const label = page.locator('label').filter({
-            hasText: new RegExp(addon, 'i'),
+        const addonCheckbox = page.getByRole('checkbox', {
+            name: new RegExp(addon, 'i'),
         });
-        if ((await label.count()) > 0) {
-            await label.first().click();
-        }
+        await expect(
+            addonCheckbox,
+            `Required add-on "${addon}" must appear after plan selection`,
+        ).toBeVisible({ timeout: 15_000 });
+        await addonCheckbox.check();
+        await expect(addonCheckbox).toBeChecked();
     }
 
     if (input.promoCode) {
         const promo = page.locator('#promo_code, input[name="promo_code"]');
-        if ((await promo.count()) > 0) {
-            await promo.first().fill(input.promoCode);
-            const apply = page.getByRole('button', { name: /apply/i });
-            if ((await apply.count()) > 0) {
-                await apply.first().click();
-            }
-        }
+        await expect(
+            promo.first(),
+            'Promo code field must be present when a coupon is requested',
+        ).toBeVisible({ timeout: 10_000 });
+        await promo.first().fill(input.promoCode);
+        const apply = page.getByRole('button', { name: /apply/i });
+        await expect(apply.first()).toBeVisible();
+        await apply.first().click();
+        await expect(
+            page.getByText(/applied|discount|promo/i).first(),
+        ).toBeVisible({
+            timeout: 15_000,
+        });
     }
 
-    await expect(page.locator('#final_payable')).not.toHaveText('—', {
-        timeout: 20_000,
-    });
+    const quote = page.locator('#final_payable');
+    await expect(quote).not.toHaveText('—', { timeout: 20_000 });
+    await expect(quote).not.toHaveText(/^\s*$/);
     await expect(page.locator('input[name="amount_received"]')).toHaveCount(0);
+
+    const gstBlock = page.getByText(/GST|tax|CGST|SGST|IGST/i).first();
+    await expect(gstBlock).toBeVisible({ timeout: 10_000 });
 
     await page
         .locator('#payment_mode')
@@ -86,9 +123,11 @@ export async function activateSubscriptionViaDirectPayment(
     const receiving = page.locator('#receiving_account');
     const options = receiving.locator('option');
     const optionCount = await options.count();
-    if (optionCount > 1) {
-        await receiving.selectOption({ index: 1 });
-    }
+    expect(
+        optionCount,
+        'Receiving bank account options must be seeded',
+    ).toBeGreaterThan(1);
+    await receiving.selectOption({ index: 1 });
 
     const today = new Date().toISOString().slice(0, 10);
     await page.locator('#payment_date').fill(today);
@@ -121,6 +160,49 @@ export async function activateSubscriptionViaDirectPayment(
     await expect(
         page.getByText(/applied|activated|verified|active/i).first(),
     ).toBeVisible({ timeout: 20_000 });
+}
+
+function resolvePlanCheckbox(
+    moduleSection: ReturnType<Page['locator']>,
+    page: Page,
+    input: DirectPaymentActivationInput,
+) {
+    if (input.planLabel) {
+        return page.getByRole('checkbox', {
+            name: new RegExp(escapeRegExp(input.planLabel), 'i'),
+        });
+    }
+
+    return moduleSection.getByRole('checkbox').first();
+}
+
+async function assertCompanyContext(
+    page: Page,
+    input: DirectPaymentActivationInput,
+): Promise<void> {
+    if (input.companyId) {
+        const companySelect = page.locator('#company_id');
+        if ((await companySelect.count()) > 0) {
+            await expect(companySelect).toHaveValue(input.companyId);
+        }
+        await expect(page).toHaveURL(
+            new RegExp(`customer_company=${input.companyId}`),
+        );
+        return;
+    }
+
+    if (input.companyName) {
+        const selected = page.locator('#company_id option:checked');
+        await expect(selected).toContainText(input.companyName);
+    }
+}
+
+function normalizeModuleKey(moduleLabel: string): string {
+    return moduleLabel.trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function assertSimulateCheckoutRoutesRemoved(): void {
