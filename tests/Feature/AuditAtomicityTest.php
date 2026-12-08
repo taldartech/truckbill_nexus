@@ -306,3 +306,62 @@ test('system actor is used when no authenticated user is present', function () {
     expect($entry->actor_type)->toBe('system');
     expect($entry->actor_id)->toBe('phase1-system');
 });
+
+test('append-only immutability still throws after schema enrichment', function () {
+    (new AuditHarnessService)->create(['name' => 'Immutable Enrichment']);
+    $entry = AuditEntry::query()->first();
+
+    expect($entry->module)->toBe('harness')
+        ->and(fn () => $entry->forceFill(['module' => 'tampered'])->save())
+        ->toThrow(AuditImmutabilityException::class)
+        ->and(fn () => $entry->delete())
+        ->toThrow(AuditImmutabilityException::class);
+});
+
+test('atomic rollback still undoes mutation and enriched audit columns together', function () {
+    $service = new AuditHarnessService;
+    $record = $service->create(['name' => 'RollbackEnrich']);
+
+    expect(fn () => $service->updateThenFailAudit($record, 'Attempted enriched update'))
+        ->toThrow(RuntimeException::class, 'Forced audit-path failure after mutation.');
+
+    expect($record->refresh()->name)->toBe('RollbackEnrich')
+        ->and(AuditEntry::query()->where('action', AuditAction::Updated->value)->count())->toBe(0)
+        ->and(AuditEntry::query()->where('action', AuditAction::Created->value)->count())->toBe(1)
+        ->and(AuditEntry::query()->where('action', AuditAction::Created->value)->value('module'))->toBe('harness');
+});
+
+test('edit delete and cancel remark enforcement still holds', function () {
+    $service = new AuditHarnessService;
+    $record = $service->create(['name' => 'RemarkGate']);
+
+    expect(fn () => $service->update($record, ['name' => 'X'], ''))
+        ->toThrow(AuditRemarkRequiredException::class);
+
+    expect(fn () => $service->delete($record, ' '))
+        ->toThrow(AuditRemarkRequiredException::class);
+
+    expect(fn () => (new AuditWriter)->write(
+        action: AuditAction::Cancelled,
+        subjectType: AuditHarnessRecord::class,
+        subjectId: $record->id,
+        remark: 'Cancel',
+        cancellationReason: '',
+        cancellationAt: now(),
+    ))->toThrow(AuditRemarkRequiredException::class);
+
+    expect($record->refresh()->name)->toBe('RemarkGate')
+        ->and(AuditEntry::query()->where('action', '!=', AuditAction::Created->value)->count())->toBe(0);
+});
+
+test('authenticated actor label is populated from user name', function () {
+    $user = User::factory()->create(['name' => 'Audit Actor Label']);
+    $this->actingAs($user);
+
+    (new AuditHarnessService)->create(['name' => 'WithLabel']);
+    $entry = AuditEntry::query()->first();
+
+    expect($entry->actor_type)->toBe('user')
+        ->and($entry->actor_label)->toBe('Audit Actor Label')
+        ->and($entry->record_number)->toBe('WithLabel');
+});

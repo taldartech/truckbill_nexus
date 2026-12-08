@@ -137,6 +137,9 @@ use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleMaintenanceRecord;
 use App\Models\Workshop;
+use App\Support\Audit\AuditAction;
+use App\Support\Audit\AuditEntry;
+use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -975,6 +978,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $second,
                 $owner,
             );
+            $this->ensureAuditLogFixtures($company, $head, $owner, $customerParty);
         }
         TenantContextHolder::clear();
 
@@ -4673,6 +4677,64 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 }
             }
         }
+    }
+
+    /**
+     * A few Owner-visible audit fixtures for the audit workspace (idempotent).
+     */
+    private function ensureAuditLogFixtures(
+        Company $company,
+        Branch $branch,
+        User $owner,
+        Party $party,
+    ): void {
+        $marker = 'demo-audit:'.$company->id.':party-update';
+        if (AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('remark', $marker)
+            ->exists()) {
+            return;
+        }
+
+        Auth::login($owner);
+        TenantContextHolder::inject(new TenantContext(
+            companyId: $company->id,
+            branchId: $branch->id,
+            ownerId: (string) $owner->id,
+            isOwnerScope: true,
+        ));
+
+        $writer = app(AuditWriter::class);
+        $writer->write(
+            action: AuditAction::Updated,
+            subjectType: Party::class,
+            subjectId: $party->id,
+            remark: $marker,
+            before: ['name' => $party->name, 'gstin' => null],
+            after: ['name' => $party->name, 'gstin' => (string) ($party->gstin ?? '22AAAAA0000A1Z5')],
+        );
+        $writer->write(
+            action: AuditAction::Created,
+            subjectType: 'lorry_receipt',
+            subjectId: (string) Str::uuid(),
+            remark: null,
+            after: [
+                'lr_number' => 'DEMO-AUD-001',
+                'status' => 'pending',
+                'api_token' => 'should-never-appear',
+            ],
+        );
+        $writer->write(
+            action: AuditAction::Updated,
+            subjectType: 'transporter_voucher',
+            subjectId: (string) Str::uuid(),
+            remark: 'demo-audit:'.$company->id.':voucher-update',
+            before: ['status' => 'draft', 'voucher_number' => 'V-DEMO-1'],
+            after: ['status' => 'approved', 'voucher_number' => 'V-DEMO-1', 'amount' => '12500.00'],
+        );
+
+        Auth::logout();
+        TenantContextHolder::clear();
     }
 
     private function slugCompany(string $name): string
