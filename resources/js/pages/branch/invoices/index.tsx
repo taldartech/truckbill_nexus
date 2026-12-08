@@ -1,11 +1,19 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Eye, Filter, Plus } from 'lucide-react';
+import { Eye, FileText, Filter, Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
+import { FinancialValue } from '@/components/form-confirmation/confirmation-financials';
+import {
+    ConfirmationErrorSummary,
+    ConfirmationInfoGrid,
+    ConfirmationNotice,
+    ConfirmationSection,
+} from '@/components/form-confirmation/confirmation-layout';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
@@ -29,7 +37,8 @@ type InvoiceRow = {
     invoice_total: string;
     paid_amount?: string | null;
     balance_due: string;
-    urls: { show: string };
+    can_delete?: boolean;
+    urls: { show: string; destroy?: string | null };
 };
 
 type Props = {
@@ -80,6 +89,7 @@ export default function CustomerInvoicesIndex({
     const [invoiceStatus, setInvoiceStatus] = useState(
         filters.invoice_status ?? '',
     );
+    const [deleteTarget, setDeleteTarget] = useState<InvoiceRow | null>(null);
 
     const canCreate =
         permissions.can_create_own_fleet ||
@@ -324,15 +334,149 @@ export default function CustomerInvoicesIndex({
                     emptyTitle="No customer invoices"
                     emptyDescription="Create an invoice from eligible lorry receipts."
                     actions={(row) => (
-                        <AppIconAction
-                            icon={Eye}
-                            label="View invoice"
-                            href={row.urls.show}
-                            variant="info"
-                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                            <AppIconAction
+                                icon={Eye}
+                                label="View invoice"
+                                href={row.urls.show}
+                                variant="info"
+                            />
+                            {row.can_delete && row.urls.destroy ? (
+                                <AppIconAction
+                                    icon={Trash2}
+                                    label={`Delete invoice ${row.invoice_number}`}
+                                    tooltip="Delete invoice"
+                                    onClick={() => setDeleteTarget(row)}
+                                    variant="destructive"
+                                    data-testid={`delete-invoice-${row.source}-${row.id}`}
+                                />
+                            ) : null}
+                        </div>
                     )}
                 />
             </PageShell>
+            {deleteTarget && deleteTarget.urls.destroy ? (
+                <InvoiceDeleteDialog
+                    invoice={deleteTarget}
+                    destroyUrl={deleteTarget.urls.destroy}
+                    canViewFreight={permissions.can_view_freight}
+                    onClose={() => setDeleteTarget(null)}
+                />
+            ) : null}
         </>
+    );
+}
+
+function InvoiceDeleteDialog({
+    invoice,
+    destroyUrl,
+    canViewFreight,
+    onClose,
+}: {
+    invoice: InvoiceRow;
+    destroyUrl: string;
+    canViewFreight: boolean;
+    onClose: () => void;
+}) {
+    const [processing, setProcessing] = useState(false);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const remarkError = errors.delete_remark ?? null;
+    const otherErrors = Object.entries(errors)
+        .filter(([key]) => key !== 'delete_remark')
+        .map(([, message]) => message);
+
+    const confirm = (remark?: string) => {
+        router.delete(destroyUrl, {
+            data: { delete_remark: remark ?? '' },
+            preserveScroll: true,
+            onStart: () => {
+                setProcessing(true);
+                setErrors({});
+            },
+            onSuccess: onClose,
+            onError: (visitErrors: Record<string, string>) =>
+                setErrors(visitErrors),
+            onFinish: () => setProcessing(false),
+        });
+    };
+
+    return (
+        <ConfirmationDialog
+            open
+            onOpenChange={(open) => {
+                if (!open) {
+                    onClose();
+                }
+            }}
+            tone="delete"
+            size="medium"
+            title={`Delete Invoice ${invoice.invoice_number}?`}
+            processing={processing}
+            reason={{
+                label: 'Delete remark',
+                placeholder: 'Reason recorded in the audit history',
+                error: remarkError,
+            }}
+            error={
+                otherErrors.length > 0 ? (
+                    <ConfirmationErrorSummary
+                        subject="The invoice"
+                        errors={[...new Set(otherErrors)]}
+                    />
+                ) : undefined
+            }
+            onConfirm={confirm}
+        >
+            <ConfirmationSection
+                title="Invoice"
+                icon={FileText}
+                tone="destructive"
+            >
+                <ConfirmationInfoGrid
+                    columns={3}
+                    items={[
+                        { label: 'Invoice No.', value: invoice.invoice_number },
+                        {
+                            label: 'Manual Invoice No.',
+                            value: invoice.manual_invoice_number ?? null,
+                        },
+                        { label: 'Source', value: invoice.source_label },
+                        { label: 'Invoice Date', value: invoice.invoice_date },
+                        {
+                            label: 'Billing Customer',
+                            value: invoice.billing_customer_name,
+                        },
+                        {
+                            label: 'Bilties',
+                            value:
+                                invoice.lr_numbers.length > 0
+                                    ? invoice.lr_numbers.join(', ')
+                                    : null,
+                        },
+                        {
+                            label: 'Invoice Total',
+                            value: canViewFreight ? (
+                                <FinancialValue
+                                    value={invoice.invoice_total}
+                                    role="total"
+                                />
+                            ) : (
+                                '—'
+                            ),
+                        },
+                    ]}
+                />
+            </ConfirmationSection>
+            <ConfirmationNotice
+                tone="danger"
+                title="What happens next"
+                testId="unified-invoice-delete-consequences"
+                items={[
+                    'The invoice is removed from active billing; audit history keeps the record and remark.',
+                    'Linked Bilties become available for invoicing again (except custom Broker invoices).',
+                    'Only the single latest unpaid invoice across Broker, OwnFleet, and Partload can be deleted.',
+                ]}
+            />
+        </ConfirmationDialog>
     );
 }

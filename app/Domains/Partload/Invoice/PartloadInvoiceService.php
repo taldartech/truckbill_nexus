@@ -6,6 +6,7 @@ use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
+use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Numbering\DocumentNumberAllocator;
@@ -58,6 +59,7 @@ final class PartloadInvoiceService
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
         private readonly ?CompanyCapabilityResolver $capabilities = null,
+        private readonly MasterDataVisibilityResolver $visibility = new MasterDataVisibilityResolver,
     ) {}
 
     /**
@@ -491,22 +493,7 @@ final class PartloadInvoiceService
 
                 $before = $locked->toArray();
 
-                $lines = PartloadInvoiceLine::query()
-                    ->where('partload_invoice_id', $locked->id)
-                    ->whereNull('deleted_at')
-                    ->get();
-
-                foreach ($lines as $line) {
-                    if ($line->lorry_receipt_id !== null) {
-                        $lr = LorryReceipt::query()->find($line->lorry_receipt_id);
-                        if ($lr !== null && $lr->status === LrStatus::Invoiced) {
-                            $lr->forceFill([
-                                'status' => $lr->delivered_at !== null ? LrStatus::Delivered : LrStatus::InProgress,
-                            ])->save();
-                        }
-                    }
-                    $line->delete();
-                }
+                $this->releaseInvoiceLinesAndBilties($locked);
 
                 $locked->forceFill([
                     'status' => 'cancelled',
@@ -541,6 +528,109 @@ final class PartloadInvoiceService
                 return $fresh;
             });
         });
+    }
+
+    public function softDelete(PartloadInvoice $invoice, User $actor, string $remark): void
+    {
+        $company = Company::query()->findOrFail($invoice->company_id);
+        $branch = Branch::query()->findOrFail($invoice->branch_id);
+        $this->assertEntitled($company, mutate: true);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::INVOICE_DELETE);
+
+        $remark = trim($remark);
+        if ($remark === '') {
+            throw ValidationException::withMessages(['delete_remark' => 'Deletion reason is required.']);
+        }
+
+        $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $actor, $remark): void {
+            $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $actor, $remark): void {
+                $locked = PartloadInvoice::query()
+                    ->whereKey($invoice->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($locked->status === 'cancelled') {
+                    throw new PartloadConflictException('Cancelled invoices cannot be deleted.');
+                }
+
+                if ($locked->status !== 'issued') {
+                    throw new PartloadConflictException('Only issued unpaid invoices can be deleted.');
+                }
+
+                if (
+                    $locked->payments()->whereNull('deleted_at')->exists()
+                    || bccomp(DecimalMoney::normalize($locked->amount_received, 2), '0.00', 2) !== 0
+                    || bccomp(DecimalMoney::normalize($locked->customer_tds_amount, 2), '0.00', 2) !== 0
+                ) {
+                    throw new PartloadConflictException('Invoices with recorded receipts cannot be deleted.');
+                }
+
+                if (! $this->isLatestDeletableInScope($locked, $company, $branch)) {
+                    throw new PartloadConflictException('Only the latest eligible invoice in scope can be deleted.');
+                }
+
+                $before = $locked->toArray();
+
+                $this->releaseInvoiceLinesAndBilties($locked);
+                $this->accounting->postPartloadInvoiceCancelled($locked, $actor, $remark);
+
+                $locked->forceFill([
+                    'cancellation_remark' => $remark,
+                ])->save();
+
+                $locked->delete();
+
+                $this->audit->write(
+                    AuditAction::Deleted,
+                    PartloadInvoice::class,
+                    $locked->id,
+                    remark: 'Delete Partload customer invoice: '.$remark,
+                    before: $before,
+                    after: null,
+                );
+            });
+        });
+    }
+
+    public function isLatestDeletableInScope(PartloadInvoice $invoice, Company $company, ?Branch $branch = null): bool
+    {
+        $query = PartloadInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at');
+
+        if ($branch !== null && ! $this->visibility->isShared($company)) {
+            $query->where('branch_id', $branch->id);
+        }
+
+        $latest = $query
+            ->orderByDesc('created_at')
+            ->orderByRaw('LENGTH(invoice_number) DESC')
+            ->orderByDesc('invoice_number')
+            ->orderByDesc('id')
+            ->first();
+
+        return $latest !== null && $latest->id === $invoice->id;
+    }
+
+    private function releaseInvoiceLinesAndBilties(PartloadInvoice $locked): void
+    {
+        $lines = PartloadInvoiceLine::query()
+            ->where('partload_invoice_id', $locked->id)
+            ->whereNull('deleted_at')
+            ->get();
+
+        foreach ($lines as $line) {
+            if ($line->lorry_receipt_id !== null) {
+                $lr = LorryReceipt::query()->find($line->lorry_receipt_id);
+                if ($lr !== null && $lr->status === LrStatus::Invoiced) {
+                    $lr->forceFill([
+                        'status' => $lr->delivered_at !== null ? LrStatus::Delivered : LrStatus::InProgress,
+                    ])->save();
+                }
+            }
+            $line->delete();
+        }
     }
 
     private function resolveCustomerIdForReceipt(LorryReceipt $lr): ?string

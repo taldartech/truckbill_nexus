@@ -1,5 +1,5 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { ArrowLeft, Banknote, Pencil, Printer } from 'lucide-react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
+import { ArrowLeft, Banknote, FileText, Pencil, Printer } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
     moneyToPaise,
@@ -10,6 +10,14 @@ import { AppIconAction } from '@/components/app-icon-action';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
+import { FinancialValue } from '@/components/form-confirmation/confirmation-financials';
+import {
+    ConfirmationErrorSummary,
+    ConfirmationInfoGrid,
+    ConfirmationNotice,
+    ConfirmationSection,
+} from '@/components/form-confirmation/confirmation-layout';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
@@ -93,6 +101,11 @@ export default function TripInvoiceShow({
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
     const [paymentReview, setPaymentReview] =
         useState<TripInvoicePaymentReview | null>(null);
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteErrors, setDeleteErrors] = useState<Record<string, string>>(
+        {},
+    );
     const submitAllowed = useRef(false);
     const mayViewFreight = permissions.can_view_freight;
 
@@ -624,16 +637,20 @@ export default function TripInvoiceShow({
                             <FormSection
                                 title="Delete invoice"
                                 columns={1}
-                                description="Soft delete is available for the latest revision only."
+                                description="Available only for the latest unpaid invoice across all modules."
                             >
-                                <Form
-                                    action={`/trip-invoices/${invoice.id}`}
-                                    method="delete"
-                                >
-                                    <Button type="submit" variant="outline">
-                                        Soft delete (latest only)
+                                <div>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        onClick={() => {
+                                            setDeleteErrors({});
+                                            setDeleteOpen(true);
+                                        }}
+                                    >
+                                        Delete Invoice
                                     </Button>
-                                </Form>
+                                </div>
                             </FormSection>
                         ) : null}
 
@@ -666,6 +683,112 @@ export default function TripInvoiceShow({
                         }
                     }}
                 />
+            ) : null}
+
+            {permissions.can_delete ? (
+                <ConfirmationDialog
+                    open={deleteOpen}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeleteOpen(false);
+                        }
+                    }}
+                    tone="delete"
+                    size="medium"
+                    title={`Delete Invoice ${invoice.invoice_number}?`}
+                    processing={deleting}
+                    reason={{
+                        label: 'Delete remark',
+                        placeholder: 'Reason recorded in the audit history',
+                        error: deleteErrors.delete_remark ?? null,
+                    }}
+                    error={
+                        Object.entries(deleteErrors).some(
+                            ([k]) => k !== 'delete_remark',
+                        ) ? (
+                            <ConfirmationErrorSummary
+                                subject="The invoice"
+                                errors={[
+                                    ...new Set(
+                                        Object.entries(deleteErrors)
+                                            .filter(
+                                                ([k]) => k !== 'delete_remark',
+                                            )
+                                            .map(([, msg]) => msg),
+                                    ),
+                                ]}
+                            />
+                        ) : undefined
+                    }
+                    onConfirm={(remark) => {
+                        router.delete(`/trip-invoices/${invoice.id}`, {
+                            data: { delete_remark: remark ?? '' },
+                            preserveScroll: true,
+                            onStart: () => {
+                                setDeleting(true);
+                                setDeleteErrors({});
+                            },
+                            onSuccess: () => setDeleteOpen(false),
+                            onError: (visitErrors: Record<string, string>) =>
+                                setDeleteErrors(visitErrors),
+                            onFinish: () => setDeleting(false),
+                        });
+                    }}
+                >
+                    <ConfirmationSection
+                        title="Invoice"
+                        icon={FileText}
+                        tone="destructive"
+                    >
+                        <ConfirmationInfoGrid
+                            columns={3}
+                            items={[
+                                {
+                                    label: 'Invoice No.',
+                                    value: invoice.invoice_number,
+                                },
+                                {
+                                    label: 'Invoice Date',
+                                    value: invoice.invoice_date,
+                                },
+                                {
+                                    label: 'Billing Customer',
+                                    value:
+                                        invoice.billing_customer?.name ?? null,
+                                },
+                                {
+                                    label: 'Bilties',
+                                    value:
+                                        invoice.lines
+                                            .map((l) => l.lr_number)
+                                            .filter(Boolean)
+                                            .join(', ') || null,
+                                },
+                                {
+                                    label: 'Invoice Total',
+                                    value: mayViewFreight ? (
+                                        <FinancialValue
+                                            value={invoice.invoice_total}
+                                            role="total"
+                                        />
+                                    ) : (
+                                        '—'
+                                    ),
+                                },
+                            ]}
+                        />
+                    </ConfirmationSection>
+                    <ConfirmationNotice
+                        tone="danger"
+                        title="What happens next"
+                        testId="trip-invoice-delete-consequences"
+                        items={[
+                            'The invoice is removed from active billing; audit history keeps the record and remark.',
+                            'Linked Bilties become available for invoicing again.',
+                            'Only the single latest unpaid invoice across Broker, OwnFleet, and Partload can be deleted.',
+                        ]}
+                    />
+                </ConfirmationDialog>
             ) : null}
         </>
     );

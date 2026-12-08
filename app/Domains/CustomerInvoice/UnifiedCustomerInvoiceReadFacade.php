@@ -2,20 +2,28 @@
 
 namespace App\Domains\CustomerInvoice;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
+use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
+use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
+use App\Domains\OwnFleet\Invoice\Enums\TripInvoicePaymentStatus;
+use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
+use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadInvoice;
 use App\Models\TripInvoice;
 use App\Models\User;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,12 +41,20 @@ final class UnifiedCustomerInvoiceReadFacade
 {
     private readonly CompanyCapabilityResolver $capabilities;
 
+    private readonly MasterDataVisibilityResolver $visibility;
+
+    private readonly FtlInvoiceAccess $ftlAccess;
+
     public function __construct(
         private readonly PermissionAuthorizer $authorizer,
         private readonly FreightAmountPresentation $freightPresentation,
         ?CompanyCapabilityResolver $capabilities = null,
+        ?MasterDataVisibilityResolver $visibility = null,
+        ?FtlInvoiceAccess $ftlAccess = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
+        $this->visibility = $visibility ?? app(MasterDataVisibilityResolver::class);
+        $this->ftlAccess = $ftlAccess ?? app(FtlInvoiceAccess::class);
     }
 
     public function canViewOwnFleet(User $actor, Company $company, Branch $branch): bool
@@ -127,16 +143,18 @@ final class UnifiedCustomerInvoiceReadFacade
         $includeBroker = $canBroker && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::Broker);
         $includePartload = $canPartload && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::Partload);
 
+        $deletableTarget = $this->latestDeletableInvoiceTarget($actor, $company, $branch);
+
         if ($includeTrip && ! $includeBroker && ! $includePartload) {
-            return $this->paginateTripInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
+            return $this->paginateTripInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page, $deletableTarget);
         }
 
         if ($includeBroker && ! $includeTrip && ! $includePartload) {
-            return $this->paginateBrokerInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
+            return $this->paginateBrokerInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page, $deletableTarget);
         }
 
         if ($includePartload && ! $includeTrip && ! $includeBroker) {
-            return $this->paginatePartloadInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
+            return $this->paginatePartloadInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page, $deletableTarget);
         }
 
         return $this->paginateUnifiedUnion(
@@ -149,7 +167,178 @@ final class UnifiedCustomerInvoiceReadFacade
             $includeTrip,
             $includeBroker,
             $includePartload,
+            $deletableTarget,
         );
+    }
+
+    public function latestRowAcrossModules(Company $company, Branch $branch): ?stdClass
+    {
+        $shared = $this->visibility->isShared($company);
+
+        $tripBase = TripInvoice::query()
+            ->where('company_id', $company->id)
+            ->when(! $shared, fn (Builder $q) => $q->where('branch_id', $branch->id))
+            ->whereNull('deleted_at')
+            ->select(['id', DB::raw("'".CustomerInvoiceSource::OwnFleet->value."' as source"), 'invoice_date', 'created_at'])
+            ->toBase();
+
+        $brokerBase = BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->when(! $shared, fn (Builder $q) => $q->where('branch_id', $branch->id))
+            ->whereNull('deleted_at')
+            ->select(['id', DB::raw("'".CustomerInvoiceSource::Broker->value."' as source"), 'invoice_date', 'created_at'])
+            ->toBase();
+
+        $partloadBase = PartloadInvoice::query()
+            ->where('company_id', $company->id)
+            ->when(! $shared, fn (Builder $q) => $q->where('branch_id', $branch->id))
+            ->whereNull('deleted_at')
+            ->select(['id', DB::raw("'".CustomerInvoiceSource::Partload->value."' as source"), 'invoice_date', 'created_at'])
+            ->toBase();
+
+        $union = $tripBase->unionAll($brokerBase)->unionAll($partloadBase);
+
+        /** @var stdClass|null $top */
+        $top = DB::query()
+            ->fromSub($union, 'all_active_invoices')
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        return $top;
+    }
+
+    public function isLatestAcrossModules(Company $company, Branch $branch, string $source, string $invoiceId): bool
+    {
+        $top = $this->latestRowAcrossModules($company, $branch);
+
+        return $top !== null
+            && (string) $top->source === $source
+            && (string) $top->id === $invoiceId;
+    }
+
+    /**
+     * Returns the single deletable invoice across Broker, OwnFleet, and Partload only when it is the
+     * latest active invoice in scope, is unpaid, and the actor is authorized to delete it.
+     *
+     * @return array{source: string, id: string}|null
+     */
+    public function latestDeletableInvoiceTarget(User $actor, Company $company, Branch $branch): ?array
+    {
+        $top = $this->latestRowAcrossModules($company, $branch);
+        if ($top === null) {
+            return null;
+        }
+
+        $source = (string) $top->source;
+        $id = (string) $top->id;
+
+        if ($source === CustomerInvoiceSource::OwnFleet->value) {
+            $invoice = TripInvoice::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($invoice === null
+                || $invoice->status !== TripInvoiceStatus::Pending
+                || $invoice->payment_status !== TripInvoicePaymentStatus::Pending
+                || $invoice->payments()->exists()
+                || bccomp(DecimalMoney::normalize($invoice->settlement_total, 2), '0.00', 2) !== 0
+                || ! $this->capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_INVOICES)
+                || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_DELETE, $company, $branch)
+            ) {
+                return null;
+            }
+
+            return ['source' => $source, 'id' => $id];
+        }
+
+        if ($source === CustomerInvoiceSource::Broker->value) {
+            $invoice = BrokerInvoice::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($invoice === null
+                || $invoice->status === BrokerInvoiceStatus::Cancelled
+                || $invoice->payment_status !== BrokerInvoicePaymentStatus::Unpaid
+                || $invoice->payments()->whereNull('deleted_at')->exists()
+                || bccomp(DecimalMoney::normalize($invoice->amount_received, 2), '0.00', 2) !== 0
+                || bccomp(DecimalMoney::normalize($invoice->customer_tds_amount, 2), '0.00', 2) !== 0
+                || ! $this->canActorDeleteBrokerInvoice($actor, $company, $branch, $invoice)
+            ) {
+                return null;
+            }
+
+            return ['source' => $source, 'id' => $id];
+        }
+
+        if ($source === CustomerInvoiceSource::Partload->value) {
+            $invoice = PartloadInvoice::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            $hasPermission = (int) $actor->id === (int) $company->owner_user_id
+                || $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_DELETE, $company, $branch);
+
+            if ($invoice === null
+                || $invoice->status !== 'issued'
+                || $invoice->payment_status !== 'unpaid'
+                || $invoice->payments()->whereNull('deleted_at')->exists()
+                || bccomp(DecimalMoney::normalize($invoice->amount_received, 2), '0.00', 2) !== 0
+                || bccomp(DecimalMoney::normalize($invoice->customer_tds_amount, 2), '0.00', 2) !== 0
+                || ! $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
+                || ! $hasPermission
+            ) {
+                return null;
+            }
+
+            return ['source' => $source, 'id' => $id];
+        }
+
+        return null;
+    }
+
+    private function canActorDeleteBrokerInvoice(User $actor, Company $company, Branch $branch, BrokerInvoice $invoice): bool
+    {
+        $receiptIds = BrokerInvoiceLine::query()
+            ->where('broker_invoice_id', $invoice->id)
+            ->whereNotNull('lorry_receipt_id')
+            ->pluck('lorry_receipt_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $required = $receiptIds === []
+            ? [LrWorkflowContext::Broker]
+            : array_values(LorryReceipt::query()
+                ->whereIn('id', $receiptIds)
+                ->get(['workflow_context'])
+                ->map(static fn (LorryReceipt $receipt): LrWorkflowContext => $receipt->workflow_context)
+                ->unique(static fn (LrWorkflowContext $context): string => $context->value)
+                ->all());
+
+        if ($required === []) {
+            return false;
+        }
+
+        $allowed = $this->ftlAccess->cancellableContexts($actor, $company, $branch);
+        foreach ($required as $context) {
+            if (! in_array($context, $allowed, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -197,6 +386,7 @@ final class UnifiedCustomerInvoiceReadFacade
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     private function paginateTripInvoices(
@@ -206,6 +396,7 @@ final class UnifiedCustomerInvoiceReadFacade
         bool $maySeeFreight,
         int $perPage,
         int $page,
+        ?array $deletableTarget = null,
     ): LengthAwarePaginator {
         $builder = $this->tripInvoiceSearchQuery($company, $branch, $filters)
             ->with(['billingCustomer', 'lines.lorryReceipt'])
@@ -219,11 +410,12 @@ final class UnifiedCustomerInvoiceReadFacade
         return $paginator
             ->withPath(request()->url())
             ->appends(request()->query())
-            ->through(fn (TripInvoice $invoice): array => $this->mapTripRow($invoice, $maySeeFreight));
+            ->through(fn (TripInvoice $invoice): array => $this->mapTripRow($invoice, $maySeeFreight, $deletableTarget));
     }
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     private function paginateBrokerInvoices(
@@ -233,6 +425,7 @@ final class UnifiedCustomerInvoiceReadFacade
         bool $maySeeFreight,
         int $perPage,
         int $page,
+        ?array $deletableTarget = null,
     ): LengthAwarePaginator {
         $builder = $this->brokerInvoiceSearchQuery($company, $branch, $filters)
             ->with(['billingCustomer', 'lines.lorryReceipt', 'payments'])
@@ -246,11 +439,12 @@ final class UnifiedCustomerInvoiceReadFacade
         return $paginator
             ->withPath(request()->url())
             ->appends(request()->query())
-            ->through(fn (BrokerInvoice $invoice): array => $this->mapBrokerRow($invoice, $maySeeFreight));
+            ->through(fn (BrokerInvoice $invoice): array => $this->mapBrokerRow($invoice, $maySeeFreight, $deletableTarget));
     }
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     private function paginatePartloadInvoices(
@@ -260,6 +454,7 @@ final class UnifiedCustomerInvoiceReadFacade
         bool $maySeeFreight,
         int $perPage,
         int $page,
+        ?array $deletableTarget = null,
     ): LengthAwarePaginator {
         $builder = $this->partloadInvoiceSearchQuery($company, $branch, $filters)
             ->with(['billingCustomer', 'lines.lorryReceipt'])
@@ -273,11 +468,12 @@ final class UnifiedCustomerInvoiceReadFacade
         return $paginator
             ->withPath(request()->url())
             ->appends(request()->query())
-            ->through(fn (PartloadInvoice $invoice): array => $this->mapPartloadRow($invoice, $maySeeFreight));
+            ->through(fn (PartloadInvoice $invoice): array => $this->mapPartloadRow($invoice, $maySeeFreight, $deletableTarget));
     }
 
     /**
      * @param  array<string, mixed>  $filters
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     private function paginateUnifiedUnion(
@@ -290,6 +486,7 @@ final class UnifiedCustomerInvoiceReadFacade
         bool $includeTrip = true,
         bool $includeBroker = true,
         bool $includePartload = true,
+        ?array $deletableTarget = null,
     ): LengthAwarePaginator {
         $union = $this->unifiedUnionQuery($company, $branch, $filters, $includeTrip, $includeBroker, $includePartload);
 
@@ -357,14 +554,14 @@ final class UnifiedCustomerInvoiceReadFacade
                 ->keyBy('id');
 
         $items = $orderedSlice
-            ->map(function (stdClass $row) use ($trips, $brokers, $partloads, $maySeeFreight, $ownFleetValue, $partloadValue): ?array {
+            ->map(function (stdClass $row) use ($trips, $brokers, $partloads, $maySeeFreight, $ownFleetValue, $partloadValue, $deletableTarget): ?array {
                 $id = (string) $row->id;
 
                 if ($row->source === $ownFleetValue) {
                     $invoice = $trips->get($id);
 
                     return $invoice instanceof TripInvoice
-                        ? $this->mapTripRow($invoice, $maySeeFreight)
+                        ? $this->mapTripRow($invoice, $maySeeFreight, $deletableTarget)
                         : null;
                 }
 
@@ -372,14 +569,14 @@ final class UnifiedCustomerInvoiceReadFacade
                     $invoice = $partloads->get($id);
 
                     return $invoice instanceof PartloadInvoice
-                        ? $this->mapPartloadRow($invoice, $maySeeFreight)
+                        ? $this->mapPartloadRow($invoice, $maySeeFreight, $deletableTarget)
                         : null;
                 }
 
                 $invoice = $brokers->get($id);
 
                 return $invoice instanceof BrokerInvoice
-                    ? $this->mapBrokerRow($invoice, $maySeeFreight)
+                    ? $this->mapBrokerRow($invoice, $maySeeFreight, $deletableTarget)
                     : null;
             })
             ->filter()
@@ -516,9 +713,10 @@ final class UnifiedCustomerInvoiceReadFacade
     }
 
     /**
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return array<string, mixed>
      */
-    private function mapTripRow(TripInvoice $invoice, bool $maySeeFreight): array
+    private function mapTripRow(TripInvoice $invoice, bool $maySeeFreight, ?array $deletableTarget = null): array
     {
         $lrNumbers = $invoice->lines
             ->map(fn ($line) => $line->lorryReceipt?->lr_number)
@@ -526,9 +724,14 @@ final class UnifiedCustomerInvoiceReadFacade
             ->values()
             ->all();
 
+        $source = CustomerInvoiceSource::OwnFleet->value;
+        $canDelete = $deletableTarget !== null
+            && $deletableTarget['source'] === $source
+            && $deletableTarget['id'] === (string) $invoice->id;
+
         return [
             'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::OwnFleet->value,
+            'source' => $source,
             'source_label' => CustomerInvoiceSource::OwnFleet->label(),
             'invoice_number' => $invoice->invoice_number,
             'invoice_date' => $invoice->invoice_date->format('d-m-Y'),
@@ -539,8 +742,12 @@ final class UnifiedCustomerInvoiceReadFacade
             'payment_status' => $invoice->payment_status->value,
             'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
             'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
+            'can_delete' => $canDelete,
             'urls' => [
                 'show' => route('branch.trip-invoices.show', [$invoice], absolute: false),
+                'destroy' => $canDelete
+                    ? route('branch.invoices.destroy', ['source' => $source, 'invoice' => $invoice->id], false)
+                    : null,
             ],
         ];
     }
@@ -585,9 +792,10 @@ final class UnifiedCustomerInvoiceReadFacade
     }
 
     /**
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return array<string, mixed>
      */
-    private function mapBrokerRow(BrokerInvoice $invoice, bool $maySeeFreight): array
+    private function mapBrokerRow(BrokerInvoice $invoice, bool $maySeeFreight, ?array $deletableTarget = null): array
     {
         $lrNumbers = $invoice->lines
             ->map(fn ($line) => $line->lorryReceipt?->lr_number)
@@ -596,10 +804,14 @@ final class UnifiedCustomerInvoiceReadFacade
             ->all();
 
         $settledTotal = $invoice->settledTotal();
+        $source = CustomerInvoiceSource::Broker->value;
+        $canDelete = $deletableTarget !== null
+            && $deletableTarget['source'] === $source
+            && $deletableTarget['id'] === (string) $invoice->id;
 
         return [
             'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::Broker->value,
+            'source' => $source,
             'source_label' => CustomerInvoiceSource::Broker->label(),
             'invoice_number' => $invoice->invoice_number,
             'manual_invoice_number' => $invoice->manual_invoice_number,
@@ -613,16 +825,21 @@ final class UnifiedCustomerInvoiceReadFacade
             'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
             'paid_amount' => $this->freightPresentation->presentAmount($settledTotal, $maySeeFreight),
             'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
+            'can_delete' => $canDelete,
             'urls' => [
                 'show' => route('branch.broker.invoices.show', [$invoice], absolute: false),
+                'destroy' => $canDelete
+                    ? route('branch.invoices.destroy', ['source' => $source, 'invoice' => $invoice->id], false)
+                    : null,
             ],
         ];
     }
 
     /**
+     * @param  array{source: string, id: string}|null  $deletableTarget
      * @return array<string, mixed>
      */
-    private function mapPartloadRow(PartloadInvoice $invoice, bool $maySeeFreight): array
+    private function mapPartloadRow(PartloadInvoice $invoice, bool $maySeeFreight, ?array $deletableTarget = null): array
     {
         $lrNumbers = $invoice->lines
             ->map(fn ($line) => $line->lorryReceipt?->lr_number)
@@ -630,9 +847,14 @@ final class UnifiedCustomerInvoiceReadFacade
             ->values()
             ->all();
 
+        $source = CustomerInvoiceSource::Partload->value;
+        $canDelete = $deletableTarget !== null
+            && $deletableTarget['source'] === $source
+            && $deletableTarget['id'] === (string) $invoice->id;
+
         return [
             'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::Partload->value,
+            'source' => $source,
             'source_label' => CustomerInvoiceSource::Partload->label(),
             'invoice_number' => $invoice->invoice_number,
             'invoice_date' => $invoice->invoice_date->format('d-m-Y'),
@@ -643,8 +865,12 @@ final class UnifiedCustomerInvoiceReadFacade
             'payment_status' => $invoice->payment_status,
             'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
             'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
+            'can_delete' => $canDelete,
             'urls' => [
                 'show' => route('branch.partload.invoices.show', [$invoice], absolute: false),
+                'destroy' => $canDelete
+                    ? route('branch.invoices.destroy', ['source' => $source, 'invoice' => $invoice->id], false)
+                    : null,
             ],
         ];
     }

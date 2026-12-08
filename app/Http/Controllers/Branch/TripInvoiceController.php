@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
@@ -540,10 +542,32 @@ class TripInvoiceController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertTripInvoiceTenant($tripInvoice, $company, $branch);
 
-        $this->invoices->softDelete($tripInvoice, $actor);
+        $validated = $request->validate([
+            'delete_remark' => ['nullable', 'string', 'max:500'],
+        ]);
+        $remark = isset($validated['delete_remark']) ? trim((string) $validated['delete_remark']) : null;
+
+        if (! app(UnifiedCustomerInvoiceReadFacade::class)->isLatestAcrossModules(
+            $company,
+            $branch,
+            CustomerInvoiceSource::OwnFleet->value,
+            (string) $tripInvoice->id,
+        )) {
+            throw ValidationException::withMessages([
+                'delete_remark' => 'Only the latest unpaid invoice across all modules can be deleted.',
+            ]);
+        }
+
+        try {
+            $this->invoices->softDelete($tripInvoice, $actor, $remark !== '' ? $remark : null);
+        } catch (TripInvoiceAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (TripInvoiceConflictException|TripInvoiceDomainException $e) {
+            throw ValidationException::withMessages(['delete_remark' => $e->getMessage()]);
+        }
 
         return redirect()->route('branch.trip-invoices.index')
-            ->with('flash.success', 'Invoice deleted.');
+            ->with('success', 'Invoice deleted.');
     }
 
     public function storePayment(Request $request, TripInvoice $tripInvoice, Company $company, Branch $branch): RedirectResponse
@@ -750,12 +774,20 @@ class TripInvoiceController extends Controller
                 && ! $hasPayments;
         }
 
+        $deletableTarget = $invoice !== null
+            ? app(UnifiedCustomerInvoiceReadFacade::class)->latestDeletableInvoiceTarget($actor, $company, $branch)
+            : null;
+        $canDeleteLatest = $invoice !== null
+            && $deletableTarget !== null
+            && $deletableTarget['source'] === CustomerInvoiceSource::OwnFleet->value
+            && $deletableTarget['id'] === (string) $invoice->id;
+
         return [
             'can_view' => $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch),
             'can_create' => $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_CREATE, $company, $branch),
             'can_edit_charges' => $canEditCharges,
             'can_cancel' => $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_CANCEL, $company, $branch),
-            'can_delete' => $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_DELETE, $company, $branch),
+            'can_delete' => $canDeleteLatest,
             'can_print' => $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_PRINT, $company, $branch),
         ];
     }

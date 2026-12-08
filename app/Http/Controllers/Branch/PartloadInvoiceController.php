@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -189,6 +191,11 @@ class PartloadInvoiceController extends Controller
                 'account_type' => $acc->account_kind,
             ])->values()->all();
 
+        $deletableTarget = app(UnifiedCustomerInvoiceReadFacade::class)->latestDeletableInvoiceTarget($actor, $company, $branch);
+        $canDeleteLatest = $deletableTarget !== null
+            && $deletableTarget['source'] === CustomerInvoiceSource::Partload->value
+            && $deletableTarget['id'] === (string) $invoice->id;
+
         return Inertia::render('branch/partload/invoices/show', [
             'invoice' => [
                 'id' => $invoice->id,
@@ -238,6 +245,7 @@ class PartloadInvoiceController extends Controller
                     && $invoice->payments->isEmpty()
                     && ((int) $actor->id === (int) $company->owner_user_id
                         || $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_CANCEL, $company, $branch)),
+                'can_delete' => $canDeleteLatest,
             ],
             'urls' => [
                 'index' => route('branch.partload.invoices.index', absolute: false),
@@ -245,6 +253,9 @@ class PartloadInvoiceController extends Controller
                 'unified' => route('branch.invoices.index', absolute: false),
                 'record_payment' => route('branch.partload.invoices.payments.store', [$invoice], absolute: false),
                 'cancel' => route('branch.partload.invoices.cancel', [$invoice], absolute: false),
+                'destroy' => $canDeleteLatest
+                    ? route('branch.partload.invoices.destroy', [$invoice], absolute: false)
+                    : null,
             ],
             'sampleBanner' => $this->taxInvoicePresentation->printBanner(
                 $company,
@@ -522,5 +533,40 @@ class PartloadInvoiceController extends Controller
         }
 
         return back()->with('flash.success', 'Partload invoice cancelled.');
+    }
+
+    public function destroy(Request $request, PartloadInvoice $partloadInvoice, Company $company, Branch $branch): RedirectResponse
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        if ($partloadInvoice->company_id !== $company->id || $partloadInvoice->branch_id !== $branch->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'delete_remark' => ['required', 'string', 'max:500'],
+        ]);
+
+        if (! app(UnifiedCustomerInvoiceReadFacade::class)->isLatestAcrossModules(
+            $company,
+            $branch,
+            CustomerInvoiceSource::Partload->value,
+            (string) $partloadInvoice->id,
+        )) {
+            throw ValidationException::withMessages([
+                'delete_remark' => 'Only the latest unpaid invoice across all modules can be deleted.',
+            ]);
+        }
+
+        try {
+            $this->invoices->softDelete($partloadInvoice, $actor, $validated['delete_remark']);
+        } catch (PartloadAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (PartloadConflictException|PartloadDomainException $e) {
+            throw ValidationException::withMessages(['delete_remark' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('branch.partload.invoices.index')
+            ->with('success', 'Partload invoice deleted.');
     }
 }

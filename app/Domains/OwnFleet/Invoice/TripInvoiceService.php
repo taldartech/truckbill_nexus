@@ -437,15 +437,17 @@ final class TripInvoiceService
         });
     }
 
-    public function softDelete(TripInvoice $invoice, User $actor): void
+    public function softDelete(TripInvoice $invoice, User $actor, ?string $remark = null): void
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
         $this->assertCanDelete($actor, $company, $branch);
         $this->assertOwnFleetEntitled($company);
 
-        $this->auditedTransaction->run(function () use ($invoice, $company, $branch): void {
-            $this->withTenant($company, $branch, function () use ($invoice, $company, $branch): void {
+        $trimmedRemark = $remark !== null ? trim($remark) : null;
+
+        $this->auditedTransaction->run(function () use ($invoice, $company, $branch, $trimmedRemark): void {
+            $this->withTenant($company, $branch, function () use ($invoice, $company, $branch, $trimmedRemark): void {
                 $locked = TripInvoice::query()->whereKey($invoice->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
                 if ($locked->status !== TripInvoiceStatus::Pending) {
@@ -471,11 +473,15 @@ final class TripInvoiceService
 
                 $locked->delete();
 
+                $auditRemark = ($trimmedRemark !== null && $trimmedRemark !== '')
+                    ? 'Soft-delete OwnFleet trip invoice: '.$trimmedRemark
+                    : 'Soft-delete OwnFleet trip invoice';
+
                 $this->audit->write(
                     AuditAction::Deleted,
                     TripInvoice::class,
                     $locked->id,
-                    remark: 'Soft-delete OwnFleet trip invoice',
+                    remark: $auditRemark,
                     before: $before,
                     after: null,
                 );

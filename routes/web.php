@@ -634,6 +634,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/partload/invoices/{partloadInvoice}/payments', [PartloadInvoiceController::class, 'storePayment'])->name('branch.partload.invoices.payments.store');
             Route::get('/partload/invoices/{partloadInvoice}/payments/{payment}/print', [PartloadInvoiceController::class, 'printPaymentReceipt'])->name('branch.partload.invoices.payments.print');
             Route::post('/partload/invoices/{partloadInvoice}/cancel', [PartloadInvoiceController::class, 'cancel'])->name('branch.partload.invoices.cancel');
+            Route::delete('/partload/invoices/{partloadInvoice}', [PartloadInvoiceController::class, 'destroy'])->name('branch.partload.invoices.destroy');
         });
 
         Route::middleware('company.capability:accounting')->group(function () {
@@ -735,6 +736,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:customer_invoices')->group(function () {
             Route::get('/invoices', [CustomerInvoiceController::class, 'index'])->name('branch.invoices.index');
+            Route::delete('/invoices/{source}/{invoice}', [CustomerInvoiceController::class, 'destroy'])
+                ->whereIn('source', ['own_fleet', 'broker', 'partload'])
+                ->name('branch.invoices.destroy');
             Route::get('/invoices/ftl/create', [FtlInvoiceController::class, 'create'])->name('branch.ftl-invoices.create');
             Route::post('/invoices/ftl/preview', [FtlInvoiceController::class, 'preview'])->name('branch.ftl-invoices.preview');
             Route::post('/invoices/ftl', [FtlInvoiceController::class, 'store'])->name('branch.ftl-invoices.store');

@@ -6,8 +6,8 @@ import { DocumentCommunicationPanel } from '@/components/communications/document
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import InputError from '@/components/input-error';
 import {
-    PartloadInvoiceCancelDialog,
     PartloadInvoiceReceiptDialog,
+    PartloadInvoiceRemovalDialog,
     type PartloadInvoiceReceiptReview,
 } from '@/components/partload/partload-invoice-dialogs';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +57,7 @@ type Props = {
         can_view_freight: boolean;
         can_record_payment: boolean;
         can_cancel: boolean;
+        can_delete?: boolean;
     };
     urls: {
         index: string;
@@ -64,6 +65,7 @@ type Props = {
         unified: string;
         record_payment: string;
         cancel: string;
+        destroy?: string | null;
     };
     sampleBanner?: string | null;
     communication?: DocumentCommunicationSummary | null;
@@ -98,9 +100,11 @@ export default function PartloadInvoiceShow({
     const [receiptReview, setReceiptReview] =
         useState<PartloadInvoiceReceiptReview | null>(null);
     const [receiptOpen, setReceiptOpen] = useState(false);
-    const [cancelOpen, setCancelOpen] = useState(false);
-    const [cancelling, setCancelling] = useState(false);
-    const [cancelErrors, setCancelErrors] = useState<string[]>([]);
+    const [removalAction, setRemovalAction] = useState<
+        'cancel' | 'delete' | null
+    >(null);
+    const [removing, setRemoving] = useState(false);
+    const [removalErrors, setRemovalErrors] = useState<string[]>([]);
 
     const money = (value: string | null) =>
         permissions.can_view_freight && value !== null
@@ -152,19 +156,29 @@ export default function PartloadInvoiceShow({
         });
     };
 
-    const submitCancel = (remark: string) => {
-        router.post(
-            urls.cancel,
-            { cancellation_remark: remark },
-            {
-                preserveScroll: true,
-                onStart: () => setCancelling(true),
-                onFinish: () => setCancelling(false),
-                onSuccess: () => setCancelOpen(false),
-                onError: (errors) =>
-                    setCancelErrors([...new Set(Object.values(errors))]),
-            },
-        );
+    const submitRemoval = (remark: string) => {
+        if (removalAction === null) {
+            return;
+        }
+
+        const options = {
+            preserveScroll: true,
+            onStart: () => setRemoving(true),
+            onFinish: () => setRemoving(false),
+            onSuccess: () => setRemovalAction(null),
+            onError: (errors: Record<string, string>) =>
+                setRemovalErrors([...new Set(Object.values(errors))]),
+        };
+
+        if (removalAction === 'delete' && urls.destroy) {
+            router.delete(urls.destroy, {
+                ...options,
+                data: { delete_remark: remark },
+            });
+            return;
+        }
+
+        router.post(urls.cancel, { cancellation_remark: remark }, options);
     };
 
     return (
@@ -521,19 +535,35 @@ export default function PartloadInvoiceShow({
                         </form>
                     ) : null}
 
-                    {permissions.can_cancel ? (
-                        <div className="border-t p-4">
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => {
-                                    setCancelErrors([]);
-                                    setCancelOpen(true);
-                                }}
-                            >
-                                Cancel Invoice
-                            </Button>
+                    {permissions.can_cancel ||
+                    (permissions.can_delete && urls.destroy) ? (
+                        <div className="flex flex-wrap gap-2 border-t p-4">
+                            {permissions.can_cancel ? (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={() => {
+                                        setRemovalErrors([]);
+                                        setRemovalAction('cancel');
+                                    }}
+                                >
+                                    Cancel Invoice
+                                </Button>
+                            ) : null}
+                            {permissions.can_delete && urls.destroy ? (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={() => {
+                                        setRemovalErrors([]);
+                                        setRemovalAction('delete');
+                                    }}
+                                >
+                                    Delete Invoice
+                                </Button>
+                            ) : null}
                         </div>
                     ) : null}
                 </AppIndexListCard>
@@ -551,12 +581,17 @@ export default function PartloadInvoiceShow({
                 onConfirm={submitPayment}
             />
 
-            {permissions.can_cancel ? (
-                <PartloadInvoiceCancelDialog
-                    open={cancelOpen}
-                    onOpenChange={setCancelOpen}
-                    processing={cancelling}
-                    errors={cancelErrors}
+            {removalAction !== null ? (
+                <PartloadInvoiceRemovalDialog
+                    action={removalAction}
+                    open={removalAction !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setRemovalAction(null);
+                        }
+                    }}
+                    processing={removing}
+                    errors={removalErrors}
                     target={{
                         invoiceNumber: invoice.invoice_number,
                         invoiceDate: invoice.invoice_date,
@@ -569,7 +604,7 @@ export default function PartloadInvoiceShow({
                             ? invoice.invoice_total
                             : null,
                     }}
-                    onConfirm={submitCancel}
+                    onConfirm={submitRemoval}
                 />
             ) : null}
         </>

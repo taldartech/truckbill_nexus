@@ -355,37 +355,47 @@ export type PartloadInvoiceCancelTarget = {
     invoiceTotal: string | null;
 };
 
-/** Partload invoice cancellation with mandatory remark. */
-export function PartloadInvoiceCancelDialog({
+/** Partload invoice cancellation or latest-unpaid soft-deletion with mandatory remark. */
+export function PartloadInvoiceRemovalDialog({
+    action = 'cancel',
     target,
     onConfirm,
     ...submit
 }: SubmitProps & {
+    action?: 'cancel' | 'delete';
     target: PartloadInvoiceCancelTarget;
     onConfirm: (remark: string) => void;
 }) {
+    const isDelete = action === 'delete';
+
     return (
         <ConfirmationDialog
             open={submit.open}
             onOpenChange={submit.onOpenChange}
-            tone="cancel"
+            tone={isDelete ? 'delete' : 'cancel'}
             size="medium"
-            title={`Cancel Partload Invoice ${target.invoiceNumber}`}
-            description="Cancellation cannot be undone."
+            title={`${isDelete ? 'Delete' : 'Cancel'} Partload Invoice ${target.invoiceNumber}`}
+            description={
+                isDelete
+                    ? 'Only the latest unpaid invoice across all modules can be deleted.'
+                    : 'Cancellation cannot be undone.'
+            }
             processing={submit.processing}
             error={
                 submit.errors.length > 0 ? (
                     <ConfirmationErrorSummary
                         subject="The Partload Invoice"
-                        outcome="cancelled"
+                        outcome={isDelete ? 'deleted' : 'cancelled'}
                         errors={submit.errors}
                         hint={null}
                     />
                 ) : undefined
             }
             reason={{
-                label: 'Cancellation Remark',
-                placeholder: 'Why is this invoice being cancelled?',
+                label: isDelete ? 'Delete Remark' : 'Cancellation Remark',
+                placeholder: isDelete
+                    ? 'Why is this invoice being deleted?'
+                    : 'Why is this invoice being cancelled?',
             }}
             onConfirm={(remark) => onConfirm(remark ?? '')}
         >
@@ -409,7 +419,7 @@ export function PartloadInvoiceCancelDialog({
                 />
                 <ConfirmationStatusChange
                     current={target.statusLabel}
-                    next="Cancelled"
+                    next={isDelete ? 'Deleted' : 'Cancelled'}
                     effectiveDate={formatDisplayDate(new Date())}
                 />
                 {target.invoiceTotal !== null ? (
@@ -431,9 +441,25 @@ export function PartloadInvoiceCancelDialog({
                 items={[
                     'The invoice posting is reversed in the customer ledger.',
                     'The Bilties return to Delivered (or In Transit) and can be invoiced again.',
-                    'Invoices with recorded receipts cannot be cancelled.',
+                    ...(isDelete
+                        ? [
+                              'Only the latest unpaid invoice across Broker, OwnFleet, and Partload can be deleted.',
+                          ]
+                        : [
+                              'Invoices with recorded receipts cannot be cancelled.',
+                          ]),
                 ]}
             />
         </ConfirmationDialog>
     );
+}
+
+/** Partload invoice cancellation with mandatory remark. */
+export function PartloadInvoiceCancelDialog(
+    props: SubmitProps & {
+        target: PartloadInvoiceCancelTarget;
+        onConfirm: (remark: string) => void;
+    },
+) {
+    return <PartloadInvoiceRemovalDialog action="cancel" {...props} />;
 }
