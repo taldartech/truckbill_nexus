@@ -142,10 +142,10 @@ No Phase 11 reports/migration/load/certification work was begun in this wave. Re
 
 ## 7. Remediation Commits (This Wave)
 
-| Commit                        | Message                                                      | Findings                                                      |
-| ----------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
-| _(filled after local commit)_ | `fix(security): scope CRM tickets and job-card branch reads` | AUD-SUP-001, AUD-FLEET-001, AUD-FIN-001, AUD-PERF-001 + tests |
-| _(filled after local commit)_ | `docs(audit): refresh focused source-code audit register`    | Register update                                               |
+| Commit                                     | Message                                                      | Findings                                                      |
+| ------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------- |
+| `9efafbb6b3f96e63fe96c5f3e145ac51adc1e4f8` | `fix(security): scope CRM tickets and job-card branch reads` | AUD-SUP-001, AUD-FLEET-001, AUD-FIN-001, AUD-PERF-001 + tests |
+| `a0b7524919e55e35af6114da58b9abd0196a9f5e` | `docs(audit): refresh focused source-code audit register`    | Register update                                               |
 
 **Verification:** `php artisan test --compact tests/Feature/SourceCodeAuditRemediationTest.php` — 3 passed.  
 **No `git push` / remote publish executed.**
