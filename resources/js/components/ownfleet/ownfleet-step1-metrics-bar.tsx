@@ -179,60 +179,58 @@ export function OwnFleetStep1MetricsBar({
                             'trf-vehicle-info__item--error',
                     )}
                 >
-                    <div
-                        className="trf-vehicle-info__icon"
-                        style={
-                            {
-                                '--ic': '#2563eb',
-                                '--bg': '#eff6ff',
-                            } as React.CSSProperties
-                        }
-                    >
-                        <Calendar className="size-3.5" aria-hidden />
-                    </div>
-                    <div className="trf-vehicle-info__field">
+                    <div className="trf-vehicle-info__header">
+                        <div
+                            className="trf-vehicle-info__icon"
+                            style={
+                                {
+                                    '--ic': '#2563eb',
+                                    '--bg': '#eff6ff',
+                                } as React.CSSProperties
+                            }
+                        >
+                            <Calendar className="size-3.5" aria-hidden />
+                        </div>
                         <label
                             htmlFor="trip_expected_end_at"
                             className="trf-vehicle-info__name"
                         >
                             Expected End Date
                         </label>
-                        <div className="trf-vehicle-info__value">
-                            <input
-                                id="trip_expected_end_at"
-                                type="date"
-                                min={biltyDateOnly || undefined}
-                                value={endDateOnly}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    syncDerived({
-                                        expected_end_at: val
-                                            ? `${val}T23:59`
-                                            : '',
-                                    });
-                                }}
-                                className={cn(
-                                    'trf-input trf-input--metric',
-                                    (endBeforeBiltyError ||
-                                        errors.expected_end_at) &&
-                                        'trf-input--error',
-                                )}
-                            />
-                        </div>
-                        <div className="trf-vehicle-info__meta-slot">
-                            <div
-                                className="trf-vehicle-info__meta"
-                                data-testid="trip-start-date-from-bilty"
-                            >
-                                <span className="trf-vehicle-info__meta-label">
-                                    Start Date:
-                                </span>
-                                <span className="trf-vehicle-info__meta-val">
-                                    {biltyDateOnly
-                                        ? formatDisplayDate(biltyDateOnly)
-                                        : 'Bilty Date'}
-                                </span>
-                            </div>
+                    </div>
+                    <div className="trf-vehicle-info__value">
+                        <input
+                            id="trip_expected_end_at"
+                            type="date"
+                            min={biltyDateOnly || undefined}
+                            value={endDateOnly}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                syncDerived({
+                                    expected_end_at: val ? `${val}T23:59` : '',
+                                });
+                            }}
+                            className={cn(
+                                'trf-input trf-input--metric',
+                                (endBeforeBiltyError ||
+                                    errors.expected_end_at) &&
+                                    'trf-input--error',
+                            )}
+                        />
+                    </div>
+                    <div className="trf-vehicle-info__meta-slot">
+                        <div
+                            className="trf-vehicle-info__meta"
+                            data-testid="trip-start-date-from-bilty"
+                        >
+                            <span className="trf-vehicle-info__meta-label">
+                                Start Date
+                            </span>
+                            <span className="trf-vehicle-info__meta-val">
+                                {biltyDateOnly
+                                    ? formatDisplayDate(biltyDateOnly)
+                                    : 'Bilty Date'}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -245,18 +243,18 @@ export function OwnFleetStep1MetricsBar({
                             'trf-vehicle-info__item--error',
                     )}
                 >
-                    <div
-                        className="trf-vehicle-info__icon"
-                        style={
-                            {
-                                '--ic': '#6b7280',
-                                '--bg': '#f3f4f6',
-                            } as React.CSSProperties
-                        }
-                    >
-                        <Gauge className="size-3.5" aria-hidden />
-                    </div>
-                    <div className="trf-vehicle-info__field">
+                    <div className="trf-vehicle-info__header">
+                        <div
+                            className="trf-vehicle-info__icon"
+                            style={
+                                {
+                                    '--ic': '#6b7280',
+                                    '--bg': '#f3f4f6',
+                                } as React.CSSProperties
+                            }
+                        >
+                            <Gauge className="size-3.5" aria-hidden />
+                        </div>
                         <label
                             htmlFor="planned_starting_odometer"
                             className="trf-vehicle-info__name"
@@ -266,40 +264,39 @@ export function OwnFleetStep1MetricsBar({
                                 (optional)
                             </span>
                         </label>
-                        <div className="trf-vehicle-info__value">
-                            <input
-                                id="planned_starting_odometer"
-                                name="planned_starting_odometer"
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0"
-                                value={state.planned_starting_odometer}
-                                onChange={(e) =>
-                                    syncDerived({
-                                        planned_starting_odometer:
-                                            normalizeEditableDecimal(
-                                                e.target.value,
-                                                1,
-                                            ),
-                                    })
-                                }
-                                className={cn(
-                                    'trf-input trf-input--metric',
-                                    (odoWarn ||
-                                        errors.planned_starting_odometer) &&
-                                        'trf-input--error',
-                                )}
-                            />
-                        </div>
-                        <div className="trf-vehicle-info__meta-slot">
-                            <div className="trf-vehicle-info__meta">
-                                <span className="trf-vehicle-info__meta-label">
-                                    Truck Running Meter
-                                </span>
-                                <span className="trf-vehicle-info__meta-val">
-                                    {formattedRunningMeter}
-                                </span>
-                            </div>
+                    </div>
+                    <div className="trf-vehicle-info__value">
+                        <input
+                            id="planned_starting_odometer"
+                            name="planned_starting_odometer"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={state.planned_starting_odometer}
+                            onChange={(e) =>
+                                syncDerived({
+                                    planned_starting_odometer:
+                                        normalizeEditableDecimal(
+                                            e.target.value,
+                                            1,
+                                        ),
+                                })
+                            }
+                            className={cn(
+                                'trf-input trf-input--metric',
+                                (odoWarn || errors.planned_starting_odometer) &&
+                                    'trf-input--error',
+                            )}
+                        />
+                    </div>
+                    <div className="trf-vehicle-info__meta-slot">
+                        <div className="trf-vehicle-info__meta">
+                            <span className="trf-vehicle-info__meta-label">
+                                Truck Running Meter
+                            </span>
+                            <span className="trf-vehicle-info__meta-val">
+                                {formattedRunningMeter}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -312,61 +309,59 @@ export function OwnFleetStep1MetricsBar({
                             'trf-vehicle-info__item--error',
                     )}
                 >
-                    <div
-                        className="trf-vehicle-info__icon"
-                        style={
-                            {
-                                '--ic': '#0d9488',
-                                '--bg': '#f0fdfa',
-                            } as React.CSSProperties
-                        }
-                    >
-                        <Fuel className="size-3.5" aria-hidden />
-                    </div>
-                    <div className="trf-vehicle-info__field">
+                    <div className="trf-vehicle-info__header">
+                        <div
+                            className="trf-vehicle-info__icon"
+                            style={
+                                {
+                                    '--ic': '#0d9488',
+                                    '--bg': '#f0fdfa',
+                                } as React.CSSProperties
+                            }
+                        >
+                            <Fuel className="size-3.5" aria-hidden />
+                        </div>
                         <label
                             htmlFor="planned_diesel_liters"
                             className="trf-vehicle-info__name"
                         >
                             Expected Diesel (LTR)
                         </label>
-                        <div className="trf-vehicle-info__value">
-                            <input
-                                id="planned_diesel_liters"
-                                name="planned_diesel_liters"
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0"
-                                value={state.planned_diesel_liters}
-                                onChange={(e) => {
-                                    const cleaned = clampNumericInput(
-                                        e.target.value,
-                                        LEGACY_PLANNING_LIMITS.maxDieselLiters,
-                                        2,
-                                    );
-                                    syncDerived({
-                                        planned_diesel_liters: cleaned,
-                                        planned_diesel_manually_set:
-                                            cleaned !== '',
-                                    });
-                                }}
-                                className={cn(
-                                    'trf-input trf-input--metric',
-                                    (tankWarn ||
-                                        errors.planned_diesel_liters) &&
-                                        'trf-input--error',
-                                )}
-                            />
-                        </div>
-                        <div className="trf-vehicle-info__meta-slot">
-                            <div className="trf-vehicle-info__meta">
-                                <span className="trf-vehicle-info__meta-label">
-                                    Fuel Tank Capacity (LTR)
-                                </span>
-                                <span className="trf-vehicle-info__meta-val">
-                                    {formattedTankCapacity}
-                                </span>
-                            </div>
+                    </div>
+                    <div className="trf-vehicle-info__value">
+                        <input
+                            id="planned_diesel_liters"
+                            name="planned_diesel_liters"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={state.planned_diesel_liters}
+                            onChange={(e) => {
+                                const cleaned = clampNumericInput(
+                                    e.target.value,
+                                    LEGACY_PLANNING_LIMITS.maxDieselLiters,
+                                    2,
+                                );
+                                syncDerived({
+                                    planned_diesel_liters: cleaned,
+                                    planned_diesel_manually_set: cleaned !== '',
+                                });
+                            }}
+                            className={cn(
+                                'trf-input trf-input--metric',
+                                (tankWarn || errors.planned_diesel_liters) &&
+                                    'trf-input--error',
+                            )}
+                        />
+                    </div>
+                    <div className="trf-vehicle-info__meta-slot">
+                        <div className="trf-vehicle-info__meta">
+                            <span className="trf-vehicle-info__meta-label">
+                                Fuel Tank Capacity
+                            </span>
+                            <span className="trf-vehicle-info__meta-val">
+                                {formattedTankCapacity}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -379,68 +374,67 @@ export function OwnFleetStep1MetricsBar({
                             'trf-vehicle-info__item--error',
                     )}
                 >
-                    <div
-                        className="trf-vehicle-info__icon"
-                        style={
-                            {
-                                '--ic': '#be185d',
-                                '--bg': '#fdf2f8',
-                            } as React.CSSProperties
-                        }
-                    >
-                        <IndianRupee className="size-3.5" aria-hidden />
-                    </div>
-                    <div className="trf-vehicle-info__field">
+                    <div className="trf-vehicle-info__header">
+                        <div
+                            className="trf-vehicle-info__icon"
+                            style={
+                                {
+                                    '--ic': '#be185d',
+                                    '--bg': '#fdf2f8',
+                                } as React.CSSProperties
+                            }
+                        >
+                            <IndianRupee className="size-3.5" aria-hidden />
+                        </div>
                         <label
                             htmlFor="diesel_rate_per_liter"
                             className="trf-vehicle-info__name"
                         >
                             Diesel Rate (₹/LTR)
                         </label>
-                        <div className="trf-vehicle-info__value">
-                            <input
-                                id="diesel_rate_per_liter"
-                                name="diesel_rate_per_liter"
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0.00"
-                                disabled={!mayViewFreight}
-                                value={
-                                    mayViewFreight
-                                        ? state.diesel_rate_per_liter
-                                        : ''
-                                }
-                                onChange={(e) =>
-                                    syncDerived({
-                                        diesel_rate_per_liter:
-                                            clampNumericInput(
-                                                e.target.value,
-                                                LEGACY_PLANNING_LIMITS.maxDieselRate,
-                                                2,
-                                            ),
-                                    })
-                                }
-                                className={cn(
-                                    'trf-input trf-input--metric',
-                                    errors.diesel_rate_per_liter &&
-                                        'trf-input--error',
-                                )}
-                            />
-                        </div>
-                        <div className="trf-vehicle-info__meta-slot">
-                            {effectiveDistanceKm > 0 ? (
-                                <div className="trf-vehicle-info__meta">
-                                    <span className="trf-vehicle-info__meta-label">
-                                        Diesel Est.
-                                    </span>
-                                    <span className="trf-vehicle-info__meta-val">
-                                        {mayViewFreight && state.diesel_budget
-                                            ? `₹${Number(state.diesel_budget).toLocaleString('en-IN')}`
-                                            : '—'}
-                                    </span>
-                                </div>
-                            ) : null}
-                        </div>
+                    </div>
+                    <div className="trf-vehicle-info__value">
+                        <input
+                            id="diesel_rate_per_liter"
+                            name="diesel_rate_per_liter"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0.00"
+                            disabled={!mayViewFreight}
+                            value={
+                                mayViewFreight
+                                    ? state.diesel_rate_per_liter
+                                    : ''
+                            }
+                            onChange={(e) =>
+                                syncDerived({
+                                    diesel_rate_per_liter: clampNumericInput(
+                                        e.target.value,
+                                        LEGACY_PLANNING_LIMITS.maxDieselRate,
+                                        2,
+                                    ),
+                                })
+                            }
+                            className={cn(
+                                'trf-input trf-input--metric',
+                                errors.diesel_rate_per_liter &&
+                                    'trf-input--error',
+                            )}
+                        />
+                    </div>
+                    <div className="trf-vehicle-info__meta-slot">
+                        {effectiveDistanceKm > 0 ? (
+                            <div className="trf-vehicle-info__meta">
+                                <span className="trf-vehicle-info__meta-label">
+                                    Diesel Est.
+                                </span>
+                                <span className="trf-vehicle-info__meta-val">
+                                    {mayViewFreight && state.diesel_budget
+                                        ? `₹${Number(state.diesel_budget).toLocaleString('en-IN')}`
+                                        : '—'}
+                                </span>
+                            </div>
+                        ) : null}
                     </div>
                 </div>
 
@@ -452,51 +446,51 @@ export function OwnFleetStep1MetricsBar({
                             'trf-vehicle-info__item--error',
                     )}
                 >
-                    <div
-                        className="trf-vehicle-info__icon"
-                        style={
-                            {
-                                '--ic': '#2563eb',
-                                '--bg': '#eff6ff',
-                            } as React.CSSProperties
-                        }
-                    >
-                        <TrendingUp className="size-3.5" aria-hidden />
-                    </div>
-                    <div className="trf-vehicle-info__field">
+                    <div className="trf-vehicle-info__header">
+                        <div
+                            className="trf-vehicle-info__icon"
+                            style={
+                                {
+                                    '--ic': '#2563eb',
+                                    '--bg': '#eff6ff',
+                                } as React.CSSProperties
+                            }
+                        >
+                            <TrendingUp className="size-3.5" aria-hidden />
+                        </div>
                         <label
                             htmlFor="planned_mileage_km_per_liter"
                             className="trf-vehicle-info__name"
                         >
                             Fuel Average (KM/LTR)
                         </label>
-                        <div className="trf-vehicle-info__value">
-                            <input
-                                id="planned_mileage_km_per_liter"
-                                name="planned_mileage_km_per_liter"
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0"
-                                value={state.planned_mileage_km_per_liter}
-                                onChange={(e) =>
-                                    syncDerived({
-                                        planned_mileage_km_per_liter:
-                                            clampNumericInput(
-                                                e.target.value,
-                                                LEGACY_PLANNING_LIMITS.maxMileage,
-                                                2,
-                                            ),
-                                    })
-                                }
-                                className={cn(
-                                    'trf-input trf-input--metric',
-                                    errors.planned_mileage_km_per_liter &&
-                                        'trf-input--error',
-                                )}
-                            />
-                        </div>
-                        <div className="trf-vehicle-info__meta-slot" />
                     </div>
+                    <div className="trf-vehicle-info__value">
+                        <input
+                            id="planned_mileage_km_per_liter"
+                            name="planned_mileage_km_per_liter"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="0"
+                            value={state.planned_mileage_km_per_liter}
+                            onChange={(e) =>
+                                syncDerived({
+                                    planned_mileage_km_per_liter:
+                                        clampNumericInput(
+                                            e.target.value,
+                                            LEGACY_PLANNING_LIMITS.maxMileage,
+                                            2,
+                                        ),
+                                })
+                            }
+                            className={cn(
+                                'trf-input trf-input--metric',
+                                errors.planned_mileage_km_per_liter &&
+                                    'trf-input--error',
+                            )}
+                        />
+                    </div>
+                    <div className="trf-vehicle-info__meta-slot" />
                 </div>
             </div>
 
