@@ -1,194 +1,78 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Building2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { AppIconAction } from '@/components/app-icon-action';
-import {
-    ResponsiveDataTable,
-    type DataTableColumn,
-} from '@/components/data-table';
+import { Head, Link } from '@inertiajs/react';
+import { AuditWorkspace } from '@/components/audit/audit-workspace';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { formatDisplayDateSmart } from '@/lib/dates';
-
-type Entry = {
-    id: number;
-    uuid: string;
-    action: string;
-    subject_type: string;
-    subject_id: string | null;
-    subject_label?: string;
-    summary?: string;
-    changed_fields?: string[];
-    remark: string | null;
-    created_at: string | null;
-    company: { id: string; name: string };
-    company_audit_url: string;
-};
 
 type Props = {
-    filters: { company: string; q: string; lr_number: string };
-    companyOptions: { id: string; name: string }[];
-    entries: {
-        data: Entry[];
-        meta: { current_page: number; last_page: number; total: number };
+    filters: Record<string, string>;
+    filterOptions: {
+        modules: string[];
+        submodules: string[];
+        subject_types: { value: string; label: string }[];
+        actions: string[];
+        actor_types: string[];
+        companies: { id: string; name: string }[];
+        branches: { id: string; name: string; company_id?: string }[];
     };
-    links: { index: string; companies: string };
+    entries: {
+        data: Array<{
+            id: number;
+            uuid: string;
+            action: string;
+            module: string | null;
+            submodule: string | null;
+            record_number: string | null;
+            subject_type: string;
+            subject_label?: string;
+            summary?: string;
+            changed_fields?: string[];
+            changed_field_count?: number;
+            remark: string | null;
+            actor_label?: string | null;
+            actor_type?: string;
+            created_at: string | null;
+            company: { id: string | null; name: string };
+            branch?: { id: string | null; name: string };
+            detail_url?: string | null;
+            company_audit_url?: string | null;
+        }>;
+        meta: {
+            current_page: number;
+            last_page: number;
+            total: number;
+            per_page?: number;
+        };
+    };
+    links: { index: string; export: string; companies: string };
+    canExport: boolean;
 };
 
 export default function OwnerAuditAll({
     filters,
-    companyOptions,
+    filterOptions,
     entries,
     links,
+    canExport,
 }: Props) {
-    const [company, setCompany] = useState(filters.company);
-    const [q, setQ] = useState(filters.q ?? '');
-    const [lrNumber, setLrNumber] = useState(filters.lr_number ?? '');
-
-    const applyFilters = (event: React.FormEvent) => {
-        event.preventDefault();
-        router.get(
-            links.index,
-            {
-                company: company || undefined,
-                q: q.trim() || undefined,
-                lr_number: lrNumber.trim() || undefined,
-            },
-            { preserveState: true, replace: true },
-        );
-    };
-
-    const columns = useMemo<DataTableColumn<Entry>[]>(
-        () => [
-            {
-                id: 'when',
-                header: 'When',
-                priority: 0,
-                className: 'text-xs text-muted-foreground',
-                cell: (row) => formatDisplayDateSmart(row.created_at),
-            },
-            {
-                id: 'action',
-                header: 'Action',
-                priority: 1,
-                cell: (row) => row.action,
-            },
-            {
-                id: 'company',
-                header: 'Company',
-                priority: 2,
-                cell: (row) => row.company.name,
-            },
-            {
-                id: 'subject',
-                header: 'Subject',
-                priority: 2,
-                cell: (row) => (
-                    <div>
-                        <div className="font-medium">
-                            {row.subject_label ?? row.subject_type}
-                        </div>
-                        {row.summary ? (
-                            <p className="text-xs text-muted-foreground">
-                                {row.summary}
-                            </p>
-                        ) : null}
-                    </div>
-                ),
-            },
-            {
-                id: 'remark',
-                header: 'Remark',
-                priority: 3,
-                className: 'max-w-xs truncate text-muted-foreground',
-                cell: (row) => row.remark ?? '—',
-            },
-        ],
-        [],
-    );
-
     return (
         <>
             <Head title="Owner · Audit" />
             <OwnerPageHeader
                 title="Audit"
-                description="Recent audited actions across your owned companies. Open a company audit for filtered history."
+                description="Audited actions across your owned companies. Filter, inspect field changes, and export matching history."
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.companies}>Companies</Link>
                     </Button>
                 }
             >
-                <form
-                    onSubmit={applyFilters}
-                    className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-4 sm:items-end"
-                >
-                    <div className="min-w-0 space-y-2">
-                        <Label htmlFor="company">Company</Label>
-                        <select
-                            id="company"
-                            value={company}
-                            onChange={(event) => setCompany(event.target.value)}
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                        >
-                            <option value="">All owned companies</option>
-                            {companyOptions.map((option) => (
-                                <option key={option.id} value={option.id}>
-                                    {option.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="min-w-0 space-y-2">
-                        <Label htmlFor="q">Search</Label>
-                        <Input
-                            id="q"
-                            name="q"
-                            value={q}
-                            onChange={(event) => setQ(event.target.value)}
-                            placeholder="Action, remark, invoice, LR..."
-                        />
-                    </div>
-                    <div className="min-w-0 space-y-2">
-                        <Label htmlFor="lr_number">Exact LR Number</Label>
-                        <Input
-                            id="lr_number"
-                            name="lr_number"
-                            value={lrNumber}
-                            onChange={(event) =>
-                                setLrNumber(event.target.value)
-                            }
-                            placeholder="e.g. 369"
-                        />
-                    </div>
-                    <Button type="submit" variant="secondary">
-                        Apply
-                    </Button>
-                </form>
-
-                <ResponsiveDataTable
-                    caption="Audit entries"
-                    columns={columns}
-                    rows={entries.data}
-                    rowKey={(row) => row.uuid || String(row.id)}
-                    emptyTitle="No audit entries"
-                    emptyDescription="Audited Owner actions will appear here."
-                    actions={(entry) => (
-                        <AppIconAction
-                            icon={Building2}
-                            label="Open company audit"
-                            href={entry.company_audit_url}
-                            variant="info"
-                        />
-                    )}
+                <AuditWorkspace
+                    filters={filters}
+                    filterOptions={filterOptions}
+                    entries={entries}
+                    links={{ index: links.index, export: links.export }}
+                    canExport={canExport}
                 />
-
-                <p className="text-xs text-muted-foreground">
-                    Page {entries.meta.current_page} of {entries.meta.last_page}{' '}
-                    · {entries.meta.total} total
-                </p>
             </OwnerPageHeader>
         </>
     );

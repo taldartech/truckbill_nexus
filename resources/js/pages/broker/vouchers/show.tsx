@@ -16,7 +16,7 @@ import {
     FbInfoItem,
 } from '@/components/fb-detail';
 import { toneWhenNonZero } from '@/lib/financial-tone';
-import { ArrowLeft, Eye, FileText, Pencil } from 'lucide-react';
+import { ArrowLeft, Eye, FileSearch, FileText, Pencil } from 'lucide-react';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
@@ -87,6 +87,7 @@ type Props = {
         lorry_hire_show: string;
         status: string;
         lr_show?: string | null;
+        audit_history?: string | null;
     };
     communication?: DocumentCommunicationSummary | null;
 };
@@ -162,6 +163,15 @@ export default function VoucherShow({
                                                 icon={FileText}
                                                 label="Open bilty"
                                                 href={urls.lr_show}
+                                                variant="secondary"
+                                                size="sm"
+                                            />
+                                        ) : null}
+                                        {urls.audit_history ? (
+                                            <AppIconAction
+                                                icon={FileSearch}
+                                                label="View Audit History"
+                                                href={urls.audit_history}
                                                 variant="secondary"
                                                 size="sm"
                                             />

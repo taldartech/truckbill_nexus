@@ -5,6 +5,7 @@ import type { DocumentCommunicationSummary } from '@/components/communications/t
 import {
     ArrowLeft,
     ArrowRightLeft,
+    FileSearch,
     FileText,
     FolderOpen,
     Pencil,
@@ -210,6 +211,7 @@ type Props = {
         destroy: string;
         print: string;
         documents?: string;
+        audit_history?: string | null;
     };
     documentDrawer?: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
     communication?: DocumentCommunicationSummary | null;
@@ -341,6 +343,15 @@ export default function LorryReceiptShow({
                                             variant="secondary"
                                             size="sm"
                                         />
+                                        {urls.audit_history ? (
+                                            <AppIconAction
+                                                icon={FileSearch}
+                                                label="View Audit History"
+                                                href={urls.audit_history}
+                                                variant="secondary"
+                                                size="sm"
+                                            />
+                                        ) : null}
                                         {permissions.can_edit && isPending ? (
                                             <AppIconAction
                                                 icon={Pencil}

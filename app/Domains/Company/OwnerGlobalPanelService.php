@@ -12,19 +12,17 @@ use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
-use App\Models\LorryHire;
-use App\Models\LorryReceipt;
 use App\Models\Party;
-use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Audit\AuditEntry;
+use App\Support\Audit\AuditQueryFilters;
+use App\Support\Audit\AuditQueryService;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Workspace\SafeInternalRedirect;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Cross-company Owner Panel listings scoped strictly to owned companies
@@ -365,105 +363,18 @@ final class OwnerGlobalPanelService
         int $perPage = 25,
         string $search = '',
         string $lrNumber = '',
+        ?AuditQueryFilters $filters = null,
     ): LengthAwarePaginator {
         $this->assertOwnsAtLeastOneCompany($user);
 
-        $ownedCompanyIds = Company::query()
-            ->where('owner_user_id', $user->id)
-            ->whereNull('deleted_at')
-            ->pluck('id');
+        $resolved = $filters ?? AuditQueryFilters::fromRequestArray([
+            'company' => $companyId,
+            'q' => $search,
+            'lr_number' => $lrNumber,
+        ]);
 
-        $query = AuditEntry::query()
-            ->whereIn('company_id', $ownedCompanyIds)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-
-        $scopeCompanyIds = $ownedCompanyIds;
-        if ($companyId !== null && $companyId !== '') {
-            if (! $ownedCompanyIds->contains($companyId)) {
-                abort(403, 'Company filter is outside Owner designation.');
-            }
-            $query->where('company_id', $companyId);
-            $scopeCompanyIds = collect([$companyId]);
-        }
-
-        $trimmedLr = trim($lrNumber);
-        if ($trimmedLr !== '') {
-            $lrIds = LorryReceipt::withTrashed()
-                ->whereIn('company_id', $scopeCompanyIds)
-                ->where('lr_number', $trimmedLr)
-                ->pluck('id')
-                ->all();
-
-            if ($lrIds === []) {
-                $query->whereRaw('1 = 0');
-            } else {
-                $hireIds = LorryHire::withTrashed()
-                    ->whereIn('company_id', $scopeCompanyIds)
-                    ->whereIn('lorry_receipt_id', $lrIds)
-                    ->pluck('id')
-                    ->all();
-
-                $voucherIds = $hireIds === []
-                    ? []
-                    : TransporterVoucher::withTrashed()
-                        ->whereIn('company_id', $scopeCompanyIds)
-                        ->whereIn('lorry_hire_id', $hireIds)
-                        ->pluck('id')
-                        ->all();
-
-                $query->where(function (Builder $scoped) use ($lrIds, $hireIds, $voucherIds): void {
-                    $scoped->where(function (Builder $inner) use ($lrIds): void {
-                        $inner->whereIn('subject_type', [LorryReceipt::class, 'lorry_receipt'])
-                            ->whereIn('subject_id', $lrIds);
-                    });
-
-                    if ($hireIds !== []) {
-                        $scoped->orWhere(function (Builder $inner) use ($hireIds): void {
-                            $inner->whereIn('subject_type', [LorryHire::class, 'lorry_hire', 'freight_booking'])
-                                ->whereIn('subject_id', $hireIds);
-                        });
-                    }
-
-                    if ($voucherIds !== []) {
-                        $scoped->orWhere(function (Builder $inner) use ($voucherIds): void {
-                            $inner->whereIn('subject_type', [TransporterVoucher::class, 'transporter_voucher', 'voucher_payment'])
-                                ->whereIn('subject_id', $voucherIds);
-                        });
-                    }
-                });
-            }
-        }
-
-        $trimmedSearch = trim($search);
-        if ($trimmedSearch !== '') {
-            $pattern = CaseInsensitiveLike::containsPattern($trimmedSearch);
-            $driver = DB::connection()->getDriverName();
-
-            $query->where(function (Builder $scoped) use ($pattern, $driver): void {
-                if ($driver === 'pgsql') {
-                    $scoped->where('action', 'ilike', $pattern)
-                        ->orWhere('subject_type', 'ilike', $pattern)
-                        ->orWhere('subject_id', 'ilike', $pattern)
-                        ->orWhere('remark', 'ilike', $pattern)
-                        ->orWhere('cancellation_reason', 'ilike', $pattern)
-                        ->orWhereRaw('CAST("before" AS TEXT) ILIKE ?', [$pattern])
-                        ->orWhereRaw('CAST("after" AS TEXT) ILIKE ?', [$pattern]);
-
-                    return;
-                }
-
-                $scoped->whereRaw('LOWER(`action`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(`subject_type`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(`subject_id`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(`remark`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(`cancellation_reason`) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(CAST(`before` AS CHAR)) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(CAST(`after` AS CHAR)) LIKE ?', [$pattern]);
-            });
-        }
-
-        return $query->paginate($perPage)->withQueryString();
+        return app(AuditQueryService::class)
+            ->paginateForOwner($user, $resolved, $perPage);
     }
 
     /**

@@ -37,6 +37,7 @@ use App\Models\PartyRole;
 use App\Models\State;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
+use App\Support\Audit\AuditHistoryLink;
 use App\Support\Presentation\AccountNumberMask;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\PartyProfilePresentation;
@@ -695,6 +696,13 @@ class PartyController extends Controller
                     'parentType' => 'party',
                     'parentId' => $party->id,
                 ], absolute: false),
+                'audit_history' => AuditHistoryLink::ownerUrl(AuditHistoryLink::ownerQuery(
+                    companyId: $company->id,
+                    subjectType: Party::class,
+                    subjectId: $party->id,
+                    recordNumber: $party->name,
+                    module: 'masters',
+                )),
             ]),
         ]);
     }

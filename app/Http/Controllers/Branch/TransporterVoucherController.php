@@ -29,6 +29,7 @@ use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Audit\AuditHistoryLink;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -274,6 +275,13 @@ class TransporterVoucherController extends Controller
                     : null,
                 'status' => route('branch.broker.vouchers.status', [$voucher], absolute: false),
                 'print' => route('branch.broker.vouchers.print', [$voucher], absolute: false),
+                'audit_history' => AuditHistoryLink::ownerUrl(AuditHistoryLink::ownerQuery(
+                    companyId: $company->id,
+                    subjectType: 'transporter_voucher',
+                    subjectId: $voucher->id,
+                    recordNumber: (string) $voucher->voucher_number,
+                    module: 'broker',
+                )),
             ],
             'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
                 actor: $actor,

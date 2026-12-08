@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\InternalUserController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\OwnershipTransferController;
 use App\Http\Controllers\Admin\PaymentGatewayConfigController;
+use App\Http\Controllers\Admin\PlatformAuditController;
 use App\Http\Controllers\Admin\PlatformBillingProfileController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\SubscriptionCalculatorController;
@@ -266,7 +267,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.subscription.checkout');
     Route::post('/management/companies/{company}/subscription/checkout/{intent}/verify', [OwnerSubscriptionController::class, 'verifyCheckoutIntent'])
         ->name('owner.companies.subscription.checkout.verify');
-    Route::get('/management/audit', OwnerGlobalAuditController::class)->name('owner.audit.all');
+    Route::get('/management/audit', [OwnerGlobalAuditController::class, 'index'])->name('owner.audit.all');
+    Route::get('/management/audit/export', [OwnerGlobalAuditController::class, 'export'])->name('owner.audit.export');
+    Route::get('/management/audit/{uuid}', [OwnerGlobalAuditController::class, 'show'])->name('owner.audit.show');
 
     Route::get('/management/support/tickets', [OwnerSupportTicketController::class, 'index'])->name('owner.support.tickets.index');
     Route::get('/management/support/tickets/create', [OwnerSupportTicketController::class, 'create'])->name('owner.support.tickets.create');
@@ -1105,6 +1108,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.internal-users.index');
     Route::post('/admin/internal-users', [InternalUserController::class, 'store'])
         ->name('admin.internal-users.store');
+
+    Route::get('/admin/audit', [PlatformAuditController::class, 'index'])
+        ->name('admin.audit.index');
+    Route::get('/admin/audit/export', [PlatformAuditController::class, 'export'])
+        ->name('admin.audit.export');
+    Route::get('/admin/audit/{uuid}', [PlatformAuditController::class, 'show'])
+        ->name('admin.audit.show');
 
     Route::get('/admin/crm', CrmDashboardController::class)
         ->name('admin.crm.dashboard');

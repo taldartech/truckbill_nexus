@@ -48,6 +48,7 @@ use App\Models\Trip;
 use App\Models\TripInvoice;
 use App\Models\TripRouteLeg;
 use App\Models\User;
+use App\Support\Audit\AuditHistoryLink;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
 use Illuminate\Http\RedirectResponse;
@@ -517,6 +518,14 @@ class LorryReceiptController extends Controller
                     'parentType' => 'lorry_receipt',
                     'parentId' => $lorryReceipt->id,
                 ], absolute: false),
+                'audit_history' => AuditHistoryLink::ownerUrl(AuditHistoryLink::ownerQuery(
+                    companyId: $company->id,
+                    subjectType: $lorryReceipt->workflow_context === LrWorkflowContext::Partload ? 'partload_bilty' : 'lorry_receipt',
+                    subjectId: $lorryReceipt->id,
+                    recordNumber: (string) $lorryReceipt->lr_number,
+                    module: $lorryReceipt->workflow_context === LrWorkflowContext::Partload ? 'partload' : 'broker',
+                    extra: ['lr_number' => (string) $lorryReceipt->lr_number],
+                )),
             ],
             'documentDrawer' => $this->documentDrawerPayload(
                 $actor,
