@@ -31,7 +31,7 @@ final class FreightRateTypeCatalog
         return match ($type) {
             FreightRateType::PerChargedWeight => 'Per Charged Weight',
             FreightRateType::PerActualWeight => 'Per Actual Weight',
-            FreightRateType::FixedAmount => 'Fixed',
+            FreightRateType::FixedAmount => 'Fixed Amount',
             FreightRateType::PerPackageUnit => 'Per Unit',
             FreightRateType::PerKg => 'Per KG',
             FreightRateType::PerMt => 'Per MT',

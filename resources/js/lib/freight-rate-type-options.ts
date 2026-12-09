@@ -5,7 +5,7 @@
 export const FREIGHT_RATE_TYPE_OPTIONS = [
     { value: 'per_charged_weight', label: 'Per Charged Weight' },
     { value: 'per_actual_weight', label: 'Per Actual Weight' },
-    { value: 'fixed_amount', label: 'Fixed' },
+    { value: 'fixed_amount', label: 'Fixed Amount' },
     { value: 'per_package_unit', label: 'Per Unit' },
 ] as const;
 

@@ -566,22 +566,28 @@ export function SearchableCombobox({
         }
     };
 
+    const addButtonClassName = 'h-9 shrink-0 min-w-14 px-3';
     const addActionControl =
         addAction && (addAction.href || addAction.onClick) ? (
             addAction.href ? (
-                <a
-                    href={addAction.href}
-                    className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                <Button
+                    type="button"
+                    variant="outline"
+                    asChild
+                    className={addButtonClassName}
+                    data-quick-add-action=""
                 >
-                    {addAction.label}
-                </a>
+                    <a href={addAction.href}>{addAction.label}</a>
+                </Button>
             ) : (
                 <Button
                     type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-auto px-0 text-sm"
-                    onClick={() => {
+                    variant="outline"
+                    className={addButtonClassName}
+                    data-quick-add-action=""
+                    onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
                         setOpen(false);
                         setQuery('');
                         // The Quick Add sheet restores focus to the element focused when it opened.
@@ -700,14 +706,23 @@ export function SearchableCombobox({
     if (showEmptyState) {
         return (
             <div className={cn('space-y-2', className)}>
-                <div className="flex items-center justify-between gap-2">
+                <div
+                    ref={labelRowRef}
+                    className="flex min-h-5 items-center gap-2"
+                    data-searchable-combobox-label-row={id}
+                >
                     <Label htmlFor={id} required={required}>
                         {label}
                     </Label>
-                    {addActionControl}
                 </div>
-                <div className="space-y-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                    <p>{emptyMessage}</p>
+                <div
+                    className="flex min-w-0 items-start gap-1.5"
+                    data-quick-add-control=""
+                >
+                    <div className="min-w-0 flex-1 space-y-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                        <p>{emptyMessage}</p>
+                    </div>
+                    {addActionControl}
                 </div>
                 <select
                     id={id}
@@ -734,90 +749,95 @@ export function SearchableCombobox({
         <div className={cn('space-y-2', className)} ref={rootRef}>
             <div
                 ref={labelRowRef}
-                className="flex min-h-5 items-center justify-between gap-2"
+                className="flex min-h-5 items-center gap-2"
                 data-searchable-combobox-label-row={id}
             >
                 <Label htmlFor={id} required={required}>
                     {label}
                 </Label>
-                {addActionControl}
             </div>
-            <div className="relative">
-                <div className="flex gap-1" ref={anchorRef}>
-                    <button
-                        type="button"
-                        ref={triggerRef}
-                        role="combobox"
-                        id={`${id}-trigger`}
-                        disabled={disabled}
-                        aria-expanded={open}
-                        aria-controls={listboxId}
-                        aria-haspopup="listbox"
-                        aria-labelledby={`${id}-label`}
-                        aria-required={required ? 'true' : undefined}
-                        aria-invalid={error ? 'true' : undefined}
-                        aria-describedby={error ? `${id}-error` : undefined}
-                        className={cn(
-                            'flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
-                            !selectedOption && 'text-muted-foreground',
-                        )}
-                        onClick={() => {
-                            if (!disabled) {
-                                setOpen((wasOpen) => !wasOpen);
-                            }
-                        }}
-                        onKeyDown={onTriggerKeyDown}
-                    >
-                        <span className="truncate text-left">
-                            {selected !== ''
-                                ? selectedLabel
-                                : resolvedPlaceholder}
-                        </span>
-                        <ChevronDown
-                            className={cn(
-                                'size-4 shrink-0 opacity-50 transition-transform',
-                                open && 'rotate-180',
-                            )}
-                        />
-                    </button>
-                    {clearable && selected !== '' && !disabled ? (
-                        <Button
+            <div
+                className="flex min-w-0 items-center gap-1.5"
+                data-quick-add-control=""
+            >
+                <div className="relative min-w-0 flex-1">
+                    <div className="flex gap-1" ref={anchorRef}>
+                        <button
                             type="button"
-                            variant="outline"
-                            size="icon"
-                            className="size-9 shrink-0"
-                            aria-label={`Clear ${label}`}
+                            ref={triggerRef}
+                            role="combobox"
+                            id={`${id}-trigger`}
+                            disabled={disabled}
+                            aria-expanded={open}
+                            aria-controls={listboxId}
+                            aria-haspopup="listbox"
+                            aria-labelledby={`${id}-label`}
+                            aria-required={required ? 'true' : undefined}
+                            aria-invalid={error ? 'true' : undefined}
+                            aria-describedby={error ? `${id}-error` : undefined}
+                            className={cn(
+                                'flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
+                                !selectedOption && 'text-muted-foreground',
+                            )}
                             onClick={() => {
-                                applySelection('', null);
+                                if (!disabled) {
+                                    setOpen((wasOpen) => !wasOpen);
+                                }
                             }}
+                            onKeyDown={onTriggerKeyDown}
                         >
-                            <X className="size-4" />
-                        </Button>
-                    ) : null}
-                </div>
+                            <span className="truncate text-left">
+                                {selected !== ''
+                                    ? selectedLabel
+                                    : resolvedPlaceholder}
+                            </span>
+                            <ChevronDown
+                                className={cn(
+                                    'size-4 shrink-0 opacity-50 transition-transform',
+                                    open && 'rotate-180',
+                                )}
+                            />
+                        </button>
+                        {clearable && selected !== '' && !disabled ? (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="size-9 shrink-0"
+                                aria-label={`Clear ${label}`}
+                                onClick={() => {
+                                    applySelection('', null);
+                                }}
+                            >
+                                <X className="size-4" />
+                            </Button>
+                        ) : null}
+                    </div>
 
-                {panel}
+                    {panel}
 
-                <select
-                    id={id}
-                    name={name}
-                    required={required}
-                    disabled={disabled}
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    value={selected}
-                    onChange={handleNativeSelectChange}
-                >
-                    <option value="" disabled={required}>
-                        {resolvedPlaceholder}
-                    </option>
-                    {selectOptions.map((option) => (
-                        <option key={option.id} value={option.id}>
-                            {option.label}
+                    <select
+                        id={id}
+                        name={name}
+                        required={required}
+                        disabled={disabled}
+                        className="sr-only"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        value={selected}
+                        onChange={handleNativeSelectChange}
+                    >
+                        <option value="" disabled={required}>
+                            {resolvedPlaceholder}
                         </option>
-                    ))}
-                </select>
+                        {selectOptions.map((option) => (
+                            <option key={option.id} value={option.id}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                {addActionControl}
             </div>
             <span id={`${id}-label`} className="sr-only">
                 {label}

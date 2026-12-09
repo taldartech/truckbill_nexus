@@ -1584,8 +1584,11 @@
     padding-right: 3.2rem;
 }
 
-/* Untitled cards: the first field's label row (with its Add action) stays clear of the badge. */
-.lrf-party-card__badge + :not(.lrf-party-card__title) > :first-child {
+/* Untitled cards with a badge: keep the first field clear of the absolute chip. */
+.lrf-party-card:not(.lrf-party-card--no-badge)
+    .lrf-party-card__badge
+    + :not(.lrf-party-card__title)
+    > :first-child {
     padding-right: 3.2rem;
 }
 
@@ -1720,11 +1723,27 @@
     margin-top: 8px;
 }
 
+.lrf-party-meta[data-cols='1'] {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.lrf-party-meta[data-cols='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lrf-party-meta[data-cols='4'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 @media (max-width: 575px) {
     .lrf-party-meta {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 4px;
         margin-top: 6px;
+    }
+
+    .lrf-party-meta[data-cols='3'] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .lrf-party-meta__item:first-child {

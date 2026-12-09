@@ -181,11 +181,17 @@ export function LrfReceiptCard({
 
 export function LrfPartyMetaGrid({
     items,
+    columns,
 }: {
     items: Array<{ label: string; value: string }>;
+    /** Explicit column count; defaults to 2 for 4+ items, otherwise 3. */
+    columns?: 2 | 3 | 4;
 }) {
+    const resolvedColumns =
+        columns ?? (items.length >= 4 ? 2 : items.length === 1 ? 1 : 3);
+
     return (
-        <div className="lrf-party-meta">
+        <div className="lrf-party-meta" data-cols={resolvedColumns}>
             {items.map((item) => {
                 const empty = !item.value || item.value === '—';
                 return (
@@ -198,6 +204,7 @@ export function LrfPartyMetaGrid({
                                 'lrf-party-meta__value',
                                 empty && 'is-empty',
                             )}
+                            title={empty ? undefined : item.value}
                         >
                             {item.value || '—'}
                         </span>
@@ -241,13 +248,14 @@ export function LrfRouteConnector({
 
 export function LrfPartyCard({
     badge,
-    badgeTone,
+    badgeTone = 'from',
     title,
     children,
     footer,
 }: {
-    badge: string;
-    badgeTone: 'from' | 'to';
+    /** Optional role chip. Omit when the field label already names the role. */
+    badge?: string;
+    badgeTone?: 'from' | 'to';
     title?: ReactNode;
     children: ReactNode;
     footer?: ReactNode;
@@ -259,9 +267,19 @@ export function LrfPartyCard({
                 badgeTone === 'from'
                     ? 'lrf-party-card--from'
                     : 'lrf-party-card--to',
+                !badge && 'lrf-party-card--no-badge',
             )}
         >
-            <div className="lrf-party-card__badge">{badge}</div>
+            {badge ? (
+                <div
+                    className={cn(
+                        'lrf-party-card__badge',
+                        badgeTone === 'to' && 'lrf-party-card__badge--to',
+                    )}
+                >
+                    {badge}
+                </div>
+            ) : null}
             {title ? (
                 <div className="lrf-party-card__title">{title}</div>
             ) : null}
