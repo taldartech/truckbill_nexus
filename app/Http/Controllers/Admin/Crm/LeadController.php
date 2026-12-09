@@ -7,15 +7,18 @@ use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
+use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
+use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Support\SupportCrmSummaryService;
 use App\Http\Controllers\Controller;
 use App\Models\City;
 use App\Models\Company;
+use App\Models\CompanySubscriptionTrial;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadFollowUp;
@@ -120,7 +123,14 @@ class LeadController extends Controller
         if ($product !== '' && $product !== 'all') {
             $productEnum = InterestedProduct::tryFrom($product);
             if ($productEnum !== null) {
-                $query->where('interested_product', $productEnum->value);
+                if (in_array($productEnum->value, InterestedProductModules::SELECTABLE, true)) {
+                    $query->where(function ($builder) use ($productEnum): void {
+                        $builder->where('interested_product', $productEnum->value)
+                            ->orWhereJsonContains('interested_products', $productEnum->value);
+                    });
+                } else {
+                    $query->where('interested_product', $productEnum->value);
+                }
             }
         }
 
@@ -221,6 +231,8 @@ class LeadController extends Controller
                         'status' => $lead->status->value,
                         'source' => $lead->source->value,
                         'interested_product' => $lead->interested_product->value,
+                        'interested_products' => $lead->interestedProductCodes(),
+                        'interested_product_labels' => InterestedProductModules::labels($lead->interestedProductCodes()),
                         'assignee' => $lead->assignee === null
                             ? null
                             : ($lead->assignee->name !== '' ? $lead->assignee->name : $lead->assignee->email),
@@ -255,7 +267,7 @@ class LeadController extends Controller
 
         return Inertia::render('admin/crm/leads/create', [
             'sources' => array_map(fn (LeadSource $s): string => $s->value, LeadSource::cases()),
-            'products' => array_map(fn (InterestedProduct $p): string => $p->value, InterestedProduct::cases()),
+            'products' => $this->selectableProductsPayload(),
             'assignable_users' => $this->isAdmin($actor)
                 ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                     'id' => $user->id,
@@ -313,11 +325,12 @@ class LeadController extends Controller
                 'city_id' => $matched['city_id'],
                 'source' => $lead->source->value,
                 'interested_product' => $lead->interested_product->value,
+                'interested_products' => $lead->interestedProductCodes(),
                 'remarks' => $lead->remarks,
                 'assigned_to_user_id' => $lead->assigned_to_user_id,
             ],
             'sources' => array_map(fn (LeadSource $s): string => $s->value, LeadSource::cases()),
-            'products' => array_map(fn (InterestedProduct $p): string => $p->value, InterestedProduct::cases()),
+            'products' => $this->selectableProductsPayload(),
             'assignable_users' => $this->isAdmin($actor)
                 ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                     'id' => $user->id,
@@ -416,6 +429,8 @@ class LeadController extends Controller
                 'source' => $lead->source->value,
                 'source_channel' => $lead->source_channel,
                 'interested_product' => $lead->interested_product->value,
+                'interested_products' => $lead->interestedProductCodes(),
+                'interested_product_labels' => InterestedProductModules::labels($lead->interestedProductCodes()),
                 'remarks' => $lead->remarks,
                 'utm_source' => $lead->utm_source,
                 'utm_medium' => $lead->utm_medium,
@@ -695,16 +710,29 @@ class LeadController extends Controller
     private function onboardingSummary(Lead $lead, bool $canSendOnboarding): array
     {
         $invitation = $this->onboarding->latestInvitation($lead);
+        $trialDays = app(LifecyclePolicyService::class)->trialDays();
+        $leadProducts = $lead->interestedProductCodes();
+        $trialSummary = $this->trialEntitlementSummary($lead);
+
         if ($invitation === null) {
             return [
                 'status' => 'not_invited',
                 'recipient' => $lead->email,
-                'can_send' => $canSendOnboarding && $lead->status->canReceiveOnboardingInvite() && filled($lead->email),
+                'interested_products' => $leadProducts,
+                'interested_product_labels' => InterestedProductModules::labels($leadProducts),
+                'trial_days' => $trialDays,
+                'trial' => $trialSummary,
+                'can_send' => $canSendOnboarding
+                    && $lead->status->canReceiveOnboardingInvite()
+                    && filled($lead->email)
+                    && $lead->hasSelectableInterestedProducts(),
                 'can_resend' => false,
                 'can_revoke' => false,
                 'accept_url' => null,
             ];
         }
+
+        $inviteProducts = $invitation->approvedProductCodes();
 
         return [
             'status' => $invitation->statusLabel(),
@@ -714,10 +742,78 @@ class LeadController extends Controller
             'completed_at' => $invitation->used_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
             'delivery_status' => $invitation->delivery_status,
             'completed_user_id' => $invitation->completed_user_id,
-            'can_send' => $canSendOnboarding && ! $invitation->isActive() && $lead->status->canReceiveOnboardingInvite() && filled($lead->email),
+            'interested_products' => $inviteProducts !== [] ? $inviteProducts : $leadProducts,
+            'interested_product_labels' => InterestedProductModules::labels(
+                $inviteProducts !== [] ? $inviteProducts : $leadProducts
+            ),
+            'invitation_products' => $inviteProducts,
+            'invitation_product_labels' => InterestedProductModules::labels($inviteProducts),
+            'trial_days' => $trialDays,
+            'trial' => $trialSummary,
+            'can_send' => $canSendOnboarding
+                && ! $invitation->isActive()
+                && $lead->status->canReceiveOnboardingInvite()
+                && filled($lead->email)
+                && $lead->hasSelectableInterestedProducts(),
             'can_resend' => $canSendOnboarding && ($invitation->isActive() || $invitation->statusLabel() === 'expired'),
             'can_revoke' => $canSendOnboarding && $invitation->isActive(),
             'accept_url' => null,
+        ];
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function selectableProductsPayload(): array
+    {
+        return array_map(
+            static fn (string $code): array => [
+                'value' => $code,
+                'label' => InterestedProductModules::labels([$code])[0] ?? $code,
+            ],
+            InterestedProductModules::SELECTABLE,
+        );
+    }
+
+    /**
+     * @return array{
+     *     products: list<string>,
+     *     product_labels: list<string>,
+     *     starts_at: string|null,
+     *     ends_at: string|null,
+     *     status: string|null
+     * }|null
+     */
+    private function trialEntitlementSummary(Lead $lead): ?array
+    {
+        $companyId = $lead->converted_company_id;
+        if ($companyId === null && $lead->converted_user_id !== null) {
+            $companyId = Company::query()
+                ->where('owner_user_id', $lead->converted_user_id)
+                ->orderBy('created_at')
+                ->value('id');
+        }
+
+        if ($companyId === null) {
+            return null;
+        }
+
+        $trial = CompanySubscriptionTrial::query()->where('company_id', $companyId)->first();
+        if ($trial === null) {
+            return null;
+        }
+
+        $modules = $trial->trialed_modules;
+        $codes = $modules === null
+            ? InterestedProductModules::SELECTABLE
+            : ($modules === [] ? [] : InterestedProductModules::normalize($modules));
+
+        return [
+            'products' => $codes,
+            'product_labels' => InterestedProductModules::labels($codes),
+            'starts_at' => $trial->starts_at->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
+            'ends_at' => $trial->ends_at->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
+            'status' => $trial->ends_at->isFuture() ? 'active' : 'expired',
         ];
     }
 
@@ -871,7 +967,9 @@ class LeadController extends Controller
                 'state_id' => ['sometimes', 'nullable', 'uuid'],
                 'city_id' => ['sometimes', 'nullable', 'uuid'],
                 'source' => ['sometimes', 'required', Rule::enum(LeadSource::class)],
-                'interested_product' => ['sometimes', 'required', Rule::enum(InterestedProduct::class)],
+                'interested_products' => ['sometimes', 'nullable', 'array'],
+                'interested_products.*' => ['string', Rule::in(InterestedProductModules::SELECTABLE)],
+                'interested_product' => ['sometimes', 'nullable', Rule::enum(InterestedProduct::class)],
                 'status' => ['sometimes', 'required', Rule::enum(LeadStatus::class)],
                 'remark' => ['sometimes', 'nullable', 'string', 'max:1000'],
                 'remarks' => ['sometimes', 'nullable', 'string', 'max:2000'],
@@ -891,7 +989,9 @@ class LeadController extends Controller
             'state_id' => ['nullable', 'uuid'],
             'city_id' => ['nullable', 'uuid'],
             'source' => ['required', Rule::enum(LeadSource::class)],
-            'interested_product' => ['required', Rule::enum(InterestedProduct::class)],
+            'interested_products' => ['nullable', 'array'],
+            'interested_products.*' => ['string', Rule::in(InterestedProductModules::SELECTABLE)],
+            'interested_product' => ['nullable', Rule::enum(InterestedProduct::class)],
             'remarks' => ['nullable', 'string', 'max:2000'],
             'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'duplicate_override' => ['sometimes', 'boolean'],

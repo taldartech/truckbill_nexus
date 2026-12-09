@@ -1392,6 +1392,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'company_name' => 'Demo Prospect Transport',
                 'source' => LeadSource::Website->value,
                 'interested_product' => InterestedProduct::OwnFleet->value,
+                'interested_products' => [InterestedProduct::OwnFleet->value],
                 'remarks' => 'Local demo CRM lead',
                 'assigned_to_user_id' => $sales->id,
             ]);
@@ -1412,6 +1413,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'company_name' => 'Demo Qualified Logistics',
                 'source' => LeadSource::Referral->value,
                 'interested_product' => InterestedProduct::Broker->value,
+                'interested_products' => [InterestedProduct::Broker->value],
                 'assigned_to_user_id' => $sales->id,
             ]);
             $leads->transition($sa, $lead, LeadStatus::Contacted, 'Demo contacted');

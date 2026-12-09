@@ -25,6 +25,8 @@ type LeadRow = {
     state: string | null;
     status: string;
     interested_product: string;
+    interested_products?: string[];
+    interested_product_labels?: string[];
     assignee: string | null;
     subscription_plan: string | null;
     subscription_status: string | null;
@@ -108,9 +110,14 @@ export default function CrmLeadsIndex({
             },
             {
                 id: 'product',
-                header: 'Interested product',
+                header: 'Interested products',
                 priority: 3,
-                cell: (lead) => lead.interested_product,
+                cell: (lead) =>
+                    (lead.interested_product_labels ?? []).length > 0
+                        ? lead.interested_product_labels!.join(', ')
+                        : lead.interested_product === 'undecided'
+                          ? '—'
+                          : lead.interested_product,
             },
             {
                 id: 'assignee',

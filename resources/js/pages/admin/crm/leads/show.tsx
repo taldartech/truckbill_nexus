@@ -86,10 +86,22 @@ type OwnerWorkspaceCompany = {
 type OnboardingSummary = {
     status: string;
     recipient: string | null;
-    sent_at: string | null;
-    expires_at: string | null;
-    completed_at: string | null;
-    delivery_status: string | null;
+    sent_at?: string | null;
+    expires_at?: string | null;
+    completed_at?: string | null;
+    delivery_status?: string | null;
+    interested_products?: string[];
+    interested_product_labels?: string[];
+    invitation_products?: string[];
+    invitation_product_labels?: string[];
+    trial_days?: number;
+    trial?: {
+        products: string[];
+        product_labels: string[];
+        starts_at: string | null;
+        ends_at: string | null;
+        status: string | null;
+    } | null;
     can_send: boolean;
     can_resend: boolean;
     can_revoke: boolean;
@@ -109,6 +121,8 @@ type Props = {
         source: string;
         source_channel: string | null;
         interested_product: string;
+        interested_products: string[];
+        interested_product_labels: string[];
         utm_source: string | null;
         utm_medium: string | null;
         utm_campaign: string | null;
@@ -317,13 +331,37 @@ export default function CrmLeadShow({
     const selectedStatus = lead.allowed_transitions.includes(nextStatus)
         ? nextStatus
         : (lead.allowed_transitions[0] ?? '');
+    const interestedLabels =
+        lead.interested_product_labels.length > 0
+            ? lead.interested_product_labels.join(', ')
+            : 'None selected';
+    const invitationLabels =
+        (onboarding.invitation_product_labels ?? []).length > 0
+            ? onboarding.invitation_product_labels!.join(', ')
+            : interestedLabels;
+    const trialLabels =
+        (onboarding.trial?.product_labels ?? []).length > 0
+            ? onboarding.trial!.product_labels.join(', ')
+            : '—';
     const leadDetails = [
         { label: 'Contact', value: lead.contact_name },
         { label: 'Company', value: lead.company_name ?? '—' },
         { label: 'Status', value: leadStatusLabel(lead.status) },
         { label: 'Email', value: lead.email ?? '—' },
         { label: 'Mobile', value: lead.mobile ?? '—' },
+        { label: 'Interested products', value: interestedLabels },
         { label: 'Assignee', value: lead.assignee?.name ?? 'Unassigned' },
+    ];
+    const inviteDetails = [
+        ...leadDetails,
+        {
+            label: 'Invitation products',
+            value: invitationLabels,
+        },
+        {
+            label: 'Trial duration',
+            value: `${onboarding.trial_days ?? 15} day(s)`,
+        },
     ];
     const [copiedAcceptUrl, setCopiedAcceptUrl] = useState(false);
 
@@ -350,7 +388,7 @@ export default function CrmLeadShow({
             <PageShell
                 compact
                 title={lead.contact_name}
-                description={`${lead.interested_product} · ${lead.source}`}
+                description={`${interestedLabels} · ${lead.source}`}
                 badges={<WorkspaceStatusBadge status={lead.status} />}
                 actions={
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -479,6 +517,11 @@ export default function CrmLeadShow({
                                         ? lead.assignee.email
                                         : 'Unassigned'
                                 }
+                            />
+                            <DetailItem
+                                compact
+                                label="Interested products"
+                                value={interestedLabels}
                             />
                             {lead.remarks ? (
                                 <DetailItem
@@ -1443,6 +1486,33 @@ export default function CrmLeadShow({
                                     )
                                 }
                             />
+                            <DetailItem
+                                compact
+                                label="Invitation products"
+                                value={
+                                    (onboarding.invitation_product_labels ?? [])
+                                        .length > 0
+                                        ? onboarding.invitation_product_labels!.join(
+                                              ', ',
+                                          )
+                                        : '—'
+                                }
+                            />
+                            <DetailItem
+                                compact
+                                label="Trial products"
+                                value={trialLabels}
+                            />
+                            <DetailItem
+                                compact
+                                label="Trial window"
+                                value={
+                                    onboarding.trial?.starts_at &&
+                                    onboarding.trial?.ends_at
+                                        ? `${onboarding.trial.starts_at} → ${onboarding.trial.ends_at}`
+                                        : '—'
+                                }
+                            />
                         </dl>
 
                         <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
@@ -1486,7 +1556,7 @@ export default function CrmLeadShow({
                                     ? urls.invite_resend
                                     : urls.invite
                             }
-                            lead={leadDetails}
+                            lead={inviteDetails}
                             recipient={
                                 (inviteDialog === 'resend'
                                     ? onboarding.recipient

@@ -12,6 +12,8 @@ import { MobileNumberInput } from '@/components/ui/mobile-number-input';
 
 type AssignableUser = { id: number; name: string; email: string };
 
+type ProductOption = { value: string; label: string };
+
 type LeadDefaults = {
     id: string;
     contact_name: string;
@@ -24,6 +26,7 @@ type LeadDefaults = {
     city_id: string | null;
     source: string;
     interested_product: string;
+    interested_products: string[];
     remarks: string | null;
     assigned_to_user_id: number | null;
 };
@@ -31,7 +34,7 @@ type LeadDefaults = {
 type Props = {
     lead: LeadDefaults;
     sources: string[];
-    products: string[];
+    products: ProductOption[];
     assignable_users?: AssignableUser[];
     can_assign?: boolean;
     update_url: string;
@@ -142,24 +145,35 @@ export default function CrmLeadEdit({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="interested_product">
-                                Interested product
-                            </Label>
-                            <select
-                                id="interested_product"
-                                name="interested_product"
-                                required
-                                className={selectClass}
-                                defaultValue={lead.interested_product}
-                            >
+                        <fieldset className="space-y-2 md:col-span-2">
+                            <legend className="text-sm font-medium">
+                                Interested products
+                            </legend>
+                            <p className="text-xs text-muted-foreground">
+                                Select one or more products. At least one is
+                                required before sending an onboarding
+                                invitation.
+                            </p>
+                            <div className="flex flex-wrap gap-4 pt-1">
                                 {products.map((product) => (
-                                    <option key={product} value={product}>
-                                        {product}
-                                    </option>
+                                    <label
+                                        key={product.value}
+                                        className="flex items-center gap-2 text-sm"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            name="interested_products[]"
+                                            value={product.value}
+                                            defaultChecked={lead.interested_products.includes(
+                                                product.value,
+                                            )}
+                                            className="size-4 rounded border-input"
+                                        />
+                                        {product.label}
+                                    </label>
                                 ))}
-                            </select>
-                        </div>
+                            </div>
+                        </fieldset>
                         {can_assign ? (
                             <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="assigned_to_user_id">

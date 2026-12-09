@@ -224,6 +224,7 @@ class E2eEnsureAuthSmokeCommand extends Command
                 'email' => $email,
                 'source' => LeadSource::Referral->value,
                 'interested_product' => InterestedProduct::Broker->value,
+                'interested_products' => [InterestedProduct::Broker->value],
             ]);
         }
 
@@ -250,6 +251,7 @@ class E2eEnsureAuthSmokeCommand extends Command
             'email' => $email,
             'source' => LeadSource::Website->value,
             'interested_product' => InterestedProduct::Broker->value,
+            'interested_products' => [InterestedProduct::Broker->value],
         ]);
     }
 

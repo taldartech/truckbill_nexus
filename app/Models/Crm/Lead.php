@@ -5,6 +5,7 @@ namespace App\Models\Crm;
 use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
+use App\Domains\Crm\InterestedProductModules;
 use App\Models\Company;
 use App\Models\User;
 use Database\Factories\Crm\LeadFactory;
@@ -30,6 +31,7 @@ use LogicException;
  * @property LeadSource $source
  * @property string|null $source_channel
  * @property InterestedProduct $interested_product
+ * @property list<string>|null $interested_products
  * @property LeadStatus $status
  * @property int|null $assigned_to_user_id
  * @property int|null $created_by_user_id
@@ -69,6 +71,7 @@ class Lead extends Model
         'source',
         'source_channel',
         'interested_product',
+        'interested_products',
         'status',
         'assigned_to_user_id',
         'created_by_user_id',
@@ -97,6 +100,7 @@ class Lead extends Model
         return [
             'source' => LeadSource::class,
             'interested_product' => InterestedProduct::class,
+            'interested_products' => 'array',
             'status' => LeadStatus::class,
             'duplicate_override' => 'boolean',
             'converted_at' => 'datetime',
@@ -160,5 +164,25 @@ class Lead extends Model
     public function forceDelete(): bool
     {
         throw new LogicException('Hard deletes are not allowed. Use soft delete instead.');
+    }
+
+    /**
+     * Authoritative multi-select interested products (core modules only).
+     *
+     * @return list<string>
+     */
+    public function interestedProductCodes(): array
+    {
+        $stored = $this->interested_products;
+        if (is_array($stored) && $stored !== []) {
+            return InterestedProductModules::normalize($stored);
+        }
+
+        return InterestedProductModules::fromLegacy($this->interested_product);
+    }
+
+    public function hasSelectableInterestedProducts(): bool
+    {
+        return $this->interestedProductCodes() !== [];
     }
 }

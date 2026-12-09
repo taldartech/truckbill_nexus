@@ -43,7 +43,8 @@ final class LeadService
      *     state?: string|null,
      *     city?: string|null,
      *     source: string|LeadSource,
-     *     interested_product: string|InterestedProduct,
+     *     interested_product?: string|InterestedProduct|null,
+     *     interested_products?: list<string|InterestedProduct>|null,
      *     remarks?: string|null,
      *     assigned_to_user_id?: int|null,
      *     duplicate_override?: bool,
@@ -57,9 +58,7 @@ final class LeadService
         $source = $attributes['source'] instanceof LeadSource
             ? $attributes['source']
             : LeadSource::from((string) $attributes['source']);
-        $product = $attributes['interested_product'] instanceof InterestedProduct
-            ? $attributes['interested_product']
-            : InterestedProduct::from((string) $attributes['interested_product']);
+        [$products, $product] = $this->resolveInterestedProducts($attributes);
 
         $email = isset($attributes['email']) ? trim((string) $attributes['email']) : '';
         $normalized = $email !== '' ? Str::lower($email) : null;
@@ -68,7 +67,7 @@ final class LeadService
         $overrideRemark = trim((string) ($attributes['duplicate_override_remark'] ?? ''));
 
         if ($normalized !== null) {
-            $duplicates = $this->findPotentialDuplicates($normalized, $product);
+            $duplicates = $this->findPotentialDuplicates($normalized, $products);
             if ($duplicates->isNotEmpty() && ! $override) {
                 throw new CrmDomainException(
                     'A potential duplicate lead exists within '.self::DUPLICATE_WINDOW_DAYS.' days. Provide an override remark to continue.'
@@ -90,8 +89,8 @@ final class LeadService
         $state = $this->normalizeGeoText($attributes['state'] ?? null);
         $city = $this->normalizeGeoText($attributes['city'] ?? null);
 
-        return $this->withPlatformTenant(function () use ($actor, $attributes, $source, $product, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
-            return $this->auditedTransaction->run(function () use ($actor, $attributes, $source, $product, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
+        return $this->withPlatformTenant(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
+            return $this->auditedTransaction->run(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
                 $lead = Lead::query()->create([
                     'contact_name' => trim((string) $attributes['contact_name']),
                     'email' => $email !== '' ? $email : null,
@@ -101,6 +100,7 @@ final class LeadService
                     'city' => $city,
                     'source' => $source,
                     'interested_product' => $product,
+                    'interested_products' => $products,
                     'status' => LeadStatus::New,
                     'assigned_to_user_id' => $assigneeId,
                     'created_by_user_id' => $actor->id,
@@ -135,7 +135,8 @@ final class LeadService
      *     state?: string|null,
      *     city?: string|null,
      *     source?: string|LeadSource,
-     *     interested_product?: string|InterestedProduct,
+     *     interested_product?: string|InterestedProduct|null,
+     *     interested_products?: list<string|InterestedProduct>|null,
      *     status?: string|LeadStatus|null,
      *     remark?: string|null,
      *     remarks?: string|null,
@@ -155,11 +156,12 @@ final class LeadService
                 ? $attributes['source']
                 : LeadSource::from((string) $attributes['source']))
             : $lead->source;
-        $product = array_key_exists('interested_product', $attributes)
-            ? ($attributes['interested_product'] instanceof InterestedProduct
-                ? $attributes['interested_product']
-                : InterestedProduct::from((string) $attributes['interested_product']))
-            : $lead->interested_product;
+        if (array_key_exists('interested_products', $attributes) || array_key_exists('interested_product', $attributes)) {
+            [$products, $product] = $this->resolveInterestedProducts($attributes);
+        } else {
+            $products = $lead->interestedProductCodes();
+            $product = $lead->interested_product;
+        }
 
         $email = array_key_exists('email', $attributes)
             ? trim((string) ($attributes['email'] ?? ''))
@@ -201,11 +203,12 @@ final class LeadService
             }
         }
 
-        return $this->withPlatformTenant(function () use ($actor, $lead, $attributes, $source, $product, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
-            return $this->auditedTransaction->run(function () use ($actor, $lead, $attributes, $source, $product, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
+        return $this->withPlatformTenant(function () use ($actor, $lead, $attributes, $source, $product, $products, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
+            return $this->auditedTransaction->run(function () use ($actor, $lead, $attributes, $source, $product, $products, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
                 $before = $this->snapshot($lead);
                 $oldName = $lead->contact_name;
                 $oldStatus = $lead->status;
+                $oldProducts = $lead->interestedProductCodes();
                 $newName = array_key_exists('contact_name', $attributes)
                     ? trim((string) $attributes['contact_name'])
                     : $lead->contact_name;
@@ -223,6 +226,7 @@ final class LeadService
                     'city' => $city,
                     'source' => $source,
                     'interested_product' => $product,
+                    'interested_products' => $products,
                     'assigned_to_user_id' => $assigneeId,
                     'remarks' => array_key_exists('remarks', $attributes)
                         ? (trim((string) ($attributes['remarks'] ?? '')) ?: null)
@@ -240,6 +244,12 @@ final class LeadService
                 $changes = [];
                 if ($newName !== $oldName) {
                     $changes[] = 'Name updated';
+                }
+                if ($oldProducts !== $products) {
+                    $changes[] = 'Interested products '
+                        .implode(', ', InterestedProductModules::labels($oldProducts) ?: ['None'])
+                        .' → '
+                        .implode(', ', InterestedProductModules::labels($products) ?: ['None']);
                 }
                 if ($nextStatus !== null) {
                     $changes[] = "Status {$oldStatus->value} → {$nextStatus->value}";
@@ -281,6 +291,7 @@ final class LeadService
         $email = trim((string) ($attributes['email'] ?? ''));
         $normalized = $email !== '' ? Str::lower($email) : null;
         $product = $this->mapPublicProduct($attributes['interested_product'] ?? $attributes['product_interested_in'] ?? null);
+        $products = InterestedProductModules::fromLegacy($product);
         $channel = $this->normalizeSourceChannel($attributes['source'] ?? null);
         $remarks = isset($attributes['remarks']) ? trim((string) $attributes['remarks']) : null;
         $state = $this->normalizeGeoText($attributes['state'] ?? null);
@@ -322,7 +333,7 @@ final class LeadService
             $normalized !== null
             && (bool) config('public_leads.append_enquiry_on_open_duplicate', true)
         ) {
-            $openDuplicate = $this->findPotentialDuplicates($normalized, $product)->first();
+            $openDuplicate = $this->findPotentialDuplicates($normalized, $products)->first();
             if ($openDuplicate instanceof Lead) {
                 return $this->withPlatformTenant(function () use ($openDuplicate, $remarks, $attributes, $channel, $cacheKey, $ttl, $idempotencyKey): array {
                     return $this->auditedTransaction->run(function () use ($openDuplicate, $remarks, $attributes, $channel, $cacheKey, $ttl, $idempotencyKey): array {
@@ -361,6 +372,7 @@ final class LeadService
             $email,
             $normalized,
             $product,
+            $products,
             $channel,
             $remarks,
             $state,
@@ -375,6 +387,7 @@ final class LeadService
                 $email,
                 $normalized,
                 $product,
+                $products,
                 $channel,
                 $remarks,
                 $state,
@@ -394,6 +407,7 @@ final class LeadService
                     'source' => LeadSource::Website,
                     'source_channel' => $channel,
                     'interested_product' => $product,
+                    'interested_products' => $products,
                     'status' => LeadStatus::New,
                     'assigned_to_user_id' => null,
                     'created_by_user_id' => null,
@@ -635,20 +649,61 @@ final class LeadService
     }
 
     /**
+     * @param  list<string>  $products
      * @return Collection<int, Lead>
      */
-    public function findPotentialDuplicates(string $emailNormalized, InterestedProduct $product)
+    public function findPotentialDuplicates(string $emailNormalized, array $products)
     {
         $since = now()->subDays(self::DUPLICATE_WINDOW_DAYS);
+        $normalized = InterestedProductModules::normalize($products);
 
-        return Lead::query()
+        $query = Lead::query()
             ->where('email_normalized', $emailNormalized)
-            ->where('interested_product', $product->value)
             ->where('created_at', '>=', $since)
             ->whereNotIn('status', [LeadStatus::Converted->value, LeadStatus::Disqualified->value, LeadStatus::Lost->value])
             ->orderByDesc('created_at')
-            ->limit(10)
-            ->get();
+            ->limit(25);
+
+        return $query
+            ->get()
+            ->filter(function (Lead $lead) use ($normalized): bool {
+                $existing = $lead->interestedProductCodes();
+                if ($normalized === []) {
+                    return $existing === [];
+                }
+
+                if ($existing === []) {
+                    return false;
+                }
+
+                return array_intersect($existing, $normalized) !== [];
+            })
+            ->take(10)
+            ->values();
+    }
+
+    /**
+     * @param  array{
+     *     interested_product?: string|InterestedProduct|null,
+     *     interested_products?: list<string|InterestedProduct>|null
+     * }  $attributes
+     * @return array{0: list<string>, 1: InterestedProduct}
+     */
+    private function resolveInterestedProducts(array $attributes): array
+    {
+        if (array_key_exists('interested_products', $attributes)) {
+            $raw = $attributes['interested_products'];
+            $products = InterestedProductModules::normalize(is_array($raw) ? $raw : []);
+        } elseif (array_key_exists('interested_product', $attributes)) {
+            $legacy = $attributes['interested_product'] instanceof InterestedProduct
+                ? $attributes['interested_product']
+                : InterestedProduct::from((string) $attributes['interested_product']);
+            $products = InterestedProductModules::fromLegacy($legacy);
+        } else {
+            $products = [];
+        }
+
+        return [$products, InterestedProductModules::legacyScalar($products)];
     }
 
     public function softDelete(User $actor, Lead $lead, string $remark = 'CRM lead deleted'): Lead
@@ -891,6 +946,7 @@ final class LeadService
             'assigned_to_user_id' => $lead->assigned_to_user_id,
             'email_normalized' => $lead->email_normalized,
             'interested_product' => $lead->interested_product->value,
+            'interested_products' => $lead->interestedProductCodes(),
             'state' => $lead->state,
             'city' => $lead->city,
         ];
