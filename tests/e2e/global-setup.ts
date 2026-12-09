@@ -21,6 +21,13 @@ export default async function globalSetup(): Promise<void> {
         '../..',
     );
 
+    // Playwright serves built assets via artisan; a leftover Vite `public/hot`
+    // pointer leaves /login blank (no #email) when `npm run dev` is not running.
+    const viteHot = path.join(root, 'public/hot');
+    if (fs.existsSync(viteHot)) {
+        fs.unlinkSync(viteHot);
+    }
+
     try {
         execFileSync('php', ['artisan', 'e2e:ensure-auth-smoke'], {
             cwd: root,
