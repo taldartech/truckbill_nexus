@@ -56,6 +56,7 @@ require_once __DIR__.'/../../Support/PartloadHelpers.php';
 require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
 beforeEach(function (): void {
+    config(['auth.customer_session_test_claim' => true]);
     TenantContextHolder::clear();
     Cache::flush();
     (new RbacSeeder)->run();
@@ -85,8 +86,17 @@ function parOpsActAsBranch(array $ctx, User $actor): void
     test()->flushSession();
     CustomerWebSession::query()->where('user_id', $actor->id)->delete();
     test()->actingAs($actor);
-    session()->forget(WebSessionService::SESSION_VERSION_KEY);
     seedBranchSession($ctx['company'], $ctx['branch']);
+
+    $actor->refresh();
+    $webSessions = app(WebSessionService::class);
+    $webSessions->stampSessionVersion($actor);
+    if ($actor->isCustomer()) {
+        $sessionId = session()->getId();
+        if ($sessionId !== '') {
+            $webSessions->claimMissingCustomerSession($actor, $sessionId);
+        }
+    }
 }
 
 function parOpsActAsOwner(array $ctx): void
@@ -1603,6 +1613,35 @@ test('LEG-PAR-01260 delivery receipt update in closed financial year is rejected
     ])->assertSessionHasErrors('financial_year_id');
 
     expect((float) $dr->fresh()->freight)->toBe(500.0);
+});
+
+test('LEG-PAR-01262 delivery receipt register exposes workflow register columns', function (): void {
+    $ctx = partloadWorkspace();
+    $cash = parOpsEnableAccounting($ctx);
+    $lr = partloadCreateBilty($ctx);
+    $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'lorry_receipt_id' => $lr->id,
+        'dr_date' => now()->toDateString(),
+        'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
+        'bank_cash_account_id' => $cash->id,
+        'freight' => 1500,
+    ]);
+
+    parOpsActAsBranch($ctx, $ctx['member']);
+    $this->get(route('branch.partload.delivery-receipts.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('partload/delivery-receipts/index')
+            ->has('deliveryReceipts.data', 1)
+            ->where('deliveryReceipts.data.0.id', $dr->id)
+            ->where('deliveryReceipts.data.0.lr_number', $lr->lr_number)
+            ->where('deliveryReceipts.data.0.destination_name', $ctx['toStation']->name)
+            ->where('deliveryReceipts.data.0.packages', '5')
+            ->where('deliveryReceipts.data.0.freight_payment_term_label', 'To Pay')
+            ->where('deliveryReceipts.data.0.payment_mode_label', 'Cash')
+            ->where('deliveryReceipts.data.0.collection_counterparty', $cash->name)
+            ->where('deliveryReceipts.data.0.status_label', 'Posted')
+        );
 });
 
 test('LEG-PAR-01261 delivery receipt create page lists gr sources with consignee in label and gst rate', function (): void {

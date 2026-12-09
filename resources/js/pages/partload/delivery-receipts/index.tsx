@@ -8,7 +8,11 @@ import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatAmount } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatQuantity,
+} from '@/lib/display-format';
 
 type DrRow = {
     id: string;
@@ -16,10 +20,14 @@ type DrRow = {
     dr_date: string | null;
     lr_number: string | null;
     consignee_name: string | null;
-    due_from_name: string | null;
-    haste: string | null;
+    destination_name: string | null;
+    packages: string;
+    weight_kg: string;
+    freight_payment_term_label: string | null;
     payment_mode_label: string;
-    final_amount: string | null;
+    collection_counterparty: string | null;
+    collection_amount: string | null;
+    status_label: string;
     urls: { show: string; edit: string; print: string };
 };
 
@@ -152,7 +160,7 @@ export default function PartloadDeliveryReceiptsIndex({
                     </AppIndexFilters>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[840px] text-left text-sm">
+                        <table className="w-full min-w-[1120px] text-left text-sm">
                             <thead className="border-b text-muted-foreground">
                                 <tr>
                                     <th className="px-3 py-2 font-medium">
@@ -168,10 +176,22 @@ export default function PartloadDeliveryReceiptsIndex({
                                         Consignee
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Mode
+                                        Destination
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                        Packages
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                        Weight
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Final Amount
+                                        Payment Type
+                                    </th>
+                                    <th className="px-3 py-2 font-medium">
+                                        Collection
+                                    </th>
+                                    <th className="px-3 py-2 font-medium">
+                                        Status
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Actions
@@ -179,58 +199,101 @@ export default function PartloadDeliveryReceiptsIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {deliveryReceipts.data.map((row) => (
-                                    <tr
-                                        key={row.id}
-                                        className="border-b border-border/60"
-                                    >
-                                        <td className="px-3 py-2 font-medium">
-                                            <Link
-                                                href={row.urls.show}
-                                                className="text-primary hover:underline"
-                                            >
-                                                {row.dr_number}
-                                            </Link>
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {row.dr_date}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {row.lr_number ?? '—'}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {row.consignee_name ?? '—'}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {row.payment_mode_label}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {formatAmount(row.final_amount)}
-                                        </td>
-                                        <td className="flex gap-2 px-3 py-2">
-                                            <Link
-                                                href={row.urls.show}
-                                                className="text-xs underline"
-                                            >
-                                                View
-                                            </Link>
-                                            {permissions.can_edit ? (
-                                                <Link
-                                                    href={row.urls.edit}
-                                                    className="text-xs underline"
-                                                >
-                                                    Edit
-                                                </Link>
-                                            ) : null}
-                                            <Link
-                                                href={row.urls.print}
-                                                className="text-xs underline"
-                                            >
-                                                Print
-                                            </Link>
+                                {deliveryReceipts.data.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={11}
+                                            className="px-3 py-8 text-center text-muted-foreground"
+                                        >
+                                            No Delivery Receipts match these
+                                            filters.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    deliveryReceipts.data.map((row) => (
+                                        <tr
+                                            key={row.id}
+                                            className="border-b border-border/60"
+                                        >
+                                            <td className="px-3 py-2 font-medium">
+                                                <Link
+                                                    href={row.urls.show}
+                                                    className="text-primary hover:underline"
+                                                >
+                                                    {row.dr_number}
+                                                </Link>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.dr_date}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.lr_number ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.consignee_name ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.destination_name ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatQuantity(row.packages)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {formatKgAsMt(row.weight_kg)}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.freight_payment_term_label ??
+                                                    '—'}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <div className="leading-snug">
+                                                    <span className="font-medium">
+                                                        {row.payment_mode_label}
+                                                    </span>
+                                                    {row.collection_counterparty ? (
+                                                        <span className="block text-xs text-muted-foreground">
+                                                            {
+                                                                row.collection_counterparty
+                                                            }
+                                                        </span>
+                                                    ) : null}
+                                                    <span className="block tabular-nums">
+                                                        {formatAmount(
+                                                            row.collection_amount,
+                                                        )}
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.status_label}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <div className="flex flex-wrap gap-2">
+                                                    <Link
+                                                        href={row.urls.show}
+                                                        className="text-xs underline"
+                                                    >
+                                                        View
+                                                    </Link>
+                                                    {permissions.can_edit ? (
+                                                        <Link
+                                                            href={row.urls.edit}
+                                                            className="text-xs underline"
+                                                        >
+                                                            Edit
+                                                        </Link>
+                                                    ) : null}
+                                                    <Link
+                                                        href={row.urls.print}
+                                                        className="text-xs underline"
+                                                    >
+                                                        Print
+                                                    </Link>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>

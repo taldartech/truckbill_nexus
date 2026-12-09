@@ -69,6 +69,13 @@ function exceedsDispatch(line: InwardLineReview): boolean {
     );
 }
 
+function hasShortage(line: InwardLineReview): boolean {
+    return (
+        line.receivedPackages < line.dispatchedPackages ||
+        line.receivedWeightKg < line.dispatchedWeightKg
+    );
+}
+
 /** Inward Register entry: dispatched vs received with shortage, damage and next step. */
 export function PartloadInwardConfirmationDialog({
     open,
@@ -90,6 +97,9 @@ export function PartloadInwardConfirmationDialog({
     }
     const sum = totals(review.lines);
     const overReceived = review.lines.filter(exceedsDispatch);
+    const shortageLines = review.lines.filter(
+        (line) => !exceedsDispatch(line) && hasShortage(line),
+    );
     const shortageKg = sum.dispatchedWeightKg - sum.receivedWeightKg;
 
     return (
@@ -97,7 +107,7 @@ export function PartloadInwardConfirmationDialog({
             open={open}
             onOpenChange={onOpenChange}
             tone="delivery"
-            size="xl"
+            size="large"
             title={`Confirm Inward for Challan ${review.challanNumber}`}
             description="Back to Edit keeps every received quantity and note."
             confirmLabel="Confirm Inward"
@@ -153,6 +163,21 @@ export function PartloadInwardConfirmationDialog({
                     testId="inward-over-received"
                 />
             ) : null}
+            {shortageLines.length > 0 ? (
+                <ConfirmationNotice
+                    tone="warning"
+                    title="Received quantity is below dispatched (shortage)"
+                    items={shortageLines.map((line) => {
+                        const units =
+                            line.dispatchedPackages - line.receivedPackages;
+                        const weight =
+                            line.dispatchedWeightKg - line.receivedWeightKg;
+
+                        return `${line.biltyNumber}: short ${formatQuantity(Math.max(units, 0))} units / ${formatKgAsMt(Math.max(weight, 0))}.`;
+                    })}
+                    testId="inward-shortage"
+                />
+            ) : null}
             <ConfirmationDataTable
                 caption="Bilties received"
                 testId="inward-lines-review"
@@ -171,6 +196,11 @@ export function PartloadInwardConfirmationDialog({
                                 <span className="block text-xs text-muted-foreground">
                                     {row.consignee ?? '—'}
                                 </span>
+                                {row.note ? (
+                                    <span className="block text-xs text-muted-foreground">
+                                        Note: {row.note}
+                                    </span>
+                                ) : null}
                             </>
                         ),
                     },
@@ -240,11 +270,6 @@ export function PartloadInwardConfirmationDialog({
                                     Pending Delivery
                                 </ConfirmationBadge>
                             ),
-                    },
-                    {
-                        key: 'note',
-                        header: 'Note',
-                        render: (row) => row.note || '—',
                     },
                 ]}
             />

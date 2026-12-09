@@ -168,9 +168,9 @@ class PartloadInwardController extends Controller
             'remark' => ['nullable', 'string', 'max:2000'],
             'lines' => ['nullable', 'array'],
             'lines.*.lorry_receipt_id' => ['required_with:lines', 'uuid'],
-            'lines.*.disposition' => ['nullable', 'in:delivery,forward'],
-            'lines.*.packages' => ['nullable', 'numeric', 'min:0'],
-            'lines.*.weight_kg' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.disposition' => ['required_with:lines.*.lorry_receipt_id', 'in:delivery,forward'],
+            'lines.*.packages' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
+            'lines.*.weight_kg' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
             'lines.*.is_damaged' => ['nullable', 'boolean'],
             'lines.*.remark' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -215,6 +215,16 @@ class PartloadInwardController extends Controller
                     'consignee_name' => $line->lorryReceipt?->consignee?->name,
                     'goods_type_name' => $line->lorryReceipt?->goodsRows->first()?->goodsType->name
                         ?? $line->lorryReceipt?->goodsRows->first()?->goods_description,
+                    'dispatched_packages' => (string) bcadd(
+                        (string) $line->packages,
+                        (string) ($line->shortage_packages ?? '0'),
+                        3,
+                    ),
+                    'dispatched_weight_kg' => (string) bcadd(
+                        (string) $line->weight_kg,
+                        (string) ($line->shortage_weight_kg ?? '0'),
+                        3,
+                    ),
                     'packages' => (string) $line->packages,
                     'weight_kg' => (string) $line->weight_kg,
                     'shortage_packages' => (string) ($line->shortage_packages ?? '0.000'),

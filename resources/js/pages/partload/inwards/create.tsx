@@ -125,6 +125,12 @@ export default function PartloadInwardsCreate({
         if (!activeChallan) {
             return;
         }
+        const formElement = document.getElementById(
+            'partload-inward-form',
+        ) as HTMLFormElement | null;
+        if (formElement && !formElement.reportValidity()) {
+            return;
+        }
         setConfirmErrors([]);
         setReview({
             challanNumber: activeChallan.challan_number,
@@ -205,7 +211,11 @@ export default function PartloadInwardsCreate({
                         </div>
                     }
                 >
-                    <form onSubmit={openReview} className="space-y-4 p-4">
+                    <form
+                        id="partload-inward-form"
+                        onSubmit={openReview}
+                        className="space-y-4 p-4"
+                    >
                         {eligibleChallans.length === 0 ? (
                             <p className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
                                 No Dispatched Challans are awaiting Inward.
@@ -240,7 +250,7 @@ export default function PartloadInwardsCreate({
                                         </select>
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="inward_date">
+                                        <Label htmlFor="inward_date" required>
                                             Inward Date
                                         </Label>
                                         <Input
@@ -250,6 +260,7 @@ export default function PartloadInwardsCreate({
                                             onChange={(e) =>
                                                 setInwardDate(e.target.value)
                                             }
+                                            required
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -324,16 +335,34 @@ export default function PartloadInwardsCreate({
                                                             Dispatched
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
-                                                            Received Pkgs
+                                                            Received Pkgs{' '}
+                                                            <span
+                                                                className="text-destructive"
+                                                                aria-hidden
+                                                            >
+                                                                *
+                                                            </span>
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
-                                                            Received Weight (kg)
+                                                            Received Weight (kg){' '}
+                                                            <span
+                                                                className="text-destructive"
+                                                                aria-hidden
+                                                            >
+                                                                *
+                                                            </span>
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
                                                             Damaged
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
-                                                            Disposition
+                                                            Disposition{' '}
+                                                            <span
+                                                                className="text-destructive"
+                                                                aria-hidden
+                                                            >
+                                                                *
+                                                            </span>
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
                                                             Note
@@ -394,6 +423,7 @@ export default function PartloadInwardsCreate({
                                                                             type="number"
                                                                             step="1"
                                                                             min="0"
+                                                                            required
                                                                             className="h-8 w-24"
                                                                             value={
                                                                                 st?.packages ??
@@ -419,6 +449,7 @@ export default function PartloadInwardsCreate({
                                                                             type="number"
                                                                             step="0.001"
                                                                             min="0"
+                                                                            required
                                                                             className="h-8 w-28"
                                                                             value={
                                                                                 st?.weight_kg ??
@@ -465,6 +496,7 @@ export default function PartloadInwardsCreate({
                                                                     <td className="px-3 py-2">
                                                                         <select
                                                                             className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                                                                            required
                                                                             value={
                                                                                 st?.disposition ??
                                                                                 line.default_disposition

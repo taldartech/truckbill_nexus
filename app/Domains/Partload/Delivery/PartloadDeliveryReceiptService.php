@@ -86,7 +86,14 @@ final class PartloadDeliveryReceiptService
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->whereNull('deleted_at')
-            ->with(['lorryReceipt', 'consignee', 'dueFromParty', 'inwardLine.inwardRegister'])
+            ->with([
+                'lorryReceipt.toStation',
+                'lorryReceipt.goodsRows',
+                'consignee',
+                'dueFromParty',
+                'bankCashAccount',
+                'inwardLine.inwardRegister',
+            ])
             ->orderByDesc('dr_date')
             ->orderByDesc('created_at');
 

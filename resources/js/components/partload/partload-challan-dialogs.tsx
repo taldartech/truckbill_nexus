@@ -533,7 +533,7 @@ export function PartloadInwardFromChallanDialog({
             tone="delivery"
             size="large"
             title={`Create Inward for Challan ${header.challanNumber}`}
-            description="Every loaded Bilty is received in full. Use Inward Entry to record shortages or damage."
+            description="Every loaded Bilty is received in full. Use Inward Entry to record shortages or damage. A Challan can only be inwarded once."
             confirmLabel="Confirm Inward"
             processing={submit.processing}
             error={

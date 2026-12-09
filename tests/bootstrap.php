@@ -16,6 +16,14 @@ if (function_exists('ini_set')) {
     ini_set('memory_limit', '512M');
 }
 
+// A developer `php artisan config:cache` bakes .env DB_DATABASE=nexus into
+// bootstrap/cache/config.php. RefreshDatabase would then DROP the live local
+// app schema. Always discard cached config before Pest boots Laravel.
+$configCache = dirname(__DIR__).'/bootstrap/cache/config.php';
+if (is_file($configCache)) {
+    @unlink($configCache);
+}
+
 $forced = [
     'APP_ENV' => 'testing',
     'APP_MAINTENANCE_DRIVER' => 'file',

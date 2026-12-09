@@ -420,16 +420,27 @@ class PartloadDeliveryReceiptController extends Controller
      */
     private function listRow(PartloadDeliveryReceipt $dr, bool $maySeeFreight): array
     {
+        $lr = $dr->lorryReceipt;
+        $quantities = $this->registerQuantities($dr);
+
         return [
             'id' => $dr->id,
             'dr_number' => $dr->dr_number,
             'dr_date' => $dr->dr_date?->toDateString(),
-            'lr_number' => $dr->lorryReceipt?->lr_number,
+            'lr_number' => $lr?->lr_number,
             'consignee_name' => $dr->consignee?->name,
-            'due_from_name' => $dr->dueFromParty?->name,
+            'destination_name' => $lr?->toStation?->name ?? $lr?->to_text,
+            'packages' => $quantities['packages'],
+            'weight_kg' => $quantities['weight_kg'],
+            'freight_payment_term_label' => $lr?->freight_payment_term?->label(),
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
+            'collection_counterparty' => $this->collectionCounterparty($dr),
+            'collection_amount' => $this->freightPresentation->presentAmount($dr->final_amount, $maySeeFreight),
+            'status' => $dr->status,
+            'status_label' => ucfirst((string) $dr->status),
+            'due_from_name' => $dr->dueFromParty?->name,
             'final_amount' => $this->freightPresentation->presentAmount($dr->final_amount, $maySeeFreight),
             'urls' => [
                 'show' => route('branch.partload.delivery-receipts.show', $dr, absolute: false),
@@ -437,6 +448,45 @@ class PartloadDeliveryReceiptController extends Controller
                 'print' => route('branch.partload.delivery-receipts.print', $dr, absolute: false),
             ],
         ];
+    }
+
+    /**
+     * @return array{packages: string, weight_kg: string}
+     */
+    private function registerQuantities(PartloadDeliveryReceipt $dr): array
+    {
+        $inward = $dr->inwardLine;
+        if ($inward !== null) {
+            return [
+                'packages' => (string) $inward->packages,
+                'weight_kg' => (string) $inward->weight_kg,
+            ];
+        }
+
+        $lr = $dr->lorryReceipt;
+        $packages = 0;
+        $weightKg = '0.000';
+        foreach ($lr?->goodsRows ?? [] as $row) {
+            $packages += (int) ($row->package_count ?? 0);
+            $weight = trim((string) ($row->charged_weight ?? '0'));
+            if ($weight !== '' && is_numeric($weight)) {
+                $weightKg = bcadd($weightKg, $weight, 3);
+            }
+        }
+
+        return [
+            'packages' => (string) $packages,
+            'weight_kg' => $weightKg,
+        ];
+    }
+
+    private function collectionCounterparty(PartloadDeliveryReceipt $dr): ?string
+    {
+        if ($dr->payment_mode === PartloadDeliveryPaymentMode::Due) {
+            return $dr->dueFromParty?->name;
+        }
+
+        return $dr->bankCashAccount?->name;
     }
 
     /**

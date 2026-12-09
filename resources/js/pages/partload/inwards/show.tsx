@@ -14,6 +14,8 @@ type Props = {
         lines: Array<{
             id: string;
             lr_number: string | null;
+            dispatched_packages?: string;
+            dispatched_weight_kg?: string;
             packages: string;
             weight_kg: string;
             shortage_packages?: string;
@@ -82,18 +84,28 @@ export default function PartloadInwardShow({ inward, urls }: Props) {
                             </div>
                         </div>
                     </div>
+                    <div className="border-t px-4 py-3 text-sm">
+                        <div className="font-medium">
+                            Goods receipt reconciliation
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Dispatched quantities come from the incoming
+                            Challan; received values are what was recorded on
+                            Inward.
+                        </p>
+                    </div>
                     <div className="overflow-x-auto border-t">
-                        <table className="w-full min-w-[640px] text-left text-sm">
+                        <table className="w-full min-w-[720px] text-left text-sm">
                             <thead className="border-b text-muted-foreground">
                                 <tr>
                                     <th className="px-3 py-2 font-medium">
                                         Bilty
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Pkgs
+                                        Dispatched
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Weight
+                                        Received
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Shortage / Damage
@@ -113,11 +125,29 @@ export default function PartloadInwardShow({ inward, urls }: Props) {
                                         <td className="px-3 py-2 font-medium">
                                             {line.lr_number}
                                         </td>
-                                        <td className="px-3 py-2">
-                                            {formatQuantity(line.packages)}
+                                        <td className="px-3 py-2 text-xs">
+                                            <div>
+                                                {formatQuantity(
+                                                    line.dispatched_packages ??
+                                                        line.packages,
+                                                )}{' '}
+                                                pkg
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                {formatKgAsMt(
+                                                    line.dispatched_weight_kg ??
+                                                        line.weight_kg,
+                                                )}
+                                            </div>
                                         </td>
-                                        <td className="px-3 py-2">
-                                            {formatKgAsMt(line.weight_kg)}
+                                        <td className="px-3 py-2 text-xs">
+                                            <div>
+                                                {formatQuantity(line.packages)}{' '}
+                                                pkg
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                {formatKgAsMt(line.weight_kg)}
+                                            </div>
                                         </td>
                                         <td className="px-3 py-2">
                                             {(line.shortage_packages &&

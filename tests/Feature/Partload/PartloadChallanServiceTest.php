@@ -139,3 +139,52 @@ it('cancels a draft challan and releases bilty loading locks', function (): void
     expect($again->id)->not->toBe($challan->id)
         ->and($again->lines)->toHaveCount(1);
 });
+
+it('rejects inward lines received above dispatched quantities', function (): void {
+    $ctx = partloadWorkspace();
+    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+
+    $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => true,
+    ]);
+
+    $challanLine = $challan->lines->first();
+    $dispatchedPackages = (float) $challanLine->packages;
+
+    expect(fn () => app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'partload_challan_id' => $challan->id,
+        'lines' => [[
+            'lorry_receipt_id' => $lr->id,
+            'packages' => $dispatchedPackages + 1,
+            'weight_kg' => (float) $challanLine->weight_kg,
+            'disposition' => 'delivery',
+        ]],
+    ]))->toThrow(ValidationException::class);
+});
+
+it('rejects a second inward register for the same dispatched challan', function (): void {
+    $ctx = partloadWorkspace();
+    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+
+    $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => true,
+    ]);
+
+    app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'partload_challan_id' => $challan->id,
+    ]);
+
+    expect(fn () => app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'partload_challan_id' => $challan->id,
+    ]))->toThrow(PartloadConflictException::class);
+});

@@ -94,4 +94,10 @@ class PartloadDeliveryReceipt extends Model
     {
         return $this->belongsTo(Party::class, 'payment_due_from_party_id');
     }
+
+    /** @return BelongsTo<BankCashAccount, $this> */
+    public function bankCashAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankCashAccount::class, 'bank_cash_account_id');
+    }
 }
