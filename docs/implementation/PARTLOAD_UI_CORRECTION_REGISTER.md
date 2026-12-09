@@ -1,0 +1,21 @@
+# Partload UI Correction Register
+
+**Baseline HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
+**Evidence root:** `storage/app/e2e/partload-certification/`
+
+| ID    | Screen            | Issue                                                             | Legacy comparison             | Correction                                                                                                                      | Verification          | Status |
+| ----- | ----------------- | ----------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------ |
+| UI-01 | Main Challan form | `To Account (Settlement)` still shown                             | PO §25 / legacy field removal | Remove field from create/edit/show/print props where UI-facing; keep server settlement math only if Challan-path still requires | Browser + Pest        | Open   |
+| UI-02 | Challan form      | Possible Balance Amt / To Account residue                         | Legacy Create/Edit labels     | Ensure Nexus does not display Total Balance Amt Cr/Dr                                                                           | Browser               | Open   |
+| UI-03 | Bilty form        | Oversized / FTL-like density                                      | Legacy compact Bilty          | Tighten sections; Partload-only fields                                                                                          | Browser responsive    | Open   |
+| UI-04 | Bilty register    | Column/filter polish                                              | Legacy Index                  | Align columns; freight redact                                                                                                   | Browser               | Open   |
+| UI-05 | Challan create    | Selection UX (Select All / search)                                | Legacy multi-select           | Verify Select All + filters; no Add More after All                                                                              | Browser PTL-03        | Open   |
+| UI-06 | Confirmations     | Completeness of create/edit/cancel/dispatch/inward/DR/invoice/pay | Rules §49                     | Reuse shared confirmation components                                                                                            | Browser               | Open   |
+| UI-07 | Prints            | Visual parity vs Blade                                            | `resources/views/prints/*`    | Reconstruct via print templates; capture PDFs                                                                                   | Side-by-side evidence | Open   |
+| UI-08 | Sidebar           | Depth / entitlement visibility                                    | Design two-level              | Validate `branch-nav.ts` partloadOps + billing                                                                                  | Permission matrix     | Open   |
+| UI-09 | Reports hub       | Missing legacy report types                                       | Bilty/Challan/Party ledgers   | Extend filters + report kinds                                                                                                   | Browser               | Open   |
+| UI-10 | Quick Add         | Owner-only residual                                               | Master fix `bed8c518`         | Confirm Partload forms use permission flags                                                                                     | PTL-01                | Open   |
+| UI-11 | No-Freight        | Prop leakage risk                                                 | Rules no-freight              | Redact Inertia/API/print                                                                                                        | PTL-13                | Open   |
+| UI-12 | Responsive        | Table overflow / dialogs                                          | Design responsive             | Desktop/laptop/tablet/mobile pass                                                                                               | PTL-15                | Open   |
+
+Statuses: Open → In progress → Verified → Closed.
