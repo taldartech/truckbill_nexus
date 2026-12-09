@@ -89,9 +89,9 @@ test.describe('Partload PTL certification', () => {
         });
 
         await page.goto('/partload/bilties');
-        await expect(
-            page.getByText(/Partload Bilties/i).first(),
-        ).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(/Partload Bilties/i).first()).toBeVisible({
+            timeout: 20_000,
+        });
         await expect(
             page.getByRole('columnheader', { name: /^Customer$/i }),
         ).toBeVisible();
