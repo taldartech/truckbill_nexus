@@ -20,7 +20,7 @@
 | LegacyParity Partload HTTP                 | Many 302→login under parallel/`parAccActAsBranch` — **not certified**       |
 | Concurrency group                          | Pending dedicated run                                                       |
 | `composer ci:preflight`                    | **exit 0** (`NEXUS_TEST_DB_PORT=5433`)                                      |
-| Final HEAD                                 | `1d23c179a86cd54ae6088c7bd8c9ba2f268af065`                                  |
+| Final HEAD                                 | `441a054a8a8706e1ad6fa270ae02817ba3489f34`                                  |
 | Working tree                               | clean                                                                       |
 | Remote CI                                  | Not claimed                                                                 |
 
