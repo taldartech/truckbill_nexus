@@ -47,6 +47,7 @@ final class LeadLifecycleService
                     'company_name' => $company->name,
                     'trial_id' => $trial->id,
                     'trial_ends_at' => $trial->ends_at->toIso8601String(),
+                    'trialed_modules' => $trial->trialedModuleCodes(),
                     'event' => 'trial_activated',
                 ],
                 allowedFrom: [LeadStatus::Onboarded, LeadStatus::OnboardingInviteSent, LeadStatus::Qualified, LeadStatus::New, LeadStatus::Contacted],

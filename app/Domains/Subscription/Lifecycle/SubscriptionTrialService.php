@@ -3,12 +3,15 @@
 namespace App\Domains\Subscription\Lifecycle;
 
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscriptionTrial;
+use App\Models\Crm\LeadOnboardingInvitation;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -75,10 +78,12 @@ final class SubscriptionTrialService
                     }
 
                     $now = $this->clock->now();
+                    $trialedModules = $this->resolveTrialModulesForOwner($owner);
                     $trial = CompanySubscriptionTrial::query()->create([
                         'id' => (string) Str::uuid(),
                         'company_id' => $company->id,
                         'owner_user_id' => $owner->id,
+                        'trialed_modules' => $trialedModules,
                         'starts_at' => $now,
                         'ends_at' => $now->addDays($days),
                         'timezone' => $timezone,
@@ -92,13 +97,17 @@ final class SubscriptionTrialService
                         subjectId: $trial->id,
                         remark: 'Start first-company trial',
                         before: null,
-                        after: $trial->toArray(),
+                        after: [
+                            ...$trial->toArray(),
+                            'trialed_modules' => $trialedModules,
+                        ],
                     );
 
                     $this->outbox->enqueue('subscription.trial.activated', [
                         'company_id' => $company->id,
                         'owner_user_id' => $owner->id,
                         'trial_id' => $trial->id,
+                        'trialed_modules' => $trialedModules,
                         'ends_at' => $trial->ends_at->toIso8601String(),
                     ]);
 
@@ -187,6 +196,47 @@ final class SubscriptionTrialService
         }
 
         return $emitted;
+    }
+
+    /**
+     * Resolve core modules for a new first-company trial from the completed
+     * onboarding invitation snapshot (immutable). Falls back to the linked Lead
+     * products for legacy invitations that pre-date the snapshot column.
+     * Owners without CRM onboarding retain full-module trial (non-CRM path).
+     *
+     * @return list<string>
+     */
+    private function resolveTrialModulesForOwner(User $owner): array
+    {
+        $invitation = LeadOnboardingInvitation::query()
+            ->where('completed_user_id', $owner->id)
+            ->whereNotNull('used_at')
+            ->with('lead')
+            ->orderByDesc('used_at')
+            ->first();
+
+        if ($invitation === null) {
+            return array_map(
+                static fn (SubscriptionModule $module): string => $module->value,
+                SubscriptionModule::cases(),
+            );
+        }
+
+        $fromSnapshot = $invitation->approvedProductCodes();
+        if ($fromSnapshot !== []) {
+            return $fromSnapshot;
+        }
+
+        $lead = $invitation->lead;
+        if ($lead !== null) {
+            $fromLead = InterestedProductModules::normalize($lead->interestedProductCodes());
+            if ($fromLead !== []) {
+                return $fromLead;
+            }
+        }
+
+        // Invited owner without approved products must not receive all modules.
+        return [];
     }
 
     private function isUniqueViolation(Throwable $e): bool

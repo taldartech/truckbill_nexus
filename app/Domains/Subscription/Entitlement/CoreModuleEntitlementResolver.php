@@ -57,8 +57,8 @@ final class CoreModuleEntitlementResolver
             return $this->orderModules($this->modulesFromSubscription($company, ['active']));
         }
 
-        if ($this->trialGrantsAllCoreModules($company, $decision)) {
-            return SubscriptionModule::cases();
+        if ($this->trialGrantsCoreModules($company, $decision)) {
+            return $this->orderModules($this->modulesFromActiveTrial($company));
         }
 
         return [];
@@ -95,8 +95,9 @@ final class CoreModuleEntitlementResolver
             return $this->orderModules($fromSubscription);
         }
 
-        if (CompanySubscriptionTrial::query()->where('company_id', $company->id)->exists()) {
-            return SubscriptionModule::cases();
+        $trialModules = $this->modulesFromTrialRecord($company);
+        if ($trialModules !== []) {
+            return $this->orderModules($trialModules);
         }
 
         return [];
@@ -132,8 +133,10 @@ final class CoreModuleEntitlementResolver
             return array_values(array_intersect($rawCodes, $eligible));
         }
 
-        if ($this->trialGrantsAllCoreModules($company, $decision)) {
-            return $this->trialFeatureAddonCodes();
+        if ($this->trialGrantsCoreModules($company, $decision)) {
+            return $this->trialFeatureAddonCodesForModules(
+                array_keys($this->modulesFromActiveTrial($company)),
+            );
         }
 
         return [];
@@ -191,9 +194,15 @@ final class CoreModuleEntitlementResolver
 
         $active = $this->activeAddonCodes($company);
         $historical = $this->addonCodesFromSubscription($company, ['active', 'cancelled'], requireActivated: true);
-        $trialHistorical = $historical === [] && CompanySubscriptionTrial::query()->where('company_id', $company->id)->exists()
+        $trialModules = $this->modulesFromTrialRecord($company);
+        $trialHistorical = $historical === [] && $trialModules !== []
             ? array_values(array_filter(
-                $this->trialFeatureAddonCodes(),
+                $this->trialFeatureAddonCodesForModules(
+                    array_map(
+                        static fn (SubscriptionModule $module): string => $module->value,
+                        array_values($trialModules),
+                    ),
+                ),
                 static fn (string $code): bool => $code !== 'accounting',
             ))
             : [];
@@ -425,7 +434,7 @@ final class CoreModuleEntitlementResolver
      *     ...
      * }  $decision
      */
-    private function trialGrantsAllCoreModules(Company $company, array $decision): bool
+    private function trialGrantsCoreModules(Company $company, array $decision): bool
     {
         if (! $decision['branch_mutations_allowed']) {
             return false;
@@ -464,31 +473,120 @@ final class CoreModuleEntitlementResolver
     }
 
     /**
-     * Feature add-ons unlocked during an active first-company trial.
-     * Trial must not leak into paid-only coverage after conversion to a narrower plan.
+     * Modules granted by an active trial snapshot (empty when trial has no products).
      *
+     * @return array<string, SubscriptionModule>
+     */
+    private function modulesFromActiveTrial(Company $company): array
+    {
+        if (! $this->hasActiveTrial($company)) {
+            return [];
+        }
+
+        return $this->modulesFromTrialRecord($company);
+    }
+
+    /**
+     * Resolve trialed core modules from the company trial row.
+     * Null/empty trialed_modules on a legacy trial preserves prior all-module behaviour.
+     * Explicit empty array on a new trial means no core modules.
+     *
+     * @return array<string, SubscriptionModule>
+     */
+    private function modulesFromTrialRecord(Company $company): array
+    {
+        $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
+        if ($trial === null) {
+            return [];
+        }
+
+        $raw = $trial->trialed_modules;
+        if ($raw === null) {
+            // Legacy rows created before product-specific trials.
+            $modules = [];
+            foreach (SubscriptionModule::cases() as $module) {
+                $modules[$module->value] = $module;
+            }
+
+            return $modules;
+        }
+
+        if ($raw === []) {
+            return [];
+        }
+
+        $modules = [];
+        foreach ($raw as $code) {
+            $module = SubscriptionModule::tryFrom(strtolower(trim((string) $code)));
+            if ($module !== null) {
+                $modules[$module->value] = $module;
+            }
+        }
+
+        return $modules;
+    }
+
+    /**
+     * Feature add-ons unlocked during an active first-company trial for the
+     * approved parent modules only. Independent add-ons (e.g. accounting) follow
+     * the existing trial policy without inventing new commercial benefits.
+     *
+     * @param  list<string>  $moduleCodes
      * @return list<string>
      */
-    private function trialFeatureAddonCodes(): array
+    private function trialFeatureAddonCodesForModules(array $moduleCodes): array
     {
-        $codes = [
-            'lorry_hire_voucher',
-            'invoice',
-            'advanced_expense',
-            'challan_main_challan',
-            'inward_dr',
-            'vehicle_documents',
-            'tyre',
-            'battery',
-            'vehicle_maintenance',
-            'spare_parts_store',
-            'workshop_job_cards',
+        if ($moduleCodes === []) {
+            $independent = [];
+            if ((new LifecyclePolicyService)->trialIncludeAccounting()) {
+                $independent[] = 'accounting';
+            }
+
+            return $independent;
+        }
+
+        $filtered = [];
+        foreach ($this->trialFeatureAddonCatalog() as $code => $parents) {
+            if ($parents === []) {
+                $filtered[] = $code;
+
+                continue;
+            }
+
+            if (array_intersect($parents, $moduleCodes) !== []) {
+                $filtered[] = $code;
+            }
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * Catalogue of trial feature add-ons keyed by code with required parent modules.
+     * Mirrors SubscriptionCatalogueSeeder parent bindings — do not invent extras.
+     *
+     * @return array<string, list<string>>
+     */
+    private function trialFeatureAddonCatalog(): array
+    {
+        $catalog = [
+            'lorry_hire_voucher' => ['broker'],
+            'invoice' => ['broker'],
+            'advanced_expense' => ['ownfleet'],
+            'vehicle_documents' => ['ownfleet'],
+            'tyre' => ['ownfleet'],
+            'battery' => ['ownfleet'],
+            'vehicle_maintenance' => ['ownfleet'],
+            'spare_parts_store' => ['ownfleet'],
+            'workshop_job_cards' => ['ownfleet'],
+            'challan_main_challan' => ['partload'],
+            'inward_dr' => ['partload'],
         ];
 
         if ((new LifecyclePolicyService)->trialIncludeAccounting()) {
-            $codes[] = 'accounting';
+            $catalog['accounting'] = [];
         }
 
-        return $codes;
+        return $catalog;
     }
 }
