@@ -15,8 +15,6 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionItem;
 use App\Models\CompanySubscriptionTrial;
-use App\Models\Crm\Lead;
-use App\Models\Crm\LeadOnboardingInvitation;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
@@ -39,75 +37,6 @@ beforeEach(function () {
 afterEach(function () {
     TenantContextHolder::clear();
 });
-
-/**
- * @param  list<string>  $products
- * @return array{owner: User, company: Company, invitation: LeadOnboardingInvitation, lead: Lead}
- */
-function leadTrialWorkspace(array $products): array
-{
-    $sa = User::factory()->superAdmin()->create();
-    $email = 'trial.'.uniqid('', true).'@example.com';
-
-    $lead = app(LeadService::class)->create($sa, [
-        'contact_name' => 'Trial Prospect',
-        'email' => $email,
-        'mobile' => '9876543210',
-        'company_name' => 'Trial Co',
-        'source' => LeadSource::Referral->value,
-        'interested_products' => $products,
-    ]);
-
-    $invite = app(LeadOnboardingService::class)->sendInvite($sa, $lead->fresh());
-    $token = $invite['plain_token'];
-
-    $otp = test()->postJson(route('api.public.onboarding.otp.send', ['token' => $token]))
-        ->json('debug_otp');
-    test()->postJson(route('api.public.onboarding.otp.verify', ['token' => $token]), ['otp' => $otp])
-        ->assertOk();
-    test()->postJson(route('api.public.onboarding.policy', ['token' => $token]), [
-        'policies' => array_keys(config('lead_onboarding.policies')),
-    ])->assertOk();
-    test()->postJson(route('api.public.onboarding.password', ['token' => $token]), [
-        'password' => 'Owner-Pass!23456',
-        'password_confirmation' => 'Owner-Pass!23456',
-    ])->assertOk();
-    test()->postJson(route('api.public.onboarding.complete', ['token' => $token]))->assertOk();
-
-    $owner = User::query()->where('email', $email)->firstOrFail();
-    $company = Company::factory()->create([
-        'owner_user_id' => $owner->id,
-        'name' => 'First Trial Co '.$email,
-    ]);
-
-    $trial = app(SubscriptionTrialService::class)->startFirstCompanyTrial($owner, $company);
-    expect($trial)->not->toBeNull()
-        ->and($trial?->trialed_modules)->toEqual($products);
-
-    return [
-        'owner' => $owner,
-        'company' => $company->fresh(),
-        'invitation' => $invite['invitation']->fresh(),
-        'lead' => $lead->fresh(),
-        'trial' => $trial,
-    ];
-}
-
-/**
- * @return list<list<string>>
- */
-function leadTrialCombinations(): array
-{
-    return [
-        [InterestedProduct::Broker->value],
-        [InterestedProduct::OwnFleet->value],
-        [InterestedProduct::Partload->value],
-        [InterestedProduct::Broker->value, InterestedProduct::OwnFleet->value],
-        [InterestedProduct::Broker->value, InterestedProduct::Partload->value],
-        [InterestedProduct::OwnFleet->value, InterestedProduct::Partload->value],
-        InterestedProductModules::SELECTABLE,
-    ];
-}
 
 test('lead multi-select products persist and map to legacy scalar', function () {
     $sa = User::factory()->superAdmin()->create();
@@ -277,7 +206,7 @@ test('paid subscription replaces trial modules even when trial window remains op
         ->and($resolver->activeAddonCodes($ws['company']))->not->toContain('lorry_hire_voucher');
 });
 
-test('legacy null trialed_modules continues to resolve all core modules', function () {
+test('legacy null trialed_modules without linked lead grants no core modules', function () {
     $owner = User::factory()->customer()->create();
     $company = Company::factory()->create(['owner_user_id' => $owner->id]);
 
@@ -297,5 +226,56 @@ test('legacy null trialed_modules continues to resolve all core modules', functi
         app(CoreModuleEntitlementResolver::class)->entitledModules($company),
     );
 
-    expect($entitled)->toEqual(InterestedProductModules::SELECTABLE);
+    expect($entitled)->toEqual([]);
+});
+
+test('lead product change before first company creation uses latest lead products for trial', function () {
+    $sa = User::factory()->superAdmin()->create();
+    $email = 'precreate.'.uniqid('', true).'@example.com';
+
+    $lead = app(LeadService::class)->create($sa, [
+        'contact_name' => 'Precreate',
+        'email' => $email,
+        'mobile' => '9876543210',
+        'company_name' => 'Precreate Co',
+        'source' => LeadSource::Referral->value,
+        'interested_products' => [InterestedProduct::Broker->value],
+    ]);
+
+    $invite = app(LeadOnboardingService::class)->sendInvite($sa, $lead->fresh());
+    $token = $invite['plain_token'];
+
+    $otp = test()->postJson(route('api.public.onboarding.otp.send', ['token' => $token]))
+        ->json('debug_otp');
+    test()->postJson(route('api.public.onboarding.otp.verify', ['token' => $token]), ['otp' => $otp])
+        ->assertOk();
+    test()->postJson(route('api.public.onboarding.policy', ['token' => $token]), [
+        'policies' => array_keys(config('lead_onboarding.policies')),
+    ])->assertOk();
+    test()->postJson(route('api.public.onboarding.password', ['token' => $token]), [
+        'password' => 'Owner-Pass!23456',
+        'password_confirmation' => 'Owner-Pass!23456',
+    ])->assertOk();
+    test()->postJson(route('api.public.onboarding.complete', ['token' => $token]))->assertOk();
+
+    app(LeadService::class)->update($sa, $lead->fresh(), [
+        'interested_products' => [
+            InterestedProduct::Broker->value,
+            InterestedProduct::OwnFleet->value,
+        ],
+    ]);
+
+    $owner = User::query()->where('email', $email)->firstOrFail();
+    $company = Company::factory()->create([
+        'owner_user_id' => $owner->id,
+        'name' => 'Precreate First Co',
+    ]);
+    $trial = app(SubscriptionTrialService::class)->startFirstCompanyTrial($owner, $company);
+
+    expect($invite['invitation']->fresh()->approvedProductCodes())
+        ->toEqual([InterestedProduct::Broker->value])
+        ->and($trial?->trialed_modules)->toEqual([
+            InterestedProduct::Broker->value,
+            InterestedProduct::OwnFleet->value,
+        ]);
 });

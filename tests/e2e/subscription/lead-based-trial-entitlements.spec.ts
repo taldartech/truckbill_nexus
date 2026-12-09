@@ -97,12 +97,14 @@ if ($lead === null) {
     app(LeadService::class)->update($sa, $lead, ['interested_products' => $products]);
 }
 
-\\App\\Models\\CompanySubscriptionTrial::query()->where('owner_user_id', $owner->id)->delete();
 Company::query()->where('owner_user_id', $owner->id)->where('name', '${COMPANY_NAME}')->each(function ($c) {
+    \\App\\Models\\CompanySubscriptionSnapshot::query()->where('company_id', $c->id)->forceDelete();
+    \\App\\Models\\CompanySubscriptionItem::query()->where('company_id', $c->id)->forceDelete();
     \\App\\Models\\CompanySubscription::query()->where('company_id', $c->id)->forceDelete();
     \\App\\Models\\CompanySubscriptionTrial::query()->where('company_id', $c->id)->delete();
     CompanyCapabilityResolver::invalidate($c);
 });
+\\App\\Models\\CompanySubscriptionTrial::query()->where('owner_user_id', $owner->id)->delete();
 
 $company = Company::query()->where('owner_user_id', $owner->id)->where('name', '${COMPANY_NAME}')->first();
 if (! $company) {
@@ -161,7 +163,14 @@ $membership = CompanyMembership::query()->firstOrCreate(
 $assignment = $membership->branchAssignments()->where('branch_id', $branch->id)->first()
     ?? app(CompanyWorkspaceService::class)->assignBranch($membership, $branch, 'E2E head branch');
 $role = Role::query()->where('slug', 'customer.admin')->where('domain', PermissionDomain::Customer->value)->firstOrFail();
-app(RoleAssignmentService::class)->assignCustomerBranchRole($sa, $membership, $branch, $assignment, $role, 'E2E lead trial role');
+$hasRole = \\App\\Models\\BranchRoleAssignment::query()
+    ->where('company_membership_id', $membership->id)
+    ->where('branch_id', $branch->id)
+    ->whereNull('deactivated_at')
+    ->exists();
+if (! $hasRole) {
+    app(RoleAssignmentService::class)->assignCustomerBranchRole($sa, $membership, $branch, $assignment, $role, 'E2E lead trial role');
+}
 
 echo json_encode([
     'company_id' => $company->id,

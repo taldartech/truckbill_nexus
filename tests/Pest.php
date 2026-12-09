@@ -15,6 +15,7 @@ use Tests\TestCase;
 
 require_once __DIR__.'/Support/ValidVehicleRegistration.php';
 require_once __DIR__.'/Support/Payments/bindsHarnessGateway.php';
+require_once __DIR__.'/Support/LeadTrialWorkspaceHelpers.php';
 
 /*
 |--------------------------------------------------------------------------
