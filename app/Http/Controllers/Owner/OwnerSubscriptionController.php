@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Company;
 use App\Models\CompanyQuotaCounter;
 use App\Models\CompanySubscription;
+use App\Models\CompanySubscriptionTrial;
 use App\Models\PaymentIntent;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionBillingPeriod;
@@ -294,6 +296,7 @@ class OwnerSubscriptionController extends Controller
                         ?? ($effective['trial_ends_at'] ?? null),
                 ),
             ],
+            'trial_entitlements' => $this->trialEntitlementsPayload($company, $effective['trial_ends_at'] ?? null),
             'capacity' => array_merge($capacity, [
                 'vehicle_capacity' => $vehicleCapacity,
                 'utilized_vehicle_capacity' => $capacity['used_vehicles'],
@@ -1177,6 +1180,47 @@ class OwnerSubscriptionController extends Controller
             ->sum();
 
         return $units > 0 ? $units : null;
+    }
+
+    /**
+     * @return array{
+     *     active: bool,
+     *     products: list<string>,
+     *     product_labels: list<string>,
+     *     features: list<string>,
+     *     starts_at: string|null,
+     *     ends_at: string|null,
+     *     remaining_days: int|null
+     * }|null
+     */
+    private function trialEntitlementsPayload(Company $company, ?string $trialEndsAt): ?array
+    {
+        $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
+        if ($trial === null) {
+            return null;
+        }
+
+        $resolver = app(CoreModuleEntitlementResolver::class);
+        $modules = array_map(
+            static fn ($module): string => $module->value,
+            $resolver->entitledModules($company),
+        );
+        $raw = $trial->trialed_modules;
+        $stored = $raw === null
+            ? InterestedProductModules::SELECTABLE
+            : InterestedProductModules::normalize($raw);
+        $products = $modules !== [] ? $modules : $stored;
+        $active = $trialEndsAt !== null && CarbonImmutable::parse($trialEndsAt)->isFuture();
+
+        return [
+            'active' => $active,
+            'products' => $products,
+            'product_labels' => InterestedProductModules::labels($products),
+            'features' => $active ? $resolver->activeAddonCodes($company) : [],
+            'starts_at' => $trial->starts_at->toIso8601String(),
+            'ends_at' => $trial->ends_at->toIso8601String(),
+            'remaining_days' => $this->remainingPeriodDays($trialEndsAt),
+        ];
     }
 
     /**

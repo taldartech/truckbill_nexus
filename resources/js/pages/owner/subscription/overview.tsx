@@ -58,6 +58,15 @@ type Props = {
         common_renewal_date: string | null;
         remaining_period_days: number | null;
     };
+    trial_entitlements?: {
+        active: boolean;
+        products: string[];
+        product_labels: string[];
+        features: string[];
+        starts_at: string | null;
+        ends_at: string | null;
+        remaining_days: number | null;
+    } | null;
     capacity: {
         included_branches: number;
         included_seats: number;
@@ -179,6 +188,7 @@ export default function SubscriptionOverview({
     subscription,
     available_modules,
     lifecycle,
+    trial_entitlements = null,
     capacity,
     storage,
     quotas,
@@ -376,6 +386,34 @@ export default function SubscriptionOverview({
                                 </dt>
                                 <dd>{lifecycle.trial_ends_at || '—'}</dd>
                             </div>
+                            {trial_entitlements ? (
+                                <>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Trial products
+                                        </dt>
+                                        <dd>
+                                            {trial_entitlements.product_labels
+                                                .length > 0
+                                                ? trial_entitlements.product_labels.join(
+                                                      ', ',
+                                                  )
+                                                : 'None'}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-muted-foreground">
+                                            Remaining trial days
+                                        </dt>
+                                        <dd>
+                                            {trial_entitlements.remaining_days ==
+                                            null
+                                                ? '—'
+                                                : `${trial_entitlements.remaining_days} day(s)`}
+                                        </dd>
+                                    </div>
+                                </>
+                            ) : null}
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
                                     Paid through
