@@ -168,7 +168,7 @@ export default function PartloadInwardsIndex({
                                 </select>
                             </div>
                         ) : null}
-                        <Button type="submit" variant="outline" size="sm">
+                        <Button type="submit" variant="outline" className="h-9">
                             Apply
                         </Button>
                     </AppIndexFilters>

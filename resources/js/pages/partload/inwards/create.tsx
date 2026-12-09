@@ -424,7 +424,7 @@ export default function PartloadInwardsCreate({
                                                                             step="1"
                                                                             min="0"
                                                                             required
-                                                                            className="h-8 w-24"
+                                                                            className="h-9 w-24 text-right tabular-nums"
                                                                             value={
                                                                                 st?.packages ??
                                                                                 ''
@@ -450,7 +450,7 @@ export default function PartloadInwardsCreate({
                                                                             step="0.001"
                                                                             min="0"
                                                                             required
-                                                                            className="h-8 w-28"
+                                                                            className="h-9 w-28 text-right tabular-nums"
                                                                             value={
                                                                                 st?.weight_kg ??
                                                                                 ''
@@ -495,7 +495,7 @@ export default function PartloadInwardsCreate({
                                                                     </td>
                                                                     <td className="px-3 py-2">
                                                                         <select
-                                                                            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                                                                            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                                             required
                                                                             value={
                                                                                 st?.disposition ??
@@ -528,7 +528,7 @@ export default function PartloadInwardsCreate({
                                                                     </td>
                                                                     <td className="px-3 py-2">
                                                                         <Input
-                                                                            className="h-8 w-36"
+                                                                            className="h-9 w-36"
                                                                             value={
                                                                                 st?.remark ??
                                                                                 ''

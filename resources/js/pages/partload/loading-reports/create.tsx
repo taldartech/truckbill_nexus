@@ -299,7 +299,7 @@ export default function PartloadLoadingReportCreate({
                                             </td>
                                             <td className="px-2 py-2">
                                                 <Input
-                                                    className="h-8"
+                                                    className="h-9"
                                                     value={
                                                         markaByKey[row.key] ??
                                                         ''

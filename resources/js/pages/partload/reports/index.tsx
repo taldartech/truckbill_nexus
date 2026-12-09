@@ -248,7 +248,7 @@ export default function PartloadReportsIndex({
                                 id="party_id"
                                 name="party_id"
                                 defaultValue={filters.party_id}
-                                className="h-9 max-w-[180px] rounded-md border border-input bg-background px-2 text-sm"
+                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                             >
                                 <option value="">All Parties</option>
                                 {options.parties.map((p) => (
@@ -288,7 +288,7 @@ export default function PartloadReportsIndex({
                                 className="h-9 w-44"
                             />
                         </div>
-                        <Button type="submit" variant="outline" size="sm">
+                        <Button type="submit" variant="outline" className="h-9">
                             Apply
                         </Button>
                     </AppIndexFilters>

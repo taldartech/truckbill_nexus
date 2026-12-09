@@ -208,12 +208,7 @@ function parAccWorkspace(bool $withAccounting = true): array
 
 function parAccActAsBranch(array $ctx, User $actor): void
 {
-    test()->withoutMiddleware(PreventRequestForgery::class);
-    test()->flushSession();
-    CustomerWebSession::query()->where('user_id', $actor->id)->delete();
-    test()->actingAs($actor);
-    session()->forget(WebSessionService::SESSION_VERSION_KEY);
-    seedBranchSession($ctx['company'], $ctx['branch']);
+    partloadActAsBranch($ctx, $actor);
 }
 
 function parAccActAsOwner(array $ctx): void

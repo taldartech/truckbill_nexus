@@ -114,8 +114,8 @@ final class PartloadOperationalReportService
      */
     private function biltyRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->startOfMonth()->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->endOfMonth()->toDateString();
+        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
+        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
 
         $query = LorryReceipt::query()
             ->where('company_id', $company->id)
@@ -235,8 +235,8 @@ final class PartloadOperationalReportService
      */
     private function challanRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->startOfMonth()->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->endOfMonth()->toDateString();
+        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
+        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
 
         $query = PartloadChallan::query()
             ->where('company_id', $company->id)
@@ -330,8 +330,8 @@ final class PartloadOperationalReportService
      */
     private function customerBilling(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->startOfMonth()->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->endOfMonth()->toDateString();
+        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
+        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
 
         $query = PartloadInvoice::query()
             ->where('company_id', $company->id)

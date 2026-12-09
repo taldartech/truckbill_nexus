@@ -277,13 +277,13 @@ export default function PartloadBiltiesIndex({
                                 ))}
                             </select>
                         </div>
-                        <Button type="submit" size="sm">
+                        <Button type="submit" className="h-9">
                             Apply
                         </Button>
                         <Button
                             type="button"
-                            size="sm"
                             variant="outline"
+                            className="h-9"
                             onClick={() =>
                                 router.get(urls.index, { all_dates: '1' })
                             }
@@ -367,23 +367,48 @@ export default function PartloadBiltiesIndex({
                                             <td className="px-3 py-2 whitespace-nowrap">
                                                 {formatDisplayDate(row.lr_date)}
                                             </td>
-                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                            <td
+                                                className="max-w-[12rem] truncate px-3 py-2"
+                                                title={cellText(
+                                                    row.billing_customer_name,
+                                                )}
+                                            >
                                                 {cellText(
                                                     row.billing_customer_name,
                                                 )}
                                             </td>
-                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                            <td
+                                                className="max-w-[12rem] truncate px-3 py-2"
+                                                title={cellText(
+                                                    row.consignor_name,
+                                                )}
+                                            >
                                                 {cellText(row.consignor_name)}
                                             </td>
-                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                            <td
+                                                className="max-w-[12rem] truncate px-3 py-2"
+                                                title={cellText(
+                                                    row.consignee_name,
+                                                )}
+                                            >
                                                 {cellText(row.consignee_name)}
                                             </td>
-                                            <td className="max-w-[8rem] truncate px-3 py-2">
+                                            <td
+                                                className="max-w-[10rem] truncate px-3 py-2"
+                                                title={cellText(
+                                                    row.from_station_name,
+                                                )}
+                                            >
                                                 {cellText(
                                                     row.from_station_name,
                                                 )}
                                             </td>
-                                            <td className="max-w-[8rem] truncate px-3 py-2">
+                                            <td
+                                                className="max-w-[10rem] truncate px-3 py-2"
+                                                title={cellText(
+                                                    row.to_station_name,
+                                                )}
+                                            >
                                                 {cellText(row.to_station_name)}
                                             </td>
                                             <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">

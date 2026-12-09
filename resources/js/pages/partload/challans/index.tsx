@@ -196,7 +196,7 @@ export default function PartloadChallansIndex({
                                 ))}
                             </select>
                         </div>
-                        <Button type="submit" variant="outline" size="sm">
+                        <Button type="submit" variant="outline" className="h-9">
                             Apply
                         </Button>
                     </AppIndexFilters>

@@ -10,8 +10,10 @@ use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\LorryReceipt;
+use App\Models\User;
 use Illuminate\Support\Str;
 
+require_once __DIR__.'/AccountingHttpHelpers.php';
 require_once __DIR__.'/OwnFleetTripHelpers.php';
 
 if (! function_exists('partloadGrantPermissions')) {
@@ -126,5 +128,20 @@ if (! function_exists('partloadCreateBilty')) {
                 'freight_amount' => 1500,
             ]],
         ]);
+    }
+}
+
+if (! function_exists('partloadActAsBranch')) {
+    /**
+     * Branch-panel HTTP auth for Partload LegacyParity and Feature tests.
+     *
+     * Delegates to {@see accountingActAs()} so customer web-session claiming happens on the
+     * actual HTTP request session id (not a pre-request id that diverges under the test kernel).
+     *
+     * @param  array<string, mixed>  $ctx
+     */
+    function partloadActAsBranch(array $ctx, User $actor): void
+    {
+        accountingActAs($ctx, $actor);
     }
 }

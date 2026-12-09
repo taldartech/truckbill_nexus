@@ -82,21 +82,7 @@ afterEach(function (): void {
 
 function parOpsActAsBranch(array $ctx, User $actor): void
 {
-    test()->withoutMiddleware(PreventRequestForgery::class);
-    test()->flushSession();
-    CustomerWebSession::query()->where('user_id', $actor->id)->delete();
-    test()->actingAs($actor);
-    seedBranchSession($ctx['company'], $ctx['branch']);
-
-    $actor->refresh();
-    $webSessions = app(WebSessionService::class);
-    $webSessions->stampSessionVersion($actor);
-    if ($actor->isCustomer()) {
-        $sessionId = session()->getId();
-        if ($sessionId !== '') {
-            $webSessions->claimMissingCustomerSession($actor, $sessionId);
-        }
-    }
+    partloadActAsBranch($ctx, $actor);
 }
 
 function parOpsActAsOwner(array $ctx): void

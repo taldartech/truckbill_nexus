@@ -628,7 +628,7 @@ export default function PartloadDeliveryReceiptCreate({
                                                 addAction={
                                                     canQuickCreateBankCash
                                                         ? {
-                                                              label: '+ Add',
+                                                              label: 'Add',
                                                               onClick: () =>
                                                                   setBankCashQuickCreateOpen(
                                                                       true,
