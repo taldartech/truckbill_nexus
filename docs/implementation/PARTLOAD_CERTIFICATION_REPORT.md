@@ -7,22 +7,22 @@
 
 ## Snapshot
 
-| Metric                                     | Value                                                                       |
-| ------------------------------------------ | --------------------------------------------------------------------------- |
-| Legacy operational Vue screens inventoried | 30                                                                          |
-| Legacy print templates                     | 6                                                                           |
-| Nexus Partload React pages                 | 32                                                                          |
-| Nexus Partload routes                      | 55                                                                          |
-| UI defects registered                      | 12 (several In progress / Verified — see UI correction register)            |
-| PTL Playwright                             | **3/3 passed** (`ptl-certification.spec.ts`: PTL-01…09, PTL-15, Select All) |
-| PostgreSQL Feature Partload                | **15/15** (8-worker) + later invoice suite under verification               |
-| MySQL Feature Partload `:3307`             | **17/18** (1 SubscriptionAddon baseline miss — investigate)                 |
-| LegacyParity Partload HTTP                 | Many 302→login under parallel/`parAccActAsBranch` — **not certified**       |
-| Concurrency group                          | Pending dedicated run                                                       |
-| `composer ci:preflight`                    | **exit 0** (`NEXUS_TEST_DB_PORT=5433`)                                      |
-| Final HEAD                                 | `fb8c533aa9634a8a83b25ac6ff5a9913ba36b08e`                                  |
-| Working tree                               | clean                                                                       |
-| Remote CI                                  | Not claimed                                                                 |
+| Metric                                     | Value                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Legacy operational Vue screens inventoried | 30                                                                                        |
+| Legacy print templates                     | 6                                                                                         |
+| Nexus Partload React pages                 | 32                                                                                        |
+| Nexus Partload routes                      | 55                                                                                        |
+| UI defects registered                      | 12 (several In progress / Verified — see UI correction register)                          |
+| PTL Playwright                             | **3/3 passed** (`ptl-certification.spec.ts`: PTL-01…09, PTL-15, Select All)               |
+| PostgreSQL Feature Partload                | **15/15** (8-worker) + later invoice suite under verification                             |
+| MySQL Feature Partload `:3307`             | **17/18** (1 SubscriptionAddon baseline miss — investigate)                               |
+| LegacyParity Partload HTTP                 | Many 302→login under parallel/`parAccActAsBranch` — **not certified**                     |
+| Concurrency group                          | Pending dedicated run                                                                     |
+| `composer ci:preflight`                    | **exit 0** (`NEXUS_TEST_DB_PORT=5433`)                                                    |
+| Final HEAD                                 | `67e7331f114f53d908e1d764323bd8b2de686205` (tip at docs pin; verify `git rev-parse HEAD`) |
+| Working tree                               | clean                                                                                     |
+| Remote CI                                  | Not claimed                                                                               |
 
 ## Logical commits completed (local)
 
