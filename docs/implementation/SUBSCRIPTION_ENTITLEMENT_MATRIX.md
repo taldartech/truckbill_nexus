@@ -1,14 +1,14 @@
 # Subscription Entitlement Matrix (Implementation Register)
 
 **Authority:** `App\Domains\Subscription\Entitlement\CompanyCapabilityResolver` + `CompanyCapabilities` + `AddonDependencyResolver`  
-**Last updated:** 2026-12-05 (feature add-ons required for hire/voucher/invoice/challan/inward; shared invoices source-scoped)  
-**Status:** Implementation register — Broker Micro leakage corrected; see `SUBSCRIPTION_FEATURE_ENTITLEMENT_AUDIT.md`.
+**Last updated:** 2026-12-09 (lead-based product-specific trials; paid subscription supersedes trial)  
+**Status:** Implementation register — Broker Micro leakage corrected; lead-based trials documented in `LEAD_BASED_TRIAL_ENTITLEMENTS.md`.
 
 ## Resolution rules
 
 1. **Company-scoped only** — never resolve entitlements across Owner-held companies in one session.
-2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules.
-3. **Capabilities** — each boolean is `read` / `mutate` from **purchased** core module + **explicit feature add-ons** + lifecycle (trial, grace, expired). Parent module purchase does **not** activate separately priced add-ons.
+2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules. Active trial modules come from `company_subscription_trials.trialed_modules` (invitation snapshot); Active paid / PaidGrace ignore unexpired trial modules.
+3. **Capabilities** — each boolean is `read` / `mutate` from **purchased** (or trial-snapshot) core module + **explicit feature add-ons** + lifecycle (trial, grace, expired). Parent module purchase does **not** activate separately priced add-ons. Trial feature add-ons are filtered to parents present in the trial snapshot.
 4. **RBAC** — subscription capability does not bypass role permissions (`PermissionAuthorizer`).
 5. **Shared masters** — parties, stations, bank/cash, documents remain readable when historical view is allowed; mutations follow `mutations_allowed`.
 6. **Admin-controlled capacity & thresholds** — `CommercialCapacityResolver` resolves dynamic `branches`, `users`, `storage_gb`, `vehicles`, `lr_credits_broker`, `lr_credits_partload`, and `sms_credits` per plan/module/global rule; `LifecyclePolicyService` supplies configurable `storage_alert_percent`, `storage_block_percent`, `quota_alert_percent`, `quota_block_percent`, and `owner_is_billable_seat`.

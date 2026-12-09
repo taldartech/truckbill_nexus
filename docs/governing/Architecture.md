@@ -54,7 +54,7 @@ Local posting follows ADR-010 (**Accepted**, PO-ERP-001): `VoucherPostingService
 
 ## 8. Subscription bounded context
 
-Catalogue/price books/versions, plans/add-ons, entitlements, company contract, subscription items, common renewal date, immutable contract snapshots/amendments, usage ledger, quota counters, service-specific prepaid wallets, coupons/discounts, Razorpay orders/payments/webhooks, invoice draft/number approval/issued invoice, cancellation and suspension history. Usage ledger append-only; counters rebuildable. Credit reservation prevents concurrent overspend and is idempotent.
+Catalogue/price books/versions, plans/add-ons, entitlements, company contract, subscription items, common renewal date, immutable contract snapshots/amendments, usage ledger, quota counters, service-specific prepaid wallets, coupons/discounts, Razorpay orders/payments/webhooks, invoice draft/number approval/issued invoice, cancellation and suspension history. First-company trial stores an immutable module snapshot sourced from the CRM onboarding invitation (`trialed_modules`); entitlement resolution must not grant all Core Modules merely because a trial is active. Usage ledger append-only; counters rebuildable. Credit reservation prevents concurrent overspend and is idempotent.
 
 ## 9. Communications bounded context
 

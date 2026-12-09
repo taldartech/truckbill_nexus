@@ -1,5 +1,7 @@
 # CRM Direct Payment & Subscription Activation
 
+> Related: lead-based product-specific trials — see `LEAD_BASED_TRIAL_ENTITLEMENTS.md`. Direct Payment and Razorpay conversions both resolve entitlements exclusively from purchased subscription items (trial modules are not retained alongside Active paid).
+
 **Status:** Implemented (local) — corrections applied 2026-12-07  
 **Baseline HEAD before initial work:** `18d5bda7170e317d02c39619be2c4e8af96c0382`
 

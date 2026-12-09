@@ -44,7 +44,7 @@ Global identity, internal/customer separation, auth, customer single session, co
 **Lead Management**
 
 - Lead creation and capture from approved sources.
-- Lead status, source and interested product.
+- Lead status, source and interested products (multi-select Broker / OwnFleet / Partload; invitation requires ≥1).
 - Lead assignment to Sales Executives.
 - Qualification, follow-ups and activity history.
 - Lead conversion tracking and duplicate prevention.
