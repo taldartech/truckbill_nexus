@@ -2,6 +2,7 @@
 
 namespace App\Models\Crm;
 
+use App\Domains\Crm\InterestedProductModules;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * @property string $id
  * @property string $lead_id
+ * @property list<string>|null $interested_products_snapshot
  * @property string $email
  * @property string $email_normalized
  * @property string $token_hash
@@ -35,6 +37,7 @@ class LeadOnboardingInvitation extends Model
      */
     protected $fillable = [
         'lead_id',
+        'interested_products_snapshot',
         'email',
         'email_normalized',
         'token_hash',
@@ -61,11 +64,27 @@ class LeadOnboardingInvitation extends Model
     protected function casts(): array
     {
         return [
+            'interested_products_snapshot' => 'array',
             'expires_at' => 'datetime',
             'sent_at' => 'datetime',
             'used_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Immutable product codes approved when the invitation was sent.
+     *
+     * @return list<string>
+     */
+    public function approvedProductCodes(): array
+    {
+        $snapshot = $this->interested_products_snapshot;
+        if (! is_array($snapshot)) {
+            return [];
+        }
+
+        return InterestedProductModules::normalize($snapshot);
     }
 
     public function isActive(): bool

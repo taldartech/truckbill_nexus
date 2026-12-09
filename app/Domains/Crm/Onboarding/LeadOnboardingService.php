@@ -4,6 +4,7 @@ namespace App\Domains\Crm\Onboarding;
 
 use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
+use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Identity\IdentityLifecycleService;
 use App\Mail\OnboardingInvitationMail;
@@ -55,6 +56,13 @@ final class LeadOnboardingService
             throw new CrmDomainException('Lead must have a valid recipient email before inviting.');
         }
 
+        $productSnapshot = $lead->interestedProductCodes();
+        if ($productSnapshot === []) {
+            throw new CrmDomainException(
+                'Please select at least one interested product before sending the onboarding invitation.'
+            );
+        }
+
         $normalized = Str::lower($email);
         $existing = User::withTrashed()->where('email', $normalized)->first();
         if ($existing !== null && $existing->isInternal()) {
@@ -78,10 +86,11 @@ final class LeadOnboardingService
         $plainToken = bin2hex(random_bytes(32));
         $tokenHash = $this->hashToken($plainToken);
 
-        return $this->withPlatformTenant(function () use ($actor, $lead, $email, $normalized, $plainToken, $tokenHash, $ttlDays): array {
-            return $this->auditedTransaction->run(function () use ($actor, $lead, $email, $normalized, $plainToken, $tokenHash, $ttlDays): array {
+        return $this->withPlatformTenant(function () use ($actor, $lead, $email, $normalized, $plainToken, $tokenHash, $ttlDays, $productSnapshot): array {
+            return $this->auditedTransaction->run(function () use ($actor, $lead, $email, $normalized, $plainToken, $tokenHash, $ttlDays, $productSnapshot): array {
                 $invitation = LeadOnboardingInvitation::query()->create([
                     'lead_id' => $lead->id,
+                    'interested_products_snapshot' => $productSnapshot,
                     'email' => $email,
                     'email_normalized' => $normalized,
                     'token_hash' => $tokenHash,
@@ -122,6 +131,8 @@ final class LeadOnboardingService
                 $this->recordActivity($lead, $actor, 'onboarding_invite_sent', 'Onboarding invitation sent to '.$email, [
                     'invitation_id' => $invitation->id,
                     'delivery_status' => $invitation->delivery_status,
+                    'interested_products' => $productSnapshot,
+                    'interested_product_labels' => InterestedProductModules::labels($productSnapshot),
                 ]);
 
                 $this->audit->write(
@@ -133,6 +144,7 @@ final class LeadOnboardingService
                     after: [
                         'lead_id' => $lead->id,
                         'email' => $email,
+                        'interested_products_snapshot' => $productSnapshot,
                         'delivery_status' => $invitation->delivery_status,
                         'expires_at' => $invitation->expires_at->toIso8601String(),
                     ],
