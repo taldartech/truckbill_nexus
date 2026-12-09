@@ -13,6 +13,7 @@ import {
     type PartloadChallanFormReview,
 } from '@/components/partload/partload-challan-dialogs';
 import { freightTermLabel } from '@/components/partload/partload-freight-term';
+import { QuickAddControl } from '@/components/quick-add-control';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import {
     SearchableVehicleSelect,
@@ -514,52 +515,51 @@ export default function PartloadChallanForm({
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <Label
-                                                htmlFor="from_station_id"
-                                                required
-                                            >
-                                                From Station
-                                            </Label>
-                                            {canQuickCreateStations ? (
-                                                <button
-                                                    type="button"
-                                                    className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                    onClick={() =>
-                                                        setStationQuickCreateTarget(
-                                                            'from',
-                                                        )
-                                                    }
-                                                >
-                                                    + Add
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                        <select
-                                            id="from_station_id"
-                                            name="from_station_id"
+                                        <Label
+                                            htmlFor="from_station_id"
                                             required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={fromStationId}
-                                            onChange={(event) => {
-                                                const next = event.target.value;
-                                                setFromStationId(next);
-                                                reloadEligible(
-                                                    next,
-                                                    toStationId,
-                                                );
-                                            }}
                                         >
-                                            <option value="">Select</option>
-                                            {stations.map((station) => (
-                                                <option
-                                                    key={station.id}
-                                                    value={station.id}
-                                                >
-                                                    {station.name}
+                                            From Station
+                                        </Label>
+                                        <QuickAddControl
+                                            canAdd={canQuickCreateStations}
+                                            addLabel="Add"
+                                            addAriaLabel="Add from station"
+                                            onAdd={() =>
+                                                setStationQuickCreateTarget(
+                                                    'from',
+                                                )
+                                            }
+                                        >
+                                            <select
+                                                id="from_station_id"
+                                                name="from_station_id"
+                                                required
+                                                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+                                                value={fromStationId}
+                                                onChange={(event) => {
+                                                    const next =
+                                                        event.target.value;
+                                                    setFromStationId(next);
+                                                    reloadEligible(
+                                                        next,
+                                                        toStationId,
+                                                    );
+                                                }}
+                                            >
+                                                <option value="">
+                                                    Select station
                                                 </option>
-                                            ))}
-                                        </select>
+                                                {stations.map((station) => (
+                                                    <option
+                                                        key={station.id}
+                                                        value={station.id}
+                                                    >
+                                                        {station.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </QuickAddControl>
                                         {errors.from_station_id ? (
                                             <p className="text-sm text-destructive">
                                                 {errors.from_station_id}
@@ -567,52 +567,48 @@ export default function PartloadChallanForm({
                                         ) : null}
                                     </div>
                                     <div className="space-y-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <Label
-                                                htmlFor="to_station_id"
-                                                required
-                                            >
-                                                To Station
-                                            </Label>
-                                            {canQuickCreateStations ? (
-                                                <button
-                                                    type="button"
-                                                    className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                    onClick={() =>
-                                                        setStationQuickCreateTarget(
-                                                            'to',
-                                                        )
-                                                    }
-                                                >
-                                                    + Add
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                        <select
-                                            id="to_station_id"
-                                            name="to_station_id"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={toStationId}
-                                            onChange={(event) => {
-                                                const next = event.target.value;
-                                                setToStationId(next);
-                                                reloadEligible(
-                                                    fromStationId,
-                                                    next,
-                                                );
-                                            }}
+                                        <Label htmlFor="to_station_id" required>
+                                            To Station
+                                        </Label>
+                                        <QuickAddControl
+                                            canAdd={canQuickCreateStations}
+                                            addLabel="Add"
+                                            addAriaLabel="Add to station"
+                                            onAdd={() =>
+                                                setStationQuickCreateTarget(
+                                                    'to',
+                                                )
+                                            }
                                         >
-                                            <option value="">Select</option>
-                                            {stations.map((station) => (
-                                                <option
-                                                    key={station.id}
-                                                    value={station.id}
-                                                >
-                                                    {station.name}
+                                            <select
+                                                id="to_station_id"
+                                                name="to_station_id"
+                                                required
+                                                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm"
+                                                value={toStationId}
+                                                onChange={(event) => {
+                                                    const next =
+                                                        event.target.value;
+                                                    setToStationId(next);
+                                                    reloadEligible(
+                                                        fromStationId,
+                                                        next,
+                                                    );
+                                                }}
+                                            >
+                                                <option value="">
+                                                    Select station
                                                 </option>
-                                            ))}
-                                        </select>
+                                                {stations.map((station) => (
+                                                    <option
+                                                        key={station.id}
+                                                        value={station.id}
+                                                    >
+                                                        {station.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </QuickAddControl>
                                         {errors.to_station_id ? (
                                             <p className="text-sm text-destructive">
                                                 {errors.to_station_id}

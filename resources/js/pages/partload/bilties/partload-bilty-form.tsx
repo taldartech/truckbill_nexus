@@ -16,6 +16,7 @@ import {
     PartloadBiltyConfirmationDialog,
     type PartloadBiltyConfirmationReview,
 } from '@/components/partload/partload-bilty-confirmation-dialog';
+import { QuickAddControl } from '@/components/quick-add-control';
 import {
     SearchablePartySelect,
     type PartyOption,
@@ -212,6 +213,8 @@ const BILTY_FINANCIAL_KEYS = new Set([
 
 const fieldClass =
     'flex h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm';
+
+const numericInputClass = 'text-right tabular-nums';
 
 function todayIsoLocal(): string {
     const d = new Date();
@@ -968,7 +971,12 @@ export default function PartloadBiltyForm({
                                 <Label htmlFor="from_station_id" required>
                                     From Station
                                 </Label>
-                                <div className="flex gap-1.5">
+                                <QuickAddControl
+                                    canAdd={canQuickCreateStations}
+                                    addLabel="Add"
+                                    addAriaLabel="Add from station"
+                                    onAdd={() => setStationSheetTarget('from')}
+                                >
                                     <select
                                         id="from_station_id"
                                         className={fieldClass}
@@ -985,19 +993,7 @@ export default function PartloadBiltyForm({
                                             </option>
                                         ))}
                                     </select>
-                                    {canQuickCreateStations ? (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() =>
-                                                setStationSheetTarget('from')
-                                            }
-                                        >
-                                            +
-                                        </Button>
-                                    ) : null}
-                                </div>
+                                </QuickAddControl>
                                 <InputError message={errors.from_station_id} />
                             </div>
 
@@ -1005,7 +1001,12 @@ export default function PartloadBiltyForm({
                                 <Label htmlFor="to_station_id" required>
                                     To Station
                                 </Label>
-                                <div className="flex gap-1.5">
+                                <QuickAddControl
+                                    canAdd={canQuickCreateStations}
+                                    addLabel="Add"
+                                    addAriaLabel="Add to station"
+                                    onAdd={() => setStationSheetTarget('to')}
+                                >
                                     <select
                                         id="to_station_id"
                                         className={fieldClass}
@@ -1022,19 +1023,7 @@ export default function PartloadBiltyForm({
                                             </option>
                                         ))}
                                     </select>
-                                    {canQuickCreateStations ? (
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() =>
-                                                setStationSheetTarget('to')
-                                            }
-                                        >
-                                            +
-                                        </Button>
-                                    ) : null}
-                                </div>
+                                </QuickAddControl>
                                 <InputError message={errors.to_station_id} />
                             </div>
 
@@ -1043,7 +1032,7 @@ export default function PartloadBiltyForm({
                                 {mode === 'create' ? (
                                     <div className="flex gap-1.5">
                                         <select
-                                            className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                                            className="h-9 w-[6.5rem] shrink-0 rounded-md border border-input bg-background px-2 text-sm"
                                             value={numberMode}
                                             onChange={(e) =>
                                                 setNumberMode(
@@ -1116,8 +1105,8 @@ export default function PartloadBiltyForm({
                         description="Consignor, consignee & billing customer"
                         tone="route"
                     >
-                        <div className="grid gap-3 md:grid-cols-3">
-                            <LrfPartyCard badge="Consignor" badgeTone="from">
+                        <div className="grid items-stretch gap-3 md:grid-cols-3">
+                            <LrfPartyCard badgeTone="from">
                                 <SearchablePartySelect
                                     id="consignor_party_id"
                                     name="consignor_party_id"
@@ -1143,6 +1132,7 @@ export default function PartloadBiltyForm({
                                     message={errors.consignor_party_id}
                                 />
                                 <LrfPartyMetaGrid
+                                    columns={2}
                                     items={[
                                         {
                                             label: 'State',
@@ -1159,14 +1149,14 @@ export default function PartloadBiltyForm({
                                                 '—',
                                         },
                                         {
-                                            label: 'GST',
+                                            label: 'GSTIN',
                                             value: consignorParty?.gstin ?? '—',
                                         },
                                     ]}
                                 />
                             </LrfPartyCard>
 
-                            <LrfPartyCard badge="Consignee" badgeTone="to">
+                            <LrfPartyCard badgeTone="to">
                                 <SearchablePartySelect
                                     id="consignee_party_id"
                                     name="consignee_party_id"
@@ -1192,6 +1182,7 @@ export default function PartloadBiltyForm({
                                     message={errors.consignee_party_id}
                                 />
                                 <LrfPartyMetaGrid
+                                    columns={2}
                                     items={[
                                         {
                                             label: 'State',
@@ -1208,17 +1199,14 @@ export default function PartloadBiltyForm({
                                                 '—',
                                         },
                                         {
-                                            label: 'GST',
+                                            label: 'GSTIN',
                                             value: consigneeParty?.gstin ?? '—',
                                         },
                                     ]}
                                 />
                             </LrfPartyCard>
 
-                            <LrfPartyCard
-                                badge="Billing Customer"
-                                badgeTone="to"
-                            >
+                            <LrfPartyCard badgeTone="to">
                                 <SearchablePartySelect
                                     id="billing_customer_party_id"
                                     name="billing_customer_party_id"
@@ -1245,6 +1233,7 @@ export default function PartloadBiltyForm({
                                     message={errors.billing_customer_party_id}
                                 />
                                 <LrfPartyMetaGrid
+                                    columns={2}
                                     items={[
                                         {
                                             label: 'State',
@@ -1261,7 +1250,7 @@ export default function PartloadBiltyForm({
                                                 '—',
                                         },
                                         {
-                                            label: 'GST',
+                                            label: 'GSTIN',
                                             value: billingParty?.gstin ?? '—',
                                         },
                                     ]}
@@ -1278,28 +1267,51 @@ export default function PartloadBiltyForm({
                         tone="goods"
                     >
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[980px] text-left text-xs">
+                            <table className="w-full min-w-[1360px] table-fixed text-left text-xs">
+                                <colgroup>
+                                    <col style={{ width: '2.25rem' }} />
+                                    <col style={{ width: '15%' }} />
+                                    <col style={{ width: '14%' }} />
+                                    <col style={{ width: '12%' }} />
+                                    <col style={{ width: '5%' }} />
+                                    <col style={{ width: '7%' }} />
+                                    <col style={{ width: '7%' }} />
+                                    <col style={{ width: '14%' }} />
+                                    <col style={{ width: '7%' }} />
+                                    <col style={{ width: '8%' }} />
+                                    <col style={{ width: '2.75rem' }} />
+                                </colgroup>
                                 <thead className="border-b text-muted-foreground">
                                     <tr>
-                                        <th className="px-2 py-2">#</th>
-                                        <th className="px-2 py-2">Goods</th>
-                                        <th className="px-2 py-2">Packing</th>
-                                        <th className="px-2 py-2">
+                                        <th className="px-1.5 py-2">#</th>
+                                        <th className="px-1.5 py-2">
+                                            Goods Type
+                                        </th>
+                                        <th className="px-1.5 py-2">
+                                            Package Type
+                                        </th>
+                                        <th className="px-1.5 py-2">
                                             Description
                                         </th>
-                                        <th className="px-2 py-2">Units</th>
-                                        <th className="px-2 py-2">
+                                        <th className="px-1.5 py-2 text-right">
+                                            Units
+                                        </th>
+                                        <th className="px-1.5 py-2 text-right">
                                             Actual (MT)
                                         </th>
-                                        <th className="px-2 py-2">
+                                        <th className="px-1.5 py-2 text-right">
                                             Charged (MT)
                                         </th>
-                                        <th className="px-2 py-2">Rate Type</th>
-                                        <th className="px-2 py-2">Rate</th>
-                                        <th className="px-2 py-2 text-right">
+                                        <th className="px-1.5 py-2">
+                                            Rate Type
+                                        </th>
+                                        <th className="px-1.5 py-2 text-right">
+                                            Rate
+                                        </th>
+                                        <th className="px-1.5 py-2 text-right">
                                             Freight
                                         </th>
-                                        <th className="px-2 py-2" />
+                                        <th className="px-1.5 py-2" />
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1311,11 +1323,27 @@ export default function PartloadBiltyForm({
                                                 key={index}
                                                 className="border-b align-top"
                                             >
-                                                <td className="px-2 py-2 pt-3">
+                                                <td className="px-1.5 py-2 pt-3 text-muted-foreground">
                                                     {index + 1}
                                                 </td>
-                                                <td className="px-2 py-2">
-                                                    <div className="flex gap-1">
+                                                <td className="px-1.5 py-2">
+                                                    <QuickAddControl
+                                                        compact
+                                                        canAdd={Boolean(
+                                                            canQuickCreateCatalogues &&
+                                                            urls.goods_types_store,
+                                                        )}
+                                                        addAriaLabel={`Add goods type row ${index + 1}`}
+                                                        onAdd={() =>
+                                                            setCatalogueSheetTarget(
+                                                                {
+                                                                    type: 'goods_type',
+                                                                    rowIndex:
+                                                                        index,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
                                                         <select
                                                             name={`goods[${index}][goods_type_id]`}
                                                             aria-label={`Goods type row ${index + 1}`}
@@ -1339,7 +1367,8 @@ export default function PartloadBiltyForm({
                                                             }
                                                         >
                                                             <option value="">
-                                                                Select
+                                                                Select goods
+                                                                type
                                                             </option>
                                                             {goodsTypes.map(
                                                                 (g) => (
@@ -1356,29 +1385,26 @@ export default function PartloadBiltyForm({
                                                                 ),
                                                             )}
                                                         </select>
-                                                        {canQuickCreateCatalogues &&
-                                                        urls.goods_types_store ? (
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() =>
-                                                                    setCatalogueSheetTarget(
-                                                                        {
-                                                                            type: 'goods_type',
-                                                                            rowIndex:
-                                                                                index,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            >
-                                                                +
-                                                            </Button>
-                                                        ) : null}
-                                                    </div>
+                                                    </QuickAddControl>
                                                 </td>
-                                                <td className="px-2 py-2">
-                                                    <div className="flex gap-1">
+                                                <td className="px-1.5 py-2">
+                                                    <QuickAddControl
+                                                        compact
+                                                        canAdd={Boolean(
+                                                            canQuickCreateCatalogues &&
+                                                            urls.package_types_store,
+                                                        )}
+                                                        addAriaLabel={`Add package type row ${index + 1}`}
+                                                        onAdd={() =>
+                                                            setCatalogueSheetTarget(
+                                                                {
+                                                                    type: 'package_type',
+                                                                    rowIndex:
+                                                                        index,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
                                                         <select
                                                             name={`goods[${index}][package_type_id]`}
                                                             aria-label={`Package type row ${index + 1}`}
@@ -1402,7 +1428,7 @@ export default function PartloadBiltyForm({
                                                             }
                                                         >
                                                             <option value="">
-                                                                Select
+                                                                Select packing
                                                             </option>
                                                             {packageTypes.map(
                                                                 (p) => (
@@ -1419,28 +1445,9 @@ export default function PartloadBiltyForm({
                                                                 ),
                                                             )}
                                                         </select>
-                                                        {canQuickCreateCatalogues &&
-                                                        urls.package_types_store ? (
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="outline"
-                                                                onClick={() =>
-                                                                    setCatalogueSheetTarget(
-                                                                        {
-                                                                            type: 'package_type',
-                                                                            rowIndex:
-                                                                                index,
-                                                                        },
-                                                                    )
-                                                                }
-                                                            >
-                                                                +
-                                                            </Button>
-                                                        ) : null}
-                                                    </div>
+                                                    </QuickAddControl>
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <Input
                                                         name={`goods[${index}][goods_description]`}
                                                         aria-label={`Goods description row ${index + 1}`}
@@ -1461,13 +1468,17 @@ export default function PartloadBiltyForm({
                                                         placeholder="Description"
                                                     />
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <Input
                                                         name={`goods[${index}][package_count]`}
                                                         aria-label={`Units row ${index + 1}`}
                                                         type="number"
                                                         min="1"
                                                         step="1"
+                                                        inputMode="numeric"
+                                                        className={
+                                                            numericInputClass
+                                                        }
                                                         required={isUnitsRequired(
                                                             row,
                                                         )}
@@ -1494,13 +1505,17 @@ export default function PartloadBiltyForm({
                                                         }
                                                     />
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <Input
                                                         name={`goods[${index}][actual_weight]`}
                                                         aria-label={`Actual weight MT row ${index + 1}`}
                                                         type="number"
                                                         min="0"
                                                         step="0.001"
+                                                        inputMode="decimal"
+                                                        className={
+                                                            numericInputClass
+                                                        }
                                                         value={
                                                             row.actual_weight
                                                         }
@@ -1525,13 +1540,17 @@ export default function PartloadBiltyForm({
                                                         }
                                                     />
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <Input
                                                         name={`goods[${index}][charged_weight]`}
                                                         aria-label={`Charged weight MT row ${index + 1}`}
                                                         type="number"
                                                         min="0"
                                                         step="0.001"
+                                                        inputMode="decimal"
+                                                        className={
+                                                            numericInputClass
+                                                        }
                                                         value={
                                                             row.charged_weight
                                                         }
@@ -1556,7 +1575,7 @@ export default function PartloadBiltyForm({
                                                         }
                                                     />
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <select
                                                         name={`goods[${index}][freight_rate_type]`}
                                                         aria-label={`Freight rate type row ${index + 1}`}
@@ -1592,13 +1611,17 @@ export default function PartloadBiltyForm({
                                                         )}
                                                     </select>
                                                 </td>
-                                                <td className="px-2 py-2">
+                                                <td className="px-1.5 py-2">
                                                     <Input
                                                         name={`goods[${index}][freight_rate]`}
                                                         aria-label={`Freight rate row ${index + 1}`}
                                                         type="number"
                                                         min="0"
                                                         step="0.01"
+                                                        inputMode="decimal"
+                                                        className={
+                                                            numericInputClass
+                                                        }
                                                         value={row.freight_rate}
                                                         onChange={(e) =>
                                                             updateGoodsRow(
@@ -1621,19 +1644,21 @@ export default function PartloadBiltyForm({
                                                         }
                                                     />
                                                 </td>
-                                                <td className="px-2 py-2 pt-3 text-right font-semibold">
+                                                <td className="px-1.5 py-2 pt-3 text-right font-semibold tabular-nums">
                                                     {mayViewFreight
                                                         ? formatAmount(
                                                               preview ?? 0,
                                                           )
                                                         : '—'}
                                                 </td>
-                                                <td className="px-2 py-2 pt-2">
+                                                <td className="px-1.5 py-2 pt-2">
                                                     {goods.length > 1 ? (
                                                         <Button
                                                             type="button"
-                                                            size="sm"
+                                                            size="icon"
                                                             variant="ghost"
+                                                            className="size-9"
+                                                            aria-label={`Remove goods row ${index + 1}`}
                                                             onClick={() =>
                                                                 setGoods(
                                                                     (curr) =>
@@ -1731,6 +1756,8 @@ export default function PartloadBiltyForm({
                                             type="number"
                                             min="0"
                                             step="0.01"
+                                            inputMode="decimal"
+                                            className={numericInputClass}
                                             value={biltyCharge}
                                             onChange={(e) =>
                                                 setBiltyCharge(e.target.value)
@@ -1747,6 +1774,8 @@ export default function PartloadBiltyForm({
                                             type="number"
                                             min="0"
                                             step="0.01"
+                                            inputMode="decimal"
+                                            className={numericInputClass}
                                             value={surcharge}
                                             onChange={(e) =>
                                                 setSurcharge(e.target.value)
@@ -1763,6 +1792,8 @@ export default function PartloadBiltyForm({
                                             type="number"
                                             min="0"
                                             step="0.01"
+                                            inputMode="decimal"
+                                            className={numericInputClass}
                                             value={handlingCharge}
                                             onChange={(e) =>
                                                 setHandlingCharge(
@@ -1779,6 +1810,8 @@ export default function PartloadBiltyForm({
                                             type="number"
                                             min="0"
                                             step="0.01"
+                                            inputMode="decimal"
+                                            className={numericInputClass}
                                             value={cartage}
                                             onChange={(e) =>
                                                 setCartage(e.target.value)
@@ -1795,6 +1828,8 @@ export default function PartloadBiltyForm({
                                             type="number"
                                             min="0"
                                             step="0.01"
+                                            inputMode="decimal"
+                                            className={numericInputClass}
                                             value={riskDdCharge}
                                             onChange={(e) =>
                                                 setRiskDdCharge(e.target.value)
@@ -2071,6 +2106,8 @@ export default function PartloadBiltyForm({
                                     type="number"
                                     min="0"
                                     step="0.01"
+                                    inputMode="decimal"
+                                    className={numericInputClass}
                                     value={goodsValue}
                                     onChange={(e) =>
                                         setGoodsValue(e.target.value)
