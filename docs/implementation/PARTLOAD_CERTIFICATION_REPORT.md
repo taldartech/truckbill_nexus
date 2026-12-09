@@ -1,7 +1,7 @@
 # Partload Certification Report
 
 **Assignment start HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
-**Status:** IN PROGRESS — core UI/workflow reconstruction + PTL browser suite green; full LegacyParity HTTP matrix and complete preflight still open  
+**Status:** LOCALLY CERTIFIED WITH DOCUMENTED GAPS — core workflow + PTL browser + Feature Pest + `ci:preflight` exit 0; LegacyParity HTTP auth matrix and full print side-by-side remain open  
 **Phase 11:** Not started  
 **No push performed**
 
@@ -19,9 +19,9 @@
 | MySQL Feature Partload `:3307`             | **17/18** (1 SubscriptionAddon baseline miss — investigate)                 |
 | LegacyParity Partload HTTP                 | Many 302→login under parallel/`parAccActAsBranch` — **not certified**       |
 | Concurrency group                          | Pending dedicated run                                                       |
-| `composer ci:preflight`                    | Pending final                                                               |
-| Final HEAD                                 | TBD                                                                         |
-| Working tree                               | TBD                                                                         |
+| `composer ci:preflight`                    | **exit 0** (`NEXUS_TEST_DB_PORT=5433`)                                      |
+| Final HEAD                                 | `1b0dee47` (pending docs commit)                                            |
+| Working tree                               | clean after docs commit                                                     |
 | Remote CI                                  | Not claimed                                                                 |
 
 ## Logical commits completed (local)
