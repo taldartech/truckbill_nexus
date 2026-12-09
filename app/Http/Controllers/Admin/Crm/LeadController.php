@@ -13,6 +13,7 @@ use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
+use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Support\SupportCrmSummaryService;
 use App\Http\Controllers\Controller;
@@ -43,6 +44,7 @@ class LeadController extends Controller
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
         private readonly CrmLeadWorkspacePresenter $workspace = new CrmLeadWorkspacePresenter,
         private readonly SupportCrmSummaryService $supportSummary = new SupportCrmSummaryService,
+        private readonly LeadTrialEntitlementSyncService $trialSync = new LeadTrialEntitlementSyncService,
     ) {}
 
     public function index(Request $request): Response
@@ -312,6 +314,19 @@ class LeadController extends Controller
 
         $matched = $this->matchGeography($lead->state, $lead->city);
 
+        $trialSummary = $this->trialEntitlementSummary($lead);
+        $activeTrial = $this->trialSync->activeTrialForLead($lead);
+        $removalWarningsByEmpty = [];
+        if ($activeTrial !== null) {
+            foreach (InterestedProductModules::SELECTABLE as $code) {
+                $without = array_values(array_diff($lead->interestedProductCodes(), [$code]));
+                $warnings = $this->leads->trialProductRemovalWarnings($lead, $without);
+                if ($warnings !== []) {
+                    $removalWarningsByEmpty[$code] = $warnings;
+                }
+            }
+        }
+
         return Inertia::render('admin/crm/leads/edit', [
             'lead' => [
                 'id' => $lead->id,
@@ -339,6 +354,9 @@ class LeadController extends Controller
                 ])->values()->all()
                 : [],
             'can_assign' => $this->isAdmin($actor),
+            'active_trial' => $activeTrial !== null,
+            'trial' => $trialSummary,
+            'product_removal_warnings' => $removalWarningsByEmpty,
             'update_url' => route('admin.crm.leads.update', $lead),
             'show_url' => route('admin.crm.leads.show', $lead),
             'index_url' => route('admin.crm.leads.index'),
@@ -359,16 +377,44 @@ class LeadController extends Controller
 
         $validated = $request->validate($this->leadFormRules(forUpdate: true));
 
+        $warnings = [];
+        if (array_key_exists('interested_products', $validated)) {
+            $rawProducts = $validated['interested_products'] ?? [];
+            $productList = [];
+            if (is_array($rawProducts)) {
+                foreach ($rawProducts as $rawProduct) {
+                    if (is_string($rawProduct) || $rawProduct instanceof InterestedProduct) {
+                        $productList[] = $rawProduct;
+                    }
+                }
+            }
+            $warnings = $this->leads->trialProductRemovalWarnings(
+                $lead,
+                InterestedProductModules::normalize($productList),
+            );
+        }
+
         try {
             $this->leads->update($actor, $lead, $validated);
         } catch (CrmDomainException $e) {
-            $field = str_contains($e->getMessage(), 'Remark') ? 'remarks' : 'email';
-            throw ValidationException::withMessages([$field => $e->getMessage()]);
+            $message = $e->getMessage();
+            $field = match (true) {
+                str_contains($message, 'reason') => 'trial_product_change_reason',
+                str_contains($message, 'interested product') => 'interested_products',
+                str_contains($message, 'Remark') => 'remarks',
+                default => 'email',
+            };
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        $flash = ['success' => 'Lead updated.'];
+        if ($warnings !== []) {
+            $flash['warning'] = implode(' ', $warnings);
         }
 
         return redirect()
             ->route('admin.crm.leads.show', $lead)
-            ->with('success', 'Lead updated.');
+            ->with($flash);
     }
 
     public function show(Request $request, Lead $lead): Response
@@ -781,38 +827,53 @@ class LeadController extends Controller
      *     product_labels: list<string>,
      *     starts_at: string|null,
      *     ends_at: string|null,
+     *     remaining_days: int|null,
      *     status: string|null
      * }|null
      */
     private function trialEntitlementSummary(Lead $lead): ?array
     {
-        $companyId = $lead->converted_company_id;
-        if ($companyId === null && $lead->converted_user_id !== null) {
-            $companyId = Company::query()
-                ->where('owner_user_id', $lead->converted_user_id)
-                ->orderBy('created_at')
-                ->value('id');
+        $active = $this->trialSync->activeTrialForLead($lead);
+        $trial = $active;
+
+        if ($trial === null) {
+            $companyId = $lead->converted_company_id;
+            if ($companyId === null && $lead->converted_user_id !== null) {
+                $companyId = Company::query()
+                    ->where('owner_user_id', $lead->converted_user_id)
+                    ->orderBy('created_at')
+                    ->value('id');
+            }
+
+            if ($companyId === null) {
+                return null;
+            }
+
+            $trial = CompanySubscriptionTrial::query()->where('company_id', $companyId)->first();
         }
 
-        if ($companyId === null) {
-            return null;
-        }
-
-        $trial = CompanySubscriptionTrial::query()->where('company_id', $companyId)->first();
         if ($trial === null) {
             return null;
         }
 
-        $modules = $trial->trialed_modules;
-        $codes = $modules === null
-            ? InterestedProductModules::SELECTABLE
-            : ($modules === [] ? [] : InterestedProductModules::normalize($modules));
+        $company = Company::query()->find($trial->company_id);
+        $codes = $company instanceof Company && $trial->ends_at->isFuture()
+            ? $this->trialSync->resolveActiveTrialModuleCodes($company)
+            : (is_array($trial->trialed_modules)
+                ? InterestedProductModules::normalize($trial->trialed_modules)
+                : []);
+
+        $remaining = null;
+        if ($trial->ends_at->isFuture()) {
+            $remaining = (int) now()->startOfDay()->diffInDays($trial->ends_at->copy()->startOfDay());
+        }
 
         return [
             'products' => $codes,
             'product_labels' => InterestedProductModules::labels($codes),
             'starts_at' => $trial->starts_at->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
             'ends_at' => $trial->ends_at->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
+            'remaining_days' => $remaining,
             'status' => $trial->ends_at->isFuture() ? 'active' : 'expired',
         ];
     }
@@ -973,6 +1034,7 @@ class LeadController extends Controller
                 'status' => ['sometimes', 'required', Rule::enum(LeadStatus::class)],
                 'remark' => ['sometimes', 'nullable', 'string', 'max:1000'],
                 'remarks' => ['sometimes', 'nullable', 'string', 'max:2000'],
+                'trial_product_change_reason' => ['sometimes', 'nullable', 'string', 'max:1000'],
                 'assigned_to_user_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
                 'duplicate_override' => ['prohibited'],
                 'duplicate_override_remark' => ['prohibited'],

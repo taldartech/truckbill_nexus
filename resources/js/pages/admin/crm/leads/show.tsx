@@ -100,6 +100,7 @@ type OnboardingSummary = {
         product_labels: string[];
         starts_at: string | null;
         ends_at: string | null;
+        remaining_days?: number | null;
         status: string | null;
     } | null;
     can_send: boolean;
@@ -1510,6 +1511,17 @@ export default function CrmLeadShow({
                                     onboarding.trial?.starts_at &&
                                     onboarding.trial?.ends_at
                                         ? `${onboarding.trial.starts_at} → ${onboarding.trial.ends_at}`
+                                        : '—'
+                                }
+                            />
+                            <DetailItem
+                                compact
+                                label="Remaining trial days"
+                                value={
+                                    onboarding.trial?.remaining_days !==
+                                        undefined &&
+                                    onboarding.trial?.remaining_days !== null
+                                        ? `${onboarding.trial.remaining_days} day(s)`
                                         : '—'
                                 }
                             />

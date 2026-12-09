@@ -9,6 +9,8 @@ use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
+use App\Models\Company;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadFollowUp;
@@ -32,6 +34,7 @@ final class LeadService
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $auditWriter = new AuditWriter,
         private readonly LeadCapturedNotifier $capturedNotifier = new LeadCapturedNotifier,
+        private readonly LeadTrialEntitlementSyncService $trialSync = new LeadTrialEntitlementSyncService,
     ) {}
 
     /**
@@ -140,6 +143,7 @@ final class LeadService
      *     status?: string|LeadStatus|null,
      *     remark?: string|null,
      *     remarks?: string|null,
+     *     trial_product_change_reason?: string|null,
      *     assigned_to_user_id?: int|null
      * }  $attributes
      */
@@ -147,8 +151,14 @@ final class LeadService
     {
         $this->assertCanMutateLead($actor, $lead);
 
+        $productKeysPresent = array_key_exists('interested_products', $attributes)
+            || array_key_exists('interested_product', $attributes);
+
         if ($lead->status->isTerminal()) {
-            throw new CrmDomainException('Terminal leads cannot be edited.');
+            // Converted leads may still update Interested Products (paid entitlements ignore them).
+            if ($lead->status !== LeadStatus::Converted || ! $productKeysPresent) {
+                throw new CrmDomainException('Terminal leads cannot be edited.');
+            }
         }
 
         $source = array_key_exists('source', $attributes)
@@ -156,11 +166,28 @@ final class LeadService
                 ? $attributes['source']
                 : LeadSource::from((string) $attributes['source']))
             : $lead->source;
-        if (array_key_exists('interested_products', $attributes) || array_key_exists('interested_product', $attributes)) {
+        if ($productKeysPresent) {
             [$products, $product] = $this->resolveInterestedProducts($attributes);
         } else {
             $products = $lead->interestedProductCodes();
             $product = $lead->interested_product;
+        }
+
+        $oldProducts = $lead->interestedProductCodes();
+        $productsChanged = $oldProducts !== $products;
+        $activeTrial = $this->trialSync->activeTrialForLead($lead);
+        $trialProductReason = trim((string) ($attributes['trial_product_change_reason'] ?? $attributes['remark'] ?? ''));
+
+        if ($productsChanged && $activeTrial !== null && $products === []) {
+            throw new CrmDomainException(
+                'At least one interested product is required while this lead has an active trial.'
+            );
+        }
+
+        if ($productsChanged && $activeTrial !== null && $trialProductReason === '') {
+            throw new CrmDomainException(
+                'A meaningful reason is required when changing trial products on an active trial lead.'
+            );
         }
 
         $email = array_key_exists('email', $attributes)
@@ -203,12 +230,47 @@ final class LeadService
             }
         }
 
-        return $this->withPlatformTenant(function () use ($actor, $lead, $attributes, $source, $product, $products, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
-            return $this->auditedTransaction->run(function () use ($actor, $lead, $attributes, $source, $product, $products, $normalized, $assigneeId, $email, $state, $city, $nextStatus, $transitionRemark): Lead {
+        return $this->withPlatformTenant(function () use (
+            $actor,
+            $lead,
+            $attributes,
+            $source,
+            $product,
+            $products,
+            $normalized,
+            $assigneeId,
+            $email,
+            $state,
+            $city,
+            $nextStatus,
+            $transitionRemark,
+            $oldProducts,
+            $productsChanged,
+            $activeTrial,
+            $trialProductReason,
+        ): Lead {
+            return $this->auditedTransaction->run(function () use (
+                $actor,
+                $lead,
+                $attributes,
+                $source,
+                $product,
+                $products,
+                $normalized,
+                $assigneeId,
+                $email,
+                $state,
+                $city,
+                $nextStatus,
+                $transitionRemark,
+                $oldProducts,
+                $productsChanged,
+                $activeTrial,
+                $trialProductReason,
+            ): Lead {
                 $before = $this->snapshot($lead);
                 $oldName = $lead->contact_name;
                 $oldStatus = $lead->status;
-                $oldProducts = $lead->interestedProductCodes();
                 $newName = array_key_exists('contact_name', $attributes)
                     ? trim((string) $attributes['contact_name'])
                     : $lead->contact_name;
@@ -268,14 +330,54 @@ final class LeadService
                     AuditAction::Updated,
                     Lead::class,
                     $lead->id,
-                    remark: $nextStatus !== null && $transitionRemark !== '' ? $transitionRemark : 'CRM lead updated',
+                    remark: $nextStatus !== null && $transitionRemark !== ''
+                        ? $transitionRemark
+                        : ($productsChanged && $trialProductReason !== ''
+                            ? $trialProductReason
+                            : 'CRM lead updated'),
                     before: $before,
                     after: $this->snapshot($lead->refresh()),
                 );
 
+                if ($productsChanged && $activeTrial !== null) {
+                    $this->trialSync->syncLeadProducts(
+                        $actor,
+                        $lead,
+                        $products,
+                        $trialProductReason,
+                        requireReason: true,
+                        previousProducts: $oldProducts,
+                    );
+                }
+
                 return $lead->refresh();
             });
         });
+    }
+
+    /**
+     * Preview usage impact when removing products from a lead with an active trial.
+     *
+     * @param  list<string>  $nextProducts
+     * @return list<string>
+     */
+    public function trialProductRemovalWarnings(Lead $lead, array $nextProducts): array
+    {
+        $trial = $this->trialSync->activeTrialForLead($lead);
+        if ($trial === null) {
+            return [];
+        }
+
+        $company = Company::query()->find($trial->company_id);
+        if ($company === null) {
+            return [];
+        }
+
+        $previous = $lead->interestedProductCodes();
+        $revised = InterestedProductModules::normalize($nextProducts);
+        $removed = array_values(array_diff($previous, $revised));
+
+        return $this->trialSync->usageWarningsForRemovedProducts($company, $removed);
     }
 
     /**

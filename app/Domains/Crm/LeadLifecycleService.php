@@ -35,6 +35,15 @@ final class LeadLifecycleService
     {
         $leads = $this->leadsForOwner($owner);
         foreach ($leads as $lead) {
+            if ($lead->converted_company_id === null || $lead->converted_user_id === null) {
+                $this->withPlatformTenant(function () use ($lead, $owner, $company): void {
+                    $lead->forceFill([
+                        'converted_company_id' => $lead->converted_company_id ?? $company->id,
+                        'converted_user_id' => $lead->converted_user_id ?? $owner->id,
+                    ])->save();
+                });
+            }
+
             $this->applySystemStatus(
                 $lead,
                 LeadStatus::Trial,

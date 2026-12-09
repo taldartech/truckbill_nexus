@@ -199,9 +199,8 @@ final class SubscriptionTrialService
     }
 
     /**
-     * Resolve core modules for a new first-company trial from the completed
-     * onboarding invitation snapshot (immutable). Falls back to the linked Lead
-     * products for legacy invitations that pre-date the snapshot column.
+     * Resolve core modules for a new first-company trial from the linked CRM Lead's
+     * current Interested Products (invitation snapshot is historical only).
      * Owners without CRM onboarding retain full-module trial (non-CRM path).
      *
      * @return list<string>
@@ -222,11 +221,6 @@ final class SubscriptionTrialService
             );
         }
 
-        $fromSnapshot = $invitation->approvedProductCodes();
-        if ($fromSnapshot !== []) {
-            return $fromSnapshot;
-        }
-
         $lead = $invitation->lead;
         if ($lead !== null) {
             $fromLead = InterestedProductModules::normalize($lead->interestedProductCodes());
@@ -235,7 +229,7 @@ final class SubscriptionTrialService
             }
         }
 
-        // Invited owner without approved products must not receive all modules.
+        // Invited owner without Lead products must not receive all modules.
         return [];
     }
 

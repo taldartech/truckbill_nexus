@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Subscription\Catalogue\AddonDependencyResolver;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
@@ -473,7 +474,7 @@ final class CoreModuleEntitlementResolver
     }
 
     /**
-     * Modules granted by an active trial snapshot (empty when trial has no products).
+     * Modules granted by an active trial — authoritative source is the linked CRM Lead.
      *
      * @return array<string, SubscriptionModule>
      */
@@ -483,13 +484,14 @@ final class CoreModuleEntitlementResolver
             return [];
         }
 
-        return $this->modulesFromTrialRecord($company);
+        return $this->moduleMapFromCodes(
+            app(LeadTrialEntitlementSyncService::class)->resolveActiveTrialModuleCodes($company)
+        );
     }
 
     /**
-     * Resolve trialed core modules from the company trial row.
-     * Null/empty trialed_modules on a legacy trial preserves prior all-module behaviour.
-     * Explicit empty array on a new trial means no core modules.
+     * Historical / stored trial modules (last synchronized snapshot).
+     * Does not re-expand legacy null to all modules.
      *
      * @return array<string, SubscriptionModule>
      */
@@ -500,23 +502,27 @@ final class CoreModuleEntitlementResolver
             return [];
         }
 
-        $raw = $trial->trialed_modules;
-        if ($raw === null) {
-            // Legacy rows created before product-specific trials.
-            $modules = [];
-            foreach (SubscriptionModule::cases() as $module) {
-                $modules[$module->value] = $module;
-            }
-
-            return $modules;
+        // Active trials prefer the live Lead selection.
+        if ($this->hasActiveTrial($company)) {
+            return $this->modulesFromActiveTrial($company);
         }
 
-        if ($raw === []) {
+        $raw = $trial->trialed_modules;
+        if ($raw === null || $raw === []) {
             return [];
         }
 
+        return $this->moduleMapFromCodes($raw);
+    }
+
+    /**
+     * @param  list<string>|array<int, mixed>  $codes
+     * @return array<string, SubscriptionModule>
+     */
+    private function moduleMapFromCodes(array $codes): array
+    {
         $modules = [];
-        foreach ($raw as $code) {
+        foreach ($codes as $code) {
             $module = SubscriptionModule::tryFrom(strtolower(trim((string) $code)));
             if ($module !== null) {
                 $modules[$module->value] = $module;
