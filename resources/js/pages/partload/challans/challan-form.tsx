@@ -430,6 +430,21 @@ export default function PartloadChallanForm({
         );
     };
 
+    const eligibleIds = eligibleBilties.map((row) => row.id);
+    const allEligibleSelected =
+        eligibleIds.length > 0 &&
+        eligibleIds.every((id) => selected.includes(id));
+    const someEligibleSelected =
+        eligibleIds.some((id) => selected.includes(id)) && !allEligibleSelected;
+
+    const selectAllEligible = () => {
+        setSelected(eligibleIds);
+    };
+
+    const clearEligibleSelection = () => {
+        setSelected([]);
+    };
+
     const title =
         mode === 'create'
             ? 'Create Challan'
@@ -904,10 +919,35 @@ export default function PartloadChallanForm({
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label required>
-                                        Eligible Bilties ({selectedRows.length}{' '}
-                                        selected)
-                                    </Label>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Label required>
+                                            Eligible Bilties (
+                                            {selectedRows.length} selected)
+                                        </Label>
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={
+                                                    eligibleIds.length === 0 ||
+                                                    allEligibleSelected
+                                                }
+                                                onClick={selectAllEligible}
+                                            >
+                                                Select All
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={selected.length === 0}
+                                                onClick={clearEligibleSelection}
+                                            >
+                                                Clear
+                                            </Button>
+                                        </div>
+                                    </div>
                                     {errors.lorry_receipt_ids ? (
                                         <p className="text-sm text-destructive">
                                             {errors.lorry_receipt_ids}
@@ -917,7 +957,34 @@ export default function PartloadChallanForm({
                                         <table className="w-full min-w-[720px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
-                                                    <th className="px-3 py-2" />
+                                                    <th className="px-3 py-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                allEligibleSelected
+                                                            }
+                                                            ref={(el) => {
+                                                                if (el) {
+                                                                    el.indeterminate =
+                                                                        someEligibleSelected;
+                                                                }
+                                                            }}
+                                                            onChange={() => {
+                                                                if (
+                                                                    allEligibleSelected
+                                                                ) {
+                                                                    clearEligibleSelection();
+                                                                } else {
+                                                                    selectAllEligible();
+                                                                }
+                                                            }}
+                                                            disabled={
+                                                                eligibleIds.length ===
+                                                                0
+                                                            }
+                                                            aria-label="Select all eligible bilties"
+                                                        />
+                                                    </th>
                                                     <th className="px-3 py-2 font-medium">
                                                         Bilty
                                                     </th>

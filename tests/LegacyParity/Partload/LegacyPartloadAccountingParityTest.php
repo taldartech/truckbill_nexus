@@ -1379,15 +1379,16 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
     expect(parAccPostedLink(PartloadMainChallan::class, $main->id, 'partload_main_challan_dispatched')?->accounting_voucher_id)
         ->toBe($voucher->id);
 
-    // 01101: Print view renders Dr/Cr label, net settlement amount, and settlement party name
+    // 01101: Print view omits To Account / Total Balance Amt (Cr/Dr) per PO Main Challan field removal
     parAccActAsBranch($ctx, $ctx['member']);
     $this->get(route('branch.partload.main-challans.print', $main))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('partload/main-challans/print')
-            ->where('mainChallan.to_account_party_name', $agent->name)
-            ->where('mainChallan.dr_cr_label', 'Dr')
-            ->where('mainChallan.net_settlement_amount', '1885.00'));
+            ->missing('mainChallan.to_account_party_name')
+            ->missing('mainChallan.dr_cr_label')
+            ->missing('mainChallan.net_settlement_amount')
+            ->where('mainChallan.total_amount', '1685.00'));
 
     // 01094: Negative total_amount leaves agent ledger in credit (-500.00)
     $zeroPayLr = parAccBilty($ctx, PartloadFreightPaymentTerm::Paid);

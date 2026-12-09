@@ -1440,7 +1440,7 @@ final class DocumentPrintDataProvider
         $main = PartloadMainChallan::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
-            ->with(['fromStation', 'toStation', 'vehicle', 'driver', 'toAccountParty', 'lines.challan.fromStation', 'lines.challan.toStation'])
+            ->with(['fromStation', 'toStation', 'vehicle', 'driver', 'lines.challan.fromStation', 'lines.challan.toStation'])
             ->find($subjectId);
 
         if ($main === null) {
@@ -1448,17 +1448,6 @@ final class DocumentPrintDataProvider
         }
 
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::MainChallan, $previewTemplateKey);
-
-        $netSettlement = DecimalMath::add($this->moneyStr($main->truck_freight), $this->moneyStr($main->labour_charge), 2);
-        $netSettlement = DecimalMath::add($netSettlement, $this->moneyStr($main->kat), 2);
-        $netSettlement = DecimalMath::add($netSettlement, $this->moneyStr($main->home_delivery_charge), 2);
-        $netSettlement = DecimalMath::add($netSettlement, $this->moneyStr($main->other_charge), 2);
-        $netSettlement = DecimalMath::add($netSettlement, $this->moneyStr($main->cash_paid), 2);
-        $netSettlement = DecimalMath::sub($netSettlement, $this->moneyStr($main->to_pay_amount), 2);
-        $netSettlement = DecimalMath::sub($netSettlement, $this->moneyStr($main->cash_received), 2);
-
-        $isCredit = DecimalMath::compare($netSettlement, '0.00', 2) >= 0;
-        $absNet = $isCredit ? $netSettlement : ltrim($netSettlement, '-');
 
         $rows = [];
         foreach ($main->lines as $idx => $line) {
@@ -1491,7 +1480,6 @@ final class DocumentPrintDataProvider
                     ['label' => 'To', 'value' => (string) ($main->toStation->name ?? '—')],
                     ['label' => 'Vehicle', 'value' => (string) ($main->vehicle->registration_number ?? '—')],
                     ['label' => 'Driver', 'value' => (string) ($main->driver->name ?? '—')],
-                    ['label' => 'To Account', 'value' => (string) ($main->toAccountParty->name ?? '—')],
                     ['label' => 'Total Pkgs / Wt', 'value' => DisplayNumberFormatter::quantity($main->total_packages).' / '.DisplayNumberFormatter::weightMt($main->total_weight_kg)],
                 ],
                 'tables' => [[
@@ -1511,9 +1499,9 @@ final class DocumentPrintDataProvider
                 'summary_rows' => $maySeeFreight ? [
                     ['label' => 'Truck Freight', 'value' => $this->inr($main->truck_freight), 'bold' => false],
                     ['label' => 'To-Pay Freight', 'value' => $this->inr($main->to_pay_amount), 'bold' => false],
-                    ['label' => 'Net Settlement'.($main->toAccountParty ? ($isCredit ? ' (Cr)' : ' (Dr)') : ''), 'value' => $this->inr($absNet), 'bold' => true],
+                    ['label' => 'Total Amount', 'value' => $this->inr($main->total_amount), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($absNet) : null,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format((string) $main->total_amount) : null,
                 'notes' => $this->cleanLines($main->remark),
                 'footer_left' => 'Branch Despatch Authority',
                 'footer_right' => 'For '.(string) $company->name,

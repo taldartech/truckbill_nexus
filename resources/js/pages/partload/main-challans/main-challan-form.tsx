@@ -64,7 +64,6 @@ export type MainChallanDetailForEdit = {
     to_station_id: string | null;
     vehicle_id: string | null;
     driver_party_id: string | null;
-    to_account_party_id: string | null;
     truck_freight: string | null;
     labour_charge: string | null;
     kat: string | null;
@@ -86,7 +85,6 @@ export type PartloadMainChallanFormProps = {
     stationOptions: StationOption[];
     vehicleOptions: VehicleSelectOption[];
     driverOptions: PartyOption[];
-    toAccountPartyOptions?: PartyOption[];
     permissions?: {
         can_create_masters?: boolean;
         can_quick_create_stations?: boolean;
@@ -119,7 +117,6 @@ const MAIN_CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'toStation', label: 'To Station' },
     { key: 'vehicle', label: 'Vehicle' },
     { key: 'driver', label: 'Driver' },
-    { key: 'toAccount', label: 'To Account (Settlement)' },
     { key: 'truckFreight', label: 'Truck Freight' },
     { key: 'labourCharge', label: 'Labour' },
     { key: 'kat', label: 'Kat' },
@@ -183,7 +180,6 @@ export default function PartloadMainChallanForm({
     stationOptions: initialStations,
     vehicleOptions,
     driverOptions,
-    toAccountPartyOptions = [],
     permissions,
     urls,
 }: PartloadMainChallanFormProps) {
@@ -203,9 +199,6 @@ export default function PartloadMainChallanForm({
     const [vehicleId, setVehicleId] = useState(mainChallan?.vehicle_id ?? '');
     const [driverPartyId, setDriverPartyId] = useState(
         mainChallan?.driver_party_id ?? '',
-    );
-    const [toAccountPartyId, setToAccountPartyId] = useState(
-        mainChallan?.to_account_party_id ?? '',
     );
 
     const [truckFreight, setTruckFreight] = useState(
@@ -304,9 +297,6 @@ export default function PartloadMainChallanForm({
         driverLabel ||
         (driverOptions.find((driver) => driver.id === driverPartyId)?.name ??
             '');
-    const toAccountName = () =>
-        toAccountPartyOptions.find((party) => party.id === toAccountPartyId)
-            ?.name ?? '';
 
     const comparableValues = (): Record<string, string> => ({
         date: formatDisplayDate(mainChallanDate),
@@ -314,7 +304,6 @@ export default function PartloadMainChallanForm({
         toStation: stationName(toStationId),
         vehicle: vehicleName(),
         driver: driverName(),
-        toAccount: toAccountName(),
         truckFreight: formatAmount(truckFreight || 0),
         labourCharge: formatAmount(labourCharge || 0),
         kat: formatAmount(kat || 0),
@@ -370,7 +359,7 @@ export default function PartloadMainChallanForm({
             cartageDalaliPf: numVal(cartageDalaliPf),
             gstAmount: numVal(gstAmount),
             netTotal: totalsPreview.netTotal,
-            settlementParty: toAccountName() || null,
+            settlementParty: null,
         },
         changes:
             mode === 'edit'
@@ -412,6 +401,21 @@ export default function PartloadMainChallanForm({
                 ? current.filter((value) => value !== id)
                 : [...current, id],
         );
+    };
+
+    const eligibleIds = eligibleChallans.map((row) => row.id);
+    const allEligibleSelected =
+        eligibleIds.length > 0 &&
+        eligibleIds.every((id) => selected.includes(id));
+    const someEligibleSelected =
+        eligibleIds.some((id) => selected.includes(id)) && !allEligibleSelected;
+
+    const selectAllEligible = () => {
+        setSelected(eligibleIds);
+    };
+
+    const clearEligibleSelection = () => {
+        setSelected([]);
     };
 
     const title =
@@ -581,29 +585,6 @@ export default function PartloadMainChallanForm({
                                                 {errors.to_station_id}
                                             </p>
                                         ) : null}
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="to_account_party_id">
-                                            To Account (Settlement)
-                                        </Label>
-                                        <select
-                                            id="to_account_party_id"
-                                            name="to_account_party_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={toAccountPartyId}
-                                            onChange={(e) =>
-                                                setToAccountPartyId(
-                                                    e.target.value,
-                                                )
-                                            }
-                                        >
-                                            <option value="">None</option>
-                                            {toAccountPartyOptions.map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.name}
-                                                </option>
-                                            ))}
-                                        </select>
                                     </div>
                                     <div className="space-y-1 lg:col-span-2">
                                         <SearchableVehicleSelect
@@ -899,10 +880,35 @@ export default function PartloadMainChallanForm({
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label required>
-                                        Eligible Challans ({selectedRows.length}{' '}
-                                        selected)
-                                    </Label>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Label required>
+                                            Eligible Challans (
+                                            {selectedRows.length} selected)
+                                        </Label>
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={
+                                                    eligibleIds.length === 0 ||
+                                                    allEligibleSelected
+                                                }
+                                                onClick={selectAllEligible}
+                                            >
+                                                Select All
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={selected.length === 0}
+                                                onClick={clearEligibleSelection}
+                                            >
+                                                Clear
+                                            </Button>
+                                        </div>
+                                    </div>
                                     {errors.partload_challan_ids ? (
                                         <p className="text-sm text-destructive">
                                             {errors.partload_challan_ids}
@@ -912,7 +918,34 @@ export default function PartloadMainChallanForm({
                                         <table className="w-full min-w-[720px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
-                                                    <th className="px-3 py-2" />
+                                                    <th className="px-3 py-2">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                allEligibleSelected
+                                                            }
+                                                            ref={(el) => {
+                                                                if (el) {
+                                                                    el.indeterminate =
+                                                                        someEligibleSelected;
+                                                                }
+                                                            }}
+                                                            onChange={() => {
+                                                                if (
+                                                                    allEligibleSelected
+                                                                ) {
+                                                                    clearEligibleSelection();
+                                                                } else {
+                                                                    selectAllEligible();
+                                                                }
+                                                            }}
+                                                            disabled={
+                                                                eligibleIds.length ===
+                                                                0
+                                                            }
+                                                            aria-label="Select all eligible challans"
+                                                        />
+                                                    </th>
                                                     <th className="px-3 py-2 font-medium">
                                                         Challan
                                                     </th>

@@ -27,7 +27,6 @@ type Props = {
         to_station_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
-        to_account_party_name: string | null;
         truck_freight: string | null;
         labour_charge: string | null;
         kat: string | null;
@@ -293,7 +292,7 @@ export default function PartloadMainChallanShow({
                         cartageDalaliPf: amount(mainChallan.cartage_dalali_pf),
                         gstAmount: amount(mainChallan.gst_amount),
                         netTotal: amount(mainChallan.total_amount),
-                        settlementParty: mainChallan.to_account_party_name,
+                        settlementParty: null,
                     }}
                     onConfirm={() =>
                         router.post(urls.dispatch!, {}, visitOptions)

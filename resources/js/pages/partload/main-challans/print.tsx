@@ -64,9 +64,6 @@ type Props = {
         total_packages: string;
         total_weight_kg: string;
         total_amount: string | null;
-        to_account_party_name?: string | null;
-        dr_cr_label?: string | null;
-        net_settlement_amount?: string | null;
         remark: string | null;
         lines: ChildLine[];
     };
@@ -222,13 +219,6 @@ export default function PartloadMainChallanPrint({
                     <p>
                         Total Amount: {formatAmount(mainChallan.total_amount)}
                     </p>
-                    {mainChallan.to_account_party_name ? (
-                        <p>
-                            To Account ({mainChallan.to_account_party_name}):{' '}
-                            {formatAmount(mainChallan.net_settlement_amount)}{' '}
-                            {mainChallan.dr_cr_label}
-                        </p>
-                    ) : null}
                 </div>
 
                 {mainChallan.remark ? (
