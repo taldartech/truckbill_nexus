@@ -1,9 +1,10 @@
 # Partload Legacy Screen Mapping
 
 **Baseline HEAD (start of assignment):** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
+**Final UI correction baseline:** `416df4e77628c3ebaadc0cf2f8de1398159ddb0d`  
 **Legacy reference (read-only):** `/Users/ttc/Sites/truckbill/_legacy_refs/truckbill_partload`  
 **Date:** 9 December 2026  
-**Status:** Living register — updated as corrections land
+**Status:** Living register — Add Bilty party/goods/Quick Add visual defects corrected; print PDF parity still open
 
 ## Mapping legend
 

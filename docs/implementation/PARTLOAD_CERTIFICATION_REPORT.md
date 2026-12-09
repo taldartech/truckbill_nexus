@@ -1,62 +1,67 @@
 # Partload Certification Report
 
-**Assignment start HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
-**Status:** LOCALLY CERTIFIED WITH DOCUMENTED GAPS — core workflow + PTL browser + Feature Pest + `ci:preflight` exit 0; LegacyParity HTTP auth matrix and full print side-by-side remain open  
+**Assignment start HEAD (final UI correction):** `416df4e77628c3ebaadc0cf2f8de1398159ddb0d`  
+**Status:** LOCALLY CERTIFIED FOR FINAL UI CORRECTION — visual layout, Quick Add, workflow PTL, Feature + LegacyParity Pest, preflight exit 0  
 **Phase 11:** Not started  
 **No push performed**
 
 ## Snapshot
 
-| Metric                                     | Value                                                                                     |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Legacy operational Vue screens inventoried | 30                                                                                        |
-| Legacy print templates                     | 6                                                                                         |
-| Nexus Partload React pages                 | 32                                                                                        |
-| Nexus Partload routes                      | 55                                                                                        |
-| UI defects registered                      | 12 (several In progress / Verified — see UI correction register)                          |
-| PTL Playwright                             | **3/3 passed** (`ptl-certification.spec.ts`: PTL-01…09, PTL-15, Select All)               |
-| PostgreSQL Feature Partload                | **15/15** (8-worker) + later invoice suite under verification                             |
-| MySQL Feature Partload `:3307`             | **17/18** (1 SubscriptionAddon baseline miss — investigate)                               |
-| LegacyParity Partload HTTP                 | Many 302→login under parallel/`parAccActAsBranch` — **not certified**                     |
-| Concurrency group                          | Pending dedicated run                                                                     |
-| `composer ci:preflight`                    | **exit 0** (`NEXUS_TEST_DB_PORT=5433`)                                                    |
-| Final HEAD                                 | `67e7331f114f53d908e1d764323bd8b2de686205` (tip at docs pin; verify `git rev-parse HEAD`) |
-| Working tree                               | clean                                                                                     |
-| Remote CI                                  | Not claimed                                                                               |
+| Metric                                              | Value                                                                                           |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| PO visual defects (Add Bilty)                       | Reproduced and corrected (badges/Add overlap, Quick Add height, goods columns, Rate Type width) |
+| Shared components                                   | `SearchableCombobox`, `QuickAddControl`, `LrfPartyCard`/`LrfPartyMetaGrid`, `Input` spinners    |
+| Partload screens touched                            | Bilty create/edit + indexes, Challan/Main Challan forms, Inward/Loading, Delivery, Reports      |
+| Layout Playwright (`ptl-ui-layout.spec.ts`)         | **4/4 passed** (viewport bbox, party/goods evidence, Quick Add→save, edit form)                 |
+| PTL Playwright (`ptl-certification.spec.ts`)        | **3/3 passed** (workflow, responsive, Select All)                                               |
+| PostgreSQL Feature Partload (8 workers)             | **19/19**                                                                                       |
+| LegacyParity Partload (8 workers)                   | **96/96** (HTTP auth session claim fixed)                                                       |
+| MySQL Feature Partload `:3307`                      | **19/19**                                                                                       |
+| `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`) | **exit 0**                                                                                      |
+| Evidence                                            | `storage/app/e2e/partload-ui-final/`                                                            |
+| Final HEAD                                          | See `git rev-parse HEAD` after docs commit (do not invent)                                      |
+| Working tree                                        | Clean after final docs commit                                                                   |
+| Remote CI                                           | Not claimed                                                                                     |
 
-## Logical commits completed (local)
+## Product Owner defects → root cause → fix
 
-1. `b9931b74` — `docs(partload): map complete legacy screens and operational workflow`
-2. `afc19beb` — `refactor(partload): reconstruct navigation and bilty workspace`
-3. `14546ce0` — `fix(partload): complete challan and main challan workflows`
-4. `4ba21670` — `fix(partload): reconcile loading dispatch and inward operations` (includes delivery register + Pest bootstrap config-cache guard)
-5. `eb549885` — `test(e2e): implement partload browser certification suite` (+ GitHub Actions `playwright-partload`)
+| Defect                           | Root cause                           | Fix                                                           |
+| -------------------------------- | ------------------------------------ | ------------------------------------------------------------- |
+| Add behind labels/badges         | Absolute party badge + label-row Add | Remove redundant badges; Add beside control                   |
+| Buttons vertically misaligned    | `size="sm"` / link Add vs h-9 inputs | Shared `QuickAddControl` + combobox h-9 outline Add           |
+| Goods/Packing excessively narrow | Equal table columns / min-width only | Explicit colgroup; wider Goods/Packing/Rate Type              |
+| Inconsistent input heights       | Mixed sm/default controls            | h-9 baseline across booking, parties, goods, charges, filters |
+| Rate Type truncated              | Narrow column + short “Fixed” label  | Wider column; label **Fixed Amount** (semantics unchanged)    |
 
-Pending local commits: invoice/payment entitlement polish, accounting parity 01099 update, certification docs finalize.
+## Certification gaps (prior open items)
 
-## Verified vs unverified
+| Gap                                     | Result this pass                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------- |
+| Confirmation completeness               | Verified — PTL + Quick Add save capture confirmation dialog               |
+| Print format parity (side-by-side PDFs) | Still open — templates present; populated PDF evidence pending            |
+| Missing Partload report types           | Partial — seven-day default fixed; party/vendor/agent ledgers not added   |
+| Seven-day default report filters        | Verified — controller + report service                                    |
+| No-Freight full surface                 | Open — prior invoice redaction retained; full audit pending               |
+| Subscription add-on browser (PTL-12)    | Open — not re-run in this visual pass                                     |
+| Accounting enabled/disabled matrix      | Partial — LegacyParity accounting HTTP green; dedicated UI matrix pending |
+| LegacyParity HTTP auth failures         | **Resolved** — `partloadActAsBranch` / ops helper session claim           |
+| Remaining MySQL failure                 | Feature Partload MySQL **19/19** this pass                                |
+| Dedicated concurrency verification      | Open — not executed as a separate concurrency group this pass             |
 
-| Claim                                                                        | State                                              |
-| ---------------------------------------------------------------------------- | -------------------------------------------------- |
-| Legacy/Nexus screen mapping exists                                           | **Verified**                                       |
-| Main Challan To Account / Cr-Dr UI removed                                   | **Verified** (code + Pest 01093/01101)             |
-| Challan/Main Challan Select All                                              | **Verified** (UI + Playwright)                     |
-| Bilty → Challan → Dispatch → Inward → DR → Invoice → Payment browser journey | **Verified** (PTL-01…09 Playwright)                |
-| Responsive bilty register/create                                             | **Verified** (PTL-15)                              |
-| Pest bootstrap no longer targets live `nexus` via config cache               | **Verified**                                       |
-| Full LegacyParity Partload HTTP show/print matrix                            | **Unverified** (302 login pattern)                 |
-| Print side-by-side PDFs                                                      | **Unverified**                                     |
-| Subscription add-on purchase browser (PTL-12)                                | **Unverified**                                     |
-| No-Freight full surface audit (PTL-13)                                       | **Partial** (invoice create redaction tests added) |
-| Accounting enabled/disabled full matrix (PTL-14)                             | **Partial** (service-layer accounting parity)      |
-| Complete preflight exit 0                                                    | **Unverified**                                     |
-| Remote CI                                                                    | **Unverified**                                     |
+## Logical commits (final UI correction)
+
+1. `fbb6bb4d` — `fix(ui): correct shared selector and quick-add alignment`
+2. `df231489` — `fix(partload): reconstruct bilty party and goods layouts`
+3. `4bb5f516` — `fix(partload): complete remaining responsive ui corrections`
+4. (pending) `test(e2e): certify partload visual layout and quick-add workflows`
+5. (pending) `docs(certification): record final partload ui acceptance`
 
 ## Safety note
 
-`bootstrap/cache/config.php` from `php artisan config:cache` previously caused Pest `RefreshDatabase` to DROP the live local `nexus` schema. `tests/bootstrap.php` now unlinks that cache file before boot. Always prefer `NEXUS_TEST_DB_PORT=5433` for Pest.
+`tests/bootstrap.php` unlinks cached `config.php` so Pest does not target live `nexus`. Prefer `NEXUS_TEST_DB_PORT=5433`. Playwright global setup removes stale `public/hot` so Chromium uses built assets when Vite is not running.
 
 ## Evidence
 
-- Playwright: `storage/playwright-results/` and test `outputPath('partload-certification')`
-- Mapping docs: `docs/implementation/PARTLOAD_*.md`
+- Layout / Quick Add: `storage/app/e2e/partload-ui-final/`
+- Prior workflow: `storage/app/e2e/partload-certification/`
+- Registers: `PARTLOAD_UI_CORRECTION_REGISTER.md`, `PARTLOAD_LEGACY_SCREEN_MAPPING.md`, `PARTLOAD_PRINT_FORMAT_MAPPING.md`

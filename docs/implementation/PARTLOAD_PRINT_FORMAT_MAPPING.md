@@ -1,6 +1,7 @@
 # Partload Print Format Mapping
 
-**Baseline HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`
+**Baseline HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
+**Final UI correction note (Dec 2026):** Print routes/templates unchanged by the visual layout pass. Side-by-side populated PDF parity remains **Open** (see `PARTLOAD_CERTIFICATION_REPORT.md`).
 
 | Legacy Blade                                               | Nexus route / page                                             | Configurable template       | Status                             | Evidence              |
 | ---------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- | ---------------------------------- | --------------------- |
