@@ -1482,7 +1482,9 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
     app(PartloadChallanService::class)->cancel($releasedDispatched->fresh(), $ctx['member'], 'Wrong truck');
     expect(AccountingVoucher::query()->findOrFail($chVoucherId)->status)->toBe(AccountingVoucherStatus::Reversed);
 
-    // 01099: Challan already carrying its own settlement party cannot also be settled via Main Challan
+    // 01099: Main Challan HTTP path no longer accepts To Account (PO field removal); service-layer
+    // settlement remains available for accounting. A Challan with its own settlement party can still
+    // be consolidated onto a Main Challan that does not set to_account_party_id.
     $settledChallan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'challan_date' => parAccToday(),
         'from_station_id' => $ctx['fromStation']->id,
@@ -1493,14 +1495,15 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
         'to_account_party_id' => $agent->id,
     ]);
 
-    parAccActAsBranch($ctx, $ctx['member']);
-    $this->post(route('branch.partload.main-challans.store'), [
+    $mainWithoutSettlement = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'main_challan_date' => parAccToday(),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'partload_challan_ids' => [$settledChallan->id],
-        'to_account_party_id' => $agent->id,
-    ])->assertSessionHasErrors('to_account_party_id');
+    ]);
+
+    expect($mainWithoutSettlement->to_account_party_id)->toBeNull()
+        ->and($settledChallan->fresh()->to_account_party_id)->toBe($agent->id);
 });

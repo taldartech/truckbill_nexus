@@ -511,7 +511,7 @@ final class CompanyCapabilityResolver
             'partload_main_challans' => $capRead(CompanyCapabilities::PARTLOAD_MAIN_CHALLANS) && $perm(PermissionCodes::PARTLOAD_CHALLAN_VIEW),
             'partload_invoices' => $canPartload
                 && $capRead(CompanyCapabilities::PARTLOAD_INVOICES)
-                && ($perm(PermissionCodes::INVOICE_VIEW) || $perm(PermissionCodes::PARTLOAD_DR_VIEW)),
+                && $perm(PermissionCodes::INVOICE_VIEW),
             'accounting' => $capRead(CompanyCapabilities::ACCOUNTING)
                 && $perm(PermissionCodes::BRANCH_ACCOUNTING_VIEW)
                 && $perm(PermissionCodes::PLATFORM_VIEW_FREIGHT),

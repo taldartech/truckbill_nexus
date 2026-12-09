@@ -250,7 +250,9 @@ final class PartloadInvoiceService
                     ->exists();
 
                 if ($alreadyInvoiced) {
-                    throw new PartloadConflictException('One or more selected Bilties are already invoiced.');
+                    throw new PartloadConflictException(
+                        'One or more selected Partload Bilties are already on an active Partload invoice.',
+                    );
                 }
 
                 $customerId = null;
