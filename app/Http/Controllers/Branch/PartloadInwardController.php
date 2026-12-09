@@ -215,14 +215,14 @@ class PartloadInwardController extends Controller
                     'consignee_name' => $line->lorryReceipt?->consignee?->name,
                     'goods_type_name' => $line->lorryReceipt?->goodsRows->first()?->goodsType->name
                         ?? $line->lorryReceipt?->goodsRows->first()?->goods_description,
-                    'dispatched_packages' => (string) bcadd(
-                        (string) $line->packages,
-                        (string) ($line->shortage_packages ?? '0'),
+                    'dispatched_packages' => bcadd(
+                        $this->decimalString($line->packages, 3),
+                        $this->decimalString($line->shortage_packages ?? 0, 3),
                         3,
                     ),
-                    'dispatched_weight_kg' => (string) bcadd(
-                        (string) $line->weight_kg,
-                        (string) ($line->shortage_weight_kg ?? '0'),
+                    'dispatched_weight_kg' => bcadd(
+                        $this->decimalString($line->weight_kg, 3),
+                        $this->decimalString($line->shortage_weight_kg ?? 0, 3),
                         3,
                     ),
                     'packages' => (string) $line->packages,
@@ -249,6 +249,18 @@ class PartloadInwardController extends Controller
                     : null,
             ],
         ]);
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function decimalString(mixed $value, int $scale = 3): string
+    {
+        if (! is_numeric($value)) {
+            return number_format(0, $scale, '.', '');
+        }
+
+        return number_format((float) $value, $scale, '.', '');
     }
 
     private function assertPermission(User $actor, Company $company, Branch $branch, string $code): void

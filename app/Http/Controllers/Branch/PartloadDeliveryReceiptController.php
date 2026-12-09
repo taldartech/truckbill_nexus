@@ -429,7 +429,9 @@ class PartloadDeliveryReceiptController extends Controller
             'dr_date' => $dr->dr_date?->toDateString(),
             'lr_number' => $lr?->lr_number,
             'consignee_name' => $dr->consignee?->name,
-            'destination_name' => $lr?->toStation?->name ?? $lr?->to_text,
+            'destination_name' => $lr !== null
+                ? ($lr->toStation->name ?? $lr->to_text)
+                : null,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
             'freight_payment_term_label' => $lr?->freight_payment_term?->label(),
@@ -464,9 +466,16 @@ class PartloadDeliveryReceiptController extends Controller
         }
 
         $lr = $dr->lorryReceipt;
+        if ($lr === null) {
+            return [
+                'packages' => '0',
+                'weight_kg' => '0.000',
+            ];
+        }
+
         $packages = 0;
         $weightKg = '0.000';
-        foreach ($lr?->goodsRows ?? [] as $row) {
+        foreach ($lr->goodsRows as $row) {
             $packages += (int) ($row->package_count ?? 0);
             $weight = trim((string) ($row->charged_weight ?? '0'));
             if ($weight !== '' && is_numeric($weight)) {
