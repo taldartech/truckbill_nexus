@@ -167,7 +167,7 @@ Each module acceptance requires field validation, state transitions, permission 
 Product-level subscription behaviour is summarized here. **Detailed commercial rules, catalogues, proration, discounts, quotas, credits, Razorpay webhook behaviour and invoice-number approval** are specified in **Rules §15** and must not be reinvented in the UI or application code.
 
 - One company billing account and one common renewal date; no base/workspace fee.
-- First-company trial per Owner: 15 days; subsequent companies: no trial. Trial Core Modules follow the CRM Lead Interested Products captured on the onboarding invitation snapshot; paid purchase exclusively determines post-conversion access.
+- First-company trial per Owner: 15 days; subsequent companies: no trial. Trial Core Modules follow the CRM Lead Interested Products dynamically throughout the active trial (invitation product snapshot is historical); Internal Team add/remove of Lead products updates trial access immediately without restarting or extending the trial; paid purchase exclusively determines post-conversion access.
 - Paid grace configurable (default 10 days), view-only; then restriction; Owner Panel remains.
 - Company-bound, non-transferable contract; ownership transfer does not change the contract; new Owner receives billing access.
 - **Initial manual Razorpay renewals** are delivered in **Phase 3** per `Phases.md` (DEC-001). No mandate/auto-deduction for that delivery. Do not describe this as “Phase 1 billing.”
