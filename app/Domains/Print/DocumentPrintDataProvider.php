@@ -31,14 +31,10 @@ use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoice;
-use App\Models\PartloadInvoicePayment;
 use App\Models\PartloadMainChallan;
 use App\Models\SubscriptionInvoice;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
-use App\Models\TripInvoice;
-use App\Models\TripInvoicePayment;
 use App\Models\User;
 use App\Support\Files\PrivateFileService;
 use App\Support\Files\StoredFile;
@@ -71,12 +67,9 @@ final class DocumentPrintDataProvider
             'lorry_hire' => PrintDocumentType::LorryHire,
             'transporter_voucher' => PrintDocumentType::VoucherPayment,
             'broker_delivery', 'memo', 'memo_pod' => PrintDocumentType::MemoPod,
-            'broker_invoice', 'partload_invoice' => PrintDocumentType::CustomerInvoice,
-            'trip_invoice' => PrintDocumentType::TripInvoice,
+            'broker_invoice' => PrintDocumentType::CustomerInvoice,
             'payment_receipt',
-            'broker_invoice_payment',
-            'trip_invoice_payment',
-            'partload_invoice_payment' => PrintDocumentType::PaymentReceipt,
+            'broker_invoice_payment' => PrintDocumentType::PaymentReceipt,
             'driver_settlement', 'trip' => PrintDocumentType::DriverSettlement,
             'partload_challan' => PrintDocumentType::Challan,
             'partload_main_challan' => PrintDocumentType::MainChallan,
@@ -126,12 +119,8 @@ final class DocumentPrintDataProvider
             'transporter_voucher' => $this->buildTransporterVoucher($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'broker_delivery', 'memo', 'memo_pod' => $this->buildMemoPod($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'broker_invoice' => $this->buildBrokerInvoice($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
-            'partload_invoice' => $this->buildPartloadInvoice($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
-            'trip_invoice' => $this->buildTripInvoice($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'payment_receipt',
-            'broker_invoice_payment',
-            'trip_invoice_payment',
-            'partload_invoice_payment' => $this->buildPaymentReceipt($company, $branch, $subjectType, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
+            'broker_invoice_payment' => $this->buildPaymentReceipt($company, $branch, $subjectType, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'driver_settlement', 'trip' => $this->buildDriverSettlement($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'partload_challan' => $this->buildPartloadChallan($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'partload_main_challan' => $this->buildPartloadMainChallan($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
@@ -836,237 +825,6 @@ final class DocumentPrintDataProvider
     /**
      * @return array<string, mixed>
      */
-    private function buildPartloadInvoice(
-        Company $company,
-        Branch $branch,
-        string $subjectId,
-        ?User $actor,
-        bool $maySeeFreight,
-        ?string $previewTemplateKey,
-    ): array {
-        $this->assertCapabilityRead($company, CompanyCapabilities::PARTLOAD_INVOICES);
-        $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
-
-        $invoice = PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->with(['lines.lorryReceipt.fromStation', 'lines.lorryReceipt.toStation', 'billingCustomer'])
-            ->find($subjectId);
-
-        if ($invoice === null) {
-            throw new DocumentPrintException('subject_not_found', 'Partload Invoice not found in this company and branch.');
-        }
-
-        $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::CustomerInvoice, $previewTemplateKey);
-        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
-        $banner = $this->taxInvoicePresentation->printBanner(
-            $company,
-            $branch,
-            isPreview: false,
-            documentStatus: $invoice->status,
-            gstRateSnapshot: $snapshot !== [] ? $snapshot : null,
-        );
-
-        $rows = [];
-        foreach ($invoice->lines as $idx => $line) {
-            $lr = $line->lorryReceipt;
-            $route = $lr !== null
-                ? ($lr->fromStation->name ?? $lr->from_text ?? '').' → '.($lr->toStation->name ?? $lr->to_text ?? '')
-                : '';
-            $rows[] = [
-                (string) ($idx + 1),
-                (string) ($lr->lr_number ?? '—'),
-                $lr?->lr_date?->format('d-m-Y') ?? '—',
-                trim((string) ($line->description ?? $route)),
-                $maySeeFreight ? $this->inr($line->line_total) : 'Restricted',
-            ];
-        }
-
-        $summaryRows = $this->taxInvoiceSummaryRows($maySeeFreight, $invoice->taxable_total, $invoice->gst_amount, $snapshot, $invoice->invoice_total, $invoice->amount_received, $invoice->balance_due);
-        $snapshotSupplierGstin = filled($snapshot['supplier_gstin'] ?? null) ? (string) $snapshot['supplier_gstin'] : null;
-        $snapshotSupplierName = filled($snapshot['supplier_name'] ?? null) ? (string) $snapshot['supplier_name'] : null;
-        $snapshotSupplierPan = filled($snapshot['supplier_pan'] ?? null) ? (string) $snapshot['supplier_pan'] : null;
-        $snapshotSupplierAddress = filled($snapshot['supplier_address'] ?? null) ? (string) $snapshot['supplier_address'] : null;
-
-        return $this->assembleDocumentShell(
-            company: $company,
-            branch: $branch,
-            template: $template,
-            title: 'PARTLOAD TAX INVOICE',
-            documentNumber: (string) $invoice->invoice_number,
-            documentDate: $invoice->invoice_date->format('d-m-Y'),
-            statusBadge: strtoupper((string) $invoice->payment_status),
-            watermark: $invoice->status === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
-            gstinOverride: $snapshotSupplierGstin,
-            pages: [[
-                'header_banner' => $banner,
-                'meta_pairs' => [
-                    ['label' => 'SAC Code', 'value' => (string) ($snapshot['sac_code'] ?? '996511')],
-                    ['label' => 'Payment Status', 'value' => strtoupper((string) $invoice->payment_status)],
-                    ['label' => 'Invoice Status', 'value' => strtoupper((string) $invoice->status)],
-                ],
-                'party_boxes' => [[
-                    'heading' => 'Billed To (Customer)',
-                    'lines' => [
-                        (string) ($invoice->billingCustomer->name ?? '—'),
-                        (string) ($invoice->billingCustomer->address ?? ''),
-                        $invoice->billingCustomer?->gstin ? 'GSTIN: '.$invoice->billingCustomer->gstin : '',
-                    ],
-                ]],
-                'tables' => [[
-                    'heading' => 'Partload Freight Line Items',
-                    'columns' => [
-                        ['label' => '#', 'width' => 6, 'align' => 'left'],
-                        ['label' => 'LR No', 'width' => 18, 'align' => 'left'],
-                        ['label' => 'LR Date', 'width' => 14, 'align' => 'left'],
-                        ['label' => 'Description / Route', 'width' => 42, 'align' => 'left'],
-                        ['label' => 'Amount', 'width' => 20, 'align' => 'right'],
-                    ],
-                    'rows' => $rows,
-                ]],
-                'summary_rows' => $summaryRows,
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
-                'bank_details' => $this->defaultCompanyBankLines($company),
-                'notes' => [],
-                'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
-                'footer_right' => 'For '.($snapshotSupplierName ?? (string) $company->name),
-            ]],
-            companyNameOverride: $snapshotSupplierName,
-            companyPanOverride: $snapshotSupplierPan,
-            companyAddressOverride: $snapshotSupplierAddress,
-        );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function buildTripInvoice(
-        Company $company,
-        Branch $branch,
-        string $subjectId,
-        ?User $actor,
-        bool $maySeeFreight,
-        ?string $previewTemplateKey,
-    ): array {
-        $this->assertCapabilityRead($company, CompanyCapabilities::OWNFLEET_INVOICES);
-        $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
-
-        $invoice = TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->with(['lines.lorryReceipt.fromStation', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'charges', 'billingCustomer'])
-            ->find($subjectId);
-
-        if ($invoice === null) {
-            throw new DocumentPrintException('subject_not_found', 'OwnFleet Trip Invoice not found in this company and branch.');
-        }
-
-        $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::TripInvoice, $previewTemplateKey);
-        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
-        $banner = $this->taxInvoicePresentation->printBanner(
-            $company,
-            $branch,
-            isPreview: false,
-            documentStatus: $invoice->status->value,
-            gstRateSnapshot: $snapshot !== [] ? $snapshot : null,
-            workflowState: $invoice->workflow_state,
-        );
-
-        $rows = [];
-        foreach ($invoice->lines as $idx => $line) {
-            $lr = $line->lorryReceipt;
-            $route = $lr !== null
-                ? ($lr->fromStation->name ?? $lr->from_text ?? '').' → '.($lr->toStation->name ?? $lr->to_text ?? '')
-                : '—';
-            $rows[] = [
-                (string) ($idx + 1),
-                (string) ($line->lr_number ?: ($lr->lr_number ?? '—')),
-                $route,
-                (string) ($lr->vehicle->registration_number ?? '—'),
-                $maySeeFreight ? $this->inr($line->base_freight) : 'Restricted',
-            ];
-        }
-        foreach ($invoice->charges as $charge) {
-            $rows[] = [
-                'C',
-                'Charge',
-                (string) ($charge->description ?: $charge->charge_type->value),
-                '—',
-                $maySeeFreight ? $this->inr($charge->amount) : 'Restricted',
-            ];
-        }
-
-        $custSnap = $invoice->billing_customer_snapshot;
-        $custName = (string) ($custSnap['name'] ?? $invoice->billingCustomer->name ?? '—');
-        $custAddr = (string) ($custSnap['address'] ?? $invoice->billingCustomer->address ?? '');
-        $custGstin = (string) ($custSnap['gstin'] ?? $invoice->billingCustomer->gstin ?? '');
-
-        $summaryRows = $this->taxInvoiceSummaryRows(
-            $maySeeFreight,
-            $invoice->taxable_total,
-            $invoice->gst_amount,
-            $snapshot,
-            $invoice->invoice_total,
-            $invoice->amount_received_total,
-            $invoice->balance_due,
-        );
-        $snapshotSupplierGstin = filled($snapshot['supplier_gstin'] ?? null) ? (string) $snapshot['supplier_gstin'] : null;
-        $snapshotSupplierName = filled($snapshot['supplier_name'] ?? null) ? (string) $snapshot['supplier_name'] : null;
-        $snapshotSupplierPan = filled($snapshot['supplier_pan'] ?? null) ? (string) $snapshot['supplier_pan'] : null;
-        $snapshotSupplierAddress = filled($snapshot['supplier_address'] ?? null) ? (string) $snapshot['supplier_address'] : null;
-
-        return $this->assembleDocumentShell(
-            company: $company,
-            branch: $branch,
-            template: $template,
-            title: 'OWNFLEET TRIP TAX INVOICE',
-            documentNumber: (string) $invoice->invoice_number,
-            documentDate: $invoice->invoice_date->format('d-m-Y'),
-            statusBadge: strtoupper((string) $invoice->payment_status->value),
-            watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
-            gstinOverride: $snapshotSupplierGstin,
-            pages: [[
-                'header_banner' => $banner,
-                'meta_pairs' => [
-                    ['label' => 'Invoice Type', 'value' => strtoupper((string) $invoice->invoice_type->value)],
-                    ['label' => 'SAC Code', 'value' => (string) ($snapshot['sac_code'] ?? '996511')],
-                    ['label' => 'Status', 'value' => strtoupper((string) $invoice->status->value)],
-                ],
-                'party_boxes' => [[
-                    'heading' => 'Billed To (Customer)',
-                    'lines' => [
-                        $custName,
-                        $custAddr,
-                        $custGstin !== '' ? 'GSTIN: '.$custGstin : '',
-                    ],
-                ]],
-                'tables' => [[
-                    'heading' => 'Trip Consignment & Charge Lines',
-                    'columns' => [
-                        ['label' => '#', 'width' => 6, 'align' => 'left'],
-                        ['label' => 'LR No', 'width' => 18, 'align' => 'left'],
-                        ['label' => 'Route / Charge', 'width' => 40, 'align' => 'left'],
-                        ['label' => 'Vehicle', 'width' => 16, 'align' => 'left'],
-                        ['label' => 'Amount', 'width' => 20, 'align' => 'right'],
-                    ],
-                    'rows' => $rows,
-                ]],
-                'summary_rows' => $summaryRows,
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
-                'bank_details' => $this->defaultCompanyBankLines($company),
-                'notes' => [],
-                'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
-                'footer_right' => 'For '.($snapshotSupplierName ?? (string) $company->name),
-            ]],
-            companyNameOverride: $snapshotSupplierName,
-            companyPanOverride: $snapshotSupplierPan,
-            companyAddressOverride: $snapshotSupplierAddress,
-        );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
     private function buildPaymentReceipt(
         Company $company,
         Branch $branch,
@@ -1077,8 +835,6 @@ final class DocumentPrintDataProvider
         ?string $previewTemplateKey,
     ): array {
         $brokerPayment = null;
-        $partloadPayment = null;
-        $tripPayment = null;
 
         if ($subjectType === 'broker_invoice_payment' || $subjectType === 'payment_receipt') {
             $brokerPayment = BrokerInvoicePayment::query()
@@ -1087,88 +843,44 @@ final class DocumentPrintDataProvider
                 ->whereHas('brokerInvoice', fn ($q) => $q->where('branch_id', $branch->id))
                 ->find($subjectId);
         }
-        if ($brokerPayment === null && ($subjectType === 'partload_invoice_payment' || $subjectType === 'payment_receipt')) {
-            $partloadPayment = PartloadInvoicePayment::query()
-                ->where('company_id', $company->id)
-                ->with('invoice.billingCustomer')
-                ->whereHas('invoice', fn ($q) => $q->where('branch_id', $branch->id))
-                ->find($subjectId);
-        }
-        if ($brokerPayment === null && $partloadPayment === null && ($subjectType === 'trip_invoice_payment' || $subjectType === 'payment_receipt')) {
-            $tripPayment = TripInvoicePayment::query()
-                ->where('company_id', $company->id)
-                ->with(['invoice.billingCustomer', 'paymentMode'])
-                ->whereHas('invoice', fn ($q) => $q->where('branch_id', $branch->id))
-                ->find($subjectId);
-        }
 
-        if ($brokerPayment === null && $partloadPayment === null && $tripPayment === null) {
+        if ($brokerPayment === null) {
             throw new DocumentPrintException('subject_not_found', 'Payment Receipt not found in this company and branch.');
         }
 
-        if ($brokerPayment !== null) {
-            $inv = $brokerPayment->brokerInvoice;
-            $inv?->loadMissing(['lines.lorryReceipt']);
-            $isOwnFleet = $inv !== null && $inv->lines->contains(
-                static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
-            );
-            if ($isOwnFleet) {
-                $this->assertCapabilityRead($company, CompanyCapabilities::OWNFLEET_INVOICES);
-                $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
-                $sourceLabel = 'Own Fleet';
-            } else {
-                $this->assertCapabilityRead($company, CompanyCapabilities::BROKER_INVOICES);
-                $this->assertActorPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
-                $sourceLabel = 'Broker';
-            }
-            $receiptNo = (string) ($brokerPayment->receipt_number ?: 'BRK-REC-'.strtoupper(substr($brokerPayment->id, 0, 8)));
-            $dateStr = $brokerPayment->payment_date?->format('d-m-Y') ?? '';
-            $mode = (string) ($brokerPayment->payment_mode ?? '—');
-            $ref = (string) ($brokerPayment->reference_number ?? '—');
-            $received = $this->moneyStr($brokerPayment->amount_received);
-            $tds = $this->moneyStr($brokerPayment->tds_amount);
-            $deduction = $this->moneyStr($brokerPayment->deduction_amount);
-            $settled = DecimalMath::add($received, DecimalMath::add($tds, $deduction, 2), 2);
-            $invoiceNo = (string) ($inv->invoice_number ?? '—');
-            $customerName = (string) ($inv->billingCustomer->name ?? '—');
-            $balanceDue = $this->moneyStr($inv->balance_due ?? '0.00');
-            $remark = $brokerPayment->remark;
-        } elseif ($partloadPayment !== null) {
-            $this->assertCapabilityRead($company, CompanyCapabilities::PARTLOAD_INVOICES);
-            $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
-            $inv = $partloadPayment->invoice;
-            $receiptNo = 'PL-REC-'.strtoupper(substr($partloadPayment->id, 0, 8));
-            $dateStr = $partloadPayment->payment_date->format('d-m-Y');
-            $mode = (string) ($partloadPayment->payment_mode ?? '—');
-            $ref = (string) ($partloadPayment->reference ?? '—');
-            $received = $this->moneyStr($partloadPayment->amount_received);
-            $tds = $this->moneyStr($partloadPayment->tds_amount);
-            $deduction = $this->moneyStr($partloadPayment->deduction_amount);
-            $settled = DecimalMath::add($received, DecimalMath::add($tds, $deduction, 2), 2);
-            $sourceLabel = 'Partload';
-            $invoiceNo = (string) ($inv->invoice_number ?? '—');
-            $customerName = (string) ($inv->billingCustomer->name ?? '—');
-            $balanceDue = $this->moneyStr($inv->balance_due ?? '0.00');
-            $remark = $partloadPayment->remark;
-        } else {
-            assert($tripPayment !== null);
+        $inv = $brokerPayment->brokerInvoice;
+        $inv?->loadMissing(['lines.lorryReceipt']);
+        $isOwnFleet = $inv !== null && $inv->lines->contains(
+            static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
+        );
+        $isPartload = $inv !== null && $inv->lines->contains(
+            static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'partload',
+        );
+        if ($isOwnFleet) {
             $this->assertCapabilityRead($company, CompanyCapabilities::OWNFLEET_INVOICES);
             $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
-            $inv = $tripPayment->invoice;
-            $receiptNo = 'OF-REC-'.strtoupper(substr($tripPayment->id, 0, 8));
-            $dateStr = $tripPayment->payment_date->format('d-m-Y');
-            $mode = (string) ($tripPayment->paymentMode->name ?? '—');
-            $ref = (string) ($tripPayment->reference ?? '—');
-            $received = $this->moneyStr($tripPayment->amount_received);
-            $tds = $this->moneyStr($tripPayment->tds_amount);
-            $deduction = DecimalMath::add($this->moneyStr($tripPayment->shortage_damage), $this->moneyStr($tripPayment->discount), 2);
-            $settled = DecimalMath::add($received, DecimalMath::add($tds, $deduction, 2), 2);
             $sourceLabel = 'Own Fleet';
-            $invoiceNo = (string) ($inv->invoice_number ?? '—');
-            $customerName = (string) ($inv->billingCustomer->name ?? '—');
-            $balanceDue = $this->moneyStr($inv->balance_due ?? '0.00');
-            $remark = $tripPayment->discount_reason;
+        } elseif ($isPartload) {
+            $this->assertCapabilityRead($company, CompanyCapabilities::PARTLOAD_INVOICES);
+            $this->assertActorPermission($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
+            $sourceLabel = 'Partload';
+        } else {
+            $this->assertCapabilityRead($company, CompanyCapabilities::BROKER_INVOICES);
+            $this->assertActorPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
+            $sourceLabel = 'Broker';
         }
+        $receiptNo = (string) ($brokerPayment->receipt_number ?: 'BRK-REC-'.strtoupper(substr($brokerPayment->id, 0, 8)));
+        $dateStr = $brokerPayment->payment_date?->format('d-m-Y') ?? '';
+        $mode = (string) ($brokerPayment->payment_mode ?? '—');
+        $ref = (string) ($brokerPayment->reference_number ?? '—');
+        $received = $this->moneyStr($brokerPayment->amount_received);
+        $tds = $this->moneyStr($brokerPayment->tds_amount);
+        $deduction = $this->moneyStr($brokerPayment->deduction_amount);
+        $settled = DecimalMath::add($received, DecimalMath::add($tds, $deduction, 2), 2);
+        $invoiceNo = (string) ($inv->invoice_number ?? '—');
+        $customerName = (string) ($inv->billingCustomer->name ?? '—');
+        $balanceDue = $this->moneyStr($inv->balance_due ?? '0.00');
+        $remark = $brokerPayment->remark;
 
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::PaymentReceipt, $previewTemplateKey);
 

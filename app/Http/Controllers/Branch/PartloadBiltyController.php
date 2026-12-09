@@ -237,7 +237,7 @@ class PartloadBiltyController extends Controller
             'partloadChallanLines.challan',
             'partloadInwardLines.inwardRegister',
             'partloadDeliveryReceipt',
-            'partloadInvoiceLines.invoice',
+            'brokerInvoiceLines.brokerInvoice',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -245,7 +245,7 @@ class PartloadBiltyController extends Controller
         $challan = $lorryReceipt->partloadChallanLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->challan;
         $inward = $lorryReceipt->partloadInwardLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->inwardRegister;
         $dr = $lorryReceipt->partloadDeliveryReceipt;
-        $invoice = $lorryReceipt->partloadInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->invoice;
+        $invoice = $lorryReceipt->brokerInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->brokerInvoice;
 
         $accountingVouchers = $this->accountingVouchersFor($company, $lorryReceipt);
 
@@ -268,7 +268,7 @@ class PartloadBiltyController extends Controller
                 ] : null,
                 'invoice' => $invoice !== null ? [
                     'number' => $invoice->invoice_number,
-                    'url' => route('branch.partload.invoices.show', [$invoice], absolute: false),
+                    'url' => route('branch.broker.invoices.show', [$invoice], absolute: false),
                 ] : null,
             ],
             'accountingVouchers' => $accountingVouchers,

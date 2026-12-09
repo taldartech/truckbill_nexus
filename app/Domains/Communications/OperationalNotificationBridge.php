@@ -18,13 +18,11 @@ use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoice;
 use App\Models\PartloadInwardRegister;
 use App\Models\PartloadMainChallan;
 use App\Models\Support\SupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
-use App\Models\TripInvoice;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -524,27 +522,6 @@ final class OperationalNotificationBridge
         );
     }
 
-    public function ownFleetInvoiceIssued(Company $company, Branch $branch, TripInvoice $invoice, ?User $actor = null): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: $branch,
-            actor: $actor,
-            requiredPermissions: [PermissionCodes::INVOICE_VIEW],
-            eventCode: 'ownfleet.invoice.issued',
-            category: 'ownfleet',
-            title: sprintf('Trip Invoice %s issued', $invoice->invoice_number),
-            bodyForViewer: fn (bool $maySeeFreight): string => $maySeeFreight
-                ? sprintf('OwnFleet Invoice %s issued for ₹%s.', $invoice->invoice_number, (string) $invoice->invoice_total)
-                : sprintf('OwnFleet Invoice %s issued.', $invoice->invoice_number),
-            routeName: 'branch.trip-invoices.show',
-            routeParams: ['tripInvoice' => $invoice->id],
-            dedupeKey: 'ownfleet.invoice.issued:'.$invoice->id,
-            sourceType: 'trip_invoice',
-            sourceId: $invoice->id,
-        );
-    }
-
     public function fleetDocumentExpiring(
         Company $company,
         ?Branch $branch,
@@ -672,27 +649,6 @@ final class OperationalNotificationBridge
         );
     }
 
-    public function ownFleetInvoicePaymentReceived(Company $company, Branch $branch, TripInvoice $invoice, string $paymentId, string $amount, ?User $actor = null): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: $branch,
-            actor: $actor,
-            requiredPermissions: [PermissionCodes::INVOICE_VIEW],
-            eventCode: 'ownfleet.invoice.payment_received',
-            category: 'ownfleet',
-            title: sprintf('Payment received on %s', $invoice->invoice_number),
-            bodyForViewer: fn (bool $maySeeFreight): string => $maySeeFreight
-                ? sprintf('Payment of ₹%s recorded on Trip Invoice %s.', $amount, $invoice->invoice_number)
-                : sprintf('Payment recorded on Trip Invoice %s.', $invoice->invoice_number),
-            routeName: 'branch.trip-invoices.show',
-            routeParams: ['tripInvoice' => $invoice->id],
-            dedupeKey: 'ownfleet.invoice.payment_received:'.$paymentId,
-            sourceType: 'trip_invoice',
-            sourceId: $invoice->id,
-        );
-    }
-
     public function ownFleetTripCancelled(Company $company, Branch $branch, Trip $trip, string $remark, ?User $actor = null): void
     {
         $tripLabel = $this->tripLabel($trip);
@@ -710,25 +666,6 @@ final class OperationalNotificationBridge
             dedupeKey: 'ownfleet.trip.cancelled:'.$trip->id,
             sourceType: 'trip',
             sourceId: $trip->id,
-        );
-    }
-
-    public function ownFleetInvoiceCancelled(Company $company, Branch $branch, TripInvoice $invoice, string $remark, ?User $actor = null): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: $branch,
-            actor: $actor,
-            requiredPermissions: [PermissionCodes::INVOICE_VIEW],
-            eventCode: 'ownfleet.invoice.cancelled',
-            category: 'ownfleet',
-            title: sprintf('Trip Invoice %s cancelled', $invoice->invoice_number),
-            bodyForViewer: fn (): string => sprintf('Trip Invoice %s cancelled. %s', $invoice->invoice_number, $remark),
-            routeName: 'branch.trip-invoices.show',
-            routeParams: ['tripInvoice' => $invoice->id],
-            dedupeKey: 'ownfleet.invoice.cancelled:'.$invoice->id,
-            sourceType: 'trip_invoice',
-            sourceId: $invoice->id,
         );
     }
 
@@ -815,48 +752,6 @@ final class OperationalNotificationBridge
             dedupeKey: 'partload.delivery.completed:'.$dr->id,
             sourceType: 'partload_delivery_receipt',
             sourceId: $dr->id,
-        );
-    }
-
-    public function partloadInvoiceIssued(Company $company, Branch $branch, PartloadInvoice $invoice, ?User $actor = null): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: $branch,
-            actor: $actor,
-            requiredPermissions: [PermissionCodes::INVOICE_VIEW],
-            eventCode: 'partload.invoice.issued',
-            category: 'partload',
-            title: sprintf('Partload Invoice %s issued', $invoice->invoice_number),
-            bodyForViewer: fn (bool $maySeeFreight): string => $maySeeFreight
-                ? sprintf('Partload Invoice %s issued for ₹%s.', $invoice->invoice_number, (string) $invoice->invoice_total)
-                : sprintf('Partload Invoice %s issued.', $invoice->invoice_number),
-            routeName: 'branch.partload.invoices.show',
-            routeParams: ['partloadInvoice' => $invoice->id],
-            dedupeKey: 'partload.invoice.issued:'.$invoice->id,
-            sourceType: 'partload_invoice',
-            sourceId: $invoice->id,
-        );
-    }
-
-    public function partloadInvoicePaymentReceived(Company $company, Branch $branch, PartloadInvoice $invoice, string $paymentId, string $amount, ?User $actor = null): void
-    {
-        $this->emitOperational(
-            company: $company,
-            branch: $branch,
-            actor: $actor,
-            requiredPermissions: [PermissionCodes::INVOICE_VIEW],
-            eventCode: 'partload.invoice.payment_received',
-            category: 'partload',
-            title: sprintf('Payment received on %s', $invoice->invoice_number),
-            bodyForViewer: fn (bool $maySeeFreight): string => $maySeeFreight
-                ? sprintf('Payment of ₹%s recorded on Partload Invoice %s.', $amount, $invoice->invoice_number)
-                : sprintf('Payment recorded on Partload Invoice %s.', $invoice->invoice_number),
-            routeName: 'branch.partload.invoices.show',
-            routeParams: ['partloadInvoice' => $invoice->id],
-            dedupeKey: 'partload.invoice.payment_received:'.$paymentId,
-            sourceType: 'partload_invoice',
-            sourceId: $invoice->id,
         );
     }
 

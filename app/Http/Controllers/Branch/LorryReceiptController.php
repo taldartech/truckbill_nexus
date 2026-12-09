@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
@@ -24,7 +25,6 @@ use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
@@ -40,12 +40,12 @@ use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\DocumentAttachment;
 use App\Models\DriverAdvanceEntry;
 use App\Models\LorryReceipt;
 use App\Models\Trip;
-use App\Models\TripInvoice;
 use App\Models\TripRouteLeg;
 use App\Models\User;
 use App\Support\Audit\AuditHistoryLink;
@@ -475,7 +475,7 @@ class LorryReceiptController extends Controller
             'driver',
             'intendedPayee',
             'referenceByParty',
-            'tripInvoiceLines.invoice',
+            'brokerInvoiceLines.brokerInvoice',
         ]);
 
         $linkedTrip = $this->trips->tripForLorryReceipt($lorryReceipt);
@@ -1239,7 +1239,7 @@ class LorryReceiptController extends Controller
                 default => null,
             };
 
-            $activeInvoice = $this->activeTripInvoice($lr);
+            $activeInvoice = $this->activeBrokerInvoice($lr);
             $canViewInvoice = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
                 && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
             $canCreateInvoice = $activeInvoice === null
@@ -1275,7 +1275,7 @@ class LorryReceiptController extends Controller
                     $canCreateInvoice,
                 ),
                 'invoice_show_url' => $activeInvoice !== null && $canViewInvoice
-                    ? route('branch.trip-invoices.show', [$activeInvoice], absolute: false)
+                    ? route('branch.broker.invoices.show', [$activeInvoice], absolute: false)
                     : null,
                 'invoice_number' => $activeInvoice !== null && $canViewInvoice
                     ? $activeInvoice->invoice_number
@@ -1522,18 +1522,18 @@ class LorryReceiptController extends Controller
         ];
     }
 
-    private function activeTripInvoice(LorryReceipt $lr): ?TripInvoice
+    private function activeBrokerInvoice(LorryReceipt $lr): ?BrokerInvoice
     {
-        if (! $lr->relationLoaded('tripInvoiceLines')) {
+        if (! $lr->relationLoaded('brokerInvoiceLines')) {
             return null;
         }
 
-        foreach ($lr->tripInvoiceLines as $line) {
+        foreach ($lr->brokerInvoiceLines as $line) {
             if ($line->deleted_at !== null) {
                 continue;
             }
-            $invoice = $line->invoice;
-            if ($invoice !== null && $invoice->deleted_at === null && $invoice->status !== TripInvoiceStatus::Cancelled) {
+            $invoice = $line->brokerInvoice;
+            if ($invoice !== null && $invoice->deleted_at === null && $invoice->status !== BrokerInvoiceStatus::Cancelled) {
                 return $invoice;
             }
         }

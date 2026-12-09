@@ -156,7 +156,7 @@ export function buildBranchNavigation(
     const billing = filterItems([
         nav.customer_invoices &&
             item('Customer Invoice', '/invoices', FileText, {
-                match: ['/invoices', '/trip-invoices', '/broker/invoices'],
+                match: ['/invoices', '/broker/invoices'],
             }),
         nav.customer_payments &&
             item('Customer Receipts', '/payments', Wallet, {
@@ -172,10 +172,6 @@ export function buildBranchNavigation(
         nav.broker_daily_payments &&
             item('Daily Payments', '/broker/daily-payments', CreditCard, {
                 match: ['/broker/daily-payments'],
-            }),
-        nav.partload_invoices &&
-            item('Partload Invoice', '/partload/invoices', FileText, {
-                match: ['/partload/invoices'],
             }),
     ]);
 

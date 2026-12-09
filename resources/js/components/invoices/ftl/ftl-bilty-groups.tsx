@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { DisplayDate } from '@/components/display-date';
-import { Badge } from '@/components/ui/badge';
 import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
 import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
 import { cn } from '@/lib/utils';
@@ -185,9 +184,6 @@ function BiltyRow({
                 </td>
                 <td className="px-2 py-1.5 whitespace-nowrap">
                     <span className="font-medium">{bilty.lr_number}</span>
-                    <Badge variant="outline" className="ml-1.5 text-[10px]">
-                        {bilty.workflow_label}
-                    </Badge>
                 </td>
                 <td className="px-2 py-1.5">
                     <DisplayDate value={bilty.lr_date} />

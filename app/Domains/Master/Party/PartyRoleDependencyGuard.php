@@ -19,8 +19,6 @@ final class PartyRoleDependencyGuard
     private const REFERENCES = [
         ['table' => 'lorry_receipts', 'column' => 'billing_customer_party_id', 'roles' => ['customer'], 'label' => 'lorry receipts'],
         ['table' => 'broker_invoices', 'column' => 'billing_customer_party_id', 'roles' => ['customer'], 'label' => 'broker invoices'],
-        ['table' => 'partload_invoices', 'column' => 'billing_customer_party_id', 'roles' => ['customer'], 'label' => 'partload invoices'],
-        ['table' => 'trip_invoices', 'column' => 'billing_customer_party_id', 'roles' => ['customer'], 'label' => 'trip invoices'],
         ['table' => 'enquiries', 'column' => 'customer_party_id', 'roles' => ['customer'], 'label' => 'enquiries'],
         ['table' => 'lorry_receipts', 'column' => 'consignor_party_id', 'roles' => ['consignor'], 'label' => 'lorry receipts'],
         ['table' => 'trip_pickups', 'column' => 'consignor_party_id', 'roles' => ['consignor'], 'label' => 'trip pickups'],

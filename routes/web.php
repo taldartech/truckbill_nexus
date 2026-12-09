@@ -92,7 +92,6 @@ use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
 use App\Http\Controllers\Branch\PartloadDeliveryReceiptController;
 use App\Http\Controllers\Branch\PartloadInTransitController;
-use App\Http\Controllers\Branch\PartloadInvoiceController;
 use App\Http\Controllers\Branch\PartloadInwardController;
 use App\Http\Controllers\Branch\PartloadLoadingReportController;
 use App\Http\Controllers\Branch\PartloadMainChallanController;
@@ -106,7 +105,6 @@ use App\Http\Controllers\Branch\SupportTicketController as BranchSupportTicketCo
 use App\Http\Controllers\Branch\TransporterBookBalanceController;
 use App\Http\Controllers\Branch\TransporterVoucherController;
 use App\Http\Controllers\Branch\TripController;
-use App\Http\Controllers\Branch\TripInvoiceController;
 use App\Http\Controllers\Branch\TyreLayoutController;
 use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
@@ -625,16 +623,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::match(['put', 'patch'], '/partload/delivery-receipts/{partloadDeliveryReceipt}', [PartloadDeliveryReceiptController::class, 'update'])->name('branch.partload.delivery-receipts.update');
             Route::delete('/partload/delivery-receipts/{partloadDeliveryReceipt}', [PartloadDeliveryReceiptController::class, 'destroy'])->name('branch.partload.delivery-receipts.destroy');
         });
-        Route::middleware('company.capability:partload.invoices')->group(function () {
-            Route::get('/partload/invoices', [PartloadInvoiceController::class, 'index'])->name('branch.partload.invoices.index');
-            Route::get('/partload/invoices/create', [PartloadInvoiceController::class, 'create'])->name('branch.partload.invoices.create');
-            Route::post('/partload/invoices', [PartloadInvoiceController::class, 'store'])->name('branch.partload.invoices.store');
-            Route::get('/partload/invoices/{partloadInvoice}/print', [PartloadInvoiceController::class, 'print'])->name('branch.partload.invoices.print');
-            Route::get('/partload/invoices/{partloadInvoice}', [PartloadInvoiceController::class, 'show'])->name('branch.partload.invoices.show');
-            Route::post('/partload/invoices/{partloadInvoice}/payments', [PartloadInvoiceController::class, 'storePayment'])->name('branch.partload.invoices.payments.store');
-            Route::get('/partload/invoices/{partloadInvoice}/payments/{payment}/print', [PartloadInvoiceController::class, 'printPaymentReceipt'])->name('branch.partload.invoices.payments.print');
-            Route::post('/partload/invoices/{partloadInvoice}/cancel', [PartloadInvoiceController::class, 'cancel'])->name('branch.partload.invoices.cancel');
-        });
 
         Route::middleware('company.capability:accounting')->group(function () {
             Route::get('/accounting', [AccountingWorkspaceController::class, 'index'])->name('branch.accounting.workspace');
@@ -742,26 +730,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('/invoices/ftl/{brokerInvoice}', [FtlInvoiceController::class, 'update'])->name('branch.ftl-invoices.update');
         });
 
-        Route::middleware('company.capability:ownfleet.invoices')->group(function () {
-            Route::get('/trip-invoices', [TripInvoiceController::class, 'index'])->name('branch.trip-invoices.index');
-            Route::get('/trip-invoices/create', [TripInvoiceController::class, 'create'])->name('branch.trip-invoices.create');
-            Route::get('/trip-invoices/consolidate', [TripInvoiceController::class, 'consolidate'])->name('branch.trip-invoices.consolidate');
-            Route::post('/trip-invoices/preview', [TripInvoiceController::class, 'preview'])->name('branch.trip-invoices.preview');
-            Route::post('/trip-invoices/individual', [TripInvoiceController::class, 'storeIndividual'])->name('branch.trip-invoices.store-individual');
-            Route::post('/trip-invoices/consolidated', [TripInvoiceController::class, 'storeConsolidated'])->name('branch.trip-invoices.store-consolidated');
-            Route::get('/trip-invoices/{tripInvoice}', [TripInvoiceController::class, 'show'])->name('branch.trip-invoices.show');
-            Route::get('/trip-invoices/{tripInvoice}/edit-charges', [TripInvoiceController::class, 'editCharges'])->name('branch.trip-invoices.edit-charges');
-            Route::post('/trip-invoices/{tripInvoice}/charges/preview', [TripInvoiceController::class, 'previewCharges'])->name('branch.trip-invoices.charges.preview');
-            Route::patch('/trip-invoices/{tripInvoice}/charges', [TripInvoiceController::class, 'updateCharges'])->name('branch.trip-invoices.update-charges');
-            Route::get('/trip-invoices/{tripInvoice}/print', [TripInvoiceController::class, 'print'])->name('branch.trip-invoices.print');
-            Route::post('/trip-invoices/{tripInvoice}/cancel', [TripInvoiceController::class, 'cancel'])->name('branch.trip-invoices.cancel');
-            Route::delete('/trip-invoices/{tripInvoice}', [TripInvoiceController::class, 'destroy'])->name('branch.trip-invoices.destroy');
-            Route::post('/trip-invoices/{tripInvoice}/payments', [TripInvoiceController::class, 'storePayment'])->name('branch.trip-invoices.payments.store');
-            Route::get('/trip-invoices/{tripInvoice}/payments/{payment}/print', [TripInvoiceController::class, 'printPaymentReceipt'])->name('branch.trip-invoices.payments.print');
-        });
-
         Route::middleware('company.capability:customer_payments')->group(function () {
-            Route::get('/payments', [TripInvoiceController::class, 'paymentsIndex'])->name('branch.payments.index');
+            Route::get('/payments', [CustomerInvoiceController::class, 'paymentsIndex'])->name('branch.payments.index');
         });
 
         Route::get('/masters', MastersHubController::class)->name('branch.masters.index');

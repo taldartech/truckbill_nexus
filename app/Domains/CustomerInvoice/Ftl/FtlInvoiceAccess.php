@@ -26,31 +26,37 @@ final class FtlInvoiceAccess
     private const CREATE = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_CREATE],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_CREATE],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_CREATE],
     ];
 
     private const EDIT = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_EDIT],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_EDIT],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_EDIT],
     ];
 
     private const VIEW = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_VIEW],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_VIEW],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_VIEW],
     ];
 
     private const PAY = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_CREATE],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::PAYMENT_CREATE],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::PAYMENT_CREATE],
     ];
 
     private const CANCEL = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_CANCEL],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_CANCEL],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_CANCEL],
     ];
 
     private const PRINT = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_PRINT],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_PRINT],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_PRINT],
     ];
 
     public function __construct(
@@ -135,8 +141,14 @@ final class FtlInvoiceAccess
 
         foreach ($required as $context) {
             if (! in_array($context, $allowed, true)) {
+                $label = match ($context) {
+                    LrWorkflowContext::Broker => 'Broker',
+                    LrWorkflowContext::OwnFleet => 'OwnFleet',
+                    LrWorkflowContext::Partload => 'Partload',
+                };
+
                 throw new FtlInvoiceAuthorizationException(
-                    'Not authorized to '.$operation.' invoices for '.($context === LrWorkflowContext::Broker ? 'Broker' : 'OwnFleet').' Bilties.',
+                    'Not authorized to '.$operation.' invoices for '.$label.' Bilties.',
                 );
             }
         }

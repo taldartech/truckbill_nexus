@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -15,7 +16,6 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -138,7 +138,7 @@ class TripController extends Controller
             'lorryReceipt.toStation',
             'lorryReceipts.fromStation',
             'lorryReceipts.toStation',
-            'lorryReceipts.tripInvoiceLines.invoice',
+            'lorryReceipts.brokerInvoiceLines.brokerInvoice',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -216,11 +216,11 @@ class TripController extends Controller
             'lorryReceipt.fromStation',
             'lorryReceipt.toStation',
             'lorryReceipt.billingCustomer',
-            'lorryReceipt.tripInvoiceLines.invoice',
+            'lorryReceipt.brokerInvoiceLines.brokerInvoice',
             'lorryReceipts.fromStation',
             'lorryReceipts.toStation',
             'lorryReceipts.billingCustomer',
-            'lorryReceipts.tripInvoiceLines.invoice',
+            'lorryReceipts.brokerInvoiceLines.brokerInvoice',
             'vehicle',
             'driver',
             'primaryDriver',
@@ -1095,13 +1095,13 @@ class TripController extends Controller
         $tripDriverNet = bcsub($tripAdv, bcadd($tripSettle, $tripRecover, 2), 2);
 
         $activeInvoice = null;
-        if ($lr !== null && $lr->relationLoaded('tripInvoiceLines')) {
-            foreach ($lr->tripInvoiceLines as $line) {
+        if ($lr !== null && $lr->relationLoaded('brokerInvoiceLines')) {
+            foreach ($lr->brokerInvoiceLines as $line) {
                 if ($line->deleted_at !== null) {
                     continue;
                 }
-                $inv = $line->invoice;
-                if ($inv !== null && $inv->deleted_at === null && $inv->status !== TripInvoiceStatus::Cancelled) {
+                $inv = $line->brokerInvoice;
+                if ($inv !== null && $inv->deleted_at === null && $inv->status !== BrokerInvoiceStatus::Cancelled) {
                     $activeInvoice = $inv;
                     break;
                 }
@@ -1198,7 +1198,7 @@ class TripController extends Controller
                 'active_invoice' => ($activeInvoice !== null && $canViewInvoice) ? [
                     'id' => $activeInvoice->id,
                     'invoice_number' => $activeInvoice->invoice_number,
-                    'show_url' => route('branch.trip-invoices.show', [$activeInvoice], absolute: false),
+                    'show_url' => route('branch.broker.invoices.show', [$activeInvoice], absolute: false),
                 ] : null,
                 'can_create_invoice' => $canCreateInvoice,
                 'driver_trip_balance' => [
@@ -1231,7 +1231,7 @@ class TripController extends Controller
                     $canCreateInvoice,
                 ),
                 'invoice_show' => ($activeInvoice !== null && $canViewInvoice)
-                    ? route('branch.trip-invoices.show', [$activeInvoice], absolute: false)
+                    ? route('branch.broker.invoices.show', [$activeInvoice], absolute: false)
                     : null,
                 'add_expense' => route('branch.trips.expenses.store', [$trip], absolute: false),
                 'update_expense' => route('branch.trips.expenses.update', [$trip, 'EXPENSE_ID'], absolute: false),
@@ -1322,7 +1322,7 @@ class TripController extends Controller
                 ->where(function ($q) use ($trip): void {
                     $q->where('trip_id', $trip->id)->orWhere('id', $trip->lorry_receipt_id);
                 })
-                ->with(['fromStation', 'toStation', 'tripInvoiceLines.invoice'])
+                ->with(['fromStation', 'toStation', 'brokerInvoiceLines.brokerInvoice'])
                 ->orderBy('trip_sequence_no')
                 ->orderBy('lr_number')
                 ->get();

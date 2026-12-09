@@ -131,7 +131,7 @@ final class LorryReceiptService
                 'driver',
                 'trip',
                 'linkedTrip',
-                'tripInvoiceLines.invoice',
+                'brokerInvoiceLines.brokerInvoice',
                 'lorryHire',
                 'linkedBiltyMembership.group',
             ]);

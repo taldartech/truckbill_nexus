@@ -176,7 +176,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'view');
 
         $brokerInvoice->load(['lines.lorryReceipt', 'lines.lorryHire', 'payments', 'billingCustomer']);
 
@@ -202,7 +202,7 @@ class BrokerInvoiceController extends Controller
                 ->values()
                 ->all(),
             'urls' => [
-                'index' => route('branch.broker.invoices.index', absolute: false),
+                'index' => route('branch.invoices.index', absolute: false),
                 'edit' => $brokerInvoice->custom_invoice_type === null
                     ? route('branch.ftl-invoices.edit', [$brokerInvoice], absolute: false)
                     : route('branch.broker.invoices.edit', [$brokerInvoice], absolute: false),
@@ -230,7 +230,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_EDIT);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'edit');
 
         if ($brokerInvoice->custom_invoice_type === null) {
             return redirect()->route('branch.ftl-invoices.edit', [$brokerInvoice]);
@@ -255,7 +255,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_EDIT);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'edit');
 
         $validated = $request->validate([
             'manual_invoice_number' => ['nullable', 'string', 'max:64'],
@@ -288,7 +288,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_CANCEL);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'cancel');
 
         $validated = $request->validate([
             'delete_remark' => ['required', 'string', 'max:500'],
@@ -314,7 +314,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_PRINT);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'print');
 
         $brokerInvoice->load(['lines.lorryReceipt.vehicle', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.goodsRows', 'payments', 'billingCustomer']);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -388,7 +388,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_CANCEL);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'cancel');
 
         $validated = $request->validate([
             'cancellation_remark' => ['required', 'string', 'max:500'],
@@ -409,7 +409,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_CREATE);
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'pay');
 
         $validated = $request->validate([
             'amount_received' => ['required', 'numeric', 'min:0'],
@@ -701,23 +701,43 @@ class BrokerInvoiceController extends Controller
             && ! $invoice->payments()->whereNull('deleted_at')->exists();
 
         return [
-            'can_view' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch),
+            'can_view' => $invoice !== null
+                ? $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'view')
+                : $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch),
             'can_create' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
-            'can_edit' => $unpaidActive
-                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_EDIT, $company, $branch),
-            'can_delete' => $unpaidActive
-                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CANCEL, $company, $branch),
-            'can_cancel' => $unpaidActive
-                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CANCEL, $company, $branch),
+            'can_edit' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'edit'),
+            'can_delete' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'cancel'),
+            'can_cancel' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'cancel'),
             'can_record_payment' => $invoice !== null
                 && $invoice->status !== BrokerInvoiceStatus::Cancelled
-                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
+                && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'pay'),
             'can_reverse_payment' => $invoice !== null
                 && $invoice->status !== BrokerInvoiceStatus::Cancelled
-                && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
-            'can_print' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_PRINT, $company, $branch),
+                && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'pay'),
+            'can_print' => $invoice !== null
+                ? $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'print')
+                : $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_PRINT, $company, $branch),
             'can_view_freight' => $maySeeFreight,
         ];
+    }
+
+    /**
+     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     */
+    private function allowsSourceWorkflow(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        BrokerInvoice $invoice,
+        string $operation,
+    ): bool {
+        try {
+            $this->invoices->assertAuthorizedForInvoice($actor, $company, $branch, $invoice, $operation);
+
+            return true;
+        } catch (BrokerAuthorizationException|BrokerDomainException) {
+            return false;
+        }
     }
 
     private function assertPermission(User $actor, Company $company, Branch $branch, string $code): void

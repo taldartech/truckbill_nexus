@@ -295,12 +295,10 @@ final class DocumentCommunicationController extends Controller
             'partload_bilty' => [CompanyCapabilities::PARTLOAD_LR, PermissionCodes::LR_VIEW],
             'lorry_hire', 'memo_pod' => [CompanyCapabilities::BROKER_LORRY_HIRE, PermissionCodes::BROKER_LORRY_HIRE_VIEW],
             'transporter_voucher' => [CompanyCapabilities::BROKER_VOUCHERS, PermissionCodes::BROKER_VOUCHER_VIEW],
-            'broker_invoice' => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::INVOICE_VIEW],
-            'trip_invoice' => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_VIEW],
+            'broker_invoice' => [CompanyCapabilities::CUSTOMER_INVOICES, PermissionCodes::INVOICE_VIEW],
             'partload_challan' => [CompanyCapabilities::PARTLOAD_CHALLANS, PermissionCodes::PARTLOAD_CHALLAN_VIEW],
             'partload_main_challan' => [CompanyCapabilities::PARTLOAD_MAIN_CHALLANS, PermissionCodes::PARTLOAD_CHALLAN_VIEW],
             'partload_delivery_receipt' => [CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS, PermissionCodes::PARTLOAD_DR_VIEW],
-            'partload_invoice' => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_VIEW],
             'party' => $allowParty ? [CompanyCapabilities::MASTERS_PARTIES, PermissionCodes::PLATFORM_VIEW] : null,
             default => null,
         };
@@ -334,11 +332,9 @@ final class DocumentCommunicationController extends Controller
             'memo_pod' => 'broker_deliveries',
             'transporter_voucher' => 'transporter_vouchers',
             'broker_invoice' => 'broker_invoices',
-            'trip_invoice' => 'trip_invoices',
             'partload_challan' => 'partload_challans',
             'partload_main_challan' => 'partload_main_challans',
             'partload_delivery_receipt' => 'partload_delivery_receipts',
-            'partload_invoice' => 'partload_invoices',
             default => null,
         };
 

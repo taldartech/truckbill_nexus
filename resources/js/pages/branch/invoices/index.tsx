@@ -172,7 +172,7 @@ export default function CustomerInvoicesIndex({
             <Head title="Customer Invoices" />
             <PageShell
                 title="Invoices"
-                description="Customer billing across Own Fleet and Broker lorry receipts."
+                description="Customer billing across Own Fleet, Broker, and Partload lorry receipts."
                 actions={
                     canCreate ? (
                         <div className="flex flex-wrap items-center gap-2">
@@ -186,18 +186,6 @@ export default function CustomerInvoicesIndex({
                                     <Link href={urls.create_custom}>
                                         <Plus className="size-4" />
                                         Create custom invoice
-                                    </Link>
-                                </Button>
-                            ) : null}
-                            {urls.create_partload ? (
-                                <Button
-                                    asChild
-                                    variant="outline"
-                                    className="gap-2"
-                                >
-                                    <Link href={urls.create_partload}>
-                                        <Plus className="size-4" />
-                                        Create Partload invoice
                                     </Link>
                                 </Button>
                             ) : null}
