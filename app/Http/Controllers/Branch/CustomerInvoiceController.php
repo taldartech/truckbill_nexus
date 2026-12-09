@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Broker\Exceptions\BrokerAuthorizationException;
+use App\Domains\Broker\Exceptions\BrokerConflictException;
+use App\Domains\Broker\Exceptions\BrokerDomainException;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
@@ -14,12 +18,16 @@ use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\Party;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,9 +43,20 @@ class CustomerInvoiceController extends Controller
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
         private readonly PermissionAuthorizer $authorizer,
         private readonly CompanyCapabilityResolver $capabilities,
+        private readonly ?BrokerInvoiceService $brokerInvoices = null,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response|JsonResponse
+    {
+        return $this->renderListing($request, $company, $branch, archived: false);
+    }
+
+    public function archivedIndex(Request $request, Company $company, Branch $branch): Response|JsonResponse
+    {
+        return $this->renderListing($request, $company, $branch, archived: true);
+    }
+
+    private function renderListing(Request $request, Company $company, Branch $branch, bool $archived): Response|JsonResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -52,7 +71,9 @@ class CustomerInvoiceController extends Controller
             'per_page' => (int) $request->input('per_page', 15),
         ];
 
-        $page = $this->invoices->search($actor, $company, $branch, $filters, $maySeeFreight);
+        $page = $archived
+            ? $this->invoices->searchArchived($actor, $company, $branch, $filters, $maySeeFreight)
+            : $this->invoices->search($actor, $company, $branch, $filters, $maySeeFreight);
 
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json([
@@ -68,10 +89,9 @@ class CustomerInvoiceController extends Controller
 
         $customers = [];
         if (filled($filters['customer_id'])) {
-            $selected = Party::query()
+            $selected = ($archived ? Party::withTrashed() : Party::query()->whereNull('deleted_at'))
                 ->where('company_id', $company->id)
                 ->whereKey((string) $filters['customer_id'])
-                ->whereNull('deleted_at')
                 ->first(['id', 'name']);
             if ($selected !== null) {
                 $customers[] = ['id' => $selected->id, 'name' => $selected->name];
@@ -97,6 +117,31 @@ class CustomerInvoiceController extends Controller
                 'value' => CustomerInvoiceSource::Partload->value,
                 'label' => CustomerInvoiceSource::Partload->label(),
             ];
+        }
+
+        if ($archived) {
+            return Inertia::render('branch/invoices/archived', [
+                'filters' => $filters,
+                'permissions' => [
+                    'can_view_freight' => $maySeeFreight,
+                ],
+                'sourceOptions' => $sourceOptions,
+                'customerOptions' => $customers,
+                'invoices' => [
+                    'data' => $page->items(),
+                    'meta' => [
+                        'current_page' => $page->currentPage(),
+                        'last_page' => $page->lastPage(),
+                        'total' => $page->total(),
+                        'per_page' => $page->perPage(),
+                    ],
+                ],
+                'urls' => [
+                    'index' => route('branch.invoices.archived', absolute: false),
+                    'active_index' => route('branch.invoices.index', absolute: false),
+                    'parties_options' => route('branch.parties.options', absolute: false),
+                ],
+            ]);
         }
 
         $canCreateBroker = $this->invoices->canCreateBroker($actor, $company, $branch);
@@ -127,6 +172,7 @@ class CustomerInvoiceController extends Controller
             ],
             'urls' => [
                 'index' => route('branch.invoices.index', absolute: false),
+                'archived' => route('branch.invoices.archived', absolute: false),
                 'create' => $canCreateFtl ? route('branch.ftl-invoices.create', absolute: false) : null,
                 'create_partload' => null,
                 'create_custom' => $canCreateBroker
@@ -224,5 +270,61 @@ class CustomerInvoiceController extends Controller
                 'can_view_freight' => $maySeeFreight,
             ],
         ]);
+    }
+
+    public function destroy(
+        Request $request,
+        string $source,
+        string $invoice,
+        Company $company,
+        Branch $branch,
+    ): RedirectResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+
+        if (! Str::isUuid($invoice)) {
+            abort(404);
+        }
+
+        if (! in_array($source, [
+            CustomerInvoiceSource::OwnFleet->value,
+            CustomerInvoiceSource::Broker->value,
+            CustomerInvoiceSource::Partload->value,
+        ], true)) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'delete_remark' => ['required', 'string', 'max:500'],
+        ]);
+        $remark = trim($validated['delete_remark']);
+
+        $model = BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->whereKey($invoice)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if ($model === null) {
+            abort(404);
+        }
+
+        if (! $this->invoices->isLatestAcrossModules($company, $branch, CustomerInvoiceSource::Broker->value, $invoice)) {
+            throw ValidationException::withMessages([
+                'delete_remark' => 'Only the latest unpaid invoice across all modules can be deleted.',
+            ]);
+        }
+
+        try {
+            ($this->brokerInvoices ?? app(BrokerInvoiceService::class))->softDelete($model, $actor, $remark);
+        } catch (BrokerAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (BrokerConflictException|BrokerDomainException $e) {
+            throw ValidationException::withMessages(['delete_remark' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->back(fallback: route('branch.invoices.index', absolute: false))
+            ->with('success', 'Invoice deleted.');
     }
 }

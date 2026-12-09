@@ -10,6 +10,8 @@ use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -24,11 +26,14 @@ use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\Party;
 use App\Models\User;
+use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -182,6 +187,7 @@ class BrokerInvoiceController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $payload = $this->detailPayload($brokerInvoice, $maySeeFreight);
+        $permissions = $this->invoicePermissions($actor, $company, $branch, $maySeeFreight, $brokerInvoice);
 
         if ($request->wantsJson() && ! $request->header('X-Inertia')) {
             return response()->json($payload);
@@ -189,7 +195,7 @@ class BrokerInvoiceController extends Controller
 
         return Inertia::render('broker/invoices/show', [
             'invoice' => $payload,
-            'permissions' => $this->invoicePermissions($actor, $company, $branch, $maySeeFreight, $brokerInvoice),
+            'permissions' => $permissions,
             'bankCashAccounts' => BankCashAccount::query()
                 ->where('company_id', $company->id)
                 ->where('is_active', true)
@@ -206,7 +212,9 @@ class BrokerInvoiceController extends Controller
                 'edit' => $brokerInvoice->custom_invoice_type === null
                     ? route('branch.ftl-invoices.edit', [$brokerInvoice], absolute: false)
                     : route('branch.broker.invoices.edit', [$brokerInvoice], absolute: false),
-                'destroy' => route('branch.broker.invoices.destroy', [$brokerInvoice], absolute: false),
+                'destroy' => $permissions['can_delete']
+                    ? route('branch.broker.invoices.destroy', [$brokerInvoice], absolute: false)
+                    : null,
                 'cancel' => route('branch.broker.invoices.cancel', [$brokerInvoice], absolute: false),
                 'payment' => route('branch.broker.invoices.payments.store', [$brokerInvoice], absolute: false),
                 'print' => route('branch.broker.invoices.print', [$brokerInvoice], absolute: false),
@@ -223,6 +231,68 @@ class BrokerInvoiceController extends Controller
                     ['role' => 'customer', 'label' => 'Billing Customer', 'party' => $brokerInvoice->billingCustomer],
                 ],
             ),
+        ]);
+    }
+
+    public function archivedShow(Request $request, string $brokerInvoice, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
+
+        if (! Str::isUuid($brokerInvoice)) {
+            abort(404);
+        }
+
+        $invoice = BrokerInvoice::onlyTrashed()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->whereKey($brokerInvoice)
+            ->with([
+                'lines' => fn ($q) => $q->withTrashed()->with([
+                    'lorryReceipt' => fn ($lr) => $lr->withTrashed(),
+                    'lorryHire' => fn ($lh) => $lh->withTrashed(),
+                ]),
+                'payments' => fn ($q) => $q->withTrashed(),
+                'billingCustomer' => fn ($q) => $q->withTrashed(),
+            ])
+            ->firstOrFail();
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $timezone = CompanyBusinessClock::timezone($company);
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            BrokerInvoice::class => [$invoice->id],
+        ]);
+        $audit = $auditMeta[BrokerInvoice::class.':'.$invoice->id] ?? null;
+
+        return Inertia::render('broker/invoices/show', [
+            'invoice' => $this->detailPayload($invoice, $maySeeFreight),
+            'permissions' => [
+                'can_view' => true,
+                'can_create' => false,
+                'can_edit' => false,
+                'can_delete' => false,
+                'can_cancel' => false,
+                'can_record_payment' => false,
+                'can_reverse_payment' => false,
+                'can_print' => false,
+                'can_view_freight' => $maySeeFreight,
+            ],
+            'bankCashAccounts' => [],
+            'urls' => [
+                'index' => route('branch.invoices.archived', absolute: false),
+                'edit' => null,
+                'destroy' => null,
+                'cancel' => null,
+                'payment' => null,
+                'print' => null,
+            ],
+            'communication' => null,
+            'is_archived' => true,
+            'archived_info' => [
+                'deleted_at' => $invoice->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                'remark' => $audit['remark'] ?? null,
+            ],
         ]);
     }
 
@@ -293,6 +363,20 @@ class BrokerInvoiceController extends Controller
         $validated = $request->validate([
             'delete_remark' => ['required', 'string', 'max:500'],
         ]);
+
+        if (! app(UnifiedCustomerInvoiceReadFacade::class)->isLatestAcrossModules(
+            $company,
+            $branch,
+            CustomerInvoiceSource::Broker->value,
+            (string) $brokerInvoice->id,
+        )) {
+            $message = 'Only the latest unpaid invoice across all modules can be deleted.';
+
+            return redirect()
+                ->back()
+                ->with('error', $message)
+                ->withErrors(['delete_remark' => $message]);
+        }
 
         try {
             $this->invoices->softDelete($brokerInvoice, $actor, $validated['delete_remark']);
@@ -700,13 +784,21 @@ class BrokerInvoiceController extends Controller
             && $invoice->payment_status === BrokerInvoicePaymentStatus::Unpaid
             && ! $invoice->payments()->whereNull('deleted_at')->exists();
 
+        $deletableTarget = $unpaidActive
+            ? app(UnifiedCustomerInvoiceReadFacade::class)->latestDeletableInvoiceTarget($actor, $company, $branch)
+            : null;
+        $canDeleteLatest = $invoice !== null
+            && $deletableTarget !== null
+            && $deletableTarget['source'] === CustomerInvoiceSource::Broker->value
+            && $deletableTarget['id'] === (string) $invoice->id;
+
         return [
             'can_view' => $invoice !== null
                 ? $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'view')
                 : $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch),
             'can_create' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_CREATE, $company, $branch),
             'can_edit' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'edit'),
-            'can_delete' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'cancel'),
+            'can_delete' => $canDeleteLatest,
             'can_cancel' => $unpaidActive && $this->allowsSourceWorkflow($actor, $company, $branch, $invoice, 'cancel'),
             'can_record_payment' => $invoice !== null
                 && $invoice->status !== BrokerInvoiceStatus::Cancelled

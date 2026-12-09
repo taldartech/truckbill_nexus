@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Eye, Plus } from 'lucide-react';
+import { Archive, Eye, Plus } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     AppIndexFilters,
@@ -37,7 +37,13 @@ type Props = {
             per_page?: number;
         };
     };
-    links: { hub: string; dashboard: string; index: string; create: string };
+    links: {
+        hub: string;
+        dashboard: string;
+        index: string;
+        archived?: string | null;
+        create: string;
+    };
 };
 
 export default function VehiclesIndex({
@@ -57,15 +63,27 @@ export default function VehiclesIndex({
                 <AppIndexListCard
                     title="Vehicles"
                     toolbar={
-                        permissions.can_create ? (
-                            <Link
-                                href={links.create}
-                                className="app-index-header-btn"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                Create vehicle
-                            </Link>
-                        ) : null
+                        <div className="flex flex-wrap items-center gap-2">
+                            {links.archived ? (
+                                <Link
+                                    href={links.archived}
+                                    data-testid="archived-vehicles-link"
+                                    className="app-index-header-btn"
+                                >
+                                    <Archive className="h-3.5 w-3.5" />
+                                    Archived
+                                </Link>
+                            ) : null}
+                            {permissions.can_create ? (
+                                <Link
+                                    href={links.create}
+                                    className="app-index-header-btn"
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Create vehicle
+                                </Link>
+                            ) : null}
+                        </div>
                     }
                 >
                     {flash?.success ? (

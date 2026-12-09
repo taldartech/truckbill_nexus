@@ -448,10 +448,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/enquiries/{enquiry}/convert', [EnquiryController::class, 'convert'])->name('branch.enquiries.convert');
         });
 
+        Route::get('/trips/archived', [TripController::class, 'archivedIndex'])->name('branch.trips.archived');
+
         Route::middleware('company.capability:lr.unified')->group(function () {
             Route::get('/lorry-receipts', [LorryReceiptController::class, 'index'])->name('branch.lorry-receipts.index');
             Route::get('/lorry-receipts/create', [LorryReceiptController::class, 'create'])->name('branch.lorry-receipts.create');
             Route::post('/lorry-receipts', [LorryReceiptController::class, 'store'])->name('branch.lorry-receipts.store');
+            Route::get('/lorry-receipts/archived/{lorryReceipt}', [LorryReceiptController::class, 'archivedShow'])->name('branch.lorry-receipts.archived.show');
             Route::get('/lorry-receipts/{lorryReceipt}', [LorryReceiptController::class, 'show'])->name('branch.lorry-receipts.show');
             Route::get('/lorry-receipts/{lorryReceipt}/edit', [LorryReceiptController::class, 'edit'])->name('branch.lorry-receipts.edit');
             Route::patch('/lorry-receipts/{lorryReceipt}', [LorryReceiptController::class, 'update'])->name('branch.lorry-receipts.update');
@@ -525,6 +528,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:broker.invoices')->group(function () {
             Route::get('/broker/invoices', [BrokerInvoiceController::class, 'index'])->name('branch.broker.invoices.index');
+            Route::get('/broker/invoices/archived/{brokerInvoice}', [BrokerInvoiceController::class, 'archivedShow'])->name('branch.broker.invoices.archived.show');
             Route::get('/broker/invoices/create', [BrokerInvoiceController::class, 'create'])->name('branch.broker.invoices.create');
             Route::get('/broker/custom-invoices/create', [BrokerInvoiceController::class, 'createCustom'])->name('branch.broker.custom-invoices.create');
             Route::get('/broker/custom-invoices/lr-by-number', [BrokerInvoiceController::class, 'lrByNumber'])->name('branch.broker.custom-invoices.lr-by-number');
@@ -561,6 +565,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/partload/bilties', [PartloadBiltyController::class, 'index'])->name('branch.partload.bilties.index');
             Route::get('/partload/bilties/create', [PartloadBiltyController::class, 'create'])->name('branch.partload.bilties.create');
             Route::post('/partload/bilties', [PartloadBiltyController::class, 'store'])->name('branch.partload.bilties.store');
+            Route::get('/partload/bilties/archived/{lorryReceipt}', [PartloadBiltyController::class, 'archivedShow'])->name('branch.partload.bilties.archived.show');
             Route::get('/partload/bilties/{lorryReceipt}', [PartloadBiltyController::class, 'show'])->name('branch.partload.bilties.show');
             Route::get('/partload/bilties/{lorryReceipt}/edit', [PartloadBiltyController::class, 'edit'])->name('branch.partload.bilties.edit');
             Route::patch('/partload/bilties/{lorryReceipt}', [PartloadBiltyController::class, 'update'])->name('branch.partload.bilties.update');
@@ -702,6 +707,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:ownfleet.trips')->group(function () {
             Route::get('/trips', [TripController::class, 'index'])->name('branch.trips.index');
+            Route::get('/trips/archived/{trip}', [TripController::class, 'archivedShow'])->name('branch.trips.archived.show');
             Route::get('/trips/{trip}', [TripController::class, 'show'])->name('branch.trips.show');
             Route::get('/trips/{trip}/multi-point', [TripController::class, 'multiPoint'])->name('branch.trips.multi-point');
             Route::get('/trips/{trip}/expenses', [TripController::class, 'expenses'])->name('branch.trips.expenses');
@@ -723,6 +729,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:customer_invoices')->group(function () {
             Route::get('/invoices', [CustomerInvoiceController::class, 'index'])->name('branch.invoices.index');
+            Route::get('/invoices/archived', [CustomerInvoiceController::class, 'archivedIndex'])->name('branch.invoices.archived');
+            Route::delete('/invoices/{source}/{invoice}', [CustomerInvoiceController::class, 'destroy'])
+                ->whereIn('source', ['own_fleet', 'broker', 'partload'])
+                ->name('branch.invoices.destroy');
             Route::get('/invoices/ftl/create', [FtlInvoiceController::class, 'create'])->name('branch.ftl-invoices.create');
             Route::post('/invoices/ftl/preview', [FtlInvoiceController::class, 'preview'])->name('branch.ftl-invoices.preview');
             Route::post('/invoices/ftl', [FtlInvoiceController::class, 'store'])->name('branch.ftl-invoices.store');
@@ -767,6 +777,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.vehicles')->group(function () {
             Route::get('/vehicles', [VehicleController::class, 'index'])->name('branch.vehicles.index');
+            Route::get('/vehicles/archived', [VehicleController::class, 'archivedIndex'])->name('branch.vehicles.archived');
+            Route::get('/vehicles/archived/{vehicle}', [VehicleController::class, 'archivedShow'])->name('branch.vehicles.archived.show');
             Route::get('/vehicles/options', [VehicleController::class, 'options'])->name('branch.vehicles.options');
             Route::get('/vehicles/create', [VehicleController::class, 'create'])
                 ->middleware('company.capability:masters.vehicles,mutate')

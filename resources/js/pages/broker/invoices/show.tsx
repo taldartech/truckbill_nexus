@@ -8,6 +8,10 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import {
+    ArchivedRecordBanner,
+    type ArchivedRecordInfo,
+} from '@/components/archived-record-banner';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import { DetailTabPanel, DetailTabs } from '@/components/detail-tabs';
@@ -110,13 +114,15 @@ type Props = {
     bankCashAccounts: Array<{ id: string; label: string }>;
     urls: {
         index: string;
-        edit?: string;
-        destroy?: string;
-        cancel: string;
-        payment: string;
-        print?: string;
+        edit?: string | null;
+        destroy?: string | null;
+        cancel: string | null;
+        payment: string | null;
+        print?: string | null;
     };
     communication?: DocumentCommunicationSummary | null;
+    is_archived?: boolean;
+    archived_info?: ArchivedRecordInfo | null;
 };
 
 export default function BrokerInvoiceShow({
@@ -125,6 +131,8 @@ export default function BrokerInvoiceShow({
     bankCashAccounts,
     urls,
     communication = null,
+    is_archived = false,
+    archived_info = null,
 }: Props) {
     const cancelled = invoice.status === 'cancelled';
     const [tab, setTab] = useState('lines');
@@ -141,6 +149,16 @@ export default function BrokerInvoiceShow({
         <>
             <Head title={`Invoice ${invoice.invoice_number}`} />
             <FbDetailPage title={`Invoice ${invoice.invoice_number}`}>
+                {is_archived ? (
+                    <ArchivedRecordBanner
+                        info={archived_info}
+                        backHref={urls.index}
+                        backLabel="Back to Archived Invoices"
+                        recordLabel="invoice"
+                        className="mb-3"
+                    />
+                ) : null}
+
                 {invoice.cancellation_remark ? (
                     <div
                         className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
@@ -172,7 +190,11 @@ export default function BrokerInvoiceShow({
                                     <>
                                         <AppIconAction
                                             icon={ArrowLeft}
-                                            label="All invoices"
+                                            label={
+                                                is_archived
+                                                    ? 'Back to Archived Invoices'
+                                                    : 'All invoices'
+                                            }
                                             href={urls.index}
                                             variant="outline"
                                             size="sm"
@@ -436,18 +458,19 @@ export default function BrokerInvoiceShow({
                                 </DetailTabPanel>
                             </DetailTabs>
 
-                            {permissions.can_cancel ||
+                            {(permissions.can_cancel && urls.cancel) ||
                             (permissions.can_delete && destroyUrl) ? (
                                 <FbDetailCard title="Invoice actions">
                                     <div className="flex flex-wrap gap-2 px-4 py-3">
-                                        {permissions.can_cancel ? (
+                                        {permissions.can_cancel &&
+                                        urls.cancel ? (
                                             <Button
                                                 type="button"
                                                 variant="destructive"
                                                 onClick={() =>
                                                     setRemoval({
                                                         action: 'cancel',
-                                                        url: urls.cancel,
+                                                        url: urls.cancel!,
                                                     })
                                                 }
                                             >
@@ -901,7 +924,7 @@ function PaymentsPanel({
                 </table>
             </div>
 
-            {permissions.can_record_payment && !cancelled && (
+            {permissions.can_record_payment && !cancelled && urls.payment && (
                 <Form
                     key={invoice.balance_due ?? '0'}
                     id="broker-invoice-payment-form"

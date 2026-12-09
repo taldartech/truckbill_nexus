@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
+    ArchivedRecordBanner,
+    type ArchivedRecordInfo,
+} from '@/components/archived-record-banner';
+import {
     FbCompactTable,
     FbDetailCard,
     FbDetailLayout,
@@ -124,6 +128,8 @@ type PrimaryOperation = {
 };
 
 type Props = {
+    is_archived?: boolean;
+    archived_info?: ArchivedRecordInfo | null;
     lorryReceipt: LorryReceipt;
     permissions: {
         can_edit: boolean;
@@ -201,7 +207,10 @@ type Props = {
     linkedLorryHire?: {
         id: string;
         hire_number: string;
-        show_url: string;
+        transporter_name?: string | null;
+        freight_total?: string | null;
+        status?: string | null;
+        show_url?: string | null;
         edit_url?: string | null;
     } | null;
     urls: {
@@ -240,6 +249,8 @@ function formatTotal(freight: string, additional: string): string {
 }
 
 export default function LorryReceiptShow({
+    is_archived = false,
+    archived_info = null,
     lorryReceipt,
     permissions,
     primaryOperation = null,
@@ -257,6 +268,7 @@ export default function LorryReceiptShow({
     >(null);
     const [docsOpen, setDocsOpen] = useState(false);
     const [statusModalOpen, setStatusModalOpen] = useState(false);
+    const isArchived = Boolean(is_archived);
     const isPending = lorryReceipt.status === 'pending';
     const mayViewFreight = permissions.can_view_freight !== false;
 
@@ -295,6 +307,16 @@ export default function LorryReceiptShow({
         <>
             <Head title={`Bilty ${lorryReceipt.lr_number}`} />
             <FbDetailPage title={`Bilty ${lorryReceipt.lr_number}`}>
+                {isArchived ? (
+                    <ArchivedRecordBanner
+                        info={archived_info}
+                        backHref={urls.index}
+                        backLabel="Back to Archived Trips"
+                        recordLabel="bilty"
+                        className="mb-3"
+                    />
+                ) : null}
+
                 {lorryReceipt.status === 'cancelled' ? (
                     <div
                         className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
@@ -336,14 +358,16 @@ export default function LorryReceiptShow({
                                             variant="outline"
                                             size="sm"
                                         />
-                                        <AppIconAction
-                                            icon={Printer}
-                                            label="Print bilty"
-                                            href={urls.print}
-                                            variant="secondary"
-                                            size="sm"
-                                        />
-                                        {urls.audit_history ? (
+                                        {!isArchived && urls.print ? (
+                                            <AppIconAction
+                                                icon={Printer}
+                                                label="Print bilty"
+                                                href={urls.print}
+                                                variant="secondary"
+                                                size="sm"
+                                            />
+                                        ) : null}
+                                        {!isArchived && urls.audit_history ? (
                                             <AppIconAction
                                                 icon={FileSearch}
                                                 label="View Audit History"
@@ -352,7 +376,9 @@ export default function LorryReceiptShow({
                                                 size="sm"
                                             />
                                         ) : null}
-                                        {permissions.can_edit && isPending ? (
+                                        {!isArchived &&
+                                        permissions.can_edit &&
+                                        isPending ? (
                                             <AppIconAction
                                                 icon={Pencil}
                                                 label="Edit bilty"
@@ -429,7 +455,8 @@ export default function LorryReceiptShow({
                                                 size="sm"
                                             />
                                         ) : null}
-                                        {linkedLorryHire &&
+                                        {!isArchived &&
+                                        linkedLorryHire?.show_url &&
                                         primaryOperation?.kind !==
                                             'view_lorry_hire' ? (
                                             <AppIconAction
@@ -440,7 +467,8 @@ export default function LorryReceiptShow({
                                                 size="sm"
                                             />
                                         ) : null}
-                                        {linkedLorryHire?.edit_url ? (
+                                        {!isArchived &&
+                                        linkedLorryHire?.edit_url ? (
                                             <AppIconAction
                                                 icon={Pencil}
                                                 label={`Edit Lorry Hire ${linkedLorryHire.hire_number}`}
@@ -449,7 +477,9 @@ export default function LorryReceiptShow({
                                                 size="sm"
                                             />
                                         ) : null}
-                                        {permissions.can_delete && isPending ? (
+                                        {!isArchived &&
+                                        permissions.can_delete &&
+                                        isPending ? (
                                             <AppIconAction
                                                 icon={Trash2}
                                                 label="Delete pending bilty"
@@ -460,7 +490,7 @@ export default function LorryReceiptShow({
                                                 size="sm"
                                             />
                                         ) : null}
-                                        {documentDrawer ? (
+                                        {!isArchived && documentDrawer ? (
                                             <AppIconAction
                                                 icon={FolderOpen}
                                                 label="POD & supporting documents"
@@ -470,7 +500,7 @@ export default function LorryReceiptShow({
                                                 variant="info"
                                                 size="sm"
                                             />
-                                        ) : urls.documents ? (
+                                        ) : !isArchived && urls.documents ? (
                                             <AppIconAction
                                                 icon={FolderOpen}
                                                 label="Documents"
@@ -538,6 +568,12 @@ export default function LorryReceiptShow({
                                         <FbInfoItem
                                             label="Pay To"
                                             value={`${lorryReceipt.intended_payee_type === 'owner' ? 'Truck Owner' : 'Agency'}${lorryReceipt.intended_payee_party_name ? ` — ${lorryReceipt.intended_payee_party_name}` : ''}`}
+                                        />
+                                    ) : null}
+                                    {isArchived && linkedLorryHire ? (
+                                        <FbInfoItem
+                                            label="Lorry Hire"
+                                            value={`${linkedLorryHire.hire_number}${linkedLorryHire.transporter_name ? ` — ${linkedLorryHire.transporter_name}` : ''}`}
                                         />
                                     ) : null}
                                     <FbInfoItem
@@ -1161,13 +1197,20 @@ export default function LorryReceiptShow({
                                 }
                                 transporterSummary={
                                     linkedLorryHire ? (
-                                        <Link
-                                            href={linkedLorryHire.show_url}
-                                            className="font-medium text-[#2A6FDB] underline"
-                                        >
-                                            Lorry Hire{' '}
-                                            {linkedLorryHire.hire_number}
-                                        </Link>
+                                        linkedLorryHire.show_url ? (
+                                            <Link
+                                                href={linkedLorryHire.show_url}
+                                                className="font-medium text-[#2A6FDB] underline"
+                                            >
+                                                Lorry Hire{' '}
+                                                {linkedLorryHire.hire_number}
+                                            </Link>
+                                        ) : (
+                                            <span className="font-medium text-slate-900">
+                                                Lorry Hire{' '}
+                                                {linkedLorryHire.hire_number}
+                                            </span>
+                                        )
                                     ) : undefined
                                 }
                             />
@@ -1231,16 +1274,20 @@ export default function LorryReceiptShow({
                                         <FbInfoItem
                                             label="Linked hire"
                                             value={
-                                                <Link
-                                                    href={
-                                                        linkedLorryHire.show_url
-                                                    }
-                                                    className="text-[#2A6FDB] underline"
-                                                >
-                                                    {
-                                                        linkedLorryHire.hire_number
-                                                    }
-                                                </Link>
+                                                linkedLorryHire.show_url ? (
+                                                    <Link
+                                                        href={
+                                                            linkedLorryHire.show_url
+                                                        }
+                                                        className="text-[#2A6FDB] underline"
+                                                    >
+                                                        {
+                                                            linkedLorryHire.hire_number
+                                                        }
+                                                    </Link>
+                                                ) : (
+                                                    linkedLorryHire.hire_number
+                                                )
                                             }
                                         />
                                     ) : null}
@@ -1265,9 +1312,13 @@ export default function LorryReceiptShow({
                         </>
                     }
                 />
-                <div className="mt-4">
-                    <DocumentCommunicationPanel communication={communication} />
-                </div>
+                {!isArchived && communication ? (
+                    <div className="mt-4">
+                        <DocumentCommunicationPanel
+                            communication={communication}
+                        />
+                    </div>
+                ) : null}
             </FbDetailPage>
             {documentDrawer ? (
                 <DocumentDrawer

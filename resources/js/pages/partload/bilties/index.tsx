@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Ban, Eye, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { Archive, Ban, Eye, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -78,6 +78,7 @@ type Props = {
         create: string;
         pending_loading: string;
         reports: string;
+        archived?: string;
     };
 };
 
@@ -154,6 +155,17 @@ export default function PartloadBiltiesIndex({
                             <Button asChild variant="outline" size="sm">
                                 <Link href={urls.reports}>Reports</Link>
                             </Button>
+                            {urls.archived ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link
+                                        href={urls.archived}
+                                        className="gap-1.5"
+                                    >
+                                        <Archive className="size-3.5" />
+                                        Archived Bilties
+                                    </Link>
+                                </Button>
+                            ) : null}
                             {permissions.can_create ? (
                                 <Button
                                     asChild

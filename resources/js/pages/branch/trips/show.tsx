@@ -3,6 +3,10 @@ import { ArrowLeft, FileText, Route, Wallet } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
+    ArchivedRecordBanner,
+    type ArchivedRecordInfo,
+} from '@/components/archived-record-banner';
+import {
     DocumentDrawer,
     DocumentSectionList,
     type DocumentDrawerProps,
@@ -64,7 +68,7 @@ type Trip = {
         trip_drop_code: string | null;
         route: string;
         freight_total: string | null;
-        show_url: string;
+        show_url: string | null;
     }>;
     route_legs?: Array<{
         id: string;
@@ -177,8 +181,8 @@ type Props = {
     urls: {
         index: string;
         lr_show: string;
-        expenses?: string;
-        multi_point?: string;
+        expenses?: string | null;
+        multi_point?: string | null;
         show?: string;
         add_pickup: string;
         remove_pickup?: string;
@@ -190,11 +194,13 @@ type Props = {
         complete: string;
         add_expense: string;
         remove_expense: string;
-        cancel?: string;
-        destroy?: string;
+        cancel?: string | null;
+        destroy?: string | null;
         documents?: string;
         lr_documents?: string;
     };
+    is_archived?: boolean;
+    archived_info?: ArchivedRecordInfo | null;
     documentDrawer?: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
     expenses: ExpenseRow[];
     profit: {
@@ -241,6 +247,8 @@ export default function TripShow({
     documentDrawer = null,
     expenses,
     profit,
+    is_archived = false,
+    archived_info = null,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: { success?: string | null; info?: string | null };
@@ -360,6 +368,16 @@ export default function TripShow({
         <>
             <Head title={`Trip · ${trip.lr_number ?? trip.id}`} />
             <TripDetailPage>
+                {is_archived ? (
+                    <ArchivedRecordBanner
+                        info={archived_info}
+                        backHref={urls.index}
+                        backLabel="Back to Archived Trips"
+                        recordLabel="trip"
+                        className="mb-3"
+                    />
+                ) : null}
+
                 {flash?.success ? (
                     <p
                         role="status"
@@ -443,8 +461,16 @@ export default function TripShow({
                                     <>
                                         <AppIconAction
                                             icon={ArrowLeft}
-                                            label="Back to Bilty"
-                                            href={urls.lr_show}
+                                            label={
+                                                is_archived
+                                                    ? 'Back to Archived Trips'
+                                                    : 'Back to Bilty'
+                                            }
+                                            href={
+                                                is_archived
+                                                    ? urls.index
+                                                    : urls.lr_show
+                                            }
                                             variant="outline"
                                         />
                                         {urls.multi_point ? (
@@ -455,15 +481,17 @@ export default function TripShow({
                                                 variant="outline"
                                             />
                                         ) : null}
-                                        <AppIconAction
-                                            icon={Wallet}
-                                            label="Manage expenses"
-                                            href={
-                                                urls.expenses ??
-                                                '#manage-expenses'
-                                            }
-                                            variant="outline"
-                                        />
+                                        {!is_archived ? (
+                                            <AppIconAction
+                                                icon={Wallet}
+                                                label="Manage expenses"
+                                                href={
+                                                    urls.expenses ??
+                                                    '#manage-expenses'
+                                                }
+                                                variant="outline"
+                                            />
+                                        ) : null}
                                         {documentDrawer ? (
                                             <AppIconAction
                                                 icon={FileText}
@@ -705,14 +733,20 @@ export default function TripShow({
                                                         className="border-t border-border/60"
                                                     >
                                                         <td className="py-1.5 pr-3 font-medium">
-                                                            <Link
-                                                                href={
-                                                                    b.show_url
-                                                                }
-                                                                className="text-[#2D8CFF] hover:underline"
-                                                            >
-                                                                {b.lr_number}
-                                                            </Link>
+                                                            {b.show_url ? (
+                                                                <Link
+                                                                    href={
+                                                                        b.show_url
+                                                                    }
+                                                                    className="text-[#2D8CFF] hover:underline"
+                                                                >
+                                                                    {
+                                                                        b.lr_number
+                                                                    }
+                                                                </Link>
+                                                            ) : (
+                                                                b.lr_number
+                                                            )}
                                                         </td>
                                                         <td className="py-1.5 pr-3">
                                                             {b.trip_pickup_code &&

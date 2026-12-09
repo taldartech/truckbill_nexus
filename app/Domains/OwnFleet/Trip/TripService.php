@@ -100,19 +100,136 @@ final class TripService
             ])
             ->orderByDesc('created_at');
 
+        $this->applySearchFilters($builder, $company, $status, $query, $fromDate, $toDate, includeTrashedRelations: false);
+
+        return $builder->paginate($perPage);
+    }
+
+    /**
+     * Search soft-deleted (archived) OwnFleet Trips for read-only review.
+     *
+     * @return LengthAwarePaginator<int, Trip>
+     */
+    /**
+     * @return array<int|string, mixed>
+     */
+    public function archivedListRelations(): array
+    {
+        return [
+            'lorryReceipt' => fn ($q) => $q->withTrashed()->with([
+                'fromStation',
+                'toStation',
+                'billingCustomer' => fn ($bq) => $bq->withTrashed(),
+            ]),
+            'lorryReceipts' => fn ($q) => $q->withTrashed()->with(['fromStation', 'toStation']),
+            'vehicle' => fn ($q) => $q->withTrashed(),
+            'driver' => fn ($q) => $q->withTrashed(),
+            'primaryDriver' => fn ($q) => $q->withTrashed(),
+            'substituteDriver' => fn ($q) => $q->withTrashed(),
+            'pickups' => fn ($q) => $q->withTrashed()->with('station'),
+            'drops' => fn ($q) => $q->withTrashed()->with('station'),
+            'routeLegs' => fn ($q) => $q->withTrashed()->with(['fromStation', 'toStation']),
+        ];
+    }
+
+    /**
+     * @return Builder<Trip>
+     */
+    public function buildArchivedSearchQuery(
+        Company $company,
+        Branch $branch,
+        ?string $status = null,
+        ?string $query = null,
+        ?string $fromDate = null,
+        ?string $toDate = null,
+    ): Builder {
+        $this->ensureTenantMatches($company, $branch);
+
+        $builder = Trip::onlyTrashed()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id);
+
+        $this->applySearchFilters($builder, $company, $status, $query, $fromDate, $toDate, includeTrashedRelations: true);
+
+        return $builder;
+    }
+
+    /**
+     * @return LengthAwarePaginator<int, Trip>
+     */
+    public function searchArchived(
+        Company $company,
+        Branch $branch,
+        ?string $status = null,
+        int $perPage = 15,
+        ?string $query = null,
+        ?string $fromDate = null,
+        ?string $toDate = null,
+    ): LengthAwarePaginator {
+        return $this->buildArchivedSearchQuery(
+            company: $company,
+            branch: $branch,
+            status: $status,
+            query: $query,
+            fromDate: $fromDate,
+            toDate: $toDate,
+        )
+            ->with($this->archivedListRelations())
+            ->orderByDesc('deleted_at')
+            ->orderByDesc('created_at')
+            ->paginate($perPage);
+    }
+
+    /**
+     * @param  Builder<Trip>  $builder
+     */
+    private function applySearchFilters(
+        Builder $builder,
+        Company $company,
+        ?string $status,
+        ?string $query,
+        ?string $fromDate,
+        ?string $toDate,
+        bool $includeTrashedRelations,
+    ): void {
         if (filled($status)) {
             $builder->where('status', $status);
         }
 
         $q = trim((string) $query);
         if ($q !== '') {
-            $builder->where(function (Builder $match) use ($q): void {
+            $builder->where(function (Builder $match) use ($q, $includeTrashedRelations): void {
                 $match
-                    ->whereHas('lorryReceipt', fn (Builder $lr) => CaseInsensitiveLike::whereContains($lr, 'lr_number', $q))
-                    ->orWhereHas('vehicle', fn (Builder $v) => CaseInsensitiveLike::whereContains($v, 'registration_number', $q))
-                    ->orWhereHas('driver', fn (Builder $d) => CaseInsensitiveLike::whereContains($d, 'name', $q))
-                    ->orWhereHas('primaryDriver', fn (Builder $d) => CaseInsensitiveLike::whereContains($d, 'name', $q))
-                    ->orWhereHas('substituteDriver', fn (Builder $d) => CaseInsensitiveLike::whereContains($d, 'name', $q));
+                    ->whereHas('lorryReceipt', function (Builder $lr) use ($q, $includeTrashedRelations): void {
+                        if ($includeTrashedRelations) {
+                            $lr->withTrashed();
+                        }
+                        CaseInsensitiveLike::whereContains($lr, 'lr_number', $q);
+                    })
+                    ->orWhereHas('vehicle', function (Builder $v) use ($q, $includeTrashedRelations): void {
+                        if ($includeTrashedRelations) {
+                            $v->withTrashed();
+                        }
+                        CaseInsensitiveLike::whereContains($v, 'registration_number', $q);
+                    })
+                    ->orWhereHas('driver', function (Builder $d) use ($q, $includeTrashedRelations): void {
+                        if ($includeTrashedRelations) {
+                            $d->withTrashed();
+                        }
+                        CaseInsensitiveLike::whereContains($d, 'name', $q);
+                    })
+                    ->orWhereHas('primaryDriver', function (Builder $d) use ($q, $includeTrashedRelations): void {
+                        if ($includeTrashedRelations) {
+                            $d->withTrashed();
+                        }
+                        CaseInsensitiveLike::whereContains($d, 'name', $q);
+                    })
+                    ->orWhereHas('substituteDriver', function (Builder $d) use ($q, $includeTrashedRelations): void {
+                        if ($includeTrashedRelations) {
+                            $d->withTrashed();
+                        }
+                        CaseInsensitiveLike::whereContains($d, 'name', $q);
+                    });
             });
         }
 
@@ -131,7 +248,7 @@ final class TripService
                 ? CarbonImmutable::createFromFormat('!Y-m-d', $toYmd, $timezone)->endOfDay()->utc()
                 : null;
 
-            $builder->where(function (Builder $window) use ($fromUtc, $toUtc, $fromYmd, $toYmd): void {
+            $builder->where(function (Builder $window) use ($fromUtc, $toUtc, $fromYmd, $toYmd, $includeTrashedRelations): void {
                 $window->where(function (Builder $dispatched) use ($fromUtc, $toUtc): void {
                     $dispatched->whereNotNull('departure_at');
                     if ($toUtc !== null) {
@@ -143,9 +260,12 @@ final class TripService
                                 ->orWhere('actual_arrival_at', '>=', $fromUtc);
                         });
                     }
-                })->orWhere(function (Builder $pending) use ($fromYmd, $toYmd): void {
+                })->orWhere(function (Builder $pending) use ($fromYmd, $toYmd, $includeTrashedRelations): void {
                     $pending->whereNull('departure_at')
-                        ->whereHas('lorryReceipt', function (Builder $lr) use ($fromYmd, $toYmd): void {
+                        ->whereHas('lorryReceipt', function (Builder $lr) use ($fromYmd, $toYmd, $includeTrashedRelations): void {
+                            if ($includeTrashedRelations) {
+                                $lr->withTrashed();
+                            }
                             if ($fromYmd !== null) {
                                 $lr->whereDate('lr_date', '>=', $fromYmd);
                             }
@@ -156,8 +276,6 @@ final class TripService
                 });
             });
         }
-
-        return $builder->paginate($perPage);
     }
 
     private function parseSearchDate(string $raw, string $field): string
@@ -499,6 +617,45 @@ final class TripService
 
         if ($trip === null) {
             throw new TripDomainException('Trip not found.');
+        }
+
+        return $trip;
+    }
+
+    public function findArchivedForBranch(Company $company, Branch $branch, string $tripId): Trip
+    {
+        $this->ensureTenantMatches($company, $branch);
+
+        $trip = Trip::onlyTrashed()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->whereKey($tripId)
+            ->with([
+                'lorryReceipt' => fn ($q) => $q->withTrashed()->with(['fromStation', 'toStation']),
+                'lorryReceipts' => fn ($q) => $q->withTrashed()->with([
+                    'fromStation',
+                    'toStation',
+                    'brokerInvoiceLines' => fn ($lineQuery) => $lineQuery->withTrashed()->with([
+                        'brokerInvoice' => fn ($invQuery) => $invQuery->withTrashed(),
+                    ]),
+                ]),
+                'routeLegs' => fn ($q) => $q->withTrashed()->with(['fromStation', 'toStation', 'consignor', 'consignee']),
+                'vehicle' => fn ($q) => $q->withTrashed(),
+                'driver' => fn ($q) => $q->withTrashed(),
+                'primaryDriver' => fn ($q) => $q->withTrashed(),
+                'substituteDriver' => fn ($q) => $q->withTrashed(),
+                'pickups' => fn ($q) => $q->withTrashed()->with(['station', 'consignor']),
+                'drops' => fn ($q) => $q->withTrashed()->with(['station', 'consignee']),
+                'allocations' => fn ($q) => $q->withTrashed()->with([
+                    'lorryReceipt' => fn ($lrQuery) => $lrQuery->withTrashed(),
+                ]),
+                'expenses.category',
+                'expenses.paymentMode',
+            ])
+            ->first();
+
+        if ($trip === null) {
+            throw new TripDomainException('Archived trip not found.');
         }
 
         return $trip;
