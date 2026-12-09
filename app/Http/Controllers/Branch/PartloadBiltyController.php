@@ -669,10 +669,12 @@ class PartloadBiltyController extends Controller
     }
 
     /**
-     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_cancel: bool, can_delete: bool, can_view_freight: bool, can_quick_create_catalogues: bool}
+     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_cancel: bool, can_delete: bool, can_view_freight: bool, can_quick_create_catalogues: bool, can_create_masters: bool, can_quick_create_stations: bool}
      */
     private function permissions(User $actor, Company $company, Branch $branch, bool $maySeeFreight): array
     {
+        $canCreateMasters = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'];
+
         return [
             'can_view' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_VIEW),
             'can_create' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CREATE),
@@ -680,7 +682,9 @@ class PartloadBiltyController extends Controller
             'can_cancel' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CANCEL),
             'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
             'can_view_freight' => $maySeeFreight,
-            'can_quick_create_catalogues' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+            'can_quick_create_catalogues' => $canCreateMasters,
+            'can_create_masters' => $canCreateMasters,
+            'can_quick_create_stations' => $canCreateMasters,
         ];
     }
 

@@ -149,6 +149,8 @@ export type PartloadBiltyFormProps = {
     gstLiabilityOptions: Option[];
     permissions?: {
         can_view_freight?: boolean;
+        can_create_masters?: boolean;
+        can_quick_create_stations?: boolean;
         can_quick_create_catalogues?: boolean;
     };
     urls: {
@@ -283,8 +285,13 @@ export default function PartloadBiltyForm({
     urls,
 }: PartloadBiltyFormProps) {
     const mayViewFreight = permissions?.can_view_freight !== false;
+    const canQuickCreateStations =
+        (permissions?.can_quick_create_stations === true ||
+            permissions?.can_create_masters === true) &&
+        Boolean(urls.stations_store);
     const canQuickCreateCatalogues =
-        permissions?.can_quick_create_catalogues === true;
+        permissions?.can_quick_create_catalogues === true ||
+        permissions?.can_create_masters === true;
 
     const [stations, setStations] = useState<NamedOption[]>(
         formOptions.stations ?? [],
@@ -913,7 +920,7 @@ export default function PartloadBiltyForm({
                         ? 'Add Partload Bilty'
                         : `Edit Partload Bilty ${bilty?.lr_number ?? ''}`
                 }
-                subtitle="Partload Booking — Booking, Parties, Goods, Charges & Total, Shipment Details"
+                subtitle="Booking, parties, goods, charges & shipment"
                 backHref={urls.index}
                 backLabel="Booking Register"
                 actions={
@@ -930,7 +937,7 @@ export default function PartloadBiltyForm({
                     <LrfSection
                         step={1}
                         title="Booking"
-                        description="Payment type, stations and bilty identity"
+                        description="Payment, route, bilty number & date"
                         tone="receipt"
                     >
                         <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
@@ -978,7 +985,7 @@ export default function PartloadBiltyForm({
                                             </option>
                                         ))}
                                     </select>
-                                    {urls.stations_store ? (
+                                    {canQuickCreateStations ? (
                                         <Button
                                             type="button"
                                             size="sm"
@@ -1015,7 +1022,7 @@ export default function PartloadBiltyForm({
                                             </option>
                                         ))}
                                     </select>
-                                    {urls.stations_store ? (
+                                    {canQuickCreateStations ? (
                                         <Button
                                             type="button"
                                             size="sm"
@@ -1106,7 +1113,7 @@ export default function PartloadBiltyForm({
                     <LrfSection
                         step={2}
                         title="Parties"
-                        description="Consignor, consignee and billing customer"
+                        description="Consignor, consignee & billing customer"
                         tone="route"
                     >
                         <div className="grid gap-3 md:grid-cols-3">
@@ -1651,7 +1658,29 @@ export default function PartloadBiltyForm({
                                 </tbody>
                             </table>
                         </div>
-                        <div className="pt-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2">
+                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                <span>
+                                    Units:{' '}
+                                    <strong className="text-foreground">
+                                        {summary.totalPackages}
+                                    </strong>
+                                </span>
+                                <span>
+                                    Charged weight:{' '}
+                                    <strong className="text-foreground">
+                                        {formatWeightMt(summary.totalChargedMt)}
+                                    </strong>
+                                </span>
+                                {mayViewFreight ? (
+                                    <span>
+                                        Line freight:{' '}
+                                        <strong className="text-foreground">
+                                            {formatAmount(summary.totalFreight)}
+                                        </strong>
+                                    </span>
+                                ) : null}
+                            </div>
                             <Button
                                 type="button"
                                 size="sm"

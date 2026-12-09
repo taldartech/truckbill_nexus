@@ -84,6 +84,18 @@ export function linkMatchScore(
     let best = 0;
 
     for (const prefix of prefixes) {
+        if (pathname === prefix) {
+            if (hasRequiredQuery && !queryOk) {
+                continue;
+            }
+
+            best = Math.max(
+                best,
+                (hasRequiredQuery ? 5_000 : 10_000) + prefix.length,
+            );
+            continue;
+        }
+
         if (prefix !== '/' && pathname.startsWith(`${prefix}/`)) {
             if (hasRequiredQuery && !queryOk) {
                 continue;

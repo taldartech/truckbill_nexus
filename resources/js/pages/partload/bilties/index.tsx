@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Ban, Eye, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     AppIndexFilters,
@@ -98,6 +98,11 @@ function actionTargetFor(row: BiltyRow): PartloadBiltyActionTarget {
     };
 }
 
+function cellText(value: string | null | undefined): string {
+    const trimmed = value?.trim() ?? '';
+    return trimmed !== '' ? trimmed : '—';
+}
+
 export default function PartloadBiltiesIndex({
     filters,
     filterOptions,
@@ -112,6 +117,11 @@ export default function PartloadBiltiesIndex({
     } | null>(null);
     const [actionProcessing, setActionProcessing] = useState(false);
     const [actionErrors, setActionErrors] = useState<string[]>([]);
+
+    const columnCount = useMemo(
+        () => (permissions.can_view_freight ? 13 : 12),
+        [permissions.can_view_freight],
+    );
 
     const openAction = (action: PartloadBiltyAction, row: BiltyRow) => {
         setActionErrors([]);
@@ -140,10 +150,10 @@ export default function PartloadBiltiesIndex({
 
     return (
         <>
-            <Head title="Partload Booking Register" />
+            <Head title="Partload Bilties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Partload Booking Register (Bilties)"
+                    title="Partload Bilties"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             <Button asChild variant="outline" size="sm">
@@ -162,7 +172,7 @@ export default function PartloadBiltiesIndex({
                                 >
                                     <Link href={urls.create}>
                                         <Plus className="size-3.5" />
-                                        Add Partload Bilty
+                                        Add Bilty
                                     </Link>
                                 </Button>
                             ) : null}
@@ -203,13 +213,14 @@ export default function PartloadBiltiesIndex({
                             );
                         }}
                     >
-                        <div className="space-y-1">
+                        <div className="min-w-[10rem] flex-1 space-y-1">
                             <Label htmlFor="q">Search</Label>
                             <Input
                                 id="q"
                                 name="q"
                                 defaultValue={filters.q}
-                                placeholder="Bilty#, Party, Station"
+                                placeholder="Bilty#, party, station"
+                                className="h-9"
                             />
                         </div>
                         <div className="space-y-1">
@@ -219,6 +230,7 @@ export default function PartloadBiltiesIndex({
                                 name="from_date"
                                 type="date"
                                 defaultValue={filters.from_date}
+                                className="h-9 w-[9.5rem]"
                             />
                         </div>
                         <div className="space-y-1">
@@ -228,6 +240,7 @@ export default function PartloadBiltiesIndex({
                                 name="to_date"
                                 type="date"
                                 defaultValue={filters.to_date}
+                                className="h-9 w-[9.5rem]"
                             />
                         </div>
                         <div className="space-y-1">
@@ -264,42 +277,6 @@ export default function PartloadBiltiesIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="consignor_party_id">
-                                Consignor
-                            </Label>
-                            <select
-                                id="consignor_party_id"
-                                name="consignor_party_id"
-                                defaultValue={filters.consignor_party_id}
-                                className="h-9 max-w-[11rem] rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All</option>
-                                {filterOptions.consignors.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="consignee_party_id">
-                                Consignee
-                            </Label>
-                            <select
-                                id="consignee_party_id"
-                                name="consignee_party_id"
-                                defaultValue={filters.consignee_party_id}
-                                className="h-9 max-w-[11rem] rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All</option>
-                                {filterOptions.consignees.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
                         <Button type="submit" size="sm">
                             Apply
                         </Button>
@@ -316,7 +293,7 @@ export default function PartloadBiltiesIndex({
                     </AppIndexFilters>
 
                     <div className="overflow-x-auto border-t">
-                        <table className="w-full min-w-[960px] text-left text-sm">
+                        <table className="w-full min-w-[1180px] text-left text-sm">
                             <thead className="border-b text-muted-foreground">
                                 <tr>
                                     <th className="px-3 py-2 font-medium">
@@ -326,22 +303,34 @@ export default function PartloadBiltiesIndex({
                                         Date
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Stations
+                                        Customer
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Consignor → Consignee
+                                        Consignor
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Payment
+                                        Consignee
+                                    </th>
+                                    <th className="px-3 py-2 font-medium">
+                                        From
+                                    </th>
+                                    <th className="px-3 py-2 font-medium">
+                                        To
                                     </th>
                                     <th className="px-3 py-2 text-right font-medium">
-                                        Units / Wt
+                                        Pkgs
+                                    </th>
+                                    <th className="px-3 py-2 text-right font-medium">
+                                        Weight
                                     </th>
                                     {permissions.can_view_freight ? (
                                         <th className="px-3 py-2 text-right font-medium">
-                                            Net Amount
+                                            Freight
                                         </th>
                                     ) : null}
+                                    <th className="px-3 py-2 font-medium">
+                                        Payment
+                                    </th>
                                     <th className="px-3 py-2 font-medium">
                                         Status
                                     </th>
@@ -354,11 +343,11 @@ export default function PartloadBiltiesIndex({
                                 {bilties.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={9}
-                                            className="px-4 py-8 text-center text-muted-foreground"
+                                            colSpan={columnCount}
+                                            className="px-4 py-10 text-center text-sm text-muted-foreground"
                                         >
-                                            No Partload Bilties found for the
-                                            selected filters.
+                                            No bilties match the selected
+                                            filters.
                                         </td>
                                     </tr>
                                 ) : (
@@ -367,7 +356,7 @@ export default function PartloadBiltiesIndex({
                                             key={row.id}
                                             className="border-b last:border-0 hover:bg-muted/30"
                                         >
-                                            <td className="px-3 py-2 font-medium">
+                                            <td className="px-3 py-2 font-medium whitespace-nowrap">
                                                 <Link
                                                     href={row.show_url}
                                                     className="text-primary hover:underline"
@@ -378,44 +367,47 @@ export default function PartloadBiltiesIndex({
                                             <td className="px-3 py-2 whitespace-nowrap">
                                                 {formatDisplayDate(row.lr_date)}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.from_station_name ?? '—'} →{' '}
-                                                {row.to_station_name ?? '—'}
+                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                                {cellText(
+                                                    row.billing_customer_name,
+                                                )}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                <div>
-                                                    {row.consignor_name ?? '—'}{' '}
-                                                    →{' '}
-                                                    {row.consignee_name ?? '—'}
-                                                </div>
-                                                {row.billing_customer_name ? (
-                                                    <div className="text-xs text-muted-foreground">
-                                                        Bill:{' '}
-                                                        {
-                                                            row.billing_customer_name
-                                                        }
-                                                    </div>
-                                                ) : null}
+                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                                {cellText(row.consignor_name)}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.freight_payment_term_label ??
-                                                    '—'}
+                                            <td className="max-w-[9rem] truncate px-3 py-2">
+                                                {cellText(row.consignee_name)}
                                             </td>
-                                            <td className="px-3 py-2 text-right whitespace-nowrap">
-                                                {row.package_count_total} pkg ·{' '}
+                                            <td className="max-w-[8rem] truncate px-3 py-2">
+                                                {cellText(
+                                                    row.from_station_name,
+                                                )}
+                                            </td>
+                                            <td className="max-w-[8rem] truncate px-3 py-2">
+                                                {cellText(row.to_station_name)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                                                {row.package_count_total}
+                                            </td>
+                                            <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
                                                 {formatKgAsMt(
                                                     row.charged_weight_total,
                                                 )}
                                             </td>
                                             {permissions.can_view_freight ? (
-                                                <td className="px-3 py-2 text-right font-medium whitespace-nowrap">
-                                                    {row.net_amount
+                                                <td className="px-3 py-2 text-right font-medium whitespace-nowrap tabular-nums">
+                                                    {row.freight_total
                                                         ? formatAmount(
-                                                              row.net_amount,
+                                                              row.freight_total,
                                                           )
                                                         : '—'}
                                                 </td>
                                             ) : null}
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                                {cellText(
+                                                    row.freight_payment_term_label,
+                                                )}
+                                            </td>
                                             <td className="px-3 py-2">
                                                 {row.status_label}
                                             </td>

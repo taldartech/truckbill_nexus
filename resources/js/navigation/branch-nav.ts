@@ -111,7 +111,7 @@ export function buildBranchNavigation(
     const partloadOps = filterItems([
         nav.partload_bilties &&
             item('Bilty', '/partload/bilties', Receipt, {
-                match: ['/partload/bilties'],
+                match: ['/partload/bilties', '/partload/bilties/create'],
             }),
         nav.partload_pending_loading &&
             item(
@@ -124,11 +124,14 @@ export function buildBranchNavigation(
             ),
         nav.partload_challans &&
             item('Challan', '/partload/challans', Truck, {
-                match: ['/partload/challans'],
+                match: ['/partload/challans', '/partload/challans/create'],
             }),
         nav.partload_main_challans &&
             item('Main Challan', '/partload/main-challans', Truck, {
-                match: ['/partload/main-challans'],
+                match: [
+                    '/partload/main-challans',
+                    '/partload/main-challans/create',
+                ],
             }),
         nav.partload_in_transit &&
             item('In Transit', '/partload/in-transit', Truck, {
@@ -136,7 +139,7 @@ export function buildBranchNavigation(
             }),
         nav.partload_inwards &&
             item('Inward', '/partload/inwards', ClipboardList, {
-                match: ['/partload/inwards'],
+                match: ['/partload/inwards', '/partload/inwards/create'],
             }),
         nav.partload_pending_delivery &&
             item(
@@ -149,7 +152,11 @@ export function buildBranchNavigation(
             ),
         nav.partload_delivery_receipts &&
             item('Delivery Receipt', '/partload/delivery-receipts', Receipt, {
-                match: ['/partload/delivery-receipts'],
+                match: [
+                    '/partload/delivery-receipts',
+                    '/partload/delivery-receipts/create',
+                    '/partload/delivery-receipts/gr-lookup',
+                ],
             }),
     ]);
 
@@ -175,7 +182,7 @@ export function buildBranchNavigation(
             }),
         nav.partload_invoices &&
             item('Partload Invoice', '/partload/invoices', FileText, {
-                match: ['/partload/invoices'],
+                match: ['/partload/invoices', '/partload/invoices/create'],
             }),
     ]);
 
