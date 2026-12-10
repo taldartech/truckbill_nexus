@@ -396,7 +396,7 @@ export default function LorryReceiptsIndex({
                     className="app-index-header-btn gap-1.5"
                 >
                     <Archive className="size-3.5" aria-hidden />
-                    Archived Trips
+                    Archived Bilties
                 </Link>
             ) : null}
         </div>

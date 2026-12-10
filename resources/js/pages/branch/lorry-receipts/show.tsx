@@ -311,7 +311,7 @@ export default function LorryReceiptShow({
                     <ArchivedRecordBanner
                         info={archived_info}
                         backHref={urls.index}
-                        backLabel="Back to Archived Trips"
+                        backLabel="Back to Archived Bilties"
                         recordLabel="bilty"
                         className="mb-3"
                     />
