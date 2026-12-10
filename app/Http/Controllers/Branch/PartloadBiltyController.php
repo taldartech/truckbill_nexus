@@ -32,10 +32,13 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -139,6 +142,7 @@ class PartloadBiltyController extends Controller
                 'create' => route('branch.partload.bilties.create', absolute: false),
                 'pending_loading' => route('branch.partload.pending-loading.index', absolute: false),
                 'reports' => route('branch.partload.reports.index', absolute: false),
+                'archived' => route('branch.trips.archived', ['workflow' => 'partload'], absolute: false),
             ],
         ]);
     }
@@ -237,7 +241,7 @@ class PartloadBiltyController extends Controller
             'partloadChallanLines.challan',
             'partloadInwardLines.inwardRegister',
             'partloadDeliveryReceipt',
-            'partloadInvoiceLines.invoice',
+            'brokerInvoiceLines.brokerInvoice',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -245,7 +249,7 @@ class PartloadBiltyController extends Controller
         $challan = $lorryReceipt->partloadChallanLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->challan;
         $inward = $lorryReceipt->partloadInwardLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->inwardRegister;
         $dr = $lorryReceipt->partloadDeliveryReceipt;
-        $invoice = $lorryReceipt->partloadInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->invoice;
+        $invoice = $lorryReceipt->brokerInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->brokerInvoice;
 
         $accountingVouchers = $this->accountingVouchersFor($company, $lorryReceipt);
 
@@ -268,7 +272,7 @@ class PartloadBiltyController extends Controller
                 ] : null,
                 'invoice' => $invoice !== null ? [
                     'number' => $invoice->invoice_number,
-                    'url' => route('branch.partload.invoices.show', [$invoice], absolute: false),
+                    'url' => route('branch.broker.invoices.show', [$invoice], absolute: false),
                 ] : null,
             ],
             'accountingVouchers' => $accountingVouchers,
@@ -313,6 +317,74 @@ class PartloadBiltyController extends Controller
                     ['role' => 'consignee', 'label' => 'Consignee', 'party' => $lorryReceipt->consignee],
                 ],
             ),
+        ]);
+    }
+
+    public function archivedShow(Request $request, string $lorryReceipt, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::LR_VIEW);
+
+        if (! Str::isUuid($lorryReceipt)) {
+            abort(404);
+        }
+
+        $lrModel = LorryReceipt::onlyTrashed()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->where('workflow_context', LrWorkflowContext::Partload->value)
+            ->whereKey($lorryReceipt)
+            ->with([
+                'goodsRows' => fn ($q) => $q->withTrashed()->with(['goodsType', 'packageType']),
+                'ewayBills' => fn ($q) => $q->withTrashed(),
+                'additionalCharges' => fn ($q) => $q->withTrashed(),
+                'consignor' => fn ($q) => $q->withTrashed(),
+                'consignee' => fn ($q) => $q->withTrashed(),
+                'billingCustomer' => fn ($q) => $q->withTrashed(),
+                'fromStation',
+                'toStation',
+                'referenceByParty' => fn ($q) => $q->withTrashed(),
+            ])
+            ->first();
+
+        if ($lrModel === null) {
+            abort(404);
+        }
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $timezone = CompanyBusinessClock::timezone($company);
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            LorryReceipt::class => [$lrModel->id],
+        ]);
+        $audit = $auditMeta[LorryReceipt::class.':'.$lrModel->id] ?? null;
+
+        return Inertia::render('partload/bilties/show', [
+            'is_archived' => true,
+            'archived_info' => [
+                'deleted_at' => $lrModel->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                'remark' => $audit['remark'] ?? null,
+            ],
+            'bilty' => $this->serializeBiltyDetail($lrModel, $this->freightPresentation, $maySeeFreight),
+            'operationalLinks' => [
+                'challan' => null,
+                'inward' => null,
+                'delivery_receipt' => null,
+                'invoice' => null,
+            ],
+            'accountingVouchers' => [],
+            'permissions' => [
+                'can_view_freight' => $maySeeFreight,
+            ],
+            'urls' => [
+                'index' => route('branch.trips.archived', absolute: false),
+                'edit' => null,
+                'cancel' => null,
+                'destroy' => null,
+                'print' => null,
+            ],
+            'documentDrawer' => null,
+            'communication' => null,
         ]);
     }
 

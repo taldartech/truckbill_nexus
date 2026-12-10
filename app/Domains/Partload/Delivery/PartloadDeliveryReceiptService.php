@@ -5,6 +5,7 @@ namespace App\Domains\Partload\Delivery;
 use App\Domains\Accounting\AccountingPeriodService;
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Accounting\OperationalAccountingPoster;
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -27,11 +28,11 @@ use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\AccountingPostingLink;
 use App\Models\Branch;
+use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallanLine;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoiceLine;
 use App\Models\PartloadInwardLine;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
@@ -667,14 +668,11 @@ final class PartloadDeliveryReceiptService
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                $linkedInvoiceExists = PartloadInvoiceLine::query()
+                $linkedInvoiceExists = BrokerInvoiceLine::query()
                     ->where('company_id', $company->id)
                     ->whereNull('deleted_at')
-                    ->where(function (Builder $q) use ($locked): void {
-                        $q->where('partload_delivery_receipt_id', $locked->id)
-                            ->orWhere('lorry_receipt_id', $locked->lorry_receipt_id);
-                    })
-                    ->whereHas('invoice', fn (Builder $inv) => $inv->whereNull('deleted_at')->where('status', '!=', 'cancelled'))
+                    ->where('lorry_receipt_id', $locked->lorry_receipt_id)
+                    ->whereHas('brokerInvoice', fn (Builder $inv) => $inv->whereNull('deleted_at')->where('status', '!=', BrokerInvoiceStatus::Cancelled->value))
                     ->exists();
 
                 if ($linkedInvoiceExists) {

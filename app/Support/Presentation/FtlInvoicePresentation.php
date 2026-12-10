@@ -41,7 +41,7 @@ final class FtlInvoicePresentation
         }
 
         return $mayCreateTripInvoice
-            ? route('branch.trip-invoices.create', ['lorry_receipt_id' => $lr->id], absolute: false)
+            ? route('branch.ftl-invoices.create', ['customer_id' => $lr->billing_customer_party_id], absolute: false)
             : null;
     }
 

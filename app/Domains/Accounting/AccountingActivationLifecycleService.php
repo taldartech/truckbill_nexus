@@ -14,7 +14,6 @@ use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
@@ -36,15 +35,11 @@ use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoice;
-use App\Models\PartloadInvoicePayment;
 use App\Models\PartloadMainChallan;
 use App\Models\SubscriptionInvoice;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\TripExpense;
-use App\Models\TripInvoice;
-use App\Models\TripInvoicePayment;
 use App\Models\User;
 use App\Models\VendorExpensePayment;
 use App\Support\Audit\AuditAction;
@@ -177,18 +172,6 @@ final class AccountingActivationLifecycleService
             ->whereNull('deleted_at')
             ->sum('balance_due');
 
-        $tripReceivable = (string) TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', TripInvoiceStatus::Pending->value)
-            ->whereNull('deleted_at')
-            ->sum('balance_due');
-
-        $partloadReceivable = (string) PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', 'issued')
-            ->whereNull('deleted_at')
-            ->sum('balance_due');
-
         $unbilledDueDr = (string) PartloadDeliveryReceipt::query()
             ->where('company_id', $company->id)
             ->where('payment_mode', PartloadDeliveryPaymentMode::Due->value)
@@ -197,8 +180,8 @@ final class AccountingActivationLifecycleService
             ->sum('final_amount');
 
         $customerReceivable = bcadd(
-            bcadd($this->money($brokerReceivable), $this->money($tripReceivable), 2),
-            bcadd($this->money($partloadReceivable), $this->money($unbilledDueDr), 2),
+            $this->money($brokerReceivable),
+            $this->money($unbilledDueDr),
             2,
         );
 
@@ -575,30 +558,6 @@ final class AccountingActivationLifecycleService
                 }
             });
 
-        TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', TripInvoiceStatus::Pending->value)
-            ->whereDate('invoice_date', '>=', $from)
-            ->whereDate('invoice_date', '<=', $to)
-            ->whereNull('deleted_at')
-            ->pluck('id')
-            ->each(function (string $id) use ($postedKeys, &$counts): void {
-                if (! isset($postedKeys[TripInvoice::class.":{$id}:trip_invoice_issued"])) {
-                    $counts['trip_invoices']++;
-                }
-            });
-
-        TripInvoicePayment::query()
-            ->where('company_id', $company->id)
-            ->whereDate('payment_date', '>=', $from)
-            ->whereDate('payment_date', '<=', $to)
-            ->pluck('id')
-            ->each(function (string $id) use ($postedKeys, &$counts): void {
-                if (! isset($postedKeys[TripInvoicePayment::class.":{$id}:trip_invoice_payment"])) {
-                    $counts['trip_payments']++;
-                }
-            });
-
         TripExpense::query()
             ->where('company_id', $company->id)
             ->whereDate('expense_date', '>=', $from)
@@ -688,31 +647,6 @@ final class AccountingActivationLifecycleService
             ->each(function (string $id) use ($postedKeys, &$counts): void {
                 if (! isset($postedKeys[PartloadDeliveryReceipt::class.":{$id}:partload_delivery_receipt"])) {
                     $counts['partload_delivery_receipts']++;
-                }
-            });
-
-        PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', 'issued')
-            ->whereDate('invoice_date', '>=', $from)
-            ->whereDate('invoice_date', '<=', $to)
-            ->whereNull('deleted_at')
-            ->pluck('id')
-            ->each(function (string $id) use ($postedKeys, &$counts): void {
-                if (! isset($postedKeys[PartloadInvoice::class.":{$id}:partload_invoice_issued"])) {
-                    $counts['partload_invoices']++;
-                }
-            });
-
-        PartloadInvoicePayment::query()
-            ->where('company_id', $company->id)
-            ->whereDate('payment_date', '>=', $from)
-            ->whereDate('payment_date', '<=', $to)
-            ->whereNull('deleted_at')
-            ->pluck('id')
-            ->each(function (string $id) use ($postedKeys, &$counts): void {
-                if (! isset($postedKeys[PartloadInvoicePayment::class.":{$id}:partload_invoice_payment"])) {
-                    $counts['partload_payments']++;
                 }
             });
 
@@ -837,27 +771,6 @@ final class AccountingActivationLifecycleService
                 ->orderBy('created_at')
                 ->each(fn (TransporterBookBalanceEntry $entry) => $this->poster->postTransporterBookBalanceEntry($entry, $actor));
 
-            TripInvoice::query()
-                ->where('company_id', $company->id)
-                ->where('status', TripInvoiceStatus::Pending->value)
-                ->whereDate('invoice_date', '>=', $from)
-                ->whereDate('invoice_date', '<=', $to)
-                ->whereNull('deleted_at')
-                ->orderBy('invoice_date')
-                ->each(fn (TripInvoice $inv) => $this->poster->postTripInvoiceIssued($inv, $actor));
-
-            TripInvoicePayment::query()
-                ->where('company_id', $company->id)
-                ->whereDate('payment_date', '>=', $from)
-                ->whereDate('payment_date', '<=', $to)
-                ->with('invoice')
-                ->orderBy('payment_date')
-                ->each(function (TripInvoicePayment $p) use ($actor): void {
-                    if ($p->invoice !== null) {
-                        $this->poster->postTripInvoicePayment($p, $p->invoice, $actor);
-                    }
-                });
-
             TripExpense::query()
                 ->where('company_id', $company->id)
                 ->whereDate('expense_date', '>=', $from)
@@ -920,28 +833,6 @@ final class AccountingActivationLifecycleService
                 ->with('lorryReceipt')
                 ->orderBy('dr_date')
                 ->each(fn (PartloadDeliveryReceipt $dr) => $this->poster->postPartloadDeliveryReceipt($dr, $actor));
-
-            PartloadInvoice::query()
-                ->where('company_id', $company->id)
-                ->where('status', 'issued')
-                ->whereDate('invoice_date', '>=', $from)
-                ->whereDate('invoice_date', '<=', $to)
-                ->whereNull('deleted_at')
-                ->orderBy('invoice_date')
-                ->each(fn (PartloadInvoice $inv) => $this->poster->postPartloadInvoiceIssued($inv, $actor));
-
-            PartloadInvoicePayment::query()
-                ->where('company_id', $company->id)
-                ->whereDate('payment_date', '>=', $from)
-                ->whereDate('payment_date', '<=', $to)
-                ->whereNull('deleted_at')
-                ->with('invoice')
-                ->orderBy('payment_date')
-                ->each(function (PartloadInvoicePayment $p) use ($actor): void {
-                    if ($p->invoice !== null) {
-                        $this->poster->postPartloadInvoicePayment($p, $p->invoice, $actor);
-                    }
-                });
 
             SubscriptionInvoice::query()
                 ->where('company_id', $company->id)

@@ -6,9 +6,7 @@ use App\Domains\Accounting\Enums\AccountingPostingStatus;
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Enums\LorryHireStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
-use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Models\AccountingActivationState;
@@ -26,15 +24,11 @@ use App\Models\LorryHireCustomAmount;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoice;
-use App\Models\PartloadInvoicePayment;
 use App\Models\PartloadMainChallan;
 use App\Models\SubscriptionInvoice;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\TripExpense;
-use App\Models\TripInvoice;
-use App\Models\TripInvoicePayment;
 use App\Models\VendorExpensePayment;
 
 /**
@@ -207,27 +201,6 @@ final class AccountingReconciliationService
                         ->value('transporter_party_id'),
                 ]), absolute: false),
             ],
-            TripInvoice::class, 'trip_invoice' => [
-                'OwnFleet Trip Invoice',
-                route('branch.trip-invoices.show', [$link->source_id], absolute: false),
-            ],
-            TripInvoicePayment::class, 'trip_invoice_payment' => [
-                'OwnFleet Invoice Receipt',
-                null,
-            ],
-            PartloadInvoice::class, 'partload_invoice' => [
-                'Partload Customer Invoice',
-                route('branch.partload.invoices.show', [$link->source_id], absolute: false),
-            ],
-            PartloadInvoicePayment::class, 'partload_invoice_payment' => [
-                'Partload Invoice Receipt',
-                ($invoiceId = PartloadInvoicePayment::query()
-                    ->where('company_id', $company->id)
-                    ->whereKey($link->source_id)
-                    ->value('partload_invoice_id')) !== null
-                    ? route('branch.partload.invoices.show', [$invoiceId], absolute: false)
-                    : null,
-            ],
             PartloadChallan::class, 'partload_challan' => [
                 'Partload Challan',
                 route('branch.partload.challans.show', [$link->source_id], absolute: false),
@@ -338,12 +311,6 @@ final class AccountingReconciliationService
             ->whereNull('deleted_at')
             ->sum('taxable_total'));
 
-        $tripRev = $this->money(TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', TripInvoiceStatus::Pending->value)
-            ->whereNull('deleted_at')
-            ->sum('taxable_total'));
-
         $partloadPaidRev = $this->money(LorryReceipt::query()
             ->where('company_id', $company->id)
             ->where('workflow_context', 'partload')
@@ -362,35 +329,6 @@ final class AccountingReconciliationService
                 $gst = $this->money($dr->gst_amount);
                 $taxable = bccomp($final, $gst, 2) === 1 ? bcsub($final, $gst, 2) : $final;
                 $partloadDrRev = bcadd($partloadDrRev, $taxable, 2);
-            });
-
-        $partloadInvRev = '0.00';
-        PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', 'issued')
-            ->whereNull('deleted_at')
-            ->with(['lines.deliveryReceipt', 'lines.lorryReceipt'])
-            ->get()
-            ->each(function (PartloadInvoice $invoice) use (&$partloadInvRev): void {
-                $alreadyRecognized = '0.00';
-                foreach ($invoice->lines as $line) {
-                    if ($line->partload_delivery_receipt_id !== null
-                        && $line->deliveryReceipt !== null
-                        && $line->deliveryReceipt->payment_mode === PartloadDeliveryPaymentMode::Due) {
-                        $alreadyRecognized = bcadd($alreadyRecognized, $this->money($line->deliveryReceipt->final_amount), 2);
-                    } elseif ($line->lorry_receipt_id !== null
-                        && $line->lorryReceipt !== null
-                        && $line->lorryReceipt->freight_payment_term === PartloadFreightPaymentTerm::Paid) {
-                        $alreadyRecognized = bcadd($alreadyRecognized, $this->money($line->line_total), 2);
-                    }
-                }
-                $incremental = bcsub($this->money($invoice->invoice_total), $alreadyRecognized, 2);
-                if (bccomp($incremental, '0.00', 2) !== 1) {
-                    return;
-                }
-                $gst = $this->money($invoice->gst_amount);
-                $taxable = bccomp($incremental, $gst, 2) >= 0 ? bcsub($incremental, $gst, 2) : $incremental;
-                $partloadInvRev = bcadd($partloadInvRev, $taxable, 2);
             });
 
         $agentChallanRev = '0.00';
@@ -421,32 +359,17 @@ final class AccountingReconciliationService
                 );
             });
 
-        $tripPaymentDeductions = bcadd(
-            $this->money(TripInvoicePayment::query()
+        $deductions = $this->money(
+            BrokerInvoicePayment::query()
                 ->where('company_id', $company->id)
-                ->whereHas('invoice', fn ($q) => $q->where('status', '!=', TripInvoiceStatus::Cancelled->value)->whereNull('deleted_at'))
-                ->sum('shortage_damage')),
-            $this->money(TripInvoicePayment::query()
-                ->where('company_id', $company->id)
-                ->whereHas('invoice', fn ($q) => $q->where('status', '!=', TripInvoiceStatus::Cancelled->value)->whereNull('deleted_at'))
-                ->sum('discount')),
-            2,
-        );
-
-        $deductions = bcadd(
-            bcadd(
-                $this->money(BrokerInvoicePayment::query()->where('company_id', $company->id)->whereNull('deleted_at')->sum('deduction_amount')),
-                $tripPaymentDeductions,
-                2,
-            ),
-            $this->money(PartloadInvoicePayment::query()->where('company_id', $company->id)->whereNull('deleted_at')->sum('deduction_amount')),
-            2,
+                ->whereNull('deleted_at')
+                ->sum('deduction_amount'),
         );
 
         $grossRevenue = bcadd(
-            bcadd($brokerRev, $tripRev, 2),
+            $brokerRev,
             bcadd(
-                bcadd($partloadInvRev, bcadd($partloadPaidRev, $partloadDrRev, 2), 2),
+                bcadd($partloadPaidRev, $partloadDrRev, 2),
                 $agentChallanRev,
                 2,
             ),

@@ -5,13 +5,11 @@ namespace App\Domains\Consignment;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Models\BrokerInvoiceLine;
 use App\Models\DriverAdvanceEntry;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\Trip;
-use App\Models\TripInvoiceLine;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -114,19 +112,6 @@ final class LrFinancialImmutabilityService
 
         if ($hireActive) {
             $reasons[] = 'a Broker Lorry Hire exists.';
-        }
-
-        $tripInvoiced = TripInvoiceLine::query()
-            ->where('lorry_receipt_id', $lorryReceipt->id)
-            ->whereHas('invoice', function ($query) use ($lorryReceipt): void {
-                $query->where('company_id', $lorryReceipt->company_id)
-                    ->whereNull('deleted_at')
-                    ->where('status', '!=', TripInvoiceStatus::Cancelled->value);
-            })
-            ->exists();
-
-        if ($tripInvoiced) {
-            $reasons[] = 'an OwnFleet customer invoice includes this LR.';
         }
 
         $brokerInvoiced = BrokerInvoiceLine::query()

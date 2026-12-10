@@ -10,7 +10,6 @@ use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Master\BankCash\BankCashAccountService;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Lifecycle\SubscriptionTrialService;
 use App\Models\Branch;
@@ -18,8 +17,6 @@ use App\Models\BranchAssignment;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\CompanyMembership;
-use App\Models\PartloadInvoice;
-use App\Models\TripInvoice;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
 use App\Support\Audit\AuditAction;
@@ -886,25 +883,9 @@ final class CompanyWorkspaceService
         $fyStart = Carbon::create($fyStartYear, 4, 1, 0, 0, 0, $tz)->toDateString();
         $fyEnd = Carbon::create($fyStartYear + 1, 3, 31, 23, 59, 59, $tz)->toDateString();
 
-        if (BrokerInvoice::query()
+        return BrokerInvoice::query()
             ->where('company_id', $company->id)
             ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-            ->whereBetween('invoice_date', [$fyStart, $fyEnd])
-            ->exists()) {
-            return true;
-        }
-
-        if (TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', '!=', TripInvoiceStatus::Cancelled->value)
-            ->whereBetween('invoice_date', [$fyStart, $fyEnd])
-            ->exists()) {
-            return true;
-        }
-
-        return PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('status', '!=', 'cancelled')
             ->whereBetween('invoice_date', [$fyStart, $fyEnd])
             ->exists();
     }

@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
+    ArchivedRecordBanner,
+    type ArchivedRecordInfo,
+} from '@/components/archived-record-banner';
+import {
     FbCompactTable,
     FbDetailCard,
     FbDetailPage,
@@ -251,16 +255,18 @@ type Props = {
         hub: string;
         dashboard: string;
         index: string;
-        edit: string;
-        destroy: string;
+        edit: string | null;
+        destroy: string | null;
         documents: string;
         driverAssign?: string | null;
         driverRemove?: string | null;
         driverHistory?: string | null;
         vehicleDriversIndex?: string | null;
-        partiesOptionsUrl?: string;
-        partiesStoreUrl?: string;
+        partiesOptionsUrl?: string | null;
+        partiesStoreUrl?: string | null;
     };
+    is_archived?: boolean;
+    archived_info?: ArchivedRecordInfo | null;
 };
 
 type WorkspaceTab =
@@ -305,6 +311,8 @@ export default function VehicleShow({
     driverManagement = null,
     documentDrawer,
     links,
+    is_archived = false,
+    archived_info = null,
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const [docsOpen, setDocsOpen] = useState(false);
@@ -337,6 +345,16 @@ export default function VehicleShow({
         <>
             <Head title={vehicle.registration_number} />
             <FbDetailPage>
+                {is_archived ? (
+                    <ArchivedRecordBanner
+                        info={archived_info}
+                        backHref={links.index}
+                        backLabel="Back to Archived Trucks"
+                        recordLabel="truck"
+                        className="mb-3"
+                    />
+                ) : null}
+
                 {flash?.success ? (
                     <p
                         role="status"
@@ -602,7 +620,7 @@ export default function VehicleShow({
                                     }
                                     documentsHref={links.documents}
                                     destroy={
-                                        permissions.can_delete
+                                        permissions.can_delete && links.destroy
                                             ? {
                                                   url: links.destroy,
                                                   description: `Soft-delete ${vehicle.registration_number}. History and linked records are preserved.`,
@@ -1329,8 +1347,8 @@ export default function VehicleShow({
                                 vehicle.primary_driver_name,
                         }}
                         driverOptions={driverManagement.driver_options}
-                        partiesOptionsUrl={links.partiesOptionsUrl}
-                        partiesStoreUrl={links.partiesStoreUrl}
+                        partiesOptionsUrl={links.partiesOptionsUrl ?? undefined}
+                        partiesStoreUrl={links.partiesStoreUrl ?? undefined}
                         canCreateParty={driverManagement.can_create_party}
                         defaultDate={today}
                         mode={
