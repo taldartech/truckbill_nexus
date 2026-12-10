@@ -7,13 +7,20 @@ use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceEligibility;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
+use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\Enums\PartloadMainChallanStatus;
+use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\BrokerInvoice;
 use App\Models\CustomerWebSession;
+use App\Models\PartloadChallan;
+use App\Models\PartloadChallanLine;
+use App\Models\PartloadMainChallan;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -176,4 +183,143 @@ test('delivered partload bilty can be invoiced via unified create invoice into b
     actAsPartloadBranch($ctx);
     $this->get(route('branch.broker.invoices.show', [$invoice]))
         ->assertOk();
+});
+
+test('partload invoice eligibility follows challan dispatch, draft-to-main-challan, and to-be-billed rules', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::Partload->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::PARTLOAD_CHALLAN_CREATE,
+        PermissionCodes::PARTLOAD_CHALLAN_VIEW,
+        PermissionCodes::INVOICE_VIEW,
+        PermissionCodes::INVOICE_CREATE,
+    ]);
+
+    $customer = tripCreateBillingCustomer($ctx);
+
+    $createBilty = function (PartloadFreightPaymentTerm $term) use ($ctx, $customer) {
+        return app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+            'workflow_context' => LrWorkflowContext::Partload->value,
+            'billing_customer_party_id' => $customer->id,
+            'consignor_party_id' => $customer->id,
+            'consignee_party_id' => $customer->id,
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'freight_payment_term' => $term->value,
+            'goods' => [[
+                'goods_description' => 'Cartons',
+                'actual_weight' => '1000.000',
+                'charged_weight' => '1000.000',
+                'freight_rate_type' => FreightRateType::FixedAmount->value,
+                'freight_rate' => '1500.00',
+            ]],
+        ]);
+    };
+
+    $dispatchedToPayLr = $createBilty(PartloadFreightPaymentTerm::ToPay);
+    $draftPaidLr = $createBilty(PartloadFreightPaymentTerm::Paid);
+    $draftTbbLr = $createBilty(PartloadFreightPaymentTerm::ToBeBilled);
+    $dispatchedTbbLr = $createBilty(PartloadFreightPaymentTerm::ToBeBilled);
+
+    $makeChallan = function (string $number, PartloadChallanStatus $status, $lr) use ($ctx, $customer): PartloadChallan {
+        $challan = PartloadChallan::query()->create([
+            'company_id' => $ctx['company']->id,
+            'branch_id' => $ctx['branch']->id,
+            'challan_number' => $number,
+            'challan_date' => now()->toDateString(),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'vehicle_id' => $ctx['vehicle']->id,
+            'driver_party_id' => $customer->id,
+            'ownership_mode' => $ctx['vehicle']->ownership,
+            'status' => $status,
+            'dispatched_at' => $status === PartloadChallanStatus::Dispatched ? now() : null,
+        ]);
+        PartloadChallanLine::query()->create([
+            'company_id' => $ctx['company']->id,
+            'partload_challan_id' => $challan->id,
+            'lorry_receipt_id' => $lr->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'position' => 1,
+            'loaded_packages' => 0,
+            'loaded_weight' => '1000.000',
+        ]);
+
+        return $challan;
+    };
+
+    // 1. Dispatched challan with To Pay -> must NOT show on invoice
+    $makeChallan('CH-DISP-TOPAY', PartloadChallanStatus::Dispatched, $dispatchedToPayLr);
+    $dispatchedToPayLr->forceFill(['status' => LrStatus::InProgress])->save();
+
+    // 2. Draft challan with Paid bilty -> shows on Main Challan, must NOT show on invoice even after Main Challan
+    $draftPaidChallan = $makeChallan('CH-DRAFT-PAID', PartloadChallanStatus::Draft, $draftPaidLr);
+
+    // 3. Draft challan with To Be Billed bilty -> NOT on invoice yet; shows on Main Challan first
+    $draftTbbChallan = $makeChallan('CH-DRAFT-TBB', PartloadChallanStatus::Draft, $draftTbbLr);
+
+    // 4. Dispatched challan with To Be Billed bilty -> shows on invoice immediately
+    $makeChallan('CH-DISP-TBB', PartloadChallanStatus::Dispatched, $dispatchedTbbLr);
+    $dispatchedTbbLr->forceFill(['status' => LrStatus::InProgress])->save();
+
+    $eligibility = app(FtlInvoiceEligibility::class);
+    $eligibleIdsBeforeMain = $eligibility
+        ->eligibleReceipts($ctx['company'], $ctx['branch'], $customer->id, [LrWorkflowContext::Partload])
+        ->pluck('id')
+        ->all();
+
+    expect($eligibleIdsBeforeMain)->toContain($dispatchedTbbLr->id)
+        ->not->toContain($draftTbbLr->id)
+        ->not->toContain($dispatchedToPayLr->id)
+        ->not->toContain($draftPaidLr->id);
+
+    // Both draft challans appear in Main Challan eligible list
+    $mainEligibleIds = app(PartloadMainChallanService::class)
+        ->eligibleChallans($ctx['company'], $ctx['branch'])
+        ->pluck('id')
+        ->all();
+    expect($mainEligibleIds)->toContain($draftPaidChallan->id)
+        ->toContain($draftTbbChallan->id);
+
+    // Attach both draft challans to a Main Challan -> only To Be Billed shows on invoice (Paid still excluded)
+    $mainChallan = PartloadMainChallan::query()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'main_challan_number' => 'MC-1',
+        'main_challan_date' => now()->toDateString(),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $customer->id,
+        'ownership_mode' => $ctx['vehicle']->ownership,
+        'status' => PartloadMainChallanStatus::Draft,
+    ]);
+    $draftPaidChallan->forceFill(['partload_main_challan_id' => $mainChallan->id])->save();
+    $draftTbbChallan->forceFill(['partload_main_challan_id' => $mainChallan->id])->save();
+
+    $eligibleIdsAfterMain = $eligibility
+        ->eligibleReceipts($ctx['company'], $ctx['branch'], $customer->id, [LrWorkflowContext::Partload])
+        ->pluck('id')
+        ->all();
+    expect($eligibleIdsAfterMain)->toContain($draftTbbLr->id)
+        ->toContain($dispatchedTbbLr->id)
+        ->not->toContain($draftPaidLr->id)
+        ->not->toContain($dispatchedToPayLr->id);
+
+    // Can create an invoice directly for the Draft & Dispatched To-Be-Billed Bilties
+    actAsPartloadBranch($ctx);
+    $this->post(route('branch.ftl-invoices.store'), [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$dispatchedTbbLr->id, $draftTbbLr->id],
+        'invoice_number' => '1',
+        'suggested_invoice_number' => '1',
+        'invoice_date' => tripCompanyToday($ctx),
+        'credit_days' => 30,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($dispatchedTbbLr->fresh()?->status)->toBe(LrStatus::Invoiced);
+    expect($draftTbbLr->fresh()?->status)->toBe(LrStatus::Invoiced);
 });
