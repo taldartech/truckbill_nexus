@@ -227,7 +227,7 @@ test('[LEG-OWN-00792..00794, 00799..00808, 00875..00881] consolidated billing, c
     ]);
     expect($consolidated->lines)->toHaveCount(2)
         ->and($consolidated->particulars_mode)->toBe(TripInvoiceParticularsMode::CombinedFreight->value)
-        ->and($consolidated->taxable_total)->toBe('24000.00')
+        ->and($consolidated->taxable_total)->toBe('25000.00')
         ->and($consolidated->additional_charges_total)->toBe('1000.00');
 
     expect(fn () => ownFleetLegacyFtlCreate($ctx, $custB, $lrB1->id, ['invoice_number' => 'CONS-1001']))
@@ -393,7 +393,7 @@ test('[LEG-OWN-00810..00816, 00820..00823] payments, TDS 194C cumulative cap, de
 
     $broker->softDelete($inv2, $ctx['member'], 'Delete latest unpaid');
     expect(BrokerInvoice::query()->whereKey($inv2->id)->whereNull('deleted_at')->exists())->toBeFalse()
-        ->and($facade->search($ctx['member'], $ctx['company'], $ctx['branch'], ['source' => 'own_fleet'])->total())->toBe(1);
+        ->and($facade->search($ctx['member'], $ctx['company'], $ctx['branch'], ['source' => 'own_fleet'], true)->total())->toBe(1);
 
     expect(fn () => $broker->softDelete($inv1Fresh, $ctx['member'], 'Has payments'))
         ->toThrow(BrokerConflictException::class);

@@ -934,6 +934,15 @@ final class BrokerInvoiceService
                     ]);
                 }
 
+                $newReceived = bcadd($this->storedDecimal($locked->amount_received), $amountReceived, 2);
+                $newTds = bcadd($this->storedDecimal($locked->customer_tds_amount), $tdsAmount, 2);
+                // OwnFleet Rules §10: cumulative invoice TDS cannot exceed the freight basis stored at issue.
+                if ($locked->tds_basis_freight !== null && bccomp($newTds, $this->storedDecimal($locked->tds_basis_freight), 2) === 1) {
+                    throw ValidationException::withMessages([
+                        'tds_amount' => 'Customer TDS cannot exceed the invoice TDS freight basis.',
+                    ]);
+                }
+
                 $remaining = $this->storedDecimal($locked->balance_due);
                 if (bccomp($settlement, $remaining, 2) === 1) {
                     throw new BrokerConflictException('Settlement cannot exceed the remaining balance.');
@@ -970,14 +979,6 @@ final class BrokerInvoiceService
                     'created_by_user_id' => $actor->id,
                 ]);
 
-                $newReceived = bcadd($this->storedDecimal($locked->amount_received), $amountReceived, 2);
-                $newTds = bcadd($this->storedDecimal($locked->customer_tds_amount), $tdsAmount, 2);
-                // OwnFleet Rules §10: cumulative invoice TDS cannot exceed the freight basis stored at issue.
-                if ($locked->tds_basis_freight !== null && bccomp($newTds, $this->storedDecimal($locked->tds_basis_freight), 2) === 1) {
-                    throw ValidationException::withMessages([
-                        'tds_amount' => 'Customer TDS cannot exceed the invoice TDS freight basis.',
-                    ]);
-                }
                 $newBalance = bcsub($remaining, $settlement, 2);
                 if (bccomp($newBalance, '0', 2) === -1) {
                     $newBalance = '0.00';
