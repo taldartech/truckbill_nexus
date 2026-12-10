@@ -113,13 +113,6 @@ export default function CustomerInvoicesIndex({
                 cell: (row) => row.billing_customer_name ?? '—',
             },
             {
-                id: 'source',
-                header: 'Source',
-                priority: 1,
-                className: 'whitespace-nowrap',
-                cell: (row) => row.source_label,
-            },
-            {
                 id: 'lrs',
                 header: 'LR refs',
                 priority: 2,
