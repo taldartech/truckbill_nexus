@@ -27,6 +27,8 @@ Shared PostgreSQL database. Every tenant record has company_id; branch-specific 
 
 **Client Select option cache (10 Dec 2026):** Front-end searchable Select caches (`resources/js/lib/select-option-cache.ts`) key by authenticated user, active company, active branch, endpoint and filter params; invalidate on master Quick Create and clear on logout. Initial authorized option pages preload on mount; large masters continue to use limited server-side search. See `docs/implementation/SELECT_OPTION_PRELOAD_ARCHITECTURE.md`.
 
+**Branch attention deep links (10 Dec 2026):** Operational overview services (`BrokerOperationalOverview`, `OwnFleetOperationalOverview`) expose filtered register URLs consumed by Branch Dashboard `MetricCard` links (e.g. market Bilties `without_lorry_hire`, Lorry Hires `status=open`). Filters remain server-authoritative on existing index routes; UI simplification must not bypass entitlement or permission checks.
+
 **Authorization sequence (general):** identity type and active status → company/branch eligibility for the requested surface → subscription entitlement → feature availability → role permission → business-state eligibility.
 
 **Owner identity deactivation vs company deactivation (DEC-002):** These are distinct.

@@ -43,6 +43,10 @@ Layouts are workflow-specific rather than generic field lists. The Bilty referen
 
 Applicable Selects use shared `SearchableCombobox` / party / vehicle / station wrappers: search + select, mount-time initial option preload, no Searching flicker on open when options are warm, server-side search for large masters. Quick Add for a field is a green `+ Add` text action on the **label header row** (right), with the full-width control below — never a bordered Add button beside the input. See `docs/implementation/GLOBAL_SEARCHABLE_SELECT_STANDARD.md` and `SELECT_OPTION_PRELOAD_ARCHITECTURE.md`.
 
+### Action-oriented Branch Dashboard + Numeric amounts (10 Dec 2026)
+
+Branch Dashboard attention metrics are clickable (`MetricCard` `href`) into filtered registers (awaiting hire, open hires, OwnFleet pending/in-progress). Duplicate Shortcuts grid removed; Ctrl/Cmd+K navigation palette remains in the topbar. Monetary amount fields adopt shared `NumericInput` incrementally (no spinner; blur decimals) without changing freight/tax/TDS services — see `docs/implementation/GLOBAL_UI_COMPONENT_STANDARD.md` and `UX_WORKFLOW_SIMPLIFICATION_REGISTER.md`.
+
 ### Quick Add Form Standard
 
 Business rules: `Rules.md` §50. Every Quick Add sheet is built from `resources/js/components/quick-add-sheet.tsx`:
