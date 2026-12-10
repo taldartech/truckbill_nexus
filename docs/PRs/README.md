@@ -4,7 +4,7 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **Re-evaluation campaign:** 10 December 2026 (revised Product Owner policy)  
 **Initial HEAD (assignment baseline):** `74b3ee78227f670d17e9d8529c23ad7bda79a7e3`  
-**Final local HEAD (after #6/#8 integration):** `88579ef3c7ecc49cf038ccf9732a206b6d75700a`  
+**Final local HEAD (after #6/#8 integration):** `594f1269c63158a02011b118000404edba1d64ba`  
 **Policy shifts:** CI alone does not block; no active customers → obsolete schema drops allowed when unified replacement is complete.  
 **10 December PO exception:** reviewer-led corrections authorized for **PR #6** and **PR #8** (do not return to original developer).
 
@@ -17,13 +17,13 @@ Default: genuine implementation defects remain the original developer’s respon
 
 ## Open / reviewed PRs — revised campaign
 
-|  PR | Developer        | Original findings | Revised blocking | Non-blocking / accepted | Verdict                              | Merge / incorporation                          | Report         |
-| --: | ---------------- | ----------------- | ---------------- | ----------------------- | ------------------------------------ | ---------------------------------------------- | -------------- |
-|   5 | TTC-Rohit        | F5-01…F5-06       | _(none)_         | CI/optional residual    | **Approved and Integrated**          | `4647898a`                                     | [5.md](./5.md) |
-|   6 | charujain123-web | F6-01…F6-06       | _(cleared)_      | F6-03 out of scope      | **Superseded — incorporated via #8** | ancestry via `aff24795` + `07707d25`           | [6.md](./6.md) |
-|   7 | charujain123-web | F7-01…F7-03       | _(none)_         | optional / CI           | **Approved and Integrated**          | `c95b950b`                                     | [7.md](./7.md) |
-|   8 | charujain123-web | F8-01…F8-07       | _(cleared)_      | DROP accepted by policy | **Approved and Integrated**          | `aff24795` + corrective commits → local `main` | [8.md](./8.md) |
-|   9 | TTC-Rohit        | F9-01…F9-04       | _(none)_         | CI/baseline             | **Approved and Integrated**          | `a6a82151`                                     | [9.md](./9.md) |
+|  PR | Developer        | Original findings | Revised blocking | Non-blocking / accepted | Verdict                              | Merge / incorporation                | Report         |
+| --: | ---------------- | ----------------- | ---------------- | ----------------------- | ------------------------------------ | ------------------------------------ | -------------- |
+|   5 | TTC-Rohit        | F5-01…F5-06       | _(none)_         | CI/optional residual    | **Approved and Integrated**          | `4647898a`                           | [5.md](./5.md) |
+|   6 | charujain123-web | F6-01…F6-06       | _(cleared)_      | F6-03 out of scope      | **Superseded — incorporated via #8** | ancestry via `aff24795` + `07707d25` | [6.md](./6.md) |
+|   7 | charujain123-web | F7-01…F7-03       | _(none)_         | optional / CI           | **Approved and Integrated**          | `c95b950b`                           | [7.md](./7.md) |
+|   8 | charujain123-web | F8-01…F8-07       | _(cleared)_      | DROP accepted by policy | **Approved and Integrated**          | `88579ef3` (includes `aff24795`)     | [8.md](./8.md) |
+|   9 | TTC-Rohit        | F9-01…F9-04       | _(none)_         | CI/baseline             | **Approved and Integrated**          | `a6a82151`                           | [9.md](./9.md) |
 
 ## Accepted architectural changes
 
