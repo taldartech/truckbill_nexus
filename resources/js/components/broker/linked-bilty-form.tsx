@@ -2082,7 +2082,7 @@ function GoodsRowFields({
                 <div className="flex items-center justify-between gap-2">
                     <Label
                         htmlFor={`${idPrefix}_${field}`}
-                        className="whitespace-nowrap text-xs"
+                        className="text-xs whitespace-nowrap"
                         required={options.required ?? false}
                     >
                         {label}

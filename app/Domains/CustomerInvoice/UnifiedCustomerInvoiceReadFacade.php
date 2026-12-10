@@ -2,10 +2,8 @@
 
 namespace App\Domains\CustomerInvoice;
 
-use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
-use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -31,23 +29,15 @@ final class UnifiedCustomerInvoiceReadFacade
 {
     private readonly CompanyCapabilityResolver $capabilities;
 
-    private readonly MasterDataVisibilityResolver $visibility;
-
-    private readonly FtlInvoiceAccess $ftlAccess;
-
     private readonly CustomerInvoiceDeletionEligibility $deletionEligibility;
 
     public function __construct(
         private readonly PermissionAuthorizer $authorizer,
         private readonly FreightAmountPresentation $freightPresentation,
         ?CompanyCapabilityResolver $capabilities = null,
-        ?MasterDataVisibilityResolver $visibility = null,
-        ?FtlInvoiceAccess $ftlAccess = null,
         ?CustomerInvoiceDeletionEligibility $deletionEligibility = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
-        $this->visibility = $visibility ?? app(MasterDataVisibilityResolver::class);
-        $this->ftlAccess = $ftlAccess ?? app(FtlInvoiceAccess::class);
         $this->deletionEligibility = $deletionEligibility ?? app(CustomerInvoiceDeletionEligibility::class);
     }
 

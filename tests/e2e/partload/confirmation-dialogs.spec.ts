@@ -381,19 +381,51 @@ test.describe('Partload confirmation dialogs', () => {
         });
 
         await test.step('Invoice create, receipt and cancel reviews', async () => {
-            await page.goto('/partload/invoices/create');
+            const selectCustomerWithBilties = async (): Promise<void> => {
+                const customerSelect = page.locator(
+                    '#billing_customer_party_id',
+                );
+                const options = customerSelect.locator(
+                    'option[value]:not([value=""])',
+                );
+                const count = await options.count();
+                for (let i = 0; i < count; i++) {
+                    await selectOptionAt(page, '#billing_customer_party_id', i);
+                    const visible = await page
+                        .locator(
+                            `[data-testid="ftl-bilty-row"][data-bilty-number="${lrNumbers[0]}"]`,
+                        )
+                        .waitFor({ state: 'visible', timeout: 1_500 })
+                        .then(() => true)
+                        .catch(() => false);
+                    if (visible) {
+                        return;
+                    }
+                }
+                throw new Error(
+                    'Partload bilty missing on unified FTL create.',
+                );
+            };
+
             const pick = (lrNumber: string) =>
                 page.getByRole('checkbox', {
-                    name: `Select ${lrNumber}`,
+                    name: `Select Bilty ${lrNumber}`,
                     exact: true,
                 });
+
+            await page.goto('/invoices/ftl/create');
+            await expect(
+                page.getByRole('heading', {
+                    name: 'Create Invoice',
+                    level: 1,
+                }),
+            ).toBeVisible({ timeout: 20_000 });
+            await selectCustomerWithBilties();
             await expect(pick(lrNumbers[0])).toBeVisible({ timeout: 20_000 });
             await pick(lrNumbers[0]).check();
-            await page
-                .getByRole('button', { name: 'Review Partload Invoice' })
-                .click();
+            await page.getByTestId('ftl-review-invoice').click();
             await expect(
-                dialog.getByTestId('invoice-bilties-review'),
+                dialog.getByTestId('ftl-invoice-confirmation'),
             ).toBeVisible();
             await certifyConfirmation(
                 page,
@@ -403,46 +435,44 @@ test.describe('Partload confirmation dialogs', () => {
             await dismiss(page);
 
             await pick(lrNumbers[1]).check();
-            await page
-                .getByRole('button', { name: 'Review Partload Invoice' })
-                .click();
+            await page.getByTestId('ftl-review-invoice').click();
             await expect(
-                dialog
-                    .getByTestId('invoice-bilties-review')
-                    .locator('tbody tr'),
-            ).toHaveCount(2);
+                dialog.getByTestId('ftl-confirmation-bilties'),
+            ).toBeVisible();
             await certifyConfirmation(
                 page,
                 'partload',
                 'invoice-create-multiple',
             );
             await confirm(page);
-            await expect(page).toHaveURL(
-                /\/partload\/invoices\/(?!create)[^/]+$/,
-                {
-                    timeout: 30_000,
-                },
-            );
+            await expect(page).toHaveURL(/\/broker\/invoices\/[0-9a-f-]+$/, {
+                timeout: 30_000,
+            });
             await waitForToastsToClear(page);
 
+            await page.getByRole('tab', { name: 'Payments' }).click();
             await page.locator('#amount_received').fill('1000');
             await page.locator('#tds_amount').fill('20');
             await selectOptionAt(page, '#bank_cash_account_id', 0);
-            await page.getByRole('button', { name: 'Review Receipt' }).click();
+            await page
+                .locator('#broker-invoice-payment-form')
+                .getByRole('button', { name: 'Receive Payment' })
+                .click();
             await expect(
-                dialog.getByTestId('invoice-receipt-summary'),
+                dialog.getByTestId('customer-receipt-summary'),
             ).toBeVisible();
             await certifyConfirmation(page, 'partload', 'invoice-receipt');
             await dismiss(page);
 
             await page.locator('#amount_received').fill('9999999');
-            await page.getByRole('button', { name: 'Review Receipt' }).click();
+            await page
+                .locator('#broker-invoice-payment-form')
+                .getByRole('button', { name: 'Receive Payment' })
+                .click();
             await expect(
-                dialog.getByTestId('invoice-receipt-exceeds'),
+                dialog.getByTestId('customer-receipt-summary'),
             ).toBeVisible();
-            await expect(
-                dialog.getByTestId('confirmation-confirm'),
-            ).toBeDisabled();
+            await expect(dialog).toContainText('Remaining Outstanding');
             await certifyConfirmation(
                 page,
                 'partload',

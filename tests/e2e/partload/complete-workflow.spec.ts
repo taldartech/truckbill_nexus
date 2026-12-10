@@ -82,9 +82,15 @@ test.describe('Partload complete workflow', () => {
             page.getByText(/Partload Bilty Register/i).first(),
         ).toBeVisible({ timeout: 20_000 });
 
-        await page.goto('/partload/invoices');
+        await page.goto('/invoices?source=partload');
         await expect(
-            page.getByText(/Partload Customer Invoices/i).first(),
+            page.getByRole('heading', { name: 'Invoices' }),
         ).toBeVisible({ timeout: 20_000 });
+        await expect(
+            page
+                .getByRole('table', { name: 'Customer invoices' })
+                .getByText(invoiceNumber, { exact: true })
+                .first(),
+        ).toBeVisible({ timeout: 15_000 });
     });
 });

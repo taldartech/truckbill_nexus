@@ -183,11 +183,7 @@ export function buildBranchNavigation(
     const billing = filterItems([
         nav.customer_invoices &&
             item('Customer Invoice', '/invoices', FileText, {
-                match: [
-                    '/invoices',
-                    '/invoices/ftl',
-                    '/broker/invoices',
-                ],
+                match: ['/invoices', '/invoices/ftl', '/broker/invoices'],
             }),
         nav.customer_invoices &&
             item('Archived Invoices', '/invoices/archived', Archive, {

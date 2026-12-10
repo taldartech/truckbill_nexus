@@ -55,9 +55,9 @@ test.describe('Browser evidence capture', () => {
             await saveShot(page, 'ownfleet/paid-invoice-show.png');
         }
 
-        await page.goto('/partload/invoices');
+        await page.goto('/invoices?source=partload');
         await expect(
-            page.getByText(/Partload Customer Invoices/i).first(),
+            page.getByRole('heading', { name: 'Invoices' }),
         ).toBeVisible({ timeout: 20_000 });
         await saveShot(page, 'partload/invoices-index.png');
         const plPaid = page

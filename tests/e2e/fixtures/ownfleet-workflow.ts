@@ -641,183 +641,130 @@ export async function addDieselExpense(page: Page): Promise<void> {
     });
 }
 
+async function selectFtlBiltyForInvoice(
+    page: Page,
+    lrNumber: string,
+    goodsDescription?: string,
+): Promise<void> {
+    const biltyRow = page.locator(
+        `[data-testid="ftl-bilty-row"][data-bilty-number="${lrNumber}"]`,
+    );
+    const customerSelect = page.locator('#billing_customer_party_id');
+    await expect(customerSelect).toBeVisible({ timeout: 20_000 });
+    const customerOptions = customerSelect.locator(
+        'option[value]:not([value=""])',
+    );
+    const customerCount = await customerOptions.count();
+    let found = false;
+
+    for (let i = 0; i < customerCount; i++) {
+        await selectOptionAt(page, '#billing_customer_party_id', i);
+        const lrVisible = await biltyRow
+            .waitFor({ state: 'visible', timeout: 2_000 })
+            .then(() => true)
+            .catch(() => false);
+        if (lrVisible) {
+            found = true;
+            break;
+        }
+        if (goodsDescription) {
+            const byGoods = page
+                .getByTestId('ftl-bilty-row')
+                .filter({ hasText: goodsDescription })
+                .first();
+            const goodsVisible = await byGoods
+                .waitFor({ state: 'visible', timeout: 1_500 })
+                .then(() => true)
+                .catch(() => false);
+            if (goodsVisible) {
+                await byGoods.getByRole('checkbox').check();
+                return;
+            }
+        }
+    }
+
+    if (!found) {
+        throw new Error(
+            `Bilty ${lrNumber} missing from unified FTL invoice eligible list.`,
+        );
+    }
+
+    await biltyRow.getByRole('checkbox').check();
+}
+
 export async function createTripInvoiceForLr(
     page: Page,
     lrNumber: string,
     goodsDescription?: string,
 ): Promise<string> {
-    await page.goto('/trip-invoices/create');
+    await page.goto('/invoices/ftl/create');
     await expect(
-        page.getByRole('heading', {
-            name: /Individual customer invoice|Create Invoice/i,
-        }),
+        page.getByRole('heading', { name: 'Create Invoice', level: 1 }),
     ).toBeVisible({ timeout: 20_000 });
 
-    // Unified FTL invoice screen (customer-first) or legacy LR select.
-    const customerSelect = page.locator('#billing_customer_party_id');
-    if ((await customerSelect.count()) > 0) {
-        const customerOptions = customerSelect.locator(
-            'option[value]:not([value=""])',
-        );
-        const customerCount = await customerOptions.count();
-        let selectedRow = page
-            .locator('tr')
-            .filter({ hasText: lrNumber })
-            .first();
-        let found = false;
+    await selectFtlBiltyForInvoice(page, lrNumber, goodsDescription);
 
-        for (let i = 0; i < customerCount; i++) {
-            await selectOptionAt(page, '#billing_customer_party_id', i);
-            const byLr = page
-                .locator('tr, label')
-                .filter({ hasText: lrNumber })
-                .first();
-            const lrVisible = await byLr
-                .waitFor({ state: 'visible', timeout: 2_000 })
-                .then(() => true)
-                .catch(() => false);
-            if (lrVisible) {
-                selectedRow = byLr;
-                found = true;
-                break;
-            }
-            if (goodsDescription) {
-                const byGoods = page
-                    .locator('tr, label')
-                    .filter({ hasText: goodsDescription })
-                    .first();
-                const goodsVisible = await byGoods
-                    .waitFor({ state: 'visible', timeout: 1_500 })
-                    .then(() => true)
-                    .catch(() => false);
-                if (goodsVisible) {
-                    selectedRow = byGoods;
-                    found = true;
-                    break;
-                }
-            }
-        }
+    const review = page.getByTestId('ftl-review-invoice');
+    await expect(review).toBeEnabled({ timeout: 15_000 });
+    await review.click();
 
-        if (!found) {
-            throw new Error(
-                `LR ${lrNumber} missing from unified invoice eligible list.`,
-            );
-        }
-
-        const checkbox = selectedRow.locator('input[type="checkbox"]').first();
-        if ((await checkbox.count()) > 0) {
-            await checkbox.check();
-        } else {
-            await selectedRow.click();
-        }
-
-        const review = page.getByTestId('ftl-review-invoice');
-        if ((await review.count()) > 0) {
-            await expect(review).toBeEnabled({ timeout: 15_000 });
-            await review.click();
-            await page
-                .getByTestId('confirmation-dialog')
-                .getByRole('button', { name: /Confirm|Create Invoice/i })
-                .click();
-        } else {
-            await page
-                .getByRole('button', { name: /Review invoice|Create/i })
-                .click();
-            await confirmOwnFleetDialog(page, /Invoice|Confirm/i).catch(
-                async () => {
-                    await confirmFormDialog(page);
-                },
-            );
-        }
-
-        await expect(page).toHaveURL(/\/(trip-)?invoices\/[0-9a-f-]+$/, {
-            timeout: 30_000,
-        });
-        const heading = page.getByRole('heading', { name: /Invoice/i }).first();
-        const title = (await heading.textContent()) ?? '';
-        const match = title.match(/Invoice\s+(\S+)/i);
-        return match?.[1] ?? title.trim();
-    }
-
-    const select = page.locator('select[name="lorry_receipt_id"]');
-    await expect(select).toBeVisible({ timeout: 20_000 });
-    // Match LR number at the start of the option label ("50 — Customer…"),
-    // not substrings inside amounts like "12,500.00".
-    const lrPattern = new RegExp(`^${lrNumber}\\b`);
-    const byLr = select
-        .locator('option[value]:not([value=""])')
-        .filter({ hasText: lrPattern })
-        .first();
-    const lrId = await byLr.getAttribute('value');
-    if (!lrId) {
-        throw new Error(`LR ${lrNumber} missing from invoice eligible list.`);
-    }
-    await select.selectOption(lrId);
-    await page.locator('input[name="invoice_date"]').fill(todayIsoDate());
-    await page.getByRole('button', { name: /Review invoice/i }).click();
     const dialog = page.getByTestId('confirmation-dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId('trip-invoice-confirmation')).toBeVisible({
-        timeout: 15_000,
-    });
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByTestId('ftl-invoice-confirmation')).toBeVisible();
     await dialog
         .getByRole('button', { name: 'Confirm & Create Invoice' })
         .click();
-    await expect(page).toHaveURL(/\/trip-invoices\/[0-9a-f-]+$/, {
+
+    await expect(page).toHaveURL(/\/broker\/invoices\/[0-9a-f-]+$/, {
         timeout: 30_000,
     });
     const heading = page.getByRole('heading', { name: /Invoice/i }).first();
     await expect(heading).toBeVisible({ timeout: 20_000 });
     const title = (await heading.textContent()) ?? '';
-    return title.replace(/^Invoice\s*/i, '').trim();
+    const match = title.match(/Invoice\s+(\S+)/i);
+    return match?.[1] ?? title.replace(/^Invoice\s*/i, '').trim();
 }
 
-async function openPaymentForm(page: Page): Promise<void> {
-    const record = page.getByRole('button', { name: 'Record payment' });
-    if (await record.isVisible()) {
-        await record.click();
-    }
+async function openBrokerInvoicePayments(page: Page): Promise<void> {
+    await page.getByRole('tab', { name: 'Payments' }).click();
+    await expect(page.locator('#broker-invoice-payment-form')).toBeVisible({
+        timeout: 15_000,
+    });
 }
 
-async function submitTripInvoicePayment(page: Page): Promise<void> {
-    const review = page.getByRole('button', { name: 'Review payment' });
-    if (await review.isVisible()) {
-        await review.click();
-        const dialog = page.getByTestId('confirmation-dialog');
-        await expect(dialog).toBeVisible();
-        await dialog.getByRole('button', { name: 'Confirm Payment' }).click();
-        await expect(dialog).toBeHidden({ timeout: 30_000 });
-
-        return;
-    }
-
-    await page.getByRole('button', { name: 'Save payment' }).click();
+async function submitBrokerInvoicePayment(page: Page): Promise<void> {
+    await page
+        .locator('#broker-invoice-payment-form')
+        .getByRole('button', { name: 'Receive Payment' })
+        .click();
+    const dialog = page.getByTestId('confirmation-dialog');
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByTestId('confirmation-confirm').click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
 }
 
 export async function recordTripInvoicePayments(
     page: Page,
     partialAmount: string,
 ): Promise<void> {
-    await page.getByRole('tab', { name: 'Payments' }).click();
-    await openPaymentForm(page);
+    await openBrokerInvoicePayments(page);
     await page.locator('#amount_received').fill(partialAmount);
     await page.locator('#tds_amount').fill('0');
-    await submitTripInvoicePayment(page);
+    await submitBrokerInvoicePayment(page);
     const formattedAmount = Number(partialAmount).toLocaleString('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });
     await expect(
-        page.getByText(`Received ₹${formattedAmount}`).first(),
+        page.getByRole('tabpanel').getByText(formattedAmount).first(),
     ).toBeVisible({
         timeout: 15_000,
     });
 
-    await openPaymentForm(page);
-    await page.locator('input[name="fill_net"]').check();
-    await submitTripInvoicePayment(page);
+    await page.getByRole('button', { name: 'Fill Net' }).click();
+    await submitBrokerInvoicePayment(page);
 
-    await expect(page.getByText('partial', { exact: false })).toBeHidden({
+    await expect(page.getByText(/\bpaid\b/i).first()).toBeVisible({
         timeout: 30_000,
     });
 }
