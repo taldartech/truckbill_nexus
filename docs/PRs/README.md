@@ -3,8 +3,10 @@
 Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **Campaign date:** 10 December 2026  
-**Review baseline (local `main` / `origin/main`):** `6b629e10880f2e74d96e0b3d581f70ff13339a51`  
-**Approved merges this campaign:** **none**
+**Review baseline (`origin/main` at review start):** `6b629e10880f2e74d96e0b3d581f70ff13339a51`  
+**Docs commit (local only):** `98a22a2964d86110068cc84e45bcba5c26990b9e`  
+**Approved merges this campaign:** **none**  
+**Post-review `NEXUS_TEST_DB_PORT=5433 composer ci:preflight`:** exit **0** (no PR integrations; baseline main only)
 
 ## Ownership policy
 
