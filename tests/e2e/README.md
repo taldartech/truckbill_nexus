@@ -40,6 +40,12 @@ tests/e2e/
   enquiry/
   ownfleet/
   broker/
+  certification/global-ux/   # responsive layout certification (see README there)
+```
+
+```bash
+npm run test:e2e:global-ux:inventory
+E2E_REQUIRE_DEMO=1 E2E_USER_PASSWORD="$LOCAL_DEMO_PASSWORD" PLAYWRIGHT_SKIP_WEBSERVER=1 npm run test:e2e:global-ux
 ```
 
 Persona smokes (`roles/customer/*.smoke.spec.ts`) skip unless `E2E_REQUIRE_DEMO=1` and a password env (`E2E_USER_PASSWORD` or `LOCAL_DEMO_PASSWORD`) is set. Demo emails are public fixtures (`@demo.test`); never commit passwords.

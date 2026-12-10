@@ -1,0 +1,26 @@
+# Global UX certification (Playwright)
+
+Reusable responsive layout certification for branch operational surfaces.
+
+## Prerequisites
+
+```bash
+npx playwright install chromium
+# Demo workspace + broker journey fixture:
+E2E_REQUIRE_DEMO=1 E2E_USER_PASSWORD="$LOCAL_DEMO_PASSWORD" npm run test:e2e:global-ux:inventory
+E2E_REQUIRE_DEMO=1 E2E_USER_PASSWORD="$LOCAL_DEMO_PASSWORD" npm run test:e2e:global-ux
+```
+
+## Layout
+
+| Path                               | Purpose                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `viewports.ts`                     | Full PO matrix + route-sweep subset                          |
+| `layout-assertions.ts`             | Shared overflow, nav, table, Quick Add checks                |
+| `evidence.ts`                      | Screenshots under `storage/app/e2e/global-ux-certification/` |
+| `results-writer.ts`                | Machine-readable JSON in `.../results/latest.json`           |
+| `route-inventory.json`             | Generated GET route inventory                                |
+| `global-ux-high-frequency.spec.ts` | Full matrix on dashboard, bilty, challan, invoice, masters   |
+| `global-ux-route-sweep.spec.ts`    | Representative viewports on branch-static GET routes         |
+
+Evidence paths: `storage/app/e2e/global-ux-certification/{module}/{screen}/{viewport}/layout.png`
