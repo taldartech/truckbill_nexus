@@ -10,7 +10,6 @@ use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
-use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
