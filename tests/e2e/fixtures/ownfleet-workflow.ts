@@ -170,7 +170,12 @@ async function selectStationByIndex(
     index: number,
 ): Promise<void> {
     const field = page.locator(selector);
-    await expect(field).toBeVisible({ timeout: 10_000 });
+    const trigger = page.locator(`${selector}-trigger`);
+    if ((await trigger.count()) > 0) {
+        await expect(trigger).toBeVisible({ timeout: 10_000 });
+    } else {
+        await expect(field).toBeVisible({ timeout: 10_000 });
+    }
     const option = field.locator('option[value]:not([value=""])').nth(index);
     const value = await option.getAttribute('value');
     if (!value) {

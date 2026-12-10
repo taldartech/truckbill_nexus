@@ -412,6 +412,9 @@ export async function createDeliveryReceiptFromPending(
         .first();
     await save.click();
     await confirmFormDialog(page);
+    await expect(page).toHaveURL(/\/partload\/delivery-receipts\/[0-9a-f-]+/, {
+        timeout: 30_000,
+    });
 }
 
 async function selectFtlPartloadBilties(

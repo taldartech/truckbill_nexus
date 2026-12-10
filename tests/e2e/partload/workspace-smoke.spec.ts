@@ -27,7 +27,9 @@ test.describe('Partload workspace smoke', () => {
         await expect(page.getByText(/Create Challan/i).first()).toBeVisible({
             timeout: 20_000,
         });
-        await expect(page.getByText(/\+ Add/i).first()).toBeVisible({
+        await expect(
+            page.getByRole('button', { name: /Add from station/i }).first(),
+        ).toBeVisible({
             timeout: 10_000,
         });
 
