@@ -40,7 +40,7 @@ export function FormSection({
     return (
         <section
             className={cn(
-                'overflow-hidden rounded-xl border border-border bg-card shadow-xs',
+                'min-w-0 rounded-xl border border-border bg-card shadow-xs',
                 className,
             )}
             {...props}

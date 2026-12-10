@@ -12,7 +12,7 @@ export function AppIndexPage({
     return (
         <div
             className={cn(
-                'app-index-page app-index-page--standard app-index-page--register',
+                'app-index-page app-index-page--standard app-index-page--register w-full min-w-0',
                 className,
             )}
         >
@@ -46,7 +46,7 @@ export function AppIndexListCard({
                 actions={toolbar}
                 actionsClassName="app-index-card-toolbar gap-2"
             />
-            <div className="app-index-list-card__body min-w-0 p-0">
+            <div className="app-index-list-card__body min-w-0 overflow-x-auto p-0">
                 {children}
             </div>
         </div>

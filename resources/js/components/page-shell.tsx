@@ -45,7 +45,7 @@ export function PageShell({
     return (
         <div
             className={cn(
-                'min-w-0 overflow-x-clip',
+                'min-w-0',
                 compact
                     ? 'mx-auto flex w-full flex-1 flex-col gap-3 bg-[var(--brand-surface-muted)] p-3 md:gap-3.5 md:p-4'
                     : 'mx-auto flex w-full flex-1 flex-col gap-5 bg-[var(--brand-surface-muted)] p-4 md:gap-6 md:p-6',
@@ -140,7 +140,7 @@ export function FormSection({
     return (
         <section
             className={cn(
-                'space-y-4 overflow-hidden rounded-xl border border-border bg-card shadow-xs',
+                'min-w-0 space-y-4 rounded-xl border border-border bg-card shadow-xs',
                 className,
             )}
         >
