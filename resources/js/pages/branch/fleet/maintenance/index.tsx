@@ -27,6 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -828,16 +829,12 @@ export default function MaintenanceIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={entryForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        entryForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        entryForm.setData('odometer_km', value)
                                     }
                                     required
                                 />
@@ -1120,19 +1117,18 @@ export default function MaintenanceIndex({
                                                 </option>
                                             ))}
                                         </select>
-                                        <Input
-                                            type="number"
-                                            step="0.001"
-                                            min="0.001"
+                                        <NumericInput
+                                            decimals={3}
+                                            min={0.001}
                                             className="col-span-2 h-8 text-xs"
                                             value={row.quantity}
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...entryForm.data.parts,
                                                 ];
                                                 next[idx] = {
                                                     ...row,
-                                                    quantity: e.target.value,
+                                                    quantity: value,
                                                 };
                                                 entryForm.setData(
                                                     'parts',
@@ -1189,15 +1185,14 @@ export default function MaintenanceIndex({
                                 <Label className="text-xs">
                                     Labour Charges
                                 </Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={entryForm.data.labour_charges}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         entryForm.setData(
                                             'labour_charges',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1206,32 +1201,30 @@ export default function MaintenanceIndex({
                                 <Label className="text-xs">
                                     External Service
                                 </Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={
                                         entryForm.data.external_service_charges
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         entryForm.setData(
                                             'external_service_charges',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-xs">Other Charges</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={entryForm.data.other_charges}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         entryForm.setData(
                                             'other_charges',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1392,15 +1385,15 @@ export default function MaintenanceIndex({
                                                 <Label className="text-xs">
                                                     Interval Days
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min="1"
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={1}
                                                     value={
                                                         entryForm.data
                                                             .next_service
                                                             .interval_days
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         entryForm.setData(
                                                             'next_service',
                                                             {
@@ -1408,8 +1401,7 @@ export default function MaintenanceIndex({
                                                                     .data
                                                                     .next_service,
                                                                 interval_days:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                         )
                                                     }
@@ -1419,15 +1411,15 @@ export default function MaintenanceIndex({
                                                 <Label className="text-xs">
                                                     Interval KM
                                                 </Label>
-                                                <Input
-                                                    type="number"
-                                                    min="1"
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={1}
                                                     value={
                                                         entryForm.data
                                                             .next_service
                                                             .interval_km
                                                     }
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         entryForm.setData(
                                                             'next_service',
                                                             {
@@ -1435,8 +1427,7 @@ export default function MaintenanceIndex({
                                                                     .data
                                                                     .next_service,
                                                                 interval_km:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                         )
                                                     }
@@ -1604,17 +1595,16 @@ export default function MaintenanceIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Closing Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={
                                         completeForm.data.closing_odometer_km
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         completeForm.setData(
                                             'closing_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1675,21 +1665,20 @@ export default function MaintenanceIndex({
                                         <Label className="text-xs">
                                             Interval Days
                                         </Label>
-                                        <Input
-                                            type="number"
-                                            min="1"
+                                        <NumericInput
+                                            decimals={2}
+                                            min={1}
                                             value={
                                                 completeForm.data.next_service
                                                     .interval_days
                                             }
-                                            onChange={(e) =>
+                                            onChange={(value) =>
                                                 completeForm.setData(
                                                     'next_service',
                                                     {
                                                         ...completeForm.data
                                                             .next_service,
-                                                        interval_days:
-                                                            e.target.value,
+                                                        interval_days: value,
                                                     },
                                                 )
                                             }
@@ -1699,21 +1688,20 @@ export default function MaintenanceIndex({
                                         <Label className="text-xs">
                                             Interval KM
                                         </Label>
-                                        <Input
-                                            type="number"
-                                            min="1"
+                                        <NumericInput
+                                            decimals={2}
+                                            min={1}
                                             value={
                                                 completeForm.data.next_service
                                                     .interval_km
                                             }
-                                            onChange={(e) =>
+                                            onChange={(value) =>
                                                 completeForm.setData(
                                                     'next_service',
                                                     {
                                                         ...completeForm.data
                                                             .next_service,
-                                                        interval_km:
-                                                            e.target.value,
+                                                        interval_km: value,
                                                     },
                                                 )
                                             }
@@ -1906,32 +1894,32 @@ export default function MaintenanceIndex({
                                 <Label className="text-xs">
                                     Suggested Days
                                 </Label>
-                                <Input
-                                    type="number"
-                                    min="1"
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     value={
                                         taskForm.data.recommended_interval_days
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         taskForm.setData(
                                             'recommended_interval_days',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
                             </div>
                             <div className="space-y-1">
                                 <Label className="text-xs">Suggested KM</Label>
-                                <Input
-                                    type="number"
-                                    min="1"
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     value={
                                         taskForm.data.recommended_interval_km
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         taskForm.setData(
                                             'recommended_interval_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />

@@ -51,6 +51,7 @@ import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatAmount, formatKgAsMt } from '@/lib/display-format';
 import { formatDisplayDateTime } from '@/lib/dates';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 
 type Trip = {
@@ -951,12 +952,11 @@ export default function TripShow({
                                                     >
                                                         Weight (MT)
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={3}
+                                                        min={0.001}
                                                         id="show_pickup_weight"
                                                         name="weight"
-                                                        type="number"
-                                                        step="0.001"
-                                                        min="0.001"
                                                         required
                                                         placeholder="Weight (MT)"
                                                         aria-label="Pickup weight in MT"
@@ -1352,36 +1352,32 @@ export default function TripShow({
                                                 >
                                                     Allocation weight (MT)
                                                 </Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={3}
+                                                    min={0.001}
                                                     id="show_allocation_weight"
                                                     name="allocation_weight"
-                                                    type="number"
-                                                    step="0.001"
-                                                    min="0.001"
                                                     required
                                                     placeholder="Allocation weight (MT)"
                                                     aria-label="Allocation weight in MT"
                                                 />
                                             </div>
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={0}
                                                 name="rate"
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
                                                 placeholder="Rate (may be 0)"
                                             />
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={0}
                                                 name="freight"
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
                                                 placeholder="Freight (may be 0)"
                                             />
-                                            <Input
+                                            <NumericInput
+                                                decimals={1}
+                                                min={0}
                                                 name="distance"
-                                                type="number"
-                                                step="0.1"
-                                                min="0"
                                                 placeholder="Distance (optional)"
                                             />
                                             {errors?.allocation_weight ? (
@@ -1597,11 +1593,10 @@ export default function TripShow({
                                                         ),
                                                     )}
                                                 </select>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0.01}
                                                     name="amount"
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0.01"
                                                     placeholder="Amount (non-diesel)"
                                                 />
                                                 <label className="flex items-center gap-2 text-sm md:col-span-2">
@@ -1613,25 +1608,22 @@ export default function TripShow({
                                                     Diesel expense (amount =
                                                     litres × rate)
                                                 </label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={3}
+                                                    min={0}
                                                     name="diesel_litres"
-                                                    type="number"
-                                                    step="0.001"
-                                                    min="0"
                                                     placeholder="Litres"
                                                 />
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0}
                                                     name="diesel_rate_per_litre"
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0"
                                                     placeholder="Rate / litre"
                                                 />
-                                                <Input
+                                                <NumericInput
+                                                    decimals={1}
+                                                    min={0}
                                                     name="diesel_odometer"
-                                                    type="number"
-                                                    step="0.1"
-                                                    min="0"
                                                     placeholder="Meter reading (KM)"
                                                 />
                                                 <Input

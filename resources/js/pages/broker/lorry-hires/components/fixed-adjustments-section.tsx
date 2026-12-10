@@ -1,5 +1,5 @@
 import InputError from '@/components/input-error';
-import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatKgAsMt } from '@/lib/display-format';
 import { parseNumeric } from '@/lib/operational-weight';
@@ -73,16 +73,13 @@ export function FixedAdjustmentsSection({
                         <Label htmlFor="adj_detention" className="lrf-pf__lbl">
                             Detention
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={2}
+                            min={0}
                             id="adj_detention"
-                            type="number"
-                            min="0"
-                            step="0.01"
                             className="h-9"
                             value={values.detention}
-                            onChange={(event) =>
-                                onChange({ detention: event.target.value })
-                            }
+                            onChange={(value) => onChange({ detention: value })}
                         />
                         <p className="lrf-pf__hint">₹ payable to transporter</p>
                         <InputError
@@ -93,16 +90,13 @@ export function FixedAdjustmentsSection({
                         <Label htmlFor="adj_deviation" className="lrf-pf__lbl">
                             Deviation
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={2}
+                            min={0}
                             id="adj_deviation"
-                            type="number"
-                            min="0"
-                            step="0.01"
                             className="h-9"
                             value={values.deviation}
-                            onChange={(event) =>
-                                onChange({ deviation: event.target.value })
-                            }
+                            onChange={(value) => onChange({ deviation: value })}
                         />
                         <p className="lrf-pf__hint">₹ payable to transporter</p>
                         <InputError
@@ -116,15 +110,14 @@ export function FixedAdjustmentsSection({
                         >
                             Misc. Expense
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={2}
+                            min={0}
                             id="adj_misc_expense"
-                            type="number"
-                            min="0"
-                            step="0.01"
                             className="h-9"
                             value={values.misc_expense}
-                            onChange={(event) =>
-                                onChange({ misc_expense: event.target.value })
+                            onChange={(value) =>
+                                onChange({ misc_expense: value })
                             }
                         />
                         <p className="lrf-pf__hint">₹ recoverable</p>
@@ -139,16 +132,15 @@ export function FixedAdjustmentsSection({
                         >
                             Unloading Wt.
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={3}
+                            min={0}
                             id="adj_unloading_weight"
-                            type="number"
-                            min="0"
-                            step="0.001"
                             className="h-9"
                             value={values.unloading_weight}
-                            onChange={(event) =>
+                            onChange={(value) =>
                                 onChange({
-                                    unloading_weight: event.target.value,
+                                    unloading_weight: value,
                                 })
                             }
                         />
@@ -161,16 +153,13 @@ export function FixedAdjustmentsSection({
                         <Label htmlFor="adj_shortage" className="lrf-pf__lbl">
                             Shortage Amt.
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={2}
+                            min={0}
                             id="adj_shortage"
-                            type="number"
-                            min="0"
-                            step="0.01"
                             className="h-9"
                             value={values.shortage}
-                            onChange={(event) =>
-                                onChange({ shortage: event.target.value })
-                            }
+                            onChange={(value) => onChange({ shortage: value })}
                         />
                         <p className="lrf-pf__hint">₹ recoverable</p>
                         <InputError
@@ -181,16 +170,13 @@ export function FixedAdjustmentsSection({
                         <Label htmlFor="adj_damage" className="lrf-pf__lbl">
                             Damage Amt.
                         </Label>
-                        <Input
+                        <NumericInput
+                            decimals={2}
+                            min={0}
                             id="adj_damage"
-                            type="number"
-                            min="0"
-                            step="0.01"
                             className="h-9"
                             value={values.damage}
-                            onChange={(event) =>
-                                onChange({ damage: event.target.value })
-                            }
+                            onChange={(value) => onChange({ damage: value })}
                         />
                         <p className="lrf-pf__hint">₹ recoverable</p>
                         <InputError message={errorFor(formErrors, 'damage')} />

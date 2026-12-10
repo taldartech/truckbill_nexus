@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
 
@@ -441,16 +442,15 @@ export default function StockAdjustmentsIndex() {
                                                 Sys: {sys}
                                             </div>
                                             <div className="col-span-3">
-                                                <Input
-                                                    type="number"
-                                                    step="0.001"
+                                                <NumericInput
+                                                    decimals={3}
                                                     value={line.physical_qty}
-                                                    onChange={(e) => {
+                                                    onChange={(value) => {
                                                         const next = [
                                                             ...form.data.items,
                                                         ];
                                                         next[idx].physical_qty =
-                                                            e.target.value;
+                                                            value;
                                                         form.setData(
                                                             'items',
                                                             next,

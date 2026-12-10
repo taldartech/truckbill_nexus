@@ -21,6 +21,7 @@ import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatPercent } from '@/lib/display-format';
@@ -524,14 +525,14 @@ export default function AdminTdsRules({
                                 </FieldGroup>
 
                                 <FieldGroup label="Goods vehicle count max">
-                                    <Input
-                                        type="number"
-                                        min="0"
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
                                         value={simple.goodsVehicleMax}
-                                        onChange={(event) =>
+                                        onChange={(value) =>
                                             updateSimple(
                                                 'goodsVehicleMax',
-                                                event.target.value,
+                                                value,
                                             )
                                         }
                                         placeholder="Optional"
@@ -564,18 +565,15 @@ export default function AdminTdsRules({
                                     <Label htmlFor="rate_percent" required>
                                         TDS rate (%)
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
+                                        min={0}
+                                        max={100}
                                         id="rate_percent"
                                         name="rate_percent"
-                                        type="number"
-                                        step="0.001"
-                                        min="0"
-                                        max="100"
                                         required
                                         value={ratePercent}
-                                        onChange={(event) =>
-                                            setRatePercent(event.target.value)
-                                        }
+                                        onChange={setRatePercent}
                                     />
                                 </div>
 
@@ -775,15 +773,13 @@ export default function AdminTdsRules({
                                                 <Label htmlFor="priority">
                                                     Priority
                                                 </Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={1}
                                                     id="priority"
-                                                    type="number"
-                                                    min="1"
                                                     value={priority}
-                                                    onChange={(event) =>
-                                                        setPriority(
-                                                            event.target.value,
-                                                        )
+                                                    onChange={(value) =>
+                                                        setPriority(value)
                                                     }
                                                 />
                                             </div>
@@ -850,13 +846,11 @@ export default function AdminTdsRules({
                                 </select>
                             </FieldGroup>
                             <FieldGroup label="Goods vehicle count">
-                                <Input
-                                    type="number"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={testGoodsCount}
-                                    onChange={(event) =>
-                                        setTestGoodsCount(event.target.value)
-                                    }
+                                    onChange={setTestGoodsCount}
                                 />
                             </FieldGroup>
                             <FieldGroup label="PAN 4th character">
@@ -1058,29 +1052,24 @@ function RuleUpdatePanel({
                             <Label htmlFor={`edit-priority-${rule.id}`}>
                                 Priority
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
                                 id={`edit-priority-${rule.id}`}
                                 name="priority"
-                                type="number"
                                 value={priority}
-                                onChange={(event) =>
-                                    setPriority(event.target.value)
-                                }
+                                onChange={setPriority}
                             />
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor={`edit-rate-${rule.id}`}>
                                 TDS rate (%)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={3}
                                 id={`edit-rate-${rule.id}`}
                                 name="rate_percent"
-                                type="number"
-                                step="0.001"
                                 value={ratePercent}
-                                onChange={(event) =>
-                                    setRatePercent(event.target.value)
-                                }
+                                onChange={setRatePercent}
                             />
                         </div>
                         <div className="space-y-2">

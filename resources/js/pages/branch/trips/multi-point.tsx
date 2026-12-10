@@ -22,6 +22,7 @@ import {
 } from '@/components/trip-detail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatAmount, formatKgAsMt } from '@/lib/display-format';
@@ -392,12 +393,11 @@ export default function TripMultiPoint({
                                         <Label htmlFor="pickup_weight" required>
                                             Weight (MT)
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={3}
+                                            min={0.001}
                                             id="pickup_weight"
                                             name="weight"
-                                            type="number"
-                                            step="0.001"
-                                            min="0.001"
                                             required
                                             placeholder="Weight (MT)"
                                             aria-label="Pickup weight in MT"
@@ -744,36 +744,32 @@ export default function TripMultiPoint({
                                     >
                                         Allocation weight (MT)
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
+                                        min={0.001}
                                         id="mp_allocation_weight"
                                         name="allocation_weight"
-                                        type="number"
-                                        step="0.001"
-                                        min="0.001"
                                         required
                                         placeholder="Allocation weight (MT)"
                                         aria-label="Allocation weight in MT"
                                     />
                                 </div>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     name="rate"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     placeholder="Rate (may be 0)"
                                 />
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     name="freight"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
                                     placeholder="Freight (may be 0)"
                                 />
-                                <Input
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     name="distance"
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
                                     placeholder="Distance (optional)"
                                 />
                                 {errors?.allocation_weight ? (

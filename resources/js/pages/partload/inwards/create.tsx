@@ -8,6 +8,7 @@ import {
 } from '@/components/partload/partload-inward-confirmation-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
 
@@ -419,10 +420,11 @@ export default function PartloadInwardsCreate({
                                                                         </div>
                                                                     </td>
                                                                     <td className="px-3 py-2">
-                                                                        <Input
-                                                                            type="number"
-                                                                            step="1"
-                                                                            min="0"
+                                                                        <NumericInput
+                                                                            integer
+                                                                            min={
+                                                                                0
+                                                                            }
                                                                             required
                                                                             className="h-9 w-24 text-right tabular-nums"
                                                                             value={
@@ -430,25 +432,26 @@ export default function PartloadInwardsCreate({
                                                                                 ''
                                                                             }
                                                                             onChange={(
-                                                                                e,
+                                                                                value,
                                                                             ) =>
                                                                                 updateLine(
                                                                                     line.lorry_receipt_id,
                                                                                     {
                                                                                         packages:
-                                                                                            e
-                                                                                                .target
-                                                                                                .value,
+                                                                                            value,
                                                                                     },
                                                                                 )
                                                                             }
                                                                         />
                                                                     </td>
                                                                     <td className="px-3 py-2">
-                                                                        <Input
-                                                                            type="number"
-                                                                            step="0.001"
-                                                                            min="0"
+                                                                        <NumericInput
+                                                                            decimals={
+                                                                                3
+                                                                            }
+                                                                            min={
+                                                                                0
+                                                                            }
                                                                             required
                                                                             className="h-9 w-28 text-right tabular-nums"
                                                                             value={
@@ -456,15 +459,13 @@ export default function PartloadInwardsCreate({
                                                                                 ''
                                                                             }
                                                                             onChange={(
-                                                                                e,
+                                                                                value,
                                                                             ) =>
                                                                                 updateLine(
                                                                                     line.lorry_receipt_id,
                                                                                     {
                                                                                         weight_kg:
-                                                                                            e
-                                                                                                .target
-                                                                                                .value,
+                                                                                            value,
                                                                                     },
                                                                                 )
                                                                             }

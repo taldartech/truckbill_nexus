@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 
 type SparePartRow = {
@@ -621,15 +622,14 @@ export default function SparePartsIndex() {
                                 </div>
                                 <div>
                                     <Label htmlFor="sp-c-gst">GST %</Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="sp-c-gst"
-                                        type="number"
-                                        step="0.01"
                                         value={createForm.data.gst_rate_percent}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             createForm.setData(
                                                 'gst_rate_percent',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
@@ -638,30 +638,28 @@ export default function SparePartsIndex() {
                                     <Label htmlFor="sp-c-reo">
                                         Reorder Level
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
                                         id="sp-c-reo"
-                                        type="number"
-                                        step="0.001"
                                         value={createForm.data.reorder_level}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             createForm.setData(
                                                 'reorder_level',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
                                 </div>
                                 <div>
                                     <Label htmlFor="sp-c-min">Min Stock</Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
                                         id="sp-c-min"
-                                        type="number"
-                                        step="0.001"
                                         value={createForm.data.minimum_stock}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             createForm.setData(
                                                 'minimum_stock',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
@@ -793,15 +791,14 @@ export default function SparePartsIndex() {
                                 </div>
                                 <div>
                                     <Label htmlFor="sp-e-gst">GST %</Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="sp-e-gst"
-                                        type="number"
-                                        step="0.01"
                                         value={editForm.data.gst_rate_percent}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             editForm.setData(
                                                 'gst_rate_percent',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
@@ -810,15 +807,14 @@ export default function SparePartsIndex() {
                                     <Label htmlFor="sp-e-reo">
                                         Reorder Level
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
                                         id="sp-e-reo"
-                                        type="number"
-                                        step="0.001"
                                         value={editForm.data.reorder_level}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             editForm.setData(
                                                 'reorder_level',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />

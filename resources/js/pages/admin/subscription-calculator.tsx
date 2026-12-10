@@ -7,6 +7,7 @@ import { PageShell } from '@/components/page-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { getCsrfToken } from '@/lib/csrf';
@@ -752,13 +753,12 @@ function NumberField({
     return (
         <div className="space-y-1.5">
             <Label htmlFor={id}>{label}</Label>
-            <Input
+            <NumericInput
+                decimals={2}
+                min={0}
                 id={id}
-                type="number"
-                min="0"
-                inputMode="numeric"
                 value={value}
-                onChange={(e) => onChange(e.target.value)}
+                onChange={onChange}
             />
         </div>
     );

@@ -52,6 +52,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
     Tooltip,
@@ -4524,12 +4525,13 @@ export default function LrForm({
                                                                                 of
                                                                                 Units
                                                                             </Label>
-                                                                            <Input
+                                                                            <NumericInput
+                                                                                integer
+                                                                                min={
+                                                                                    1
+                                                                                }
                                                                                 id={`goods_${index}_package_count`}
                                                                                 name={`goods[${index}][package_count]`}
-                                                                                type="number"
-                                                                                min="1"
-                                                                                step="1"
                                                                                 required={isUnitsRequired(
                                                                                     row,
                                                                                 )}
@@ -4538,15 +4540,13 @@ export default function LrForm({
                                                                                     row.package_count
                                                                                 }
                                                                                 onChange={(
-                                                                                    e,
+                                                                                    value,
                                                                                 ) =>
                                                                                     applyGoodsField(
                                                                                         index,
                                                                                         {
                                                                                             package_count:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
+                                                                                                value,
                                                                                         },
                                                                                         'package_count',
                                                                                     )
@@ -4565,24 +4565,25 @@ export default function LrForm({
                                                                                 Wt./Unit
                                                                                 (MT)
                                                                             </Label>
-                                                                            <Input
-                                                                                type="number"
-                                                                                min="0"
-                                                                                step="0.001"
+                                                                            <NumericInput
+                                                                                decimals={
+                                                                                    3
+                                                                                }
+                                                                                min={
+                                                                                    0
+                                                                                }
                                                                                 className="h-9"
                                                                                 value={
                                                                                     row.weight_per_unit
                                                                                 }
                                                                                 onChange={(
-                                                                                    e,
+                                                                                    value,
                                                                                 ) =>
                                                                                     applyGoodsField(
                                                                                         index,
                                                                                         {
                                                                                             weight_per_unit:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
+                                                                                                value,
                                                                                         },
                                                                                         'weight_per_unit',
                                                                                     )
@@ -4607,26 +4608,27 @@ export default function LrForm({
                                                                                     row.actual_weight,
                                                                                 )}
                                                                             />
-                                                                            <Input
+                                                                            <NumericInput
+                                                                                decimals={
+                                                                                    3
+                                                                                }
+                                                                                min={
+                                                                                    0
+                                                                                }
                                                                                 id={`goods_${index}_actual_weight`}
-                                                                                type="number"
-                                                                                min="0"
-                                                                                step="0.001"
                                                                                 required
                                                                                 className="h-9"
                                                                                 value={
                                                                                     row.actual_weight
                                                                                 }
                                                                                 onChange={(
-                                                                                    e,
+                                                                                    value,
                                                                                 ) =>
                                                                                     applyGoodsField(
                                                                                         index,
                                                                                         {
                                                                                             actual_weight:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
+                                                                                                value,
                                                                                         },
                                                                                         'actual_weight',
                                                                                     )
@@ -4700,26 +4702,27 @@ export default function LrForm({
                                                                                     row.charged_weight,
                                                                                 )}
                                                                             />
-                                                                            <Input
+                                                                            <NumericInput
+                                                                                decimals={
+                                                                                    3
+                                                                                }
+                                                                                min={
+                                                                                    0
+                                                                                }
                                                                                 id={`goods_${index}_charged_weight`}
-                                                                                type="number"
-                                                                                min="0"
-                                                                                step="0.001"
                                                                                 required
                                                                                 className="h-9"
                                                                                 value={
                                                                                     row.charged_weight
                                                                                 }
                                                                                 onChange={(
-                                                                                    e,
+                                                                                    value,
                                                                                 ) =>
                                                                                     applyGoodsField(
                                                                                         index,
                                                                                         {
                                                                                             charged_weight:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
+                                                                                                value,
                                                                                         },
                                                                                         'charged_weight',
                                                                                     )
@@ -4821,26 +4824,27 @@ export default function LrForm({
                                                                                     >
                                                                                         Rate
                                                                                     </Label>
-                                                                                    <Input
+                                                                                    <NumericInput
+                                                                                        decimals={
+                                                                                            2
+                                                                                        }
+                                                                                        min={
+                                                                                            0
+                                                                                        }
                                                                                         id={`goods_${index}_freight_rate`}
                                                                                         name={`goods[${index}][freight_rate]`}
-                                                                                        type="number"
-                                                                                        min="0"
-                                                                                        step="0.01"
                                                                                         className="h-9"
                                                                                         value={
                                                                                             row.freight_rate
                                                                                         }
                                                                                         onChange={(
-                                                                                            e,
+                                                                                            value,
                                                                                         ) =>
                                                                                             applyGoodsField(
                                                                                                 index,
                                                                                                 {
                                                                                                     freight_rate:
-                                                                                                        e
-                                                                                                            .target
-                                                                                                            .value,
+                                                                                                        value,
                                                                                                 },
                                                                                                 'other',
                                                                                             )
@@ -4875,25 +4879,26 @@ export default function LrForm({
                                                                                 Goods
                                                                                 Value
                                                                             </Label>
-                                                                            <Input
+                                                                            <NumericInput
+                                                                                decimals={
+                                                                                    2
+                                                                                }
+                                                                                min={
+                                                                                    0
+                                                                                }
                                                                                 name={`goods[${index}][goods_value]`}
-                                                                                type="number"
-                                                                                min="0"
-                                                                                step="0.01"
                                                                                 className="h-9"
                                                                                 value={
                                                                                     row.goods_value
                                                                                 }
                                                                                 onChange={(
-                                                                                    e,
+                                                                                    value,
                                                                                 ) =>
                                                                                     applyGoodsField(
                                                                                         index,
                                                                                         {
                                                                                             goods_value:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
+                                                                                                value,
                                                                                         },
                                                                                         'other',
                                                                                     )
@@ -5305,17 +5310,20 @@ export default function LrForm({
                                                                                     />
                                                                                 </td>
                                                                                 <td className="px-2 py-2">
-                                                                                    <Input
+                                                                                    <NumericInput
+                                                                                        decimals={
+                                                                                            2
+                                                                                        }
+                                                                                        min={
+                                                                                            0.01
+                                                                                        }
                                                                                         name={`additional_charges[${index}][amount]`}
-                                                                                        type="number"
-                                                                                        min="0.01"
-                                                                                        step="0.01"
                                                                                         className="h-9"
                                                                                         value={
                                                                                             row.amount
                                                                                         }
                                                                                         onChange={(
-                                                                                            e,
+                                                                                            value,
                                                                                         ) =>
                                                                                             setCharges(
                                                                                                 (
@@ -5330,9 +5338,7 @@ export default function LrForm({
                                                                                                             index
                                                                                                                 ? {
                                                                                                                       ...item,
-                                                                                                                      amount: e
-                                                                                                                          .target
-                                                                                                                          .value,
+                                                                                                                      amount: value,
                                                                                                                   }
                                                                                                                 : item,
                                                                                                     ),

@@ -29,6 +29,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -954,15 +955,14 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Purchase Cost</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={registerForm.data.purchase_cost}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         registerForm.setData(
                                             'purchase_cost',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1010,13 +1010,13 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Expected Life (km)</Label>
-                                <Input
-                                    type="number"
+                                <NumericInput
+                                    decimals={2}
                                     value={registerForm.data.expected_life_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         registerForm.setData(
                                             'expected_life_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1255,14 +1255,13 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={installForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         installForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1333,15 +1332,11 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={removeForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        removeForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        removeForm.setData('odometer_km', value)
                                     }
                                     required
                                 />
@@ -1516,14 +1511,13 @@ export default function FleetTyresIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label>Source Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={transferForm.data.source_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         transferForm.setData(
                                             'source_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1531,14 +1525,13 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Target Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={transferForm.data.target_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         transferForm.setData(
                                             'target_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1715,15 +1708,14 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Retread Cost *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={receiveRetreadForm.data.retread_cost}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         receiveRetreadForm.setData(
                                             'retread_cost',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1798,16 +1790,12 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Repair Cost *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={repairForm.data.cost}
-                                    onChange={(e) =>
-                                        repairForm.setData(
-                                            'cost',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        repairForm.setData('cost', value)
                                     }
                                     required
                                 />
@@ -1886,15 +1874,14 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="space-y-1">
                             <Label>Claimed Amount</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 value={submitWarrantyForm.data.claimed_amount}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     submitWarrantyForm.setData(
                                         'claimed_amount',
-                                        e.target.value,
+                                        value,
                                     )
                                 }
                             />
@@ -1973,18 +1960,17 @@ export default function FleetTyresIndex({
                         'approved_credit' ? (
                             <div className="space-y-1">
                                 <Label>Approved Credit Amount</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={
                                         resolveWarrantyForm.data
                                             .approved_credit_amount
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         resolveWarrantyForm.setData(
                                             'approved_credit_amount',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -2084,15 +2070,14 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Recovery / Sale Value</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={disposeForm.data.disposal_recovery}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         disposeForm.setData(
                                             'disposal_recovery',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />

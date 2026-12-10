@@ -62,15 +62,17 @@ Customer *                                      + Add
 
 `resources/js/components/numeric-input.tsx`
 
-Standard for amount and count entry. Prefer it for new controlled monetary fields. Broader replacement of legacy `type="number"` remains incremental (UX-06).
+Standard for amount and count entry across monetary, weight, rate, and count fields.
 
+- **Controlled:** `value` + `onChange`.
+- **Uncontrolled:** `name` + `defaultValue` (+ optional `onChange`) for FormData / native POST; form reset restores `defaultValue`.
 - Wraps `Input` with `type="text"`.
 - `inputMode="decimal"` by default, `inputMode="numeric"` when `integer` is set.
 - `decimals` defaults to 2 and is applied on blur. Empty, `-`, and `.` stay empty on blur.
-- A leading minus is allowed. Spinner chrome is suppressed with the same appearance classes as number inputs.
-- `onChange` receives the display string. Freight, tax, TDS, and balance math stay in the existing services. This component does not calculate them.
+- Optional `min` / `max` clamp after blur. Spinner chrome suppressed.
+- `onChange` receives the display string. Freight, tax, TDS, and balance math stay in existing services.
 
-**Adopted in this batch:** voucher payment line amounts (`voucher-payment-dialog.tsx`), combined payment amount (`combined-payment-dialog.tsx`).
+**Adopted:** Broker/OwnFleet/Partload/Accounting/Fleet/Admin/Owner applicable fields (CI #230 / Global UX batch), including invoice payment amounts with Fill Net / TDS wired through controlled state.
 
 ## NavCommandPalette
 

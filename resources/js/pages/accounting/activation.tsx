@@ -13,6 +13,7 @@ import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
 
@@ -457,44 +458,40 @@ export default function AccountingActivation({ activation, urls }: Props) {
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <Input
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         value={
                                                             line.debit_amount
                                                         }
-                                                        onChange={(e) => {
+                                                        onChange={(value) => {
                                                             const next = [
                                                                 ...lines,
                                                             ];
                                                             next[index] = {
                                                                 ...next[index],
                                                                 debit_amount:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             };
                                                             setLines(next);
                                                         }}
                                                     />
                                                 </td>
                                                 <td>
-                                                    <Input
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         value={
                                                             line.credit_amount
                                                         }
-                                                        onChange={(e) => {
+                                                        onChange={(value) => {
                                                             const next = [
                                                                 ...lines,
                                                             ];
                                                             next[index] = {
                                                                 ...next[index],
                                                                 credit_amount:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             };
                                                             setLines(next);
                                                         }}

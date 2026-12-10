@@ -19,6 +19,7 @@ import {
 } from '@/components/searchable-vehicle-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import {
@@ -631,63 +632,51 @@ export default function PartloadMainChallanForm({
                                         <Label htmlFor="truck_freight">
                                             Truck Freight
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="truck_freight"
                                             name="truck_freight"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={truckFreight}
-                                            onChange={(e) =>
-                                                setTruckFreight(e.target.value)
-                                            }
+                                            onChange={setTruckFreight}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="labour_charge">
                                             Labour
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="labour_charge"
                                             name="labour_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={labourCharge}
-                                            onChange={(e) =>
-                                                setLabourCharge(e.target.value)
-                                            }
+                                            onChange={setLabourCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="kat">Kat</Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="kat"
                                             name="kat"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={kat}
-                                            onChange={(e) =>
-                                                setKat(e.target.value)
-                                            }
+                                            onChange={setKat}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="home_delivery_charge">
                                             Home Delivery
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="home_delivery_charge"
                                             name="home_delivery_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={homeDeliveryCharge}
-                                            onChange={(e) =>
-                                                setHomeDeliveryCharge(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setHomeDeliveryCharge(value)
                                             }
                                         />
                                     </div>
@@ -695,33 +684,27 @@ export default function PartloadMainChallanForm({
                                         <Label htmlFor="other_charge">
                                             Other Charge
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="other_charge"
                                             name="other_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={otherCharge}
-                                            onChange={(e) =>
-                                                setOtherCharge(e.target.value)
-                                            }
+                                            onChange={setOtherCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="crossing_freight">
                                             Crossing Freight
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="crossing_freight"
                                             name="crossing_freight"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={crossingFreight}
-                                            onChange={(e) =>
-                                                setCrossingFreight(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setCrossingFreight(value)
                                             }
                                         />
                                     </div>
@@ -729,17 +712,14 @@ export default function PartloadMainChallanForm({
                                         <Label htmlFor="cartage_dalali_pf">
                                             Cartage / Dalali / PF
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="cartage_dalali_pf"
                                             name="cartage_dalali_pf"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={cartageDalaliPf}
-                                            onChange={(e) =>
-                                                setCartageDalaliPf(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setCartageDalaliPf(value)
                                             }
                                         />
                                     </div>
@@ -747,48 +727,39 @@ export default function PartloadMainChallanForm({
                                         <Label htmlFor="gst_amount">
                                             GST Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="gst_amount"
                                             name="gst_amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={gstAmount}
-                                            onChange={(e) =>
-                                                setGstAmount(e.target.value)
-                                            }
+                                            onChange={setGstAmount}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="cash_paid">
                                             Cash Paid (+)
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="cash_paid"
                                             name="cash_paid"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={cashPaid}
-                                            onChange={(e) =>
-                                                setCashPaid(e.target.value)
-                                            }
+                                            onChange={setCashPaid}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="cash_received">
                                             Cash Received (-)
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="cash_received"
                                             name="cash_received"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={cashReceived}
-                                            onChange={(e) =>
-                                                setCashReceived(e.target.value)
-                                            }
+                                            onChange={setCashReceived}
                                         />
                                     </div>
                                     <div className="space-y-1 md:col-span-2">

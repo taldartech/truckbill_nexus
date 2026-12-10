@@ -24,6 +24,7 @@ import {
 } from '@/components/searchable-party-select';
 import type { VehicleSelectOption } from '@/components/searchable-vehicle-select';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { usePage } from '@inertiajs/react';
 import { useQuickAddRequest } from '@/hooks/use-quick-add-request';
@@ -494,17 +495,13 @@ export function QuickCreateVehicleSheet({
                                         label="Capacity (MT)"
                                         htmlFor="quick-vehicle-capacity"
                                     >
-                                        <Input
+                                        <NumericInput
+                                            decimals={3}
+                                            min={0}
                                             id="quick-vehicle-capacity"
-                                            type="number"
-                                            min="0"
-                                            step="0.001"
                                             value={draft.capacity_mt}
-                                            onChange={(event) =>
-                                                update(
-                                                    'capacity_mt',
-                                                    event.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                update('capacity_mt', value)
                                             }
                                         />
                                     </QuickAddField>

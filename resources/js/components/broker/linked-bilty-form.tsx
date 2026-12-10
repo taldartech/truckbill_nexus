@@ -34,6 +34,7 @@ import {
 } from '@/components/searchable-vehicle-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
     computeFreightPreview,
@@ -2098,17 +2099,15 @@ function GoodsRowFields({
                     {label}
                 </Label>
             )}
-            <Input
+            <NumericInput
                 id={`${idPrefix}_${field}`}
-                type="number"
-                inputMode="decimal"
-                min={options.min ?? '0'}
-                step={options.step}
+                decimals={2}
+                min={Number(options.min ?? 0)}
                 required={options.required}
                 className="h-9 text-end tabular-nums"
                 value={row[field]}
-                onChange={(event) =>
-                    onField({ [field]: event.target.value }, options.source)
+                onChange={(value) =>
+                    onField({ [field]: value }, options.source)
                 }
             />
             <InputError message={errorFor(`${errorPrefix}.${field}`)} />

@@ -33,6 +33,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatInr } from '@/lib/money';
@@ -531,17 +532,14 @@ function PromoCodeModal({
                                     >
                                         Extra Months
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
+                                        min={1}
+                                        max={24}
                                         id="promo_extra_months"
-                                        type="number"
-                                        min="1"
-                                        max="24"
                                         value={form.data.extra_months}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'extra_months',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('extra_months', value)
                                         }
                                         required
                                     />
@@ -557,22 +555,21 @@ function PromoCodeModal({
                                             ? 'Discount (%)'
                                             : 'Discount (₹)'}
                                     </Label>
-                                    <Input
-                                        id="promo_value"
-                                        type="number"
-                                        step="0.01"
-                                        min="0.01"
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0.01}
                                         max={
                                             form.data.discount_type ===
                                             'percentage'
-                                                ? '100'
+                                                ? 100
                                                 : undefined
                                         }
+                                        id="promo_value"
                                         value={form.data.discount_value}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             form.setData(
                                                 'discount_value',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                         required
@@ -586,13 +583,13 @@ function PromoCodeModal({
                                 <Label htmlFor="promo_max_uses">
                                     Max Uses (optional)
                                 </Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     id="promo_max_uses"
-                                    type="number"
-                                    min="1"
                                     value={form.data.max_uses}
-                                    onChange={(e) =>
-                                        form.setData('max_uses', e.target.value)
+                                    onChange={(value) =>
+                                        form.setData('max_uses', value)
                                     }
                                     placeholder="Unlimited"
                                 />

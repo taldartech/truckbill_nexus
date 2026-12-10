@@ -10,6 +10,7 @@ import { AccountingBackAction } from '@/components/accounting/accounting-back-ac
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 
 type Props = {
@@ -154,12 +155,11 @@ export default function AccountingFundTransferCreate({ urls }: Props) {
                                         <Label htmlFor="amount" required>
                                             Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0.01}
                                             id="amount"
                                             name="amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
                                             required
                                         />
                                         {errors.amount ? (

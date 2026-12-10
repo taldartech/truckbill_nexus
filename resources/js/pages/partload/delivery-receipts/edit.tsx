@@ -15,6 +15,7 @@ import { SearchableCombobox } from '@/components/searchable-combobox';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -329,18 +330,16 @@ export default function PartloadDeliveryReceiptEdit({
                                             >
                                                 {field.label}
                                             </Label>
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={0}
                                                 id={field.key}
                                                 name={field.key}
-                                                type="number"
-                                                step="0.01"
-                                                min="0"
                                                 value={amounts[field.key]}
-                                                onChange={(e) =>
+                                                onChange={(value) =>
                                                     setAmounts((current) => ({
                                                         ...current,
-                                                        [field.key]:
-                                                            e.target.value,
+                                                        [field.key]: value,
                                                     }))
                                                 }
                                                 required={field.required}
@@ -402,17 +401,16 @@ export default function PartloadDeliveryReceiptEdit({
                                         <Label htmlFor="less_amount">
                                             Less Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="less_amount"
                                             name="less_amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={amounts.less_amount}
-                                            onChange={(e) =>
+                                            onChange={(value) =>
                                                 setAmounts((current) => ({
                                                     ...current,
-                                                    less_amount: e.target.value,
+                                                    less_amount: value,
                                                 }))
                                             }
                                         />

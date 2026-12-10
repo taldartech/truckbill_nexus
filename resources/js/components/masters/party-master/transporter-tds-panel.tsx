@@ -5,6 +5,7 @@ import InputError from '@/components/input-error';
 import { QuickAddGrid } from '@/components/quick-add-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
 import type { TransporterAttrs } from '@/components/masters/party-master/party-master-types';
@@ -138,15 +139,15 @@ export function TransporterTdsPanel({
                 <Label htmlFor={`${idPrefix}goods_vehicles_count`}>
                     Goods vehicles count
                 </Label>
-                <Input
-                    id={`${idPrefix}goods_vehicles_count`}
-                    type="number"
+                <NumericInput
+                    decimals={2}
                     min={0}
+                    id={`${idPrefix}goods_vehicles_count`}
                     value={transporter.goods_vehicles_count}
-                    onChange={(event) =>
+                    onChange={(value) =>
                         setTransporter((current) => ({
                             ...current,
-                            goods_vehicles_count: event.target.value,
+                            goods_vehicles_count: value,
                         }))
                     }
                 />

@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 
@@ -495,15 +496,14 @@ export function VehicleBatteryPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={installForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         installForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -624,15 +624,14 @@ export function VehicleBatteryPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={replaceForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         replaceForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -716,17 +715,16 @@ export function VehicleBatteryPanel({
                                 <Label>
                                     Old-Battery Exchange Credit Amount
                                 </Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={
                                         replaceForm.data.exchange_credit_amount
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         replaceForm.setData(
                                             'exchange_credit_amount',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -786,16 +784,12 @@ export function VehicleBatteryPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={removeForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        removeForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        removeForm.setData('odometer_km', value)
                                     }
                                     required
                                 />
@@ -891,15 +885,14 @@ export function VehicleBatteryPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Voltage Reading (V)</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={inspectForm.data.voltage_reading}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         inspectForm.setData(
                                             'voltage_reading',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     placeholder="e.g. 12.60"
@@ -1015,16 +1008,13 @@ export function VehicleBatteryPanel({
                     <form onSubmit={submitConfig} className="space-y-3">
                         <div className="space-y-1">
                             <Label>Battery Slot Count *</Label>
-                            <Input
-                                type="number"
+                            <NumericInput
+                                decimals={2}
                                 min={1}
                                 max={6}
                                 value={configForm.data.slot_count}
-                                onChange={(e) =>
-                                    configForm.setData(
-                                        'slot_count',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    configForm.setData('slot_count', value)
                                 }
                                 required
                             />

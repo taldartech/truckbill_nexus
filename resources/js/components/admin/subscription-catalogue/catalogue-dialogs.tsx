@@ -22,6 +22,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatQuantity } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
@@ -325,19 +326,15 @@ export function CatalogueItemDialog({
                                 <Label htmlFor="item_annual_price" required>
                                     Annual Price (₹)
                                 </Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     id="item_annual_price"
                                     name="annual_price"
-                                    type="number"
-                                    min="1"
-                                    step="0.01"
                                     required
                                     value={form.data.annual_price}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'annual_price',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        form.setData('annual_price', value)
                                     }
                                     aria-invalid={
                                         form.errors.annual_price
@@ -355,17 +352,17 @@ export function CatalogueItemDialog({
                                     <Label htmlFor="item_capacity" required>
                                         {capacityLabel}
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
                                         id="item_capacity"
                                         name="capacity_units"
-                                        type="number"
-                                        min="0"
                                         required
                                         value={form.data.capacity_units}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             form.setData(
                                                 'capacity_units',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
@@ -623,30 +620,30 @@ export function CatalogueItemDialog({
                                         </div>
                                         <div className="space-y-1">
                                             <Label htmlFor="min_qty">Min</Label>
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={1}
                                                 id="min_qty"
-                                                type="number"
-                                                min="1"
                                                 value={form.data.min_quantity}
-                                                onChange={(e) =>
+                                                onChange={(value) =>
                                                     form.setData(
                                                         'min_quantity',
-                                                        e.target.value,
+                                                        value,
                                                     )
                                                 }
                                             />
                                         </div>
                                         <div className="space-y-1">
                                             <Label htmlFor="max_qty">Max</Label>
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={1}
                                                 id="max_qty"
-                                                type="number"
-                                                min="1"
                                                 value={form.data.max_quantity}
-                                                onChange={(e) =>
+                                                onChange={(value) =>
                                                     form.setData(
                                                         'max_quantity',
-                                                        e.target.value,
+                                                        value,
                                                     )
                                                 }
                                                 placeholder="No limit"
@@ -656,17 +653,17 @@ export function CatalogueItemDialog({
                                             <Label htmlFor="step_qty">
                                                 Step
                                             </Label>
-                                            <Input
+                                            <NumericInput
+                                                decimals={2}
+                                                min={1}
                                                 id="step_qty"
-                                                type="number"
-                                                min="1"
                                                 value={
                                                     form.data.quantity_increment
                                                 }
-                                                onChange={(e) =>
+                                                onChange={(value) =>
                                                     form.setData(
                                                         'quantity_increment',
-                                                        e.target.value,
+                                                        value,
                                                     )
                                                 }
                                             />
@@ -680,19 +677,19 @@ export function CatalogueItemDialog({
                                         <Label htmlFor="item_credits" required>
                                             Credits per Pack
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={1}
                                             id="item_credits"
                                             name="credit_units_per_unit"
-                                            type="number"
-                                            min="1"
                                             required
                                             value={
                                                 form.data.credit_units_per_unit
                                             }
-                                            onChange={(e) =>
+                                            onChange={(value) =>
                                                 form.setData(
                                                     'credit_units_per_unit',
-                                                    e.target.value,
+                                                    value,
                                                 )
                                             }
                                         />
@@ -711,19 +708,19 @@ export function CatalogueItemDialog({
                                         <Label htmlFor="item_storage" required>
                                             Storage per Pack (GB)
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={1}
                                             id="item_storage"
                                             name="storage_gb_per_unit"
-                                            type="number"
-                                            min="1"
                                             required
                                             value={
                                                 form.data.storage_gb_per_unit
                                             }
-                                            onChange={(e) =>
+                                            onChange={(value) =>
                                                 form.setData(
                                                     'storage_gb_per_unit',
-                                                    e.target.value,
+                                                    value,
                                                 )
                                             }
                                         />
@@ -961,19 +958,18 @@ export function PeriodPricesDialog({
                         {periods.map((p) => (
                             <div key={p.code} className="space-y-1">
                                 <Label htmlFor={`pp_${p.code}`}>{p.name}</Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0.01}
                                     id={`pp_${p.code}`}
-                                    type="number"
-                                    min="0.01"
-                                    step="0.01"
                                     placeholder="Proportional fallback"
                                     value={
                                         form.data.period_prices[p.code] ?? ''
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         form.setData('period_prices', {
                                             ...form.data.period_prices,
-                                            [p.code]: e.target.value,
+                                            [p.code]: value,
                                         })
                                     }
                                 />

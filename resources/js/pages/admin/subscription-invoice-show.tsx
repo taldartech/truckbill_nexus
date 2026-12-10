@@ -13,6 +13,7 @@ import {
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDateSmart } from '@/lib/dates';
@@ -597,17 +598,14 @@ export default function AdminSubscriptionInvoiceShow({
                             <Label htmlFor="cn_amount">
                                 Credit Amount (optional full if blank)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0.01}
                                 id="cn_amount"
                                 name="amount"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
                                 placeholder={totals.amount}
                                 value={creditAmount}
-                                onChange={(event) =>
-                                    setCreditAmount(event.target.value)
-                                }
+                                onChange={setCreditAmount}
                             />
                         </div>
                         <Button

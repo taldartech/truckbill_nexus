@@ -15,6 +15,7 @@ import { maskAccountNumber } from '@/lib/account-number-mask';
 import { useState } from 'react';
 import OwnerCompaniesController from '@/actions/App/Http/Controllers/Owner/OwnerCompaniesController';
 import InputError from '@/components/input-error';
+import { NumericInput } from '@/components/numeric-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -589,22 +590,50 @@ function Field({
             <Label htmlFor={id} required={required}>
                 {label}
             </Label>
-            <Input
-                id={id}
-                name={name}
-                type={type}
-                required={required}
-                defaultValue={value === undefined ? defaultValue : undefined}
-                value={value}
-                onChange={
-                    onChange
-                        ? (event) => onChange(event.target.value)
-                        : undefined
-                }
-                maxLength={maxLength}
-                min={min}
-                max={max}
-            />
+            {type === 'number' ? (
+                value !== undefined ? (
+                    <NumericInput
+                        id={id}
+                        name={name}
+                        integer
+                        required={required}
+                        value={value}
+                        onChange={onChange ?? (() => {})}
+                        min={min}
+                        max={max}
+                    />
+                ) : (
+                    <NumericInput
+                        id={id}
+                        name={name}
+                        integer
+                        required={required}
+                        defaultValue={defaultValue}
+                        onChange={onChange}
+                        min={min}
+                        max={max}
+                    />
+                )
+            ) : (
+                <Input
+                    id={id}
+                    name={name}
+                    type={type}
+                    required={required}
+                    defaultValue={
+                        value === undefined ? defaultValue : undefined
+                    }
+                    value={value}
+                    onChange={
+                        onChange
+                            ? (event) => onChange(event.target.value)
+                            : undefined
+                    }
+                    maxLength={maxLength}
+                    min={min}
+                    max={max}
+                />
+            )}
             {hint ? (
                 <p className="text-xs text-muted-foreground">{hint}</p>
             ) : null}

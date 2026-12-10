@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatInr } from '@/lib/money';
 
@@ -101,15 +102,14 @@ export function CustomAmountsSection({
                                         >
                                             Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
                                             id={`custom_amount_row_${index}`}
-                                            type="number"
-                                            step="0.01"
                                             className="form-control"
                                             value={row.amount}
-                                            onChange={(event) =>
+                                            onChange={(value) =>
                                                 onChange(index, {
-                                                    amount: event.target.value,
+                                                    amount: value,
                                                 })
                                             }
                                             placeholder="0.00"

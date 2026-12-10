@@ -19,6 +19,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 
@@ -454,29 +455,23 @@ export default function ServiceSchedulesIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label>Interval Days</Label>
-                                <Input
-                                    type="number"
-                                    min="1"
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     value={form.data.interval_days}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'interval_days',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        form.setData('interval_days', value)
                                     }
                                 />
                             </div>
                             <div className="space-y-1">
                                 <Label>Interval KM</Label>
-                                <Input
-                                    type="number"
-                                    min="1"
+                                <NumericInput
+                                    decimals={2}
+                                    min={1}
                                     value={form.data.interval_km}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'interval_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        form.setData('interval_km', value)
                                     }
                                 />
                             </div>
@@ -500,14 +495,14 @@ export default function ServiceSchedulesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Override Next Due Odometer</Label>
-                                <Input
-                                    type="number"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={form.data.next_due_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         form.setData(
                                             'next_due_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />

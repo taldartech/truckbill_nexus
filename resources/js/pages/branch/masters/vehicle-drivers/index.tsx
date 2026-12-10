@@ -24,6 +24,7 @@ import type { PartyOption } from '@/components/searchable-party-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -541,12 +542,11 @@ export default function VehicleDriversIndex({
                                                 >
                                                     Amount
                                                 </Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0.01}
                                                     id="vd_amount"
                                                     name="amount"
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0.01"
                                                     required
                                                 />
                                             </div>

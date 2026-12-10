@@ -25,6 +25,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
 
@@ -717,15 +718,14 @@ export default function StockRegisterIndex() {
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
                                     <Label htmlFor="op-qty">Quantity *</Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={3}
                                         id="op-qty"
-                                        type="number"
-                                        step="0.001"
                                         value={openingForm.data.quantity}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             openingForm.setData(
                                                 'quantity',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                         required
@@ -738,15 +738,14 @@ export default function StockRegisterIndex() {
                                     <Label htmlFor="op-cost">
                                         Unit Value *
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="op-cost"
-                                        type="number"
-                                        step="0.01"
                                         value={openingForm.data.unit_cost}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             openingForm.setData(
                                                 'unit_cost',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                         required

@@ -31,6 +31,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -1182,18 +1183,17 @@ export default function VehicleDocumentsIndex({
                                     <Label htmlFor="reg-amount">
                                         Document Fee / Amount
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
                                         id="reg-amount"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
                                         value={
                                             registerForm.data.document_amount
                                         }
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             registerForm.setData(
                                                 'document_amount',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />
@@ -1537,16 +1537,15 @@ export default function VehicleDocumentsIndex({
                                     <Label htmlFor="renew-amount">
                                         Renewal Fee / Cost
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
                                         id="renew-amount"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
                                         value={renewForm.data.document_amount}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             renewForm.setData(
                                                 'document_amount',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                     />

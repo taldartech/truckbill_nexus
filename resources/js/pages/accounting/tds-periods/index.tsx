@@ -9,6 +9,7 @@ import {
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDateSmart } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -220,12 +221,15 @@ export default function AccountingTdsPeriodsIndex({
                                                                             TDS
                                                                             Submitted
                                                                         </Label>
-                                                                        <Input
+                                                                        <NumericInput
+                                                                            decimals={
+                                                                                2
+                                                                            }
+                                                                            min={
+                                                                                0
+                                                                            }
                                                                             id={`tds-${period.id}`}
                                                                             name="tds_submitted"
-                                                                            type="number"
-                                                                            step="0.01"
-                                                                            min="0"
                                                                             required
                                                                             defaultValue={
                                                                                 period.tds_payable

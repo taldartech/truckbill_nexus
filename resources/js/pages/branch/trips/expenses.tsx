@@ -1450,24 +1450,22 @@ export default function TripExpensesWorkspace({
                                                     <Label htmlFor="diesel_odometer">
                                                         Odometer (KM)
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={1}
+                                                        min={0}
                                                         id="diesel_odometer"
                                                         name="diesel_odometer"
-                                                        type="number"
-                                                        step="0.1"
-                                                        min="0"
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
                                                     <Label htmlFor="planned_diesel_quantity">
                                                         Expected quantity (L)
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={3}
+                                                        min={0}
                                                         id="planned_diesel_quantity"
                                                         name="planned_diesel_quantity"
-                                                        type="number"
-                                                        step="0.001"
-                                                        min="0"
                                                         placeholder="Optional"
                                                     />
                                                 </div>
@@ -1475,12 +1473,11 @@ export default function TripExpensesWorkspace({
                                                     <Label htmlFor="planned_diesel_rate">
                                                         Expected rate / litre
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         id="planned_diesel_rate"
                                                         name="planned_diesel_rate"
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
                                                         placeholder="Optional"
                                                     />
                                                 </div>
@@ -1490,12 +1487,11 @@ export default function TripExpensesWorkspace({
                                                 <Label htmlFor="amount">
                                                     Amount
                                                 </Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0.01}
                                                     id="amount"
                                                     name="amount"
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0.01"
                                                     required
                                                 />
                                             </div>
@@ -1953,12 +1949,11 @@ export default function TripExpensesWorkspace({
                                         <Label htmlFor="adv_amount" required>
                                             Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0.01}
                                             id="adv_amount"
                                             name="amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
                                             required
                                         />
                                     </div>
@@ -2147,12 +2142,11 @@ export default function TripExpensesWorkspace({
                                         <Label htmlFor="vp_amount" required>
                                             Payment Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0.01}
                                             id="vp_amount"
                                             name="amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
                                             required
                                         />
                                     </div>

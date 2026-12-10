@@ -32,6 +32,7 @@ import {
     useConfirmationVisit,
 } from '@/components/form-confirmation/use-confirmation-visit';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import {
@@ -49,8 +50,6 @@ import {
     OwnFleetTripSubjectSection,
     type OwnFleetTripSubject,
 } from './ownfleet-trip-confirmation-shared';
-
-const AUTOFOCUS = { 'data-confirmation-autofocus': '' };
 
 function closeHandler(onClose: () => void) {
     return (open: boolean) => {
@@ -435,23 +434,20 @@ export function OwnFleetTripMovementDialog({
                             <Label htmlFor="trip-movement-odometer" required>
                                 {fields.odometerLabel}
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={1}
+                                min={0}
                                 id="trip-movement-odometer"
                                 value={odometer}
-                                onChange={(event) => {
-                                    setOdometer(event.target.value);
+                                onChange={(value) => {
+                                    setOdometer(value);
                                     clearErrors();
                                 }}
-                                type="number"
-                                step="0.1"
-                                min="0"
-                                inputMode="decimal"
                                 disabled={processing}
                                 aria-invalid={
                                     Boolean(errors[fields.odometer]) ||
                                     undefined
                                 }
-                                {...AUTOFOCUS}
                             />
                             {!isDispatch &&
                             actualDistance !== null &&

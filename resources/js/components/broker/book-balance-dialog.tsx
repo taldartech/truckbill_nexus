@@ -25,6 +25,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatInr } from '@/lib/money';
@@ -662,18 +663,14 @@ export function BookBalanceDialog({
                                 <Label htmlFor="bb_amount" required>
                                     Amount
                                 </Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0.01}
                                     id="bb_amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0.01"
                                     placeholder="Enter amount"
                                     value={form.data.amount}
-                                    onChange={(event) => {
-                                        form.setData(
-                                            'amount',
-                                            event.target.value,
-                                        );
+                                    onChange={(value) => {
+                                        form.setData('amount', value);
                                         form.clearErrors('amount');
                                     }}
                                     required

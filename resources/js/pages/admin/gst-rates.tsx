@@ -22,6 +22,7 @@ import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
@@ -103,13 +104,12 @@ export default function AdminGstRates({
                             <Label htmlFor="rate_percent" required>
                                 GST rate (%)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={3}
+                                min={0}
+                                max={100}
                                 id="rate_percent"
                                 name="rate_percent"
-                                type="number"
-                                step="0.001"
-                                min="0"
-                                max="100"
                                 required
                                 placeholder="18"
                             />

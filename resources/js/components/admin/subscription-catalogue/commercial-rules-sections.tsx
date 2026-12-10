@@ -25,6 +25,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatPercent, formatQuantity } from '@/lib/display-format';
@@ -341,17 +342,14 @@ function BillingPeriodDialog({
                             <Label htmlFor="bp_dur_val" required>
                                 Duration Value
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
                                 id="bp_dur_val"
-                                type="number"
-                                min="1"
                                 required
                                 value={form.data.duration_value}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'duration_value',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('duration_value', value)
                                 }
                             />
                             <InputError message={form.errors.duration_value} />
@@ -380,19 +378,15 @@ function BillingPeriodDialog({
                             <Label htmlFor="bp_discount" required>
                                 Discount (%)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
+                                max={100}
                                 id="bp_discount"
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.01"
                                 required
                                 value={form.data.discount_percent}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'discount_percent',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('discount_percent', value)
                                 }
                             />
                             <InputError
@@ -401,13 +395,13 @@ function BillingPeriodDialog({
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="bp_sort">Sort Order</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 id="bp_sort"
-                                type="number"
-                                min="0"
                                 value={form.data.sort_order}
-                                onChange={(e) =>
-                                    form.setData('sort_order', e.target.value)
+                                onChange={(value) =>
+                                    form.setData('sort_order', value)
                                 }
                             />
                         </div>
@@ -785,17 +779,14 @@ function CapacityRuleDialog({
                             <Label htmlFor="cap_qty" required>
                                 Included Quantity
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 id="cap_qty"
-                                type="number"
-                                min="0"
                                 disabled={form.data.is_unlimited}
                                 value={form.data.included_quantity}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'included_quantity',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('included_quantity', value)
                                 }
                             />
                         </div>
@@ -1015,21 +1006,20 @@ export function DiscountPolicyAndRulesSection({
                             <Label htmlFor="pol_cap_pct">
                                 Monetary Cap (%)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
+                                max={100}
                                 id="pol_cap_pct"
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.01"
                                 disabled={
                                     !canManage ||
                                     !policyForm.data.monetary_cap_enabled
                                 }
                                 value={policyForm.data.monetary_cap_percent}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     policyForm.setData(
                                         'monetary_cap_percent',
-                                        e.target.value,
+                                        value,
                                     )
                                 }
                             />
@@ -1061,17 +1051,17 @@ export function DiscountPolicyAndRulesSection({
                             <Label htmlFor="pol_quote_expiry">
                                 Quote Validity (minutes)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={5}
+                                max={1440}
                                 id="pol_quote_expiry"
-                                type="number"
-                                min="5"
-                                max="1440"
                                 disabled={!canManage}
                                 value={policyForm.data.quote_expiry_minutes}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     policyForm.setData(
                                         'quote_expiry_minutes',
-                                        e.target.value,
+                                        value,
                                     )
                                 }
                             />
@@ -1338,18 +1328,14 @@ function DiscountRuleDialog({
                             <Label htmlFor="dr_val" required>
                                 Value (%/₹)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 id="dr_val"
-                                type="number"
-                                min="0"
-                                step="0.01"
                                 required
                                 value={form.data.discount_value}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'discount_value',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('discount_value', value)
                                 }
                             />
                         </div>
@@ -1379,14 +1365,14 @@ function DiscountRuleDialog({
                             <Label htmlFor="dr_priority" required>
                                 Priority (lower runs first)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
                                 id="dr_priority"
-                                type="number"
-                                min="1"
                                 required
                                 value={form.data.priority}
-                                onChange={(e) =>
-                                    form.setData('priority', e.target.value)
+                                onChange={(value) =>
+                                    form.setData('priority', value)
                                 }
                             />
                         </div>
@@ -1576,98 +1562,83 @@ export function LifecyclePolicySection({
                     <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
                         <div className="space-y-1">
                             <Label htmlFor="lc_trial_days">Trial Days</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 id="lc_trial_days"
-                                type="number"
-                                min="0"
                                 disabled={!canManage}
                                 value={form.data.trial_days}
-                                onChange={(e) =>
-                                    form.setData('trial_days', e.target.value)
+                                onChange={(value) =>
+                                    form.setData('trial_days', value)
                                 }
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="lc_grace_days">Grace Days</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 id="lc_grace_days"
-                                type="number"
-                                min="0"
                                 disabled={!canManage}
                                 value={form.data.paid_grace_days}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'paid_grace_days',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('paid_grace_days', value)
                                 }
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="lc_sa">Storage Alert %</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
+                                max={100}
                                 id="lc_sa"
-                                type="number"
-                                min="1"
-                                max="100"
                                 disabled={!canManage}
                                 value={form.data.storage_alert_percent}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'storage_alert_percent',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('storage_alert_percent', value)
                                 }
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="lc_sb">Storage Block %</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
+                                max={100}
                                 id="lc_sb"
-                                type="number"
-                                min="1"
-                                max="100"
                                 disabled={!canManage}
                                 value={form.data.storage_block_percent}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'storage_block_percent',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('storage_block_percent', value)
                                 }
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="lc_qa">Quota Alert %</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
+                                max={100}
                                 id="lc_qa"
-                                type="number"
-                                min="1"
-                                max="100"
                                 disabled={!canManage}
                                 value={form.data.quota_alert_percent}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'quota_alert_percent',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('quota_alert_percent', value)
                                 }
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="lc_qb">Quota Block %</Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={1}
+                                max={100}
                                 id="lc_qb"
-                                type="number"
-                                min="1"
-                                max="100"
                                 disabled={!canManage}
                                 value={form.data.quota_block_percent}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'quota_block_percent',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    form.setData('quota_block_percent', value)
                                 }
                             />
                         </div>

@@ -5,6 +5,7 @@ import {
 } from '@/components/masters/tyre-layout-preview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Minus, Plus } from 'lucide-react';
 
@@ -91,19 +92,15 @@ export function TyreLayoutFormFields({
 
                 <div className="space-y-2">
                     <Label htmlFor="spare-tyre-count">Spare tyre count</Label>
-                    <Input
+                    <NumericInput
                         id="spare-tyre-count"
-                        type="number"
+                        integer
                         min={0}
                         max={20}
-                        value={spareTyreCount}
-                        onChange={(event) =>
+                        value={String(spareTyreCount)}
+                        onChange={(value) =>
                             onSpareTyreCountChange(
-                                Math.max(
-                                    0,
-                                    Number.parseInt(event.target.value, 10) ||
-                                        0,
-                                ),
+                                Math.max(0, Number.parseInt(value, 10) || 0),
                             )
                         }
                     />

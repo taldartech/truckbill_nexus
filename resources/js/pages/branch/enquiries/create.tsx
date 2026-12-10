@@ -24,6 +24,7 @@ import {
 } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatWeightMt } from '@/lib/display-format';
@@ -250,12 +251,11 @@ export default function BranchEnquiryCreate({
                                                 Weight (MT)
                                             </Label>
                                         </div>
-                                        <Input
+                                        <NumericInput
+                                            decimals={3}
+                                            min={0}
                                             id="weight_mt"
                                             name="weight_mt"
-                                            type="number"
-                                            min={0}
-                                            step="0.001"
                                             required
                                         />
                                         <InputError

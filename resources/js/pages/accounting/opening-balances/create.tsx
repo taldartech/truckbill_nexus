@@ -11,6 +11,7 @@ import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
 
@@ -230,17 +231,14 @@ export default function AccountingOpeningBalanceCreate({
                                             </div>
                                             <div className="space-y-1">
                                                 <Label>Debit</Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0}
                                                     name={`lines[${index}][debit_amount]`}
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0"
                                                     value={line.debit_amount}
-                                                    onChange={(event) =>
+                                                    onChange={(value) =>
                                                         updateLine(index, {
-                                                            debit_amount:
-                                                                event.target
-                                                                    .value,
+                                                            debit_amount: value,
                                                             credit_amount: '',
                                                         })
                                                     }
@@ -255,17 +253,15 @@ export default function AccountingOpeningBalanceCreate({
                                             </div>
                                             <div className="space-y-1">
                                                 <Label>Credit</Label>
-                                                <Input
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0}
                                                     name={`lines[${index}][credit_amount]`}
-                                                    type="number"
-                                                    step="0.01"
-                                                    min="0"
                                                     value={line.credit_amount}
-                                                    onChange={(event) =>
+                                                    onChange={(value) =>
                                                         updateLine(index, {
                                                             credit_amount:
-                                                                event.target
-                                                                    .value,
+                                                                value,
                                                             debit_amount: '',
                                                         })
                                                     }

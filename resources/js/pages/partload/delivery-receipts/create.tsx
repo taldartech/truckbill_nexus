@@ -18,6 +18,7 @@ import {
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 
@@ -396,33 +397,27 @@ export default function PartloadDeliveryReceiptCreate({
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="freight">Freight</Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="freight"
                                             name="freight"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={freight}
-                                            onChange={(e) =>
-                                                setFreight(e.target.value)
-                                            }
+                                            onChange={setFreight}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="handling_charge">
                                             Handling
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="handling_charge"
                                             name="handling_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={handlingCharge}
-                                            onChange={(e) =>
-                                                setHandlingCharge(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setHandlingCharge(value)
                                             }
                                         />
                                     </div>
@@ -430,17 +425,14 @@ export default function PartloadDeliveryReceiptCreate({
                                         <Label htmlFor="delivery_charge">
                                             Delivery
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="delivery_charge"
                                             name="delivery_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={deliveryCharge}
-                                            onChange={(e) =>
-                                                setDeliveryCharge(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setDeliveryCharge(value)
                                             }
                                         />
                                     </div>
@@ -448,17 +440,14 @@ export default function PartloadDeliveryReceiptCreate({
                                         <Label htmlFor="stationery_charge">
                                             Stationery
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="stationery_charge"
                                             name="stationery_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={stationeryCharge}
-                                            onChange={(e) =>
-                                                setStationeryCharge(
-                                                    e.target.value,
-                                                )
+                                            onChange={(value) =>
+                                                setStationeryCharge(value)
                                             }
                                         />
                                     </div>
@@ -466,48 +455,39 @@ export default function PartloadDeliveryReceiptCreate({
                                         <Label htmlFor="demurrage">
                                             Demurrage
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="demurrage"
                                             name="demurrage"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={demurrage}
-                                            onChange={(e) =>
-                                                setDemurrage(e.target.value)
-                                            }
+                                            onChange={setDemurrage}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="cartage_charge">
                                             Cartage
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="cartage_charge"
                                             name="cartage_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={cartageCharge}
-                                            onChange={(e) =>
-                                                setCartageCharge(e.target.value)
-                                            }
+                                            onChange={setCartageCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="other_charge">
                                             Other Charge
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="other_charge"
                                             name="other_charge"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={otherCharge}
-                                            onChange={(e) =>
-                                                setOtherCharge(e.target.value)
-                                            }
+                                            onChange={setOtherCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -561,16 +541,13 @@ export default function PartloadDeliveryReceiptCreate({
                                         <Label htmlFor="less_amount">
                                             Less Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0}
                                             id="less_amount"
                                             name="less_amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
                                             value={lessAmount}
-                                            onChange={(e) =>
-                                                setLessAmount(e.target.value)
-                                            }
+                                            onChange={setLessAmount}
                                         />
                                     </div>
                                     {needsDueFrom ? (

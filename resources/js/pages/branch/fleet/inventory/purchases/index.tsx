@@ -29,6 +29,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -964,18 +965,17 @@ export default function InventoryPurchasesIndex() {
                                     </div>
                                     <div className="col-span-2">
                                         <Label className="text-xs">Qty</Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={3}
                                             className="h-8 text-xs"
-                                            type="number"
-                                            step="0.001"
                                             value={item.quantity}
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...createForm.data.items,
                                                 ];
                                                 next[idx] = {
                                                     ...next[idx],
-                                                    quantity: e.target.value,
+                                                    quantity: value,
                                                 };
                                                 createForm.setData(
                                                     'items',
@@ -987,18 +987,17 @@ export default function InventoryPurchasesIndex() {
                                     </div>
                                     <div className="col-span-2">
                                         <Label className="text-xs">Rate</Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
                                             className="h-8 text-xs"
-                                            type="number"
-                                            step="0.01"
                                             value={item.unit_rate}
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...createForm.data.items,
                                                 ];
                                                 next[idx] = {
                                                     ...next[idx],
-                                                    unit_rate: e.target.value,
+                                                    unit_rate: value,
                                                 };
                                                 createForm.setData(
                                                     'items',
@@ -1010,19 +1009,17 @@ export default function InventoryPurchasesIndex() {
                                     </div>
                                     <div className="col-span-2">
                                         <Label className="text-xs">GST %</Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
                                             className="h-8 text-xs"
-                                            type="number"
-                                            step="0.01"
                                             value={item.gst_rate_percent}
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...createForm.data.items,
                                                 ];
                                                 next[idx] = {
                                                     ...next[idx],
-                                                    gst_rate_percent:
-                                                        e.target.value,
+                                                    gst_rate_percent: value,
                                                 };
                                                 createForm.setData(
                                                     'items',
@@ -1035,18 +1032,17 @@ export default function InventoryPurchasesIndex() {
                                         <Label className="text-xs">
                                             Warr(m)
                                         </Label>
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
                                             className="h-8 text-xs"
-                                            type="number"
                                             value={item.warranty_months}
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...createForm.data.items,
                                                 ];
                                                 next[idx] = {
                                                     ...next[idx],
-                                                    warranty_months:
-                                                        e.target.value,
+                                                    warranty_months: value,
                                                 };
                                                 createForm.setData(
                                                     'items',
@@ -1081,28 +1077,26 @@ export default function InventoryPurchasesIndex() {
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                             <div>
                                 <Label>Header Discount</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
+                                <NumericInput
+                                    decimals={2}
                                     value={createForm.data.discount_amount}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         createForm.setData(
                                             'discount_amount',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
                             </div>
                             <div>
                                 <Label>Freight / Extra Charges</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
+                                <NumericInput
+                                    decimals={2}
                                     value={createForm.data.additional_charges}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         createForm.setData(
                                             'additional_charges',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1159,14 +1153,13 @@ export default function InventoryPurchasesIndex() {
                             {createForm.data.payment_status === 'partial' ? (
                                 <div>
                                     <Label>Paid Amount *</Label>
-                                    <Input
-                                        type="number"
-                                        step="0.01"
+                                    <NumericInput
+                                        decimals={2}
                                         value={createForm.data.paid_amount}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             createForm.setData(
                                                 'paid_amount',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
                                         required
@@ -1275,12 +1268,11 @@ export default function InventoryPurchasesIndex() {
                         </div>
                         <div>
                             <Label>Amount *</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
+                            <NumericInput
+                                decimals={2}
                                 value={payForm.data.amount}
-                                onChange={(e) =>
-                                    payForm.setData('amount', e.target.value)
+                                onChange={(value) =>
+                                    payForm.setData('amount', value)
                                 }
                                 required
                             />
@@ -1413,23 +1405,22 @@ export default function InventoryPurchasesIndex() {
                                             (Returnable:{' '}
                                             {it.returnable_quantity})
                                         </div>
-                                        <Input
+                                        <NumericInput
+                                            decimals={3}
+                                            min={0}
+                                            max={Number(it.returnable_quantity)}
                                             className="h-8 w-28 text-xs"
-                                            type="number"
-                                            step="0.001"
-                                            min="0"
-                                            max={it.returnable_quantity}
                                             value={
                                                 returnForm.data.items[formIdx]
                                                     ?.quantity ?? '0'
                                             }
-                                            onChange={(e) => {
+                                            onChange={(value) => {
                                                 const next = [
                                                     ...returnForm.data.items,
                                                 ];
                                                 next[formIdx] = {
                                                     ...next[formIdx],
-                                                    quantity: e.target.value,
+                                                    quantity: value,
                                                 };
                                                 returnForm.setData(
                                                     'items',

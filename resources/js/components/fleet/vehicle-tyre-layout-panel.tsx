@@ -19,6 +19,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -551,15 +552,14 @@ export function VehicleTyreLayoutPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={installForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         installForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -591,14 +591,13 @@ export function VehicleTyreLayoutPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Tread Depth (mm)</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={installForm.data.tread_depth_mm}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         installForm.setData(
                                             'tread_depth_mm',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -754,15 +753,14 @@ export function VehicleTyreLayoutPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={replaceForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         replaceForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -826,16 +824,12 @@ export function VehicleTyreLayoutPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={removeForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        removeForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        removeForm.setData('odometer_km', value)
                                     }
                                     required
                                 />
@@ -1008,16 +1002,12 @@ export function VehicleTyreLayoutPanel({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={rotateForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        rotateForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        rotateForm.setData('odometer_km', value)
                                     }
                                     required
                                 />

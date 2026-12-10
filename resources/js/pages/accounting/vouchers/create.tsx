@@ -18,6 +18,7 @@ import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { useAccountingShortcuts } from '@/hooks/use-accounting-shortcuts';
 import { useBrokerPendingInvoices } from '@/hooks/use-broker-pending-invoices';
@@ -684,11 +685,10 @@ export default function AccountingVoucherCreate({
                                                             </td>
                                                         ) : null}
                                                         <td className="px-3 py-2">
-                                                            <Input
+                                                            <NumericInput
+                                                                decimals={2}
+                                                                min={0}
                                                                 name={`lines[${index}][debit_amount]`}
-                                                                type="number"
-                                                                step="0.01"
-                                                                min="0"
                                                                 value={
                                                                     line.debit_amount
                                                                 }
@@ -699,12 +699,8 @@ export default function AccountingVoucherCreate({
                                                                     )
                                                                 }
                                                                 onChange={(
-                                                                    event,
+                                                                    amount,
                                                                 ) => {
-                                                                    const value =
-                                                                        event
-                                                                            .target
-                                                                            .value;
                                                                     setLines(
                                                                         (
                                                                             current,
@@ -719,9 +715,9 @@ export default function AccountingVoucherCreate({
                                                                                         ? {
                                                                                               ...row,
                                                                                               debit_amount:
-                                                                                                  value,
+                                                                                                  amount,
                                                                                               credit_amount:
-                                                                                                  value
+                                                                                                  amount
                                                                                                       ? ''
                                                                                                       : row.credit_amount,
                                                                                           }
@@ -739,11 +735,10 @@ export default function AccountingVoucherCreate({
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2">
-                                                            <Input
+                                                            <NumericInput
+                                                                decimals={2}
+                                                                min={0}
                                                                 name={`lines[${index}][credit_amount]`}
-                                                                type="number"
-                                                                step="0.01"
-                                                                min="0"
                                                                 value={
                                                                     line.credit_amount
                                                                 }
@@ -754,12 +749,8 @@ export default function AccountingVoucherCreate({
                                                                     )
                                                                 }
                                                                 onChange={(
-                                                                    event,
+                                                                    amount,
                                                                 ) => {
-                                                                    const value =
-                                                                        event
-                                                                            .target
-                                                                            .value;
                                                                     setLines(
                                                                         (
                                                                             current,
@@ -774,9 +765,9 @@ export default function AccountingVoucherCreate({
                                                                                         ? {
                                                                                               ...row,
                                                                                               credit_amount:
-                                                                                                  value,
+                                                                                                  amount,
                                                                                               debit_amount:
-                                                                                                  value
+                                                                                                  amount
                                                                                                       ? ''
                                                                                                       : row.debit_amount,
                                                                                           }

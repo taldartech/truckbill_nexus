@@ -7,6 +7,7 @@ import InputError from '@/components/input-error';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
     LrfPage,
@@ -287,15 +288,14 @@ export default function BrokerCustomInvoiceCreate({
                                 <Label htmlFor="amount" required>
                                     Taxable amount
                                 </Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0.01}
                                     id="amount"
                                     name="amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0.01"
                                     value={form.data.amount}
-                                    onChange={(e) =>
-                                        form.setData('amount', e.target.value)
+                                    onChange={(value) =>
+                                        form.setData('amount', value)
                                     }
                                     required
                                 />
@@ -319,17 +319,13 @@ export default function BrokerCustomInvoiceCreate({
                                     <Label htmlFor="portal_rate">
                                         Portal Rate
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="portal_rate"
                                         name="portal_rate"
-                                        type="number"
-                                        step="0.01"
                                         value={form.data.portal_rate}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'portal_rate',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('portal_rate', value)
                                         }
                                     />
                                     <InputError
@@ -338,14 +334,13 @@ export default function BrokerCustomInvoiceCreate({
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="diff">Difference</Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="diff"
                                         name="diff"
-                                        type="number"
-                                        step="0.01"
                                         value={form.data.diff}
-                                        onChange={(e) =>
-                                            form.setData('diff', e.target.value)
+                                        onChange={(value) =>
+                                            form.setData('diff', value)
                                         }
                                     />
                                     <InputError message={form.errors.diff} />
@@ -357,17 +352,13 @@ export default function BrokerCustomInvoiceCreate({
                                     <Label htmlFor="damage_qty">
                                         Damage Qty
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="damage_qty"
                                         name="damage_qty"
-                                        type="number"
-                                        step="0.01"
                                         value={form.data.damage_qty}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'damage_qty',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('damage_qty', value)
                                         }
                                     />
                                     <InputError
@@ -378,17 +369,13 @@ export default function BrokerCustomInvoiceCreate({
                                     <Label htmlFor="damage_rate">
                                         Damage Rate
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="damage_rate"
                                         name="damage_rate"
-                                        type="number"
-                                        step="0.01"
                                         value={form.data.damage_rate}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'damage_rate',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('damage_rate', value)
                                         }
                                     />
                                     <InputError
@@ -399,17 +386,13 @@ export default function BrokerCustomInvoiceCreate({
                                     <Label htmlFor="shortage_qty">
                                         Shortage Qty
                                     </Label>
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
                                         id="shortage_qty"
                                         name="shortage_qty"
-                                        type="number"
-                                        step="0.01"
                                         value={form.data.shortage_qty}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'shortage_qty',
-                                                e.target.value,
-                                            )
+                                        onChange={(value) =>
+                                            form.setData('shortage_qty', value)
                                         }
                                     />
                                     <InputError

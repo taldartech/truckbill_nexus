@@ -30,6 +30,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -1033,15 +1034,14 @@ export default function BatteriesIndex({
                         <div className="grid grid-cols-3 gap-3">
                             <div className="space-y-1">
                                 <Label>Purchase Cost</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={registerForm.data.purchase_cost}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         registerForm.setData(
                                             'purchase_cost',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1196,15 +1196,14 @@ export default function BatteriesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={installForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         installForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1280,15 +1279,14 @@ export default function BatteriesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Voltage Reading (V)</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={inspectForm.data.voltage_reading}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         inspectForm.setData(
                                             'voltage_reading',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     placeholder="e.g. 12.60"
@@ -1426,15 +1424,14 @@ export default function BatteriesIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={replaceForm.data.odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         replaceForm.setData(
                                             'odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1501,17 +1498,16 @@ export default function BatteriesIndex({
                         {replaceForm.data.is_exchange ? (
                             <div className="space-y-1">
                                 <Label>Exchange Credit Amount</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={
                                         replaceForm.data.exchange_credit_amount
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         replaceForm.setData(
                                             'exchange_credit_amount',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />
@@ -1570,16 +1566,12 @@ export default function BatteriesIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label>Odometer (km) *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={removeForm.data.odometer_km}
-                                    onChange={(e) =>
-                                        removeForm.setData(
-                                            'odometer_km',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        removeForm.setData('odometer_km', value)
                                     }
                                     required
                                 />
@@ -1711,15 +1703,14 @@ export default function BatteriesIndex({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
                                 <Label>Source Vehicle Odometer *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={transferForm.data.source_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         transferForm.setData(
                                             'source_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1727,15 +1718,14 @@ export default function BatteriesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Target Vehicle Odometer *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
-                                    min="0"
+                                <NumericInput
+                                    decimals={1}
+                                    min={0}
                                     value={transferForm.data.target_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         transferForm.setData(
                                             'target_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -1818,16 +1808,12 @@ export default function BatteriesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Cost *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={repairForm.data.cost}
-                                    onChange={(e) =>
-                                        repairForm.setData(
-                                            'cost',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        repairForm.setData('cost', value)
                                     }
                                     required
                                 />
@@ -1927,15 +1913,14 @@ export default function BatteriesIndex({
                         </div>
                         <div className="space-y-1">
                             <Label>Claimed Amount</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 value={warrantySubmitForm.data.claimed_amount}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     warrantySubmitForm.setData(
                                         'claimed_amount',
-                                        e.target.value,
+                                        value,
                                     )
                                 }
                             />
@@ -2018,18 +2003,17 @@ export default function BatteriesIndex({
                         </div>
                         <div className="space-y-1">
                             <Label>Approved Credit Amount</Label>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                            <NumericInput
+                                decimals={2}
+                                min={0}
                                 value={
                                     warrantyResolveForm.data
                                         .approved_credit_amount
                                 }
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     warrantyResolveForm.setData(
                                         'approved_credit_amount',
-                                        e.target.value,
+                                        value,
                                     )
                                 }
                             />
@@ -2129,15 +2113,14 @@ export default function BatteriesIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label>Recovery Value</Label>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                <NumericInput
+                                    decimals={2}
+                                    min={0}
                                     value={disposeForm.data.disposal_recovery}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         disposeForm.setData(
                                             'disposal_recovery',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                 />

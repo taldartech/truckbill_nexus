@@ -1,20 +1,33 @@
-import { useLayoutEffect, useRef, type AriaAttributes } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type AriaAttributes,
+    type FocusEventHandler,
+} from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 const SPINNER_CLASS =
     '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
-type NumericInputProps = {
-    value: string;
-    onChange: (value: string) => void;
+type NumericInputCommonProps = {
     /** Maximum fraction digits applied on blur. Ignored when `integer` is set. */
     decimals?: number;
     integer?: boolean;
     disabled?: boolean;
+    readOnly?: boolean;
+    required?: boolean;
+    min?: number;
+    max?: number;
     id?: string;
     name?: string;
     className?: string;
+    placeholder?: string;
+    autoComplete?: string;
+    onFocus?: FocusEventHandler<HTMLInputElement>;
+    onBlur?: FocusEventHandler<HTMLInputElement>;
 } & Pick<
     AriaAttributes,
     | 'aria-label'
@@ -24,6 +37,22 @@ type NumericInputProps = {
     | 'aria-required'
     | 'aria-errormessage'
 >;
+
+type NumericInputControlledProps = NumericInputCommonProps & {
+    value: string;
+    onChange: (value: string) => void;
+    defaultValue?: never;
+};
+
+type NumericInputUncontrolledProps = NumericInputCommonProps & {
+    defaultValue?: string;
+    onChange?: (value: string) => void;
+    value?: never;
+};
+
+export type NumericInputProps =
+    | NumericInputControlledProps
+    | NumericInputUncontrolledProps;
 
 function digitsOnly(value: string): string {
     return value.replace(/\D/g, '');
@@ -172,28 +201,129 @@ function formatOnBlur(raw: string, decimals: number, integer: boolean): string {
     return negative ? `-${formatted}` : formatted;
 }
 
+function clampFormatted(
+    formatted: string,
+    decimals: number,
+    integer: boolean,
+    min?: number,
+    max?: number,
+): string {
+    if (formatted === '') {
+        return '';
+    }
+
+    const numeric = Number(formatted);
+
+    if (!Number.isFinite(numeric)) {
+        return formatted;
+    }
+
+    let clamped = numeric;
+
+    if (min !== undefined) {
+        clamped = Math.max(min, clamped);
+    }
+
+    if (max !== undefined) {
+        clamped = Math.min(max, clamped);
+    }
+
+    if (clamped === numeric) {
+        return formatted;
+    }
+
+    if (integer) {
+        return String(Math.trunc(clamped));
+    }
+
+    return formatOnBlur(String(clamped), decimals, false);
+}
+
 /**
  * Text entry for amounts and counts. Formats on blur only.
- * Callers keep their existing calculation code and pass the string through.
+ * Controlled callers pass `value` + `onChange`. Uncontrolled callers may pass
+ * `name`, `defaultValue`, and native form attributes for FormData submission.
  */
-export function NumericInput({
-    value,
-    onChange,
-    decimals = 2,
-    integer = false,
-    disabled,
-    id,
-    name,
-    className,
-    'aria-label': ariaLabel,
-    'aria-labelledby': ariaLabelledBy,
-    'aria-describedby': ariaDescribedBy,
-    'aria-invalid': ariaInvalid,
-    'aria-required': ariaRequired,
-    'aria-errormessage': ariaErrorMessage,
-}: NumericInputProps) {
+export function NumericInput(props: NumericInputProps) {
+    const {
+        decimals = 2,
+        integer = false,
+        disabled,
+        readOnly,
+        required,
+        min,
+        max,
+        id,
+        name,
+        className,
+        placeholder,
+        autoComplete,
+        onFocus,
+        onBlur,
+        'aria-label': ariaLabel,
+        'aria-labelledby': ariaLabelledBy,
+        'aria-describedby': ariaDescribedBy,
+        'aria-invalid': ariaInvalid,
+        'aria-required': ariaRequired,
+        'aria-errormessage': ariaErrorMessage,
+    } = props;
+
+    const isControlled = 'value' in props && props.value !== undefined;
+    const controlledValue = isControlled ? props.value : undefined;
+    const onChangeProp = props.onChange;
+
+    const [uncontrolledValue, setUncontrolledValue] = useState(() =>
+        !isControlled ? (props.defaultValue ?? '') : '',
+    );
+
+    const value = isControlled ? controlledValue : uncontrolledValue;
+
     const inputRef = useRef<HTMLInputElement>(null);
     const caretRef = useRef<number | null>(null);
+    const defaultValueRef = useRef(
+        !isControlled ? (props.defaultValue ?? '') : '',
+    );
+
+    useEffect(() => {
+        if (isControlled) {
+            return;
+        }
+
+        defaultValueRef.current = props.defaultValue ?? '';
+    }, [isControlled, props.defaultValue]);
+
+    useEffect(() => {
+        if (isControlled) {
+            return;
+        }
+
+        const node = inputRef.current;
+        const form = node?.form;
+
+        if (!form) {
+            return;
+        }
+
+        const handleReset = () => {
+            setUncontrolledValue(defaultValueRef.current);
+        };
+
+        form.addEventListener('reset', handleReset);
+
+        return () => {
+            form.removeEventListener('reset', handleReset);
+        };
+    }, [isControlled, name]);
+
+    const commitValue = (next: string) => {
+        if (isControlled) {
+            onChangeProp?.(next);
+            return;
+        }
+
+        setUncontrolledValue(next);
+        onChangeProp?.(next);
+    };
 
     useLayoutEffect(() => {
         const node = inputRef.current;
@@ -215,6 +345,10 @@ export function NumericInput({
             type="text"
             inputMode={integer ? 'numeric' : 'decimal'}
             disabled={disabled}
+            readOnly={readOnly}
+            required={required}
+            placeholder={placeholder}
+            autoComplete={autoComplete}
             value={value}
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
@@ -231,14 +365,23 @@ export function NumericInput({
                     0,
                     selection - (input.value.length - next.length),
                 );
-                onChange(next);
+                commitValue(next);
             }}
-            onBlur={() => {
-                const formatted = formatOnBlur(value, decimals, integer);
+            onFocus={onFocus}
+            onBlur={(event) => {
+                const formatted = clampFormatted(
+                    formatOnBlur(value ?? '', decimals, integer),
+                    decimals,
+                    integer,
+                    min,
+                    max,
+                );
 
                 if (formatted !== value) {
-                    onChange(formatted);
+                    commitValue(formatted);
                 }
+
+                onBlur?.(event);
             }}
         />
     );

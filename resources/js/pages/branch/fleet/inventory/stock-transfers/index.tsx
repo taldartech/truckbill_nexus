@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
 
@@ -501,17 +502,15 @@ export default function StockTransfersIndex() {
                                             </select>
                                         </div>
                                         <div className="col-span-3">
-                                            <Input
-                                                type="number"
-                                                step="0.001"
+                                            <NumericInput
+                                                decimals={3}
                                                 value={line.quantity}
-                                                onChange={(e) => {
+                                                onChange={(value) => {
                                                     const next = [
                                                         ...dispatchForm.data
                                                             .items,
                                                     ];
-                                                    next[idx].quantity =
-                                                        e.target.value;
+                                                    next[idx].quantity = value;
                                                     dispatchForm.setData(
                                                         'items',
                                                         next,

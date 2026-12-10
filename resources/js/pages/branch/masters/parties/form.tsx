@@ -30,6 +30,7 @@ import { useTransporterTdsPreview } from '@/components/masters/party-master/use-
 import type { TdsRefreshInfo } from '@/components/masters/party-master/transporter-tds-panel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import type { DriverType } from '@/lib/driver-type';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
@@ -387,12 +388,11 @@ export default function PartyForm({
                                                     Bilty Charge
                                                 </Label>
                                                 <div className="flex gap-2">
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         id="default_bilty_charge"
                                                         name="default_bilty_charge"
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
                                                         defaultValue={
                                                             party?.default_bilty_charge ??
                                                             ''
@@ -420,12 +420,11 @@ export default function PartyForm({
                                                     Surcharge
                                                 </Label>
                                                 <div className="flex gap-2">
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         id="default_surcharge"
                                                         name="default_surcharge"
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
                                                         defaultValue={
                                                             party?.default_surcharge ??
                                                             ''
@@ -453,12 +452,11 @@ export default function PartyForm({
                                                     Handling Charge
                                                 </Label>
                                                 <div className="flex gap-2">
-                                                    <Input
+                                                    <NumericInput
+                                                        decimals={2}
+                                                        min={0}
                                                         id="default_handling_charge"
                                                         name="default_handling_charge"
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
                                                         defaultValue={
                                                             party?.default_handling_charge ??
                                                             ''

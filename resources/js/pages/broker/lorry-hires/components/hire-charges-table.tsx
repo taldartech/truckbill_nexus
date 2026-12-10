@@ -1,5 +1,5 @@
 import InputError from '@/components/input-error';
-import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import {
     formatAmount,
     formatKgAsMt,
@@ -208,21 +208,20 @@ export function HireChargesTable({
                                     />
                                 </td>
                                 <td className="lrf-hire-charges__transporter">
-                                    <Input
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
                                         id={`rate_${index}`}
                                         aria-label={`Transporter rate for ${row.label}`}
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
                                         className={cn(
                                             'h-9 min-w-[7.5rem]',
                                             isRateWarning &&
                                                 'border-amber-500 bg-amber-50/60 focus-visible:border-amber-600 focus-visible:ring-amber-500/30',
                                         )}
                                         value={draft.rate}
-                                        onChange={(event) =>
+                                        onChange={(value) =>
                                             onChange(index, {
-                                                rate: event.target.value,
+                                                rate: value,
                                             })
                                         }
                                         required

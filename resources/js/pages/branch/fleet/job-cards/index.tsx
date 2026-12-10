@@ -18,6 +18,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -329,14 +330,13 @@ export default function JobCardsIndex({
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div>
                                 <Label>Opening Odo *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={createForm.data.opening_odometer_km}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         createForm.setData(
                                             'opening_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required

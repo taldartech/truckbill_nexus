@@ -10,7 +10,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
 import { formatInr } from '@/lib/money';
@@ -174,15 +174,12 @@ export function FinalizeTransporterDialog({
                             <Label htmlFor="final-agreed-freight">
                                 Final Agreed Freight (INR)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0.01}
                                 id="final-agreed-freight"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
                                 value={agreedFreight}
-                                onChange={(e) =>
-                                    setAgreedFreight(e.target.value)
-                                }
+                                onChange={setAgreedFreight}
                             />
                             <p className="text-xs text-muted-foreground">
                                 Modify if a negotiated rate was finalized with

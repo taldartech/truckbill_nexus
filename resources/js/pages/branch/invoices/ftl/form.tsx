@@ -19,6 +19,7 @@ import {
 } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
     LrfPage,
@@ -566,22 +567,19 @@ function InvoiceWorkspace({
                                                 )
                                             }
                                         />
-                                        <Input
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0.01}
                                             data-testid="ftl-invoice-charge-amount"
-                                            type="number"
-                                            step="0.01"
-                                            min="0.01"
                                             placeholder="Amount"
                                             value={charge.amount}
-                                            onChange={(event) =>
+                                            onChange={(value) =>
                                                 setCharges((prev) =>
                                                     prev.map((row, idx) =>
                                                         idx === index
                                                             ? {
                                                                   ...row,
-                                                                  amount: event
-                                                                      .target
-                                                                      .value,
+                                                                  amount: value,
                                                               }
                                                             : row,
                                                     ),

@@ -20,6 +20,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -447,15 +448,11 @@ export default function JobCardShow({
                                         </option>
                                     ))}
                                 </select>
-                                <Input
-                                    type="number"
-                                    step="0.001"
+                                <NumericInput
+                                    decimals={3}
                                     value={partForm.data.quantity}
-                                    onChange={(e) =>
-                                        partForm.setData(
-                                            'quantity',
-                                            e.target.value,
-                                        )
+                                    onChange={(value) =>
+                                        partForm.setData('quantity', value)
                                     }
                                     required
                                 />
@@ -526,16 +523,12 @@ export default function JobCardShow({
                             }
                             required
                         />
-                        <Input
-                            type="number"
-                            step="0.01"
+                        <NumericInput
+                            decimals={2}
                             placeholder="Amount"
                             value={labourForm.data.actual_amount}
-                            onChange={(e) =>
-                                labourForm.setData(
-                                    'actual_amount',
-                                    e.target.value,
-                                )
+                            onChange={(value) =>
+                                labourForm.setData('actual_amount', value)
                             }
                         />
                         <Button type="submit" size="sm">
@@ -575,16 +568,15 @@ export default function JobCardShow({
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div>
                                 <Label>Closing Odometer *</Label>
-                                <Input
-                                    type="number"
-                                    step="0.1"
+                                <NumericInput
+                                    decimals={1}
                                     value={
                                         completeForm.data.closing_odometer_km
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         completeForm.setData(
                                             'closing_odometer_km',
-                                            e.target.value,
+                                            value,
                                         )
                                     }
                                     required
@@ -628,31 +620,31 @@ export default function JobCardShow({
                         </label>
                         {completeForm.data.schedule_next_service ? (
                             <div className="grid gap-2 sm:grid-cols-2">
-                                <Input
-                                    type="number"
+                                <NumericInput
+                                    decimals={2}
                                     placeholder="Interval days"
                                     value={
                                         completeForm.data.next_service
                                             .interval_days
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         completeForm.setData('next_service', {
                                             ...completeForm.data.next_service,
-                                            interval_days: e.target.value,
+                                            interval_days: value,
                                         })
                                     }
                                 />
-                                <Input
-                                    type="number"
+                                <NumericInput
+                                    decimals={2}
                                     placeholder="Interval km"
                                     value={
                                         completeForm.data.next_service
                                             .interval_km
                                     }
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         completeForm.setData('next_service', {
                                             ...completeForm.data.next_service,
-                                            interval_km: e.target.value,
+                                            interval_km: value,
                                         })
                                     }
                                 />

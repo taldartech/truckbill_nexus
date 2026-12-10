@@ -18,6 +18,7 @@ import {
 } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
     LrfPage,
@@ -201,15 +202,14 @@ export default function VoucherEdit({
                                         ? ` (Max ${formatAmount(voucher.max_amount)})`
                                         : ''}
                                 </Label>
-                                <Input
+                                <NumericInput
+                                    decimals={2}
+                                    min={0.01}
                                     id="amount"
                                     name="amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0.01"
                                     value={form.data.amount}
-                                    onChange={(e) =>
-                                        form.setData('amount', e.target.value)
+                                    onChange={(value) =>
+                                        form.setData('amount', value)
                                     }
                                     required
                                 />

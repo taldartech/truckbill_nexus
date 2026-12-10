@@ -57,6 +57,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
@@ -1267,16 +1268,12 @@ export default function VehicleShow({
                     <form onSubmit={submitOdometer} className="space-y-3">
                         <div className="space-y-1">
                             <Label>New Odometer Reading (km) *</Label>
-                            <Input
-                                type="number"
-                                step="0.1"
-                                min="0"
+                            <NumericInput
+                                decimals={1}
+                                min={0}
                                 value={odoForm.data.odometer_km}
-                                onChange={(e) =>
-                                    odoForm.setData(
-                                        'odometer_km',
-                                        e.target.value,
-                                    )
+                                onChange={(value) =>
+                                    odoForm.setData('odometer_km', value)
                                 }
                                 required
                             />

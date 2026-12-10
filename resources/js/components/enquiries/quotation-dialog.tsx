@@ -19,6 +19,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { FREIGHT_RATE_TYPE_OPTIONS } from '@/lib/freight-rate-type-options';
 import type { EnquiryQuotationItem, NamedMasterOption } from './types';
@@ -218,15 +219,12 @@ export function QuotationDialog({
                             <Label htmlFor="quotation-freight">
                                 Quoted Freight (INR)
                             </Label>
-                            <Input
+                            <NumericInput
+                                decimals={2}
+                                min={0.01}
                                 id="quotation-freight"
-                                type="number"
-                                step="0.01"
-                                min="0.01"
                                 value={quotedFreight}
-                                onChange={(e) =>
-                                    setQuotedFreight(e.target.value)
-                                }
+                                onChange={setQuotedFreight}
                                 placeholder="e.g. 24000"
                                 required
                             />
