@@ -10,6 +10,7 @@ use App\Domains\Broker\Enums\BookBalanceEntryType;
 use App\Domains\Broker\Enums\VoucherPaymentMode;
 use App\Domains\Broker\Enums\VoucherPaymentType;
 use App\Domains\Broker\Enums\VoucherStatus;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Broker\LorryHire\LorryHireRevisionService;
@@ -18,11 +19,12 @@ use App\Domains\Broker\Voucher\TransporterBookBalanceService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\AccountingPostingLink;
 use App\Models\GlLedger;
@@ -231,15 +233,21 @@ test('partload delivery receipt update and delete lock rows, guard active invoic
             ->where('status', AccountingPostingStatus::Posted->value)
             ->count())->toBe(1);
 
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $lr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
         'billing_customer_party_id' => $ctx['customer']->id,
-        'lorry_receipt_ids' => [$lr->id],
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     expect(fn () => $drService->delete($updated->fresh(), $ctx['member'], 'Blocked while invoiced'))
         ->toThrow(PartloadConflictException::class, 'linked to an active invoice');
 
-    app(PartloadInvoiceService::class)->cancel($invoice, $ctx['member'], 'Cancel to unblock DR');
+    app(BrokerInvoiceService::class)->cancel($invoice, $ctx['member'], 'Cancel to unblock DR');
     $drService->delete($updated->fresh(), $ctx['member'], 'Deleted after invoice cancellation');
 
     expect(PartloadDeliveryReceipt::query()->whereKey($updated->id)->exists())->toBeFalse()

@@ -116,7 +116,7 @@ test('archived invoices page lists deleted ownfleet and broker invoices and rend
 
     $customer = tripCreateBillingCustomer($ctx);
 
-    // 1. Deleted OwnFleet TripInvoice + 1 active OwnFleet TripInvoice
+    // 1. Deleted OwnFleet FTL customer invoice + 1 active OwnFleet FTL customer invoice
     $trip1 = tripCreatePendingTrip($ctx);
     $lr1 = $trip1->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr1, $customer, $ctx);

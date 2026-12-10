@@ -17,12 +17,9 @@ use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Consignment\Enums\FreightRateType;
-use App\Domains\OwnFleet\Invoice\Exceptions\TripInvoiceConflictException;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\BrokerInvoice;
 use App\Models\LorryHire;
-use App\Models\TripInvoice;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -89,31 +86,31 @@ test('concurrent own fleet trip invoice numbering under lock yields distinct num
     $secondInvoice = financialOwnFleetInvoiceReady($ctx);
 
     expect($firstInvoice->invoice_number)->not->toBe($secondInvoice->invoice_number);
-    expect(TripInvoice::query()->where('company_id', $ctx['company']->id)->count())->toBe(2);
+    expect(BrokerInvoice::query()->where('company_id', $ctx['company']->id)->count())->toBe(2);
 });
 
 test('serial concurrent payments cannot over-allocate own fleet invoice balance', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $invoice = financialOwnFleetInvoiceReady($ctx);
-    $payments = app(TripInvoicePaymentService::class);
+    $payments = app(BrokerInvoiceService::class);
 
     DB::transaction(function () use ($payments, $invoice, $ctx): void {
         $partial = bcdiv((string) $invoice->invoice_total, '2', 2);
-        $payments->record($invoice, $ctx['member'], [
+        $payments->recordPayment($invoice, $ctx['member'], [
             'amount_received' => $partial,
         ]);
 
-        $locked = TripInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+        $locked = BrokerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
         $remaining = (string) $locked->balance_due;
 
-        $payments->record($invoice->fresh(), $ctx['member'], [
+        $payments->recordPayment($invoice->fresh(), $ctx['member'], [
             'amount_received' => $remaining,
         ]);
 
-        expect(fn () => $payments->record($invoice->fresh(), $ctx['member'], [
+        expect(fn () => $payments->recordPayment($invoice->fresh(), $ctx['member'], [
             'amount_received' => '1.00',
-        ]))->toThrow(TripInvoiceConflictException::class);
+        ]))->toThrow(BrokerConflictException::class);
     });
 
     expect(bccomp((string) $invoice->fresh()->balance_due, '0', 2))->toBe(0);

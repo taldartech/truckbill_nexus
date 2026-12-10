@@ -1,7 +1,7 @@
 <?php
 
+use App\Models\BrokerInvoice;
 use App\Models\Party;
-use App\Models\TripInvoice;
 use App\Support\Database\CaseInsensitiveLike;
 use Database\Seeders\RbacSeeder;
 
@@ -20,12 +20,12 @@ test('CaseInsensitiveLike whereContains matches invoice numbers regardless of ca
     seedLeanOwnFleetTripInvoice($company->id, $branch->id, $customer->id, $owner->id, 'Alpha-Unique-9001');
     seedLeanOwnFleetTripInvoice($company->id, $branch->id, $customer->id, $owner->id, 'beta-unique-9002');
 
-    $lowerMatch = TripInvoice::query()
+    $lowerMatch = BrokerInvoice::query()
         ->where('company_id', $company->id)
         ->whereNull('deleted_at');
     CaseInsensitiveLike::whereContains($lowerMatch, 'invoice_number', 'alpha-unique');
 
-    $upperMatch = TripInvoice::query()
+    $upperMatch = BrokerInvoice::query()
         ->where('company_id', $company->id)
         ->whereNull('deleted_at');
     CaseInsensitiveLike::whereContains($upperMatch, 'invoice_number', 'BETA-UNIQUE');

@@ -63,12 +63,15 @@ use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Accounting\GlLedgerService;
 use App\Domains\Accounting\VoucherPostingService;
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Master\BankCash\BankCashAccountService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
@@ -78,7 +81,6 @@ use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
@@ -89,13 +91,13 @@ use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\AccountingVoucherLine;
 use App\Models\BankCashAccount;
+use App\Models\BrokerInvoice;
 use App\Models\CustomerWebSession;
 use App\Models\GlLedger;
 use App\Models\GstRate;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
-use App\Models\PartloadInvoice;
 use App\Models\PartloadMainChallan;
 use App\Models\Party;
 use App\Models\State;
@@ -243,7 +245,7 @@ function parAccBilty(array $ctx, PartloadFreightPaymentTerm $term = PartloadFrei
 {
     parAccSetTenant($ctx);
 
-    return app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], array_merge([
+    $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], array_merge([
         'workflow_context' => LrWorkflowContext::Partload->value,
         'lr_date' => parAccToday(),
         'from_station_id' => $ctx['fromStation']->id,
@@ -263,6 +265,33 @@ function parAccBilty(array $ctx, PartloadFreightPaymentTerm $term = PartloadFrei
             'freight_rate' => 1500,
             'freight_amount' => 1500,
         ]],
+    ], $overrides));
+
+    $lr->forceFill([
+        'status' => LrStatus::Delivered,
+        'delivered_at' => now(),
+    ])->save();
+
+    return $lr->fresh();
+}
+
+/**
+ * @param  list<string>  $lorryReceiptIds
+ * @param  array<string, mixed>  $overrides
+ */
+function parAccFtlInvoice(array $ctx, array $lorryReceiptIds, array $overrides = []): BrokerInvoice
+{
+    parAccSetTenant($ctx);
+    tripGrant('customer.admin', PermissionCodes::INVOICE_CREATE);
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+
+    return $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], array_merge([
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => $lorryReceiptIds,
+        'invoice_date' => parAccToday(),
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
     ], $overrides));
 }
 
@@ -505,13 +534,9 @@ test('LEG-PAR-01062 LEG-PAR-01063 partload invoice posts to Customer Receivables
     parAccEnableGst($ctx);
 
     $lr = parAccBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
-        'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
+    $invoice = parAccFtlInvoice($ctx, [$lr->id]);
 
-    $link = parAccPostedLink(PartloadInvoice::class, $invoice->id, 'partload_invoice_issued');
+    $link = parAccPostedLink(BrokerInvoice::class, $invoice->id, 'invoice_issued');
     expect($link)->not->toBeNull();
 
     $voucher = AccountingVoucher::query()->with('lines')->findOrFail($link->accounting_voucher_id);
@@ -714,13 +739,9 @@ test('LEG-PAR-01046 LEG-PAR-01047 LEG-PAR-01048 LEG-PAR-01049 LEG-PAR-01050 paid
         ->and(parAccPostedLink(LorryReceipt::class, $tbb->id, 'partload_paid_booking'))->toBeNull();
 
     // 01050: Party without individual GlLedger uses Customer Receivables control account on Invoice
-    $inv = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$tbb->id],
-        'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
+    $inv = parAccFtlInvoice($ctx, [$tbb->id]);
     $invVoucher = AccountingVoucher::query()->with('lines')->findOrFail(
-        parAccPostedLink(PartloadInvoice::class, $inv->id, 'partload_invoice_issued')->accounting_voucher_id
+        parAccPostedLink(BrokerInvoice::class, $inv->id, 'invoice_issued')->accounting_voucher_id
     );
     expect(parAccVoucherNet($invVoucher, parAccLedger($ctx, 'Customer Receivables')->id))->toBe('1500.00');
 });
@@ -835,21 +856,13 @@ test('LEG-PAR-01053 LEG-PAR-01054 LEG-PAR-01055 LEG-PAR-01056 closed year lock, 
 
     // 01054: company isolation on posted operational documents
     $lrA = parAccBilty($ctxA, PartloadFreightPaymentTerm::ToBeBilled);
-    $invA = app(PartloadInvoiceService::class)->create($ctxA['company'], $ctxA['branch'], $ctxA['member'], [
-        'lorry_receipt_ids' => [$lrA->id],
-        'billing_customer_party_id' => $ctxA['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
+    $invA = parAccFtlInvoice($ctxA, [$lrA->id]);
     $lrB = parAccBilty($ctxB, PartloadFreightPaymentTerm::ToBeBilled);
-    $invB = app(PartloadInvoiceService::class)->create($ctxB['company'], $ctxB['branch'], $ctxB['member'], [
-        'lorry_receipt_ids' => [$lrB->id],
-        'billing_customer_party_id' => $ctxB['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
+    $invB = parAccFtlInvoice($ctxB, [$lrB->id]);
 
     foreach ([$invA, $invB] as $inv) {
         $v = AccountingVoucher::query()->with('lines.ledger')->findOrFail(
-            parAccPostedLink(PartloadInvoice::class, $inv->id, 'partload_invoice_issued')->accounting_voucher_id
+            parAccPostedLink(BrokerInvoice::class, $inv->id, 'invoice_issued')->accounting_voucher_id
         );
         foreach ($v->lines as $line) {
             expect($line->ledger->company_id)->toBe($inv->company_id);
@@ -857,20 +870,20 @@ test('LEG-PAR-01053 LEG-PAR-01054 LEG-PAR-01055 LEG-PAR-01056 closed year lock, 
     }
 
     // 01055: DB uniqueness on active AccountingPostingLink prevents duplicate posting links
-    $issuedVoucherId = parAccPostedLink(PartloadInvoice::class, $invA->id, 'partload_invoice_issued')->accounting_voucher_id;
+    $issuedVoucherId = parAccPostedLink(BrokerInvoice::class, $invA->id, 'invoice_issued')->accounting_voucher_id;
     expect(fn () => DB::transaction(fn () => AccountingPostingLink::query()->create([
         'id' => (string) Str::uuid(),
         'company_id' => $ctxA['company']->id,
-        'source_type' => PartloadInvoice::class,
+        'source_type' => BrokerInvoice::class,
         'source_id' => $invA->id,
-        'posting_purpose' => 'partload_invoice_issued',
+        'posting_purpose' => 'invoice_issued',
         'accounting_voucher_id' => $issuedVoucherId,
         'status' => AccountingPostingStatus::Posted,
     ])))->toThrow(UniqueConstraintViolationException::class);
     expect(AccountingPostingLink::query()
-        ->where('source_type', PartloadInvoice::class)
+        ->where('source_type', BrokerInvoice::class)
         ->where('source_id', $invA->id)
-        ->where('posting_purpose', 'partload_invoice_issued')
+        ->where('posting_purpose', 'invoice_issued')
         ->count())->toBe(1);
 
     // 01053: closing FY rejects subsequent postings (payment / receipt) while preserving existing posted voucher
@@ -878,16 +891,17 @@ test('LEG-PAR-01053 LEG-PAR-01054 LEG-PAR-01055 LEG-PAR-01056 closed year lock, 
     $fyA = app(AccountingPeriodService::class)->periodForDate($ctxA['company'], parAccToday());
     app(AccountingPeriodService::class)->close($fyA, $ctxA['owner'], 'Locked for audit');
 
-    expect(fn () => app(PartloadInvoiceService::class)->recordPayment($invA, $ctxA['member'], [
+    expect(fn () => app(BrokerInvoiceService::class)->recordPayment($invA, $ctxA['member'], [
         'amount_received' => '1400.00',
         'tds_amount' => '50.00',
         'deduction_amount' => '50.00',
+        'deduction_reason' => 'Shortage',
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $ctxA['cashAccount']->id,
         'payment_date' => parAccToday(),
     ]))->toThrow(AccountingDomainException::class);
 
-    expect(parAccPostedLink(PartloadInvoice::class, $invA->id, 'partload_invoice_issued'))->not->toBeNull();
+    expect(parAccPostedLink(BrokerInvoice::class, $invA->id, 'invoice_issued'))->not->toBeNull();
 });
 
 // =============================================================================
@@ -899,15 +913,12 @@ test('LEG-PAR-01070 LEG-PAR-01071 LEG-PAR-01072 accounting reports reconcile, en
     parAccEnableGst($ctx);
 
     $lr = parAccBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
-        'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
-    app(PartloadInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
+    $invoice = parAccFtlInvoice($ctx, [$lr->id]);
+    app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => '1700.00',
         'tds_amount' => '30.00',
         'deduction_amount' => '40.00',
+        'deduction_reason' => 'Shortage',
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $ctx['cashAccount']->id,
         'payment_date' => parAccToday(),
@@ -1027,12 +1038,8 @@ test('LEG-PAR-01070 LEG-PAR-01071 LEG-PAR-01072 accounting reports reconcile, en
 test('LEG-PAR-01073 LEG-PAR-01074 LEG-PAR-01075 LEG-PAR-01103 LEG-PAR-01139 LEG-PAR-01217 voucher index filters, voucher show source drill-down, reversal audit trail, and permission gate', function (): void {
     $ctx = parAccWorkspace();
     $lr = parAccBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
-        'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
-    $link = parAccPostedLink(PartloadInvoice::class, $invoice->id, 'partload_invoice_issued');
+    $invoice = parAccFtlInvoice($ctx, [$lr->id]);
+    $link = parAccPostedLink(BrokerInvoice::class, $invoice->id, 'invoice_issued');
     $voucher = AccountingVoucher::query()->findOrFail($link->accounting_voucher_id);
 
     // 01073 & 01139: Voucher show exposes source document drill-down URL & audit actor
@@ -1043,7 +1050,7 @@ test('LEG-PAR-01073 LEG-PAR-01074 LEG-PAR-01075 LEG-PAR-01103 LEG-PAR-01139 LEG-
             ->component('accounting/vouchers/show')
             ->where('voucher.posted_by_name', $ctx['member']->name)
             ->where('voucher.source_document.label', 'Partload Customer Invoice')
-            ->where('voucher.source_document.url', route('branch.partload.invoices.show', $invoice, absolute: false))
+            ->where('voucher.source_document.url', route('branch.broker.invoices.show', [$invoice], absolute: false))
             ->where('permissions.can_reverse', true));
 
     // 01103 & 01217: Canonical Nexus accounting vouchers index filters cleanly by voucher_type & date
@@ -1059,7 +1066,7 @@ test('LEG-PAR-01073 LEG-PAR-01074 LEG-PAR-01075 LEG-PAR-01103 LEG-PAR-01139 LEG-
             ->where('vouchers.data.0.id', $voucher->id));
 
     // 01074: Cancelling the source invoice records reversal voucher & exposes reversal audit trail
-    app(PartloadInvoiceService::class)->cancel($invoice->fresh(), $ctx['member'], 'Rebill required');
+    app(BrokerInvoiceService::class)->cancel($invoice->fresh(), $ctx['member'], 'Rebill required');
 
     parAccActAsBranch($ctx, $ctx['member']);
     $this->get(route('branch.accounting.vouchers.show', $voucher->fresh()))
@@ -1235,11 +1242,7 @@ test('LEG-PAR-01085 LEG-PAR-01086 LEG-PAR-01087 LEG-PAR-01088 LEG-PAR-01089 LEG-
     // 01085: Clean Partload workflow has zero operational vs GL variance
     $cleanCtx = parAccWorkspace();
     $cleanLr = parAccBilty($cleanCtx, PartloadFreightPaymentTerm::ToBeBilled);
-    app(PartloadInvoiceService::class)->create($cleanCtx['company'], $cleanCtx['branch'], $cleanCtx['member'], [
-        'lorry_receipt_ids' => [$cleanLr->id],
-        'billing_customer_party_id' => $cleanCtx['customer']->id,
-        'invoice_date' => parAccToday(),
-    ]);
+    parAccFtlInvoice($cleanCtx, [$cleanLr->id]);
 
     $cleanRecon = app(AccountingReconciliationService::class)->reconcile($cleanCtx['company']);
     $byKey = collect($cleanRecon['balances'])->keyBy('key');
@@ -1254,12 +1257,8 @@ test('LEG-PAR-01085 LEG-PAR-01086 LEG-PAR-01087 LEG-PAR-01088 LEG-PAR-01089 LEG-
 
     $oldPaidLr = parAccBilty($ctx, PartloadFreightPaymentTerm::Paid, ['lr_date' => $priorDate]);
     $todayTbbLr = parAccBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled, ['lr_date' => $today]);
-    $todayInvoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$todayTbbLr->id],
-        'billing_customer_party_id' => $ctx['customer']->id,
-        'invoice_date' => $today,
-    ]);
-    $todayPayment = app(PartloadInvoiceService::class)->recordPayment($todayInvoice, $ctx['member'], [
+    $todayInvoice = parAccFtlInvoice($ctx, [$todayTbbLr->id], ['invoice_date' => $today]);
+    $todayPayment = app(BrokerInvoiceService::class)->recordPayment($todayInvoice, $ctx['member'], [
         'amount_received' => '1500.00',
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $ctx['cashAccount']->id,
@@ -1286,13 +1285,13 @@ test('LEG-PAR-01085 LEG-PAR-01086 LEG-PAR-01087 LEG-PAR-01088 LEG-PAR-01089 LEG-
     $pastCatchUp = $lifecycle->runCatchUp($ctx['company'], $ctx['owner'], $priorDate, $priorDate);
     expect($pastCatchUp['posted_count'])->toBe(1)
         ->and(parAccPostedLink(LorryReceipt::class, $oldPaidLr->id, 'partload_paid_booking'))->not->toBeNull()
-        ->and(parAccPostedLink(PartloadInvoice::class, $todayInvoice->id, 'partload_invoice_issued'))->toBeNull();
+        ->and(parAccPostedLink(BrokerInvoice::class, $todayInvoice->id, 'invoice_issued'))->toBeNull();
 
     // Catch-up remaining window & confirm idempotency
     $todayCatchUp = $lifecycle->runCatchUp($ctx['company'], $ctx['owner'], $today, $today);
     expect($todayCatchUp['posted_count'])->toBe(2)
-        ->and(parAccPostedLink(PartloadInvoice::class, $todayInvoice->id, 'partload_invoice_issued'))->not->toBeNull()
-        ->and(parAccPostedLink($todayPayment::class, $todayPayment->id, 'partload_invoice_payment'))->not->toBeNull();
+        ->and(parAccPostedLink(BrokerInvoice::class, $todayInvoice->id, 'invoice_issued'))->not->toBeNull()
+        ->and(parAccPostedLink($todayPayment::class, $todayPayment->id, 'invoice_payment'))->not->toBeNull();
 
     expect($lifecycle->runCatchUp($ctx['company'], $ctx['owner'], $priorDate, $today)['posted_count'])->toBe(0);
 

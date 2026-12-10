@@ -17,7 +17,6 @@ use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Broker\Voucher\TransporterBookBalanceService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Models\AccountingPostingLink;
 use App\Models\BankCashAccount;
@@ -108,18 +107,25 @@ test('own fleet invoice total equals settlement plus balance after payments', fu
     $invoice = financialOwnFleetInvoiceReady($ctx);
     assertOwnFleetInvoiceSettlementInvariant($invoice);
 
-    $payments = app(TripInvoicePaymentService::class);
-    $payments->record($invoice, $ctx['member'], [
-        'amount_received' => '500',
-        'tds_amount' => '100',
+    $cashAccount = BankCashAccount::factory()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+    ]);
+    $payments = app(BrokerInvoiceService::class);
+    $payments->recordPayment($invoice, $ctx['member'], [
+        'amount_received' => '500.00',
+        'tds_amount' => '100.00',
+        'payment_mode' => 'cash',
+        'bank_cash_account_id' => $cashAccount->id,
     ]);
     assertOwnFleetInvoiceSettlementInvariant($invoice->fresh());
 
-    $payments->record($invoice->fresh(), $ctx['member'], [
-        'fill_net' => true,
-        'tds_amount' => '0',
-        'shortage_damage' => '0',
-        'discount' => '0',
+    $remaining = (string) $invoice->fresh()->balance_due;
+    $payments->recordPayment($invoice->fresh(), $ctx['member'], [
+        'amount_received' => $remaining,
+        'tds_amount' => '0.00',
+        'payment_mode' => 'cash',
+        'bank_cash_account_id' => $cashAccount->id,
     ]);
     assertOwnFleetInvoiceSettlementInvariant($invoice->fresh());
 });
@@ -168,6 +174,7 @@ test('broker customer invoice total equals recorded settlements plus balance', f
         'amount_received' => '200.00',
         'tds_amount' => '50.00',
         'deduction_amount' => '25.00',
+        'deduction_reason' => 'Customer shortage adjustment',
     ]);
     assertBrokerInvoiceSettlementInvariant($invoice->fresh());
 

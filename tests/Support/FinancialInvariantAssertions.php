@@ -6,19 +6,20 @@ use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\VoucherPaymentMode;
 use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
+use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Models\AccountingPostingLink;
 use App\Models\BrokerInvoice;
 use App\Models\LorryHire;
 use App\Models\TransporterVoucher;
-use App\Models\TripInvoice;
 use PHPUnit\Framework\Assert;
 
 if (! function_exists('financialOwnFleetInvoiceReady')) {
     /**
      * @param  array<string, mixed>  $ctx
      */
-    function financialOwnFleetInvoiceReady(array $ctx): TripInvoice
+    function financialOwnFleetInvoiceReady(array $ctx): BrokerInvoice
     {
         tripEnsureCompanyGstSnapshot($ctx['company']);
         $customer = tripCreateBillingCustomer($ctx, 'AAAHP9999A');
@@ -26,14 +27,22 @@ if (! function_exists('financialOwnFleetInvoiceReady')) {
         $lr = $trip->lorryReceipt()->firstOrFail();
         tripAssignBillingCustomer($lr, $customer, $ctx);
         tripCompleteTrip($ctx, $trip->fresh());
+        $lr->forceFill([
+            'status' => LrStatus::Delivered,
+            'delivered_at' => now(),
+        ])->save();
+        $trip->forceFill(['status' => TripStatus::Completed])->save();
+        $ftl = app(FtlInvoiceService::class);
+        $number = $ftl->suggestedInvoiceNumber($ctx['company']);
 
-        return app(TripInvoiceService::class)->createIndividual(
-            $ctx['company'],
-            $ctx['branch'],
-            $ctx['member'],
-            $lr->fresh()->id,
-            ['number_mode' => 'manual', 'manual_number' => 'FINV-'.uniqid()],
-        );
+        return $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+            'billing_customer_party_id' => $customer->id,
+            'lorry_receipt_ids' => [$lr->fresh()->id],
+            'invoice_number' => $number,
+            'suggested_invoice_number' => $number,
+            'invoice_date' => tripCompanyToday($ctx),
+            'credit_days' => 30,
+        ]);
     }
 }
 
@@ -68,11 +77,9 @@ if (! function_exists('brokerInvoiceSettledTotal')) {
 }
 
 if (! function_exists('assertOwnFleetInvoiceSettlementInvariant')) {
-    function assertOwnFleetInvoiceSettlementInvariant(TripInvoice $invoice): void
+    function assertOwnFleetInvoiceSettlementInvariant(BrokerInvoice $invoice): void
     {
-        $invoice->refresh();
-        $reconciled = bcadd((string) $invoice->settlement_total, (string) $invoice->balance_due, 2);
-        assertBcEqual((string) $invoice->invoice_total, $reconciled, 'OwnFleet invoice_total = settlement + balance');
+        assertBrokerInvoiceSettlementInvariant($invoice);
     }
 }
 

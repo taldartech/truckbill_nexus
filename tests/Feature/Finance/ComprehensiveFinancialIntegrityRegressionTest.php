@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Domains\Broker\Exceptions\BrokerConflictException;
+use App\Domains\Broker\Exceptions\BrokerConflictException;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\LorryHire\LorryHireAmountVerifier;
 use App\Domains\Broker\LorryHire\LorryHireNegativeBalanceService;
 use App\Domains\Broker\LorryHire\LorryHireService;
@@ -10,9 +12,11 @@ use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Freight\FreightCalculator;
 use App\Domains\Consignment\LorryReceiptService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\Partload\Challan\PartloadChallanService;
@@ -20,7 +24,6 @@ use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\BankCashAccount;
@@ -122,13 +125,20 @@ test('FIN-001: business-date defaults resolve in company timezone across UTC mid
 
     expect($dr->dr_date?->toDateString())->toBe('2026-12-05');
 
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
+    $lr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
+        'invoice_date' => '2026-12-05',
     ]);
 
     expect($invoice->invoice_date->toDateString())->toBe('2026-12-05');
 
-    $payment = app(PartloadInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
+    $payment = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => '400.00',
         'bank_cash_account_id' => $bank->id,
         'payment_mode' => 'cash',
@@ -307,20 +317,27 @@ test('FIN-003: duplicate DR, LorryHire, Trip, Vehicle allocation, and Invoice ov
         'is_active' => true,
     ]);
 
-    $inv = app(PartloadInvoiceService::class)->create($pl['company'], $pl['branch'], $pl['member'], [
-        'lorry_receipt_ids' => [$lrPl->id],
+    $lrPl->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($pl['company']);
+    $inv = $ftl->create($pl['member'], $pl['company'], $pl['branch'], [
+        'billing_customer_party_id' => $pl['customer']->id,
+        'lorry_receipt_ids' => [$lrPl->fresh()->id],
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
+        'invoice_date' => tripCompanyToday($pl),
     ]);
 
-    expect(fn () => app(PartloadInvoiceService::class)->recordPayment($inv, $pl['member'], [
+    expect(fn () => app(BrokerInvoiceService::class)->recordPayment($inv, $pl['member'], [
         'amount_received' => bcadd((string) $inv->balance_due, '0.01', 2),
         'bank_cash_account_id' => $bank->id,
-    ]))->toThrow(PartloadConflictException::class);
+    ]))->toThrow(BrokerConflictException::class);
 
-    $full = app(PartloadInvoiceService::class)->recordPayment($inv, $pl['member'], [
+    app(BrokerInvoiceService::class)->recordPayment($inv, $pl['member'], [
         'amount_received' => (string) $inv->balance_due,
         'bank_cash_account_id' => $bank->id,
     ]);
-    expect((string) $full->invoice()->firstOrFail()->payment_status)->toBe('paid');
+    expect((string) $inv->fresh()->payment_status->value)->toBe('paid');
 
     // 2. Duplicate Broker LorryHire guard
     $br = brokerWorkspace();

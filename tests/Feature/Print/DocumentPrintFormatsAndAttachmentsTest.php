@@ -13,13 +13,13 @@ use App\Domains\Communications\CommunicationProviderRegistry;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
@@ -212,9 +212,24 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
     $lr = $trip->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr, $customer, $ctx);
     tripCompleteTrip($ctx, $trip->fresh());
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $delivered = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
 
-    $invoice = app(TripInvoiceService::class)->createIndividual($ctx['company'], $ctx['branch'], $ctx['member'], $lr->fresh()->id, [
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$delivered->id],
         'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
     ]);
     $cash = BankCashAccount::query()->create([
         'company_id' => $ctx['company']->id,
@@ -223,7 +238,7 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
         'account_kind' => 'cash',
         'is_active' => true,
     ]);
-    $payment = app(TripInvoicePaymentService::class)->record($invoice, $ctx['member'], [
+    $payment = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cash->id,
@@ -234,7 +249,7 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
         $ctx['owner'],
         $ctx['company'],
         null,
-        PrintDocumentType::TripInvoice->value,
+        PrintDocumentType::CustomerInvoice->value,
         'gst',
     );
     app(PrintTemplateConfigurationService::class)->save(
@@ -257,15 +272,15 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
             ->component('branch/trips/driver-settlement-print')
             ->where('printTemplate.layout_variant', 'detailed'));
 
-    $this->get(route('branch.trip-invoices.print', $invoice))
+    $this->get(route('branch.broker.invoices.print', [$invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('branch/trip-invoices/print')
+            ->component('broker/invoices/print')
             ->where('printTemplate.template_key', 'gst')
             ->where('printTemplate.layout_variant', 'gst')
             ->where('sampleBanner', null));
 
-    $this->get(route('branch.trip-invoices.payments.print', [$invoice, $payment]))
+    $this->get(route('branch.broker.invoices.payments.print', [$invoice, $payment]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('broker/invoices/payment-receipt-print')
@@ -286,6 +301,7 @@ test('partload operational documents, invoice, payment receipt, and accounting v
     }
 
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
+    $lr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
     $loadingLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
     $challanLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
 
@@ -319,9 +335,14 @@ test('partload operational documents, invoice, payment receipt, and accounting v
         'payment_due_from_party_id' => $ctx['customer']->id,
     ]);
 
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
         'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
     ]);
 
     $cash = BankCashAccount::query()->create([
@@ -331,7 +352,7 @@ test('partload operational documents, invoice, payment receipt, and accounting v
         'account_kind' => 'cash',
         'is_active' => true,
     ]);
-    $payment = app(PartloadInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
+    $payment = app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cash->id,
@@ -384,13 +405,13 @@ test('partload operational documents, invoice, payment receipt, and accounting v
             ->component('partload/loading-reports/print')
             ->where('printTemplate.layout_variant', 'truck'));
 
-    $this->get(route('branch.partload.invoices.print', $invoice))
+    $this->get(route('branch.broker.invoices.print', [$invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('branch/partload/invoices/print')
+            ->component('broker/invoices/print')
             ->where('sampleBanner', null));
 
-    $this->get(route('branch.partload.invoices.payments.print', [$invoice, $payment]))
+    $this->get(route('branch.broker.invoices.payments.print', [$invoice, $payment]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('broker/invoices/payment-receipt-print')

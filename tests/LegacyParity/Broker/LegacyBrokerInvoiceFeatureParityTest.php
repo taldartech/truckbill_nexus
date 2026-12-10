@@ -603,6 +603,7 @@ test('LEG-BRO-00390 store payment rejects overpayment when received plus tds and
             'amount_received' => 4800,
             'tds_amount' => 200,
             'deduction_amount' => 500,
+            'deduction_reason' => 'Quality shortage',
             'payment_date' => now()->toDateString(),
         ])
         ->assertStatus(422)

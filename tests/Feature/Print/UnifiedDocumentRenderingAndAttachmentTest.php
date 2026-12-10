@@ -15,15 +15,15 @@ use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
 use App\Domains\Communications\Providers\MetaWhatsAppCommunicationProvider;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
 use App\Domains\Consignment\LorryReceiptService;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
@@ -452,10 +452,25 @@ test('all 15 operational and subscription document types render valid PDFs with 
     $ofLr = $trip->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($ofLr, $customer, $ctx);
     tripCompleteTrip($ctx, $trip->fresh());
-    $tripInv = app(TripInvoiceService::class)->createIndividual($ctx['company'], $ctx['branch'], $ctx['member'], $ofLr->fresh()->id, [
-        'invoice_date' => tripCompanyToday($ctx),
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($ofLr->fresh(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
     ]);
-    $tripPayment = app(TripInvoicePaymentService::class)->record($tripInv, $ctx['member'], [
+    $ofDelivered = $status->changeStatus($ofLr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
+    $ftl = app(FtlInvoiceService::class);
+    $tripSuggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $tripInv = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$ofDelivered->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $tripSuggested,
+        'suggested_invoice_number' => $tripSuggested,
+    ]);
+    $tripPayment = app(BrokerInvoiceService::class)->recordPayment($tripInv, $ctx['member'], [
         'amount_received' => $tripInv->invoice_total,
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cash->id,
@@ -535,11 +550,16 @@ test('all 15 operational and subscription document types render valid PDFs with 
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $customer->id,
     ]);
-    $partloadInv = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$plLr->id],
+    $plLr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $plSuggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $partloadInv = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$plLr->fresh()->id],
         'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $plSuggested,
+        'suggested_invoice_number' => $plSuggested,
     ]);
-    $partloadPayment = app(PartloadInvoiceService::class)->recordPayment($partloadInv, $ctx['member'], [
+    $partloadPayment = app(BrokerInvoiceService::class)->recordPayment($partloadInv, $ctx['member'], [
         'amount_received' => $partloadInv->invoice_total,
         'payment_mode' => 'cash',
         'bank_cash_account_id' => $cash->id,
@@ -563,8 +583,8 @@ test('all 15 operational and subscription document types render valid PDFs with 
         ['transporter_voucher', $voucher->id, 'A4', 'portrait', false],
         ['memo_pod', $hire->id, 'A4', 'portrait', false],
         ['broker_invoice', $brokerInv->id, 'A4', 'portrait', false],
-        ['partload_invoice', $partloadInv->id, 'A4', 'portrait', false],
-        ['trip_invoice', $tripInv->id, 'A4', 'portrait', false],
+        ['broker_invoice', $partloadInv->id, 'A4', 'portrait', false],
+        ['broker_invoice', $tripInv->id, 'A4', 'portrait', false],
         ['payment_receipt', $brokerPayment->id, 'A5', 'portrait', false],
         ['payment_receipt', $tripPayment->id, 'A5', 'portrait', false],
         ['payment_receipt', $partloadPayment->id, 'A5', 'portrait', false],

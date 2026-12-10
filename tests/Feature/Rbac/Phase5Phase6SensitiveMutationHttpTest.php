@@ -16,14 +16,16 @@
 
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\Rbac\PermissionCodes;
+use App\Models\BrokerInvoice;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
-use App\Models\TripInvoice;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Tenant\TenantContextHolder;
@@ -127,10 +129,19 @@ test('viewer forged trip cancel and individual invoice create leave durable stat
     $lr = $trip->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr, $customer, $ctx);
     tripCompleteTrip($ctx, $trip->fresh());
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ]);
 
     $pending = tripCreatePendingTrip($ctx);
     $pendingStatus = $pending->fresh()->status;
-    $invoiceBefore = TripInvoice::query()->count();
+    $invoiceBefore = BrokerInvoice::query()->count();
 
     rbacHttpAs($ctx['viewer'], $ctx);
     rbacExpectHttpDenied(test()->post(route('branch.trips.cancel', $pending), [
@@ -139,13 +150,15 @@ test('viewer forged trip cancel and individual invoice create leave durable stat
     expect($pending->fresh()->status)->toBe($pendingStatus);
 
     rbacHttpAs($ctx['viewer'], $ctx);
-    $invoiceResponse = test()->post(route('branch.trip-invoices.store-individual'), [
-        'lorry_receipt_id' => $lr->fresh()->id,
-        'number_mode' => 'manual',
-        'manual_number' => 'FORGED-INV',
+    $invoiceResponse = test()->post(route('branch.ftl-invoices.store'), [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => 'FORGED-INV',
+        'suggested_invoice_number' => 'FORGED-INV',
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
-    expect(TripInvoice::query()->count())->toBe($invoiceBefore);
+    expect(BrokerInvoice::query()->count())->toBe($invoiceBefore);
     $invoiceResponse->assertForbidden();
 });
 

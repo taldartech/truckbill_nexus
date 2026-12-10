@@ -1,10 +1,14 @@
 <?php
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Company\CompanyWorkspaceService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\RoleAssignmentService;
+use App\Models\BrokerInvoice;
 use App\Models\CustomerWebSession;
 use App\Models\Role;
 use App\Models\Trip;
@@ -51,6 +55,7 @@ function noFreightViewerForBranch(array $ctx): User
         'INVOICE_VIEW',
         'INVOICE_PRINT',
         'PAYMENT_VIEW',
+        'BROKER_INVOICE_VIEW',
     ] as $suffix) {
         tripGrant('customer.viewer_no_freight', constant('App\\Domains\\Rbac\\PermissionCodes::'.$suffix));
     }
@@ -67,34 +72,51 @@ function branchHttpAs(User $user, array $ctx): void
     seedBranchSession($ctx['company'], $ctx['branch']);
 }
 
-test('no-freight role receives redacted trip invoice and trip profit props', function () {
-    $ctx = tripWorkspace();
-    tripActivate($ctx['company'], $ctx['branch']);
+/**
+ * @param  array<string, mixed>  $ctx
+ */
+function noFreightOwnFleetInvoice(array $ctx): BrokerInvoice
+{
     tripEnsureCompanyGstSnapshot($ctx['company']);
     $customer = tripCreateBillingCustomer($ctx);
-    $trip = tripCreatePendingTrip($ctx);
-    $lr = $trip->lorryReceipt()->firstOrFail();
-    tripAssignBillingCustomer($lr, $customer, $ctx);
-    tripCompleteTrip($ctx, $trip->fresh());
+    $trip = tripCreatePendingTrip(array_merge($ctx, ['billingCustomer' => $customer]));
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $lr = $status->changeStatus($trip->lorryReceipt()->firstOrFail(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $lr = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
 
-    $invoice = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->fresh()->id,
-        ['number_mode' => 'manual', 'manual_number' => 'NF-INV-1'],
-    );
+    $ftl = app(FtlInvoiceService::class);
+
+    return $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lr->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'NF-INV-'.uniqid(),
+        'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+    ]);
+}
+
+test('no-freight role receives redacted unified invoice and trip profit props', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $invoice = noFreightOwnFleetInvoice($ctx);
+    $lr = $invoice->lines()->firstOrFail()->lorryReceipt;
 
     $viewer = noFreightViewerForBranch($ctx);
 
     branchHttpAs($viewer, $ctx);
-    $this->get(route('branch.trip-invoices.show', [$invoice]))
+    $this->get(route('branch.broker.invoices.show', [$invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('permissions.can_view_freight', false)
             ->where('invoice.invoice_total', null)
-            ->where('invoice.base_freight_total', null)
-            ->where('invoice.lines.0.base_freight', null));
+            ->where('invoice.taxable_total', null)
+            ->where('invoice.lines.0.freight_amount', null));
 
     branchHttpAs($viewer, $ctx);
     $trip = Trip::query()->where('lorry_receipt_id', $lr->id)->firstOrFail();
@@ -114,11 +136,16 @@ test('no-freight role receives redacted trip invoice and trip profit props', fun
             ->where('lorryReceipt.freight_total', null));
 
     branchHttpAs($viewer, $ctx);
-    $this->get(route('branch.trip-invoices.print', [$invoice]))
+    $this->get(route('branch.broker.invoices.print', [$invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('invoice.invoice_total', null)
-            ->where('invoice.base_freight_total', null));
+            ->where('invoice.taxable_total', null));
+
+    app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
+        'amount_received' => '500',
+        'payment_date' => tripCompanyToday($ctx),
+    ]);
 
     branchHttpAs($viewer, $ctx);
     $this->get(route('branch.payments.index'))
@@ -131,26 +158,15 @@ test('no-freight role receives redacted trip invoice and trip profit props', fun
             )));
 });
 
-test('admin member still receives freight amounts on trip invoice show', function () {
+test('admin member still receives freight amounts on unified invoice show', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
-    tripEnsureCompanyGstSnapshot($ctx['company']);
-    $customer = tripCreateBillingCustomer($ctx);
-    $trip = tripCreatePendingTrip($ctx);
-    $lr = $trip->lorryReceipt()->firstOrFail();
-    tripAssignBillingCustomer($lr, $customer, $ctx);
-    tripCompleteTrip($ctx, $trip->fresh());
-
-    $invoice = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->fresh()->id,
-        ['number_mode' => 'manual', 'manual_number' => 'NF-INV-2'],
-    );
+    $invoice = noFreightOwnFleetInvoice($ctx);
+    $invoice = $invoice->fresh();
+    $invoice->forceFill(['invoice_number' => 'NF-INV-ADMIN'])->save();
 
     branchHttpAs($ctx['member'], $ctx);
-    $this->get(route('branch.trip-invoices.show', [$invoice]))
+    $this->get(route('branch.broker.invoices.show', [$invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('permissions.can_view_freight', true)
