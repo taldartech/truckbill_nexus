@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
@@ -12,7 +12,6 @@ import {
     PartloadBiltyConfirmationDialog,
     type PartloadBiltyConfirmationReview,
 } from '@/components/partload/partload-bilty-confirmation-dialog';
-import { QuickAddControl } from '@/components/quick-add-control';
 import {
     SearchableStationSelect,
     type StationSelectOption,
@@ -1272,503 +1271,433 @@ export default function PartloadBiltyForm({
                         description="Line items, packing, weight and freight"
                         tone="goods"
                     >
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1360px] table-fixed text-left text-xs">
-                                <colgroup>
-                                    <col style={{ width: '2.25rem' }} />
-                                    <col style={{ width: '14%' }} />
-                                    <col style={{ width: '13%' }} />
-                                    <col style={{ width: '11%' }} />
-                                    <col style={{ width: '5%' }} />
-                                    <col style={{ width: '8%' }} />
-                                    <col style={{ width: '8.5%' }} />
-                                    <col style={{ width: '13.5%' }} />
-                                    <col style={{ width: '7%' }} />
-                                    <col style={{ width: '8%' }} />
-                                    <col style={{ width: '2.75rem' }} />
-                                </colgroup>
-                                <thead className="border-b text-muted-foreground">
-                                    <tr className="whitespace-nowrap">
-                                        <th className="px-1.5 py-2">#</th>
-                                        <th className="px-1.5 py-2">
-                                            Goods Type
-                                            <span
-                                                data-slot="required-indicator"
-                                                className="ml-0.5 text-red-600 dark:text-red-500"
-                                                aria-hidden="true"
-                                            >
-                                                *
+                        <div className="space-y-3">
+                            {goods.map((row, index) => {
+                                const preview = computeFreightPreview(row);
+                                const unitsRequired = isUnitsRequired(row);
+
+                                return (
+                                    <div
+                                        key={index}
+                                        className="space-y-3 rounded-lg border border-border/80 bg-background p-3.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-muted-foreground">
+                                                Item #{index + 1}
                                             </span>
-                                        </th>
-                                        <th className="px-1.5 py-2">
-                                            Package Type
-                                        </th>
-                                        <th className="px-1.5 py-2">
-                                            Description
-                                        </th>
-                                        <th className="px-1.5 py-2 text-right">
-                                            Units
-                                            {goods.some((row) =>
-                                                isUnitsRequired(row),
-                                            ) ? (
-                                                <span
-                                                    data-slot="required-indicator"
-                                                    className="ml-0.5 text-red-600 dark:text-red-500"
-                                                    aria-hidden="true"
-                                                >
-                                                    *
-                                                </span>
-                                            ) : null}
-                                        </th>
-                                        <th className="px-1.5 py-2 text-right">
-                                            Actual (MT)
-                                            <span
-                                                data-slot="required-indicator"
-                                                className="ml-0.5 text-red-600 dark:text-red-500"
-                                                aria-hidden="true"
-                                            >
-                                                *
-                                            </span>
-                                        </th>
-                                        <th className="px-1.5 py-2 text-right">
-                                            Charged (MT)
-                                            <span
-                                                data-slot="required-indicator"
-                                                className="ml-0.5 text-red-600 dark:text-red-500"
-                                                aria-hidden="true"
-                                            >
-                                                *
-                                            </span>
-                                        </th>
-                                        <th className="px-1.5 py-2">
-                                            Rate Type
-                                            <span
-                                                data-slot="required-indicator"
-                                                className="ml-0.5 text-red-600 dark:text-red-500"
-                                                aria-hidden="true"
-                                            >
-                                                *
-                                            </span>
-                                        </th>
-                                        <th className="px-1.5 py-2 text-right">
-                                            Rate
-                                            <span
-                                                data-slot="required-indicator"
-                                                className="ml-0.5 text-red-600 dark:text-red-500"
-                                                aria-hidden="true"
-                                            >
-                                                *
-                                            </span>
-                                        </th>
-                                        <th className="px-1.5 py-2 text-right">
-                                            Freight
-                                        </th>
-                                        <th className="px-1.5 py-2" />
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {goods.map((row, index) => {
-                                        const preview =
-                                            computeFreightPreview(row);
-                                        return (
-                                            <tr
-                                                key={index}
-                                                className="border-b align-top"
-                                            >
-                                                <td className="px-1.5 py-2 pt-3 text-muted-foreground">
-                                                    {index + 1}
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <QuickAddControl
-                                                        compact
-                                                        label={
-                                                            <Label
-                                                                htmlFor={`goods-${index}-goods-type`}
-                                                                className="text-xs"
-                                                            >
-                                                                Goods Type
-                                                            </Label>
-                                                        }
-                                                        canAdd={Boolean(
-                                                            canQuickCreateCatalogues &&
-                                                            urls.goods_types_store,
-                                                        )}
-                                                        addLabel="Add"
-                                                        addAriaLabel={`Add goods type row ${index + 1}`}
-                                                        onAdd={() =>
-                                                            setCatalogueSheetTarget(
-                                                                {
-                                                                    type: 'goods_type',
-                                                                    rowIndex:
-                                                                        index,
-                                                                },
-                                                            )
-                                                        }
-                                                    >
-                                                        <select
-                                                            id={`goods-${index}-goods-type`}
-                                                            name={`goods[${index}][goods_type_id]`}
-                                                            aria-label={`Goods type row ${index + 1}`}
-                                                            className={
-                                                                fieldClass
-                                                            }
-                                                            value={
-                                                                row.goods_type_id
-                                                            }
-                                                            onChange={(e) =>
-                                                                updateGoodsRow(
-                                                                    index,
-                                                                    {
-                                                                        goods_type_id:
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                    },
-                                                                    'other',
-                                                                )
-                                                            }
-                                                            required
-                                                        >
-                                                            <option value="">
-                                                                Select goods
-                                                                type
-                                                            </option>
-                                                            {goodsTypes.map(
-                                                                (g) => (
-                                                                    <option
-                                                                        key={
-                                                                            g.id
-                                                                        }
-                                                                        value={
-                                                                            g.id
-                                                                        }
-                                                                    >
-                                                                        {g.name}
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                    </QuickAddControl>
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.goods_type_id`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <QuickAddControl
-                                                        compact
-                                                        label={
-                                                            <Label
-                                                                htmlFor={`goods-${index}-package-type`}
-                                                                className="text-xs"
-                                                            >
-                                                                Package Type
-                                                            </Label>
-                                                        }
-                                                        canAdd={Boolean(
-                                                            canQuickCreateCatalogues &&
-                                                            urls.package_types_store,
-                                                        )}
-                                                        addLabel="Add"
-                                                        addAriaLabel={`Add package type row ${index + 1}`}
-                                                        onAdd={() =>
-                                                            setCatalogueSheetTarget(
-                                                                {
-                                                                    type: 'package_type',
-                                                                    rowIndex:
-                                                                        index,
-                                                                },
-                                                            )
-                                                        }
-                                                    >
-                                                        <select
-                                                            id={`goods-${index}-package-type`}
-                                                            name={`goods[${index}][package_type_id]`}
-                                                            aria-label={`Package type row ${index + 1}`}
-                                                            className={
-                                                                fieldClass
-                                                            }
-                                                            value={
-                                                                row.package_type_id
-                                                            }
-                                                            onChange={(e) =>
-                                                                updateGoodsRow(
-                                                                    index,
-                                                                    {
-                                                                        package_type_id:
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                    },
-                                                                    'other',
-                                                                )
-                                                            }
-                                                        >
-                                                            <option value="">
-                                                                Select packing
-                                                            </option>
-                                                            {packageTypes.map(
-                                                                (p) => (
-                                                                    <option
-                                                                        key={
-                                                                            p.id
-                                                                        }
-                                                                        value={
-                                                                            p.id
-                                                                        }
-                                                                    >
-                                                                        {p.name}
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                    </QuickAddControl>
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.goods_type_id`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <Input
-                                                        name={`goods[${index}][goods_description]`}
-                                                        aria-label={`Goods description row ${index + 1}`}
-                                                        value={
-                                                            row.goods_description
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    goods_description:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'other',
-                                                            )
-                                                        }
-                                                        placeholder="Description"
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <Input
-                                                        name={`goods[${index}][package_count]`}
-                                                        aria-label={`Units row ${index + 1}`}
-                                                        type="number"
-                                                        min="1"
-                                                        step="1"
-                                                        inputMode="numeric"
-                                                        className={
-                                                            numericInputClass
-                                                        }
-                                                        required={isUnitsRequired(
-                                                            row,
-                                                        )}
-                                                        value={
-                                                            row.package_count
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    package_count:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'package_count',
-                                                            )
-                                                        }
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.package_count`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <Input
-                                                        name={`goods[${index}][actual_weight]`}
-                                                        aria-label={`Actual weight MT row ${index + 1}`}
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.001"
-                                                        inputMode="decimal"
-                                                        className={
-                                                            numericInputClass
-                                                        }
-                                                        value={
-                                                            row.actual_weight
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    actual_weight:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'actual_weight',
-                                                            )
-                                                        }
-                                                        required
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.actual_weight`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <Input
-                                                        name={`goods[${index}][charged_weight]`}
-                                                        aria-label={`Charged weight MT row ${index + 1}`}
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.001"
-                                                        inputMode="decimal"
-                                                        className={
-                                                            numericInputClass
-                                                        }
-                                                        value={
-                                                            row.charged_weight
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    charged_weight:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'charged_weight',
-                                                            )
-                                                        }
-                                                        required
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.charged_weight`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <select
-                                                        name={`goods[${index}][freight_rate_type]`}
-                                                        aria-label={`Freight rate type row ${index + 1}`}
-                                                        className={fieldClass}
-                                                        value={
-                                                            row.freight_rate_type
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    freight_rate_type:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'other',
-                                                            )
-                                                        }
-                                                    >
-                                                        {FREIGHT_RATE_TYPE_OPTIONS.map(
-                                                            (opt) => (
-                                                                <option
-                                                                    key={
-                                                                        opt.value
-                                                                    }
-                                                                    value={
-                                                                        opt.value
-                                                                    }
-                                                                >
-                                                                    {opt.label}
-                                                                </option>
+                                            {goods.length > 1 ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 gap-1 px-2 text-xs text-destructive hover:text-destructive"
+                                                    aria-label={`Remove goods row ${index + 1}`}
+                                                    onClick={() =>
+                                                        setGoods((curr) =>
+                                                            curr.filter(
+                                                                (_, i) =>
+                                                                    i !== index,
                                                             ),
-                                                        )}
-                                                    </select>
-                                                </td>
-                                                <td className="px-1.5 py-2">
-                                                    <Input
-                                                        name={`goods[${index}][freight_rate]`}
-                                                        aria-label={`Freight rate row ${index + 1}`}
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
-                                                        inputMode="decimal"
-                                                        className={
-                                                            numericInputClass
-                                                        }
-                                                        value={row.freight_rate}
-                                                        onChange={(e) =>
-                                                            updateGoodsRow(
-                                                                index,
-                                                                {
-                                                                    freight_rate:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                                'other',
-                                                            )
-                                                        }
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                    Remove
+                                                </Button>
+                                            ) : null}
+                                        </div>
+
+                                        {/* Line 1: Goods Type, Package Type, Description */}
+                                        <div className="grid gap-3 md:grid-cols-3">
+                                            <div className="space-y-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Label
+                                                        htmlFor={`goods-${index}-goods-type`}
                                                         required
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            errors[
-                                                                `goods.${index}.freight_rate`
-                                                            ]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="px-1.5 py-2 pt-3 text-right font-semibold tabular-nums">
+                                                    >
+                                                        Goods Type
+                                                    </Label>
+                                                    {canQuickCreateCatalogues &&
+                                                    urls.goods_types_store ? (
+                                                        <button
+                                                            type="button"
+                                                            data-quick-add-action=""
+                                                            aria-label={`Add goods type row ${index + 1}`}
+                                                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
+                                                            onClick={() =>
+                                                                setCatalogueSheetTarget(
+                                                                    {
+                                                                        type: 'goods_type',
+                                                                        rowIndex:
+                                                                            index,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <Plus
+                                                                className="size-3.5"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>Add</span>
+                                                        </button>
+                                                    ) : null}
+                                                </div>
+                                                <select
+                                                    id={`goods-${index}-goods-type`}
+                                                    name={`goods[${index}][goods_type_id]`}
+                                                    aria-label={`Goods type row ${index + 1}`}
+                                                    className={fieldClass}
+                                                    value={row.goods_type_id}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                goods_type_id:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'other',
+                                                        )
+                                                    }
+                                                    required
+                                                >
+                                                    <option value="">
+                                                        Select goods type
+                                                    </option>
+                                                    {goodsTypes.map((g) => (
+                                                        <option
+                                                            key={g.id}
+                                                            value={g.id}
+                                                        >
+                                                            {g.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                <InputError
+                                                    message={
+                                                        errors[
+                                                            `goods.${index}.goods_type_id`
+                                                        ]
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Label
+                                                        htmlFor={`goods-${index}-package-type`}
+                                                    >
+                                                        Package Type
+                                                    </Label>
+                                                    {canQuickCreateCatalogues &&
+                                                    urls.package_types_store ? (
+                                                        <button
+                                                            type="button"
+                                                            data-quick-add-action=""
+                                                            aria-label={`Add package type row ${index + 1}`}
+                                                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
+                                                            onClick={() =>
+                                                                setCatalogueSheetTarget(
+                                                                    {
+                                                                        type: 'package_type',
+                                                                        rowIndex:
+                                                                            index,
+                                                                    },
+                                                                )
+                                                            }
+                                                        >
+                                                            <Plus
+                                                                className="size-3.5"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>Add</span>
+                                                        </button>
+                                                    ) : null}
+                                                </div>
+                                                <select
+                                                    id={`goods-${index}-package-type`}
+                                                    name={`goods[${index}][package_type_id]`}
+                                                    aria-label={`Package type row ${index + 1}`}
+                                                    className={fieldClass}
+                                                    value={row.package_type_id}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                package_type_id:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'other',
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="">
+                                                        Select packing
+                                                    </option>
+                                                    {packageTypes.map((p) => (
+                                                        <option
+                                                            key={p.id}
+                                                            value={p.id}
+                                                        >
+                                                            {p.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-description`}
+                                                >
+                                                    Description
+                                                </Label>
+                                                <Input
+                                                    id={`goods-${index}-description`}
+                                                    name={`goods[${index}][goods_description]`}
+                                                    aria-label={`Goods description row ${index + 1}`}
+                                                    value={
+                                                        row.goods_description
+                                                    }
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                goods_description:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'other',
+                                                        )
+                                                    }
+                                                    placeholder="Description"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Line 2: Units, Weights, Rate Type, Rate, Freight */}
+                                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[0.85fr_1fr_1fr_1.45fr_1fr_1fr]">
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-units`}
+                                                    required={unitsRequired}
+                                                >
+                                                    Units
+                                                </Label>
+                                                <Input
+                                                    id={`goods-${index}-units`}
+                                                    name={`goods[${index}][package_count]`}
+                                                    aria-label={`Units row ${index + 1}`}
+                                                    type="number"
+                                                    min="1"
+                                                    step="1"
+                                                    inputMode="numeric"
+                                                    className={
+                                                        numericInputClass
+                                                    }
+                                                    required={unitsRequired}
+                                                    value={row.package_count}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                package_count:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'package_count',
+                                                        )
+                                                    }
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors[
+                                                            `goods.${index}.package_count`
+                                                        ]
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-actual-weight`}
+                                                    required
+                                                >
+                                                    Actual (MT)
+                                                </Label>
+                                                <Input
+                                                    id={`goods-${index}-actual-weight`}
+                                                    name={`goods[${index}][actual_weight]`}
+                                                    aria-label={`Actual weight MT row ${index + 1}`}
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.001"
+                                                    inputMode="decimal"
+                                                    className={
+                                                        numericInputClass
+                                                    }
+                                                    value={row.actual_weight}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                actual_weight:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'actual_weight',
+                                                        )
+                                                    }
+                                                    required
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors[
+                                                            `goods.${index}.actual_weight`
+                                                        ]
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-charged-weight`}
+                                                    required
+                                                >
+                                                    Charged (MT)
+                                                </Label>
+                                                <Input
+                                                    id={`goods-${index}-charged-weight`}
+                                                    name={`goods[${index}][charged_weight]`}
+                                                    aria-label={`Charged weight MT row ${index + 1}`}
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.001"
+                                                    inputMode="decimal"
+                                                    className={
+                                                        numericInputClass
+                                                    }
+                                                    value={row.charged_weight}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                charged_weight:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'charged_weight',
+                                                        )
+                                                    }
+                                                    required
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors[
+                                                            `goods.${index}.charged_weight`
+                                                        ]
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-rate-type`}
+                                                    required
+                                                >
+                                                    Rate Type
+                                                </Label>
+                                                <select
+                                                    id={`goods-${index}-rate-type`}
+                                                    name={`goods[${index}][freight_rate_type]`}
+                                                    aria-label={`Freight rate type row ${index + 1}`}
+                                                    className={fieldClass}
+                                                    value={
+                                                        row.freight_rate_type
+                                                    }
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                freight_rate_type:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'other',
+                                                        )
+                                                    }
+                                                    required
+                                                >
+                                                    {FREIGHT_RATE_TYPE_OPTIONS.map(
+                                                        (opt) => (
+                                                            <option
+                                                                key={opt.value}
+                                                                value={
+                                                                    opt.value
+                                                                }
+                                                            >
+                                                                {opt.label}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor={`goods-${index}-rate`}
+                                                    required
+                                                >
+                                                    Rate
+                                                </Label>
+                                                <Input
+                                                    id={`goods-${index}-rate`}
+                                                    name={`goods[${index}][freight_rate]`}
+                                                    aria-label={`Freight rate row ${index + 1}`}
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    inputMode="decimal"
+                                                    className={
+                                                        numericInputClass
+                                                    }
+                                                    value={row.freight_rate}
+                                                    onChange={(e) =>
+                                                        updateGoodsRow(
+                                                            index,
+                                                            {
+                                                                freight_rate:
+                                                                    e.target
+                                                                        .value,
+                                                            },
+                                                            'other',
+                                                        )
+                                                    }
+                                                    required
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors[
+                                                            `goods.${index}.freight_rate`
+                                                        ]
+                                                    }
+                                                />
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <Label>Freight</Label>
+                                                <div className="flex h-9 items-center justify-end rounded-md border border-dashed border-border bg-muted/40 px-3 text-sm font-semibold tabular-nums">
                                                     {mayViewFreight
                                                         ? formatAmount(
                                                               preview ?? 0,
                                                           )
                                                         : '—'}
-                                                </td>
-                                                <td className="px-1.5 py-2 pt-2">
-                                                    {goods.length > 1 ? (
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            className="size-9"
-                                                            aria-label={`Remove goods row ${index + 1}`}
-                                                            onClick={() =>
-                                                                setGoods(
-                                                                    (curr) =>
-                                                                        curr.filter(
-                                                                            (
-                                                                                _,
-                                                                                i,
-                                                                            ) =>
-                                                                                i !==
-                                                                                index,
-                                                                        ),
-                                                                )
-                                                            }
-                                                        >
-                                                            <Trash2 className="size-3.5 text-destructive" />
-                                                        </Button>
-                                                    ) : null}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2">
                             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
