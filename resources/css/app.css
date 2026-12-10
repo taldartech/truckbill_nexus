@@ -187,6 +187,46 @@
     :focus-visible {
         @apply outline-2 outline-offset-2 outline-ring;
     }
+
+    *::-webkit-scrollbar {
+        width: 9px;
+        height: 9px;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: color-mix(in srgb, var(--brand-blue) 8%, transparent);
+    }
+
+    *::-webkit-scrollbar-thumb {
+        background-color: color-mix(
+            in srgb,
+            var(--brand-blue) 42%,
+            transparent
+        );
+        border: 2px solid transparent;
+        background-clip: content-box;
+        border-radius: 9999px;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(
+            in srgb,
+            var(--brand-blue) 70%,
+            transparent
+        );
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: color-mix(
+                    in srgb,
+                    var(--brand-blue) 45%,
+                    transparent
+                )
+                color-mix(in srgb, var(--brand-blue) 8%, transparent);
+        }
+    }
 }
 
 @layer utilities {
