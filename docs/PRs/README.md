@@ -4,11 +4,11 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **Re-evaluation campaign:** 10 December 2026 (revised Product Owner policy)  
 **Initial HEAD (assignment baseline):** `74b3ee78227f670d17e9d8529c23ad7bda79a7e3`  
-**Final local HEAD (after #6/#8 integration):** `e311056801d0d13ea5f41293004accbc68127dac`  
+**UX + PR #10 continuation baseline:** `625d23dc95fd6191aca36afca1b37766e85e27a4`  
 **Policy shifts:** CI alone does not block; no active customers → obsolete schema drops allowed when unified replacement is complete.  
-**10 December PO exception:** reviewer-led corrections authorized for **PR #6** and **PR #8** (do not return to original developer).
+**10 December PO exception:** reviewer-led corrections authorized for **PR #6**, **PR #8**, and **PR #10** integration defects.
 
-**`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` (integration branch):** exit **0** after unified invoice completion.
+**`NEXUS_TEST_DB_PORT=5433 composer ci:preflight`:** re-run after PR #10 + CI recovery commits (see certification report).
 
 ## Ownership policy
 
@@ -17,13 +17,14 @@ Default: genuine implementation defects remain the original developer’s respon
 
 ## Open / reviewed PRs — revised campaign
 
-|  PR | Developer        | Original findings | Revised blocking | Non-blocking / accepted | Verdict                              | Merge / incorporation                | Report         |
-| --: | ---------------- | ----------------- | ---------------- | ----------------------- | ------------------------------------ | ------------------------------------ | -------------- |
-|   5 | TTC-Rohit        | F5-01…F5-06       | _(none)_         | CI/optional residual    | **Approved and Integrated**          | `4647898a`                           | [5.md](./5.md) |
-|   6 | charujain123-web | F6-01…F6-06       | _(cleared)_      | F6-03 out of scope      | **Superseded — incorporated via #8** | ancestry via `aff24795` + `07707d25` | [6.md](./6.md) |
-|   7 | charujain123-web | F7-01…F7-03       | _(none)_         | optional / CI           | **Approved and Integrated**          | `c95b950b`                           | [7.md](./7.md) |
-|   8 | charujain123-web | F8-01…F8-07       | _(cleared)_      | DROP accepted by policy | **Approved and Integrated**          | `88579ef3` (includes `aff24795`)     | [8.md](./8.md) |
-|   9 | TTC-Rohit        | F9-01…F9-04       | _(none)_         | CI/baseline             | **Approved and Integrated**          | `a6a82151`                           | [9.md](./9.md) |
+|  PR | Developer        | Original findings | Revised blocking | Non-blocking / accepted | Verdict                              | Merge / incorporation                | Report           |
+| --: | ---------------- | ----------------- | ---------------- | ----------------------- | ------------------------------------ | ------------------------------------ | ---------------- |
+|   5 | TTC-Rohit        | F5-01…F5-06       | _(none)_         | CI/optional residual    | **Approved and Integrated**          | `4647898a`                           | [5.md](./5.md)   |
+|   6 | charujain123-web | F6-01…F6-06       | _(cleared)_      | F6-03 out of scope      | **Superseded — incorporated via #8** | ancestry via `aff24795` + `07707d25` | [6.md](./6.md)   |
+|   7 | charujain123-web | F7-01…F7-03       | _(none)_         | optional / CI           | **Approved and Integrated**          | `c95b950b`                           | [7.md](./7.md)   |
+|   8 | charujain123-web | F8-01…F8-07       | _(cleared)_      | DROP accepted by policy | **Approved and Integrated**          | `88579ef3` (includes `aff24795`)     | [8.md](./8.md)   |
+|   9 | TTC-Rohit        | F9-01…F9-04       | _(none)_         | CI/baseline             | **Approved and Integrated**          | `a6a82151`                           | [9.md](./9.md)   |
+|  10 | charujain123-web | F10-01…F10-04     | _(cleared)_      | PR CI residual          | **Approved and Integrated (local)**  | `327a3a11` + corrective commits      | [10.md](./10.md) |
 
 ## Accepted architectural changes
 
@@ -52,4 +53,5 @@ See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md). Voucher fixture 
 #5  merged — Pump Vendor
 #8  merged locally — unified invoices (includes #6 ancestry)
 #6  superseded — not separately merged; requirements via #8
+#10 merged locally — Partload TBB eligibility + Broker/Partload UI (`327a3a11`)
 ```
