@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type ComponentType } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { NumericInput } from '@/components/numeric-input';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     QuickCreateBankCashSheet,
@@ -1409,40 +1410,32 @@ export default function TripExpensesWorkspace({
                                                     <Label htmlFor="diesel_litres">
                                                         Fuel quantity (L)
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
                                                         id="diesel_litres"
                                                         name="diesel_litres"
-                                                        type="number"
-                                                        step="0.001"
-                                                        min="0"
+                                                        decimals={3}
                                                         value={
                                                             dieselLitresInput
                                                         }
-                                                        onChange={(e) =>
-                                                            setDieselLitresInput(
-                                                                e.target.value,
-                                                            )
+                                                        onChange={
+                                                            setDieselLitresInput
                                                         }
-                                                        required
+                                                        aria-required
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
                                                     <Label htmlFor="diesel_rate_per_litre">
                                                         Rate / litre
                                                     </Label>
-                                                    <Input
+                                                    <NumericInput
                                                         id="diesel_rate_per_litre"
                                                         name="diesel_rate_per_litre"
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
+                                                        decimals={2}
                                                         value={dieselRateInput}
-                                                        onChange={(e) =>
-                                                            setDieselRateInput(
-                                                                e.target.value,
-                                                            )
+                                                        onChange={
+                                                            setDieselRateInput
                                                         }
-                                                        required
+                                                        aria-required
                                                     />
                                                     {liveDieselAmountPreview ? (
                                                         <p className="text-xs font-semibold text-emerald-700">
@@ -2338,71 +2331,67 @@ export default function TripExpensesWorkspace({
                                     <Label htmlFor="edit_diesel_litres">
                                         Fuel quantity (L)
                                     </Label>
-                                    <input
+                                    <NumericInput
                                         id="edit_diesel_litres"
-                                        type="number"
-                                        step="0.001"
+                                        decimals={3}
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         value={editExpenseState.diesel_litres}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             setEditExpenseState((s) =>
                                                 s
                                                     ? {
                                                           ...s,
-                                                          diesel_litres:
-                                                              e.target.value,
+                                                          diesel_litres: value,
                                                       }
                                                     : s,
                                             )
                                         }
-                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                     />
                                 </div>
                                 <div className="space-y-1">
                                     <Label htmlFor="edit_diesel_rate">
                                         Rate / litre
                                     </Label>
-                                    <input
+                                    <NumericInput
                                         id="edit_diesel_rate"
-                                        type="number"
-                                        step="0.01"
+                                        decimals={2}
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         value={
                                             editExpenseState.diesel_rate_per_litre
                                         }
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             setEditExpenseState((s) =>
                                                 s
                                                     ? {
                                                           ...s,
                                                           diesel_rate_per_litre:
-                                                              e.target.value,
+                                                              value,
                                                       }
                                                     : s,
                                             )
                                         }
-                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                     />
                                 </div>
                                 <div className="space-y-1">
                                     <Label htmlFor="edit_diesel_odometer">
                                         Odometer (KM)
                                     </Label>
-                                    <input
+                                    <NumericInput
                                         id="edit_diesel_odometer"
-                                        type="number"
-                                        step="0.1"
+                                        decimals={1}
+                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         value={editExpenseState.diesel_odometer}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             setEditExpenseState((s) =>
                                                 s
                                                     ? {
                                                           ...s,
                                                           diesel_odometer:
-                                                              e.target.value,
+                                                              value,
                                                       }
                                                     : s,
                                             )
                                         }
-                                        className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                     />
                                 </div>
                             </>
@@ -2411,22 +2400,21 @@ export default function TripExpensesWorkspace({
                                 <Label htmlFor="edit_expense_amount">
                                     Amount
                                 </Label>
-                                <input
+                                <NumericInput
                                     id="edit_expense_amount"
-                                    type="number"
-                                    step="0.01"
+                                    decimals={2}
+                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                     value={editExpenseState.amount}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         setEditExpenseState((s) =>
                                             s
                                                 ? {
                                                       ...s,
-                                                      amount: e.target.value,
+                                                      amount: value,
                                                   }
                                                 : s,
                                         )
                                     }
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                 />
                             </div>
                         )}

@@ -22,6 +22,7 @@ import {
     SearchableVehicleSelect,
     type VehicleSelectOption,
 } from '@/components/searchable-vehicle-select';
+import { NumericInput } from '@/components/numeric-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -903,15 +904,14 @@ export function BookingDetailsSection({
 
                         <div className="space-y-1">
                             <Label htmlFor={`bd-units-${idx}`}>Units</Label>
-                            <Input
+                            <NumericInput
                                 id={`bd-units-${idx}`}
-                                type="number"
-                                min="1"
+                                integer
                                 value={row.package_count}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     updateBiltyGoodsRow(
                                         idx,
-                                        { package_count: e.target.value },
+                                        { package_count: value },
                                         'package_count',
                                     )
                                 }
@@ -922,16 +922,14 @@ export function BookingDetailsSection({
                             <Label htmlFor={`bd-actual-wt-${idx}`}>
                                 Actual Weight (MT)
                             </Label>
-                            <Input
+                            <NumericInput
                                 id={`bd-actual-wt-${idx}`}
-                                type="number"
-                                step="0.001"
-                                min="0.001"
+                                decimals={3}
                                 value={row.actual_weight}
-                                onChange={(e) =>
+                                onChange={(value) =>
                                     updateBiltyGoodsRow(
                                         idx,
-                                        { actual_weight: e.target.value },
+                                        { actual_weight: value },
                                         'actual_weight',
                                     )
                                 }
@@ -942,13 +940,11 @@ export function BookingDetailsSection({
                             <Label htmlFor={`bd-charged-wt-${idx}`}>
                                 Charged Weight (MT)
                             </Label>
-                            <Input
+                            <NumericInput
                                 id={`bd-charged-wt-${idx}`}
-                                type="number"
-                                step="0.001"
-                                min="0.001"
+                                decimals={3}
                                 value={row.charged_weight}
-                                onChange={(e) => {
+                                onChange={(value) => {
                                     setChargedWeightTouched((prev) =>
                                         prev.map((v, i) =>
                                             i === idx ? true : v,
@@ -956,7 +952,7 @@ export function BookingDetailsSection({
                                     );
                                     updateBiltyGoodsRow(
                                         idx,
-                                        { charged_weight: e.target.value },
+                                        { charged_weight: value },
                                         'charged_weight',
                                     );
                                 }}
@@ -999,23 +995,19 @@ export function BookingDetailsSection({
                                     <Label htmlFor={`bd-cust-rate-${idx}`}>
                                         Customer Freight Rate
                                     </Label>
-                                    <Input
+                                    <NumericInput
                                         id={`bd-cust-rate-${idx}`}
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
+                                        decimals={2}
                                         value={row.freight_rate}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             updateBiltyGoodsRow(
                                                 idx,
                                                 {
-                                                    freight_rate:
-                                                        e.target.value,
+                                                    freight_rate: value,
                                                 },
                                                 'other',
                                             )
                                         }
-                                        placeholder="Enter Customer Rate"
                                     />
                                 </div>
                             </>
@@ -1062,20 +1054,17 @@ export function BookingDetailsSection({
                                             )
                                         }
                                     />
-                                    <Input
-                                        type="number"
-                                        step="0.01"
-                                        placeholder="Amount"
+                                    <NumericInput
+                                        decimals={2}
                                         className="w-32"
                                         value={ch.amount}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             setAdditionalCharges((prev) =>
                                                 prev.map((row, i) =>
                                                     i === idx
                                                         ? {
                                                               ...row,
-                                                              amount: e.target
-                                                                  .value,
+                                                              amount: value,
                                                           }
                                                         : row,
                                                 ),
@@ -1226,16 +1215,14 @@ export function BookingDetailsSection({
                                 <Label htmlFor={`bd-hire-rate-${idx}`}>
                                     Agreed Transporter Rate
                                 </Label>
-                                <Input
+                                <NumericInput
                                     id={`bd-hire-rate-${idx}`}
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
+                                    decimals={2}
                                     value={row.freight_rate}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         updateHireGoodsRow(
                                             idx,
-                                            { freight_rate: e.target.value },
+                                            { freight_rate: value },
                                             'other',
                                         )
                                     }
@@ -1246,16 +1233,14 @@ export function BookingDetailsSection({
                                 <Label htmlFor={`bd-hire-actual-${idx}`}>
                                     Actual Weight (MT)
                                 </Label>
-                                <Input
+                                <NumericInput
                                     id={`bd-hire-actual-${idx}`}
-                                    type="number"
-                                    step="0.001"
-                                    min="0.001"
+                                    decimals={3}
                                     value={row.actual_weight}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         updateHireGoodsRow(
                                             idx,
-                                            { actual_weight: e.target.value },
+                                            { actual_weight: value },
                                             'actual_weight',
                                         )
                                     }
@@ -1266,13 +1251,11 @@ export function BookingDetailsSection({
                                 <Label htmlFor={`bd-hire-charged-${idx}`}>
                                     Charged Weight (MT)
                                 </Label>
-                                <Input
+                                <NumericInput
                                     id={`bd-hire-charged-${idx}`}
-                                    type="number"
-                                    step="0.001"
-                                    min="0.001"
+                                    decimals={3}
                                     value={row.charged_weight}
-                                    onChange={(e) => {
+                                    onChange={(value) => {
                                         setHireChargedTouched((prev) =>
                                             prev.map((v, i) =>
                                                 i === idx ? true : v,
@@ -1280,7 +1263,7 @@ export function BookingDetailsSection({
                                         );
                                         updateHireGoodsRow(
                                             idx,
-                                            { charged_weight: e.target.value },
+                                            { charged_weight: value },
                                             'charged_weight',
                                         );
                                     }}
@@ -1294,34 +1277,23 @@ export function BookingDetailsSection({
                             <Label htmlFor="bd-advance-amount">
                                 Expected Advance (Info)
                             </Label>
-                            <Input
+                            <NumericInput
                                 id="bd-advance-amount"
-                                type="number"
-                                step="0.01"
-                                min="0"
+                                decimals={2}
                                 value={advanceAmount}
-                                onChange={(e) =>
-                                    setAdvanceAmount(e.target.value)
-                                }
-                                placeholder="0.00"
+                                onChange={setAdvanceAmount}
                             />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="bd-tds-override">
                                 TDS % Override (Optional)
                             </Label>
-                            <Input
+                            <NumericInput
                                 id="bd-tds-override"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                max="100"
+                                decimals={2}
                                 disabled={!capabilities.override_tds}
                                 value={tdsOverrideRate}
-                                onChange={(e) =>
-                                    setTdsOverrideRate(e.target.value)
-                                }
-                                placeholder={`Default ${bookingDetails.tds_preview?.tds_percent ?? '0'}%`}
+                                onChange={setTdsOverrideRate}
                             />
                         </div>
                         <div className="space-y-1">

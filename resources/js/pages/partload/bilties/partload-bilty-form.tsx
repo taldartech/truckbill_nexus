@@ -20,6 +20,7 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
+import { NumericInput } from '@/components/numeric-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1484,26 +1485,26 @@ export default function PartloadBiltyForm({
                                                 >
                                                     Units
                                                 </Label>
-                                                <Input
+                                                <NumericInput
                                                     id={`goods-${index}-units`}
                                                     name={`goods[${index}][package_count]`}
                                                     aria-label={`Units row ${index + 1}`}
-                                                    type="number"
-                                                    min="1"
-                                                    step="1"
-                                                    inputMode="numeric"
+                                                    integer
                                                     className={
                                                         numericInputClass
                                                     }
-                                                    required={unitsRequired}
+                                                    aria-required={
+                                                        unitsRequired
+                                                            ? true
+                                                            : undefined
+                                                    }
                                                     value={row.package_count}
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 package_count:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                             'package_count',
                                                         )
@@ -1525,30 +1526,26 @@ export default function PartloadBiltyForm({
                                                 >
                                                     Actual (MT)
                                                 </Label>
-                                                <Input
+                                                <NumericInput
                                                     id={`goods-${index}-actual-weight`}
                                                     name={`goods[${index}][actual_weight]`}
                                                     aria-label={`Actual weight MT row ${index + 1}`}
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.001"
-                                                    inputMode="decimal"
+                                                    decimals={3}
                                                     className={
                                                         numericInputClass
                                                     }
                                                     value={row.actual_weight}
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 actual_weight:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                             'actual_weight',
                                                         )
                                                     }
-                                                    required
+                                                    aria-required
                                                 />
                                                 <InputError
                                                     message={
@@ -1566,30 +1563,26 @@ export default function PartloadBiltyForm({
                                                 >
                                                     Charged (MT)
                                                 </Label>
-                                                <Input
+                                                <NumericInput
                                                     id={`goods-${index}-charged-weight`}
                                                     name={`goods[${index}][charged_weight]`}
                                                     aria-label={`Charged weight MT row ${index + 1}`}
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.001"
-                                                    inputMode="decimal"
+                                                    decimals={3}
                                                     className={
                                                         numericInputClass
                                                     }
                                                     value={row.charged_weight}
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 charged_weight:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                             'charged_weight',
                                                         )
                                                     }
-                                                    required
+                                                    aria-required
                                                 />
                                                 <InputError
                                                     message={
@@ -1650,30 +1643,26 @@ export default function PartloadBiltyForm({
                                                 >
                                                     Rate
                                                 </Label>
-                                                <Input
+                                                <NumericInput
                                                     id={`goods-${index}-rate`}
                                                     name={`goods[${index}][freight_rate]`}
                                                     aria-label={`Freight rate row ${index + 1}`}
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    inputMode="decimal"
+                                                    decimals={2}
                                                     className={
                                                         numericInputClass
                                                     }
                                                     value={row.freight_rate}
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 freight_rate:
-                                                                    e.target
-                                                                        .value,
+                                                                    value,
                                                             },
                                                             'other',
                                                         )
                                                     }
-                                                    required
+                                                    aria-required
                                                 />
                                                 <InputError
                                                     message={
@@ -1767,90 +1756,58 @@ export default function PartloadBiltyForm({
                                         <Label htmlFor="bilty_charge">
                                             Bilty Charge
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="bilty_charge"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className={numericInputClass}
                                             value={biltyCharge}
-                                            onChange={(e) =>
-                                                setBiltyCharge(e.target.value)
-                                            }
-                                            placeholder="0.00"
+                                            onChange={setBiltyCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="surcharge">
                                             Surcharge
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="surcharge"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className={numericInputClass}
                                             value={surcharge}
-                                            onChange={(e) =>
-                                                setSurcharge(e.target.value)
-                                            }
-                                            placeholder="0.00"
+                                            onChange={setSurcharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="handling_charge">
                                             Handling Charge
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="handling_charge"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className={numericInputClass}
                                             value={handlingCharge}
-                                            onChange={(e) =>
-                                                setHandlingCharge(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="0.00"
+                                            onChange={setHandlingCharge}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="cartage">Cartage</Label>
-                                        <Input
+                                        <NumericInput
                                             id="cartage"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className={numericInputClass}
                                             value={cartage}
-                                            onChange={(e) =>
-                                                setCartage(e.target.value)
-                                            }
-                                            placeholder="0.00"
+                                            onChange={setCartage}
                                         />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="risk_dd_charge">
                                             Risk / Door Delivery
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="risk_dd_charge"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className={numericInputClass}
                                             value={riskDdCharge}
-                                            onChange={(e) =>
-                                                setRiskDdCharge(e.target.value)
-                                            }
-                                            placeholder="0.00"
+                                            onChange={setRiskDdCharge}
                                         />
                                     </div>
                                 </div>
@@ -1912,13 +1869,11 @@ export default function PartloadBiltyForm({
                                                         }
                                                         placeholder="Particulars"
                                                     />
-                                                    <Input
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
+                                                    <NumericInput
+                                                        decimals={2}
                                                         className="w-36"
                                                         value={row.amount}
-                                                        onChange={(e) =>
+                                                        onChange={(value) =>
                                                             setAddonCharges(
                                                                 (curr) =>
                                                                     curr.map(
@@ -1930,15 +1885,12 @@ export default function PartloadBiltyForm({
                                                                             idx
                                                                                 ? {
                                                                                       ...item,
-                                                                                      amount: e
-                                                                                          .target
-                                                                                          .value,
+                                                                                      amount: value,
                                                                                   }
                                                                                 : item,
                                                                     ),
                                                             )
                                                         }
-                                                        placeholder="0.00"
                                                     />
                                                     <Button
                                                         type="button"
@@ -2015,14 +1967,11 @@ export default function PartloadBiltyForm({
                                         <Label htmlFor="less_advance_received">
                                             Less Advance Received
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="less_advance_received"
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
+                                            decimals={2}
                                             value={lessAdvanceReceived}
-                                            onChange={(e) => {
-                                                const v = e.target.value;
+                                            onChange={(v) => {
                                                 setLessAdvanceReceived(v);
                                                 if (
                                                     !v ||
@@ -2031,7 +1980,6 @@ export default function PartloadBiltyForm({
                                                     setAdvancePaymentMode('');
                                                 }
                                             }}
-                                            placeholder="0.00"
                                         />
                                         <InputError
                                             message={
@@ -2120,18 +2068,12 @@ export default function PartloadBiltyForm({
                                 <Label htmlFor="goods_value">
                                     Declared Value
                                 </Label>
-                                <Input
+                                <NumericInput
                                     id="goods_value"
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    inputMode="decimal"
+                                    decimals={2}
                                     className={numericInputClass}
                                     value={goodsValue}
-                                    onChange={(e) =>
-                                        setGoodsValue(e.target.value)
-                                    }
-                                    placeholder="0.00"
+                                    onChange={setGoodsValue}
                                 />
                             </div>
                             <div className="space-y-1">
