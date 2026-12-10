@@ -456,12 +456,13 @@ test('[LEG-BRO-00304, 00306..00308, 00311..00315, 00318..00319, 00321, 00324] op
         'amount' => '-50.25',
     ]);
 
+    $pumpParty = brokerCreatePumpVendorParty($ctx, 'HP Pump');
     $pumpVoucher = app(TransporterVoucherService::class)->createForLorryHire($hire1, $ctx['member'], [
         'amount' => '500.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
         'voucher_date' => now()->toDateString(),
-        'pump_reference' => 'HP Pump',
+        'pump_vendor_party_id' => $pumpParty->id,
     ]);
 
     $bankVoucher = app(TransporterVoucherService::class)->createForLorryHire($hire1, $ctx['member'], [

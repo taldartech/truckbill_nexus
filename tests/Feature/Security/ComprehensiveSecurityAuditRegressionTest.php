@@ -268,8 +268,8 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
             ->where('permissions.can_view_freight', false)
             ->where('mainChallan.truck_freight', null)
             ->where('mainChallan.total_amount', null)
-            ->where('mainChallan.net_settlement_amount', null)
-            ->where('mainChallan.dr_cr_label', null));
+            ->missing('mainChallan.net_settlement_amount')
+            ->missing('mainChallan.dr_cr_label'));
 
     // Delivery Receipt index, create, grLookup, show, edit, print
     secBranchHttpAs($noFreight, $ctx['company'], $ctx['branch']);

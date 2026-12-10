@@ -523,11 +523,12 @@ test('LEG-BRO-00038 fuel pump payment credits pump liability ledger and never cr
     $ctx = tallyAccountingCtx();
     $hire = tallyCreateLrAndHire($ctx, ['declaration' => true, 'hire_freight' => 18000]);
 
+    $pumpParty = brokerCreatePumpVendorParty($ctx, 'Highway IndianOil Pump');
     $voucher = app(TransporterVoucherService::class)->createForLorryHire($hire, $ctx['member'], [
         'amount' => '6000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
-        'pump_reference' => 'Highway IndianOil Pump',
+        'pump_vendor_party_id' => $pumpParty->id,
         'voucher_date' => now('Asia/Kolkata')->toDateString(),
     ]);
     $voucher = app(TransporterVoucherService::class)->transitionStatus($voucher, $ctx['member'], VoucherStatus::InProgress);

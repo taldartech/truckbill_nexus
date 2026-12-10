@@ -16,6 +16,7 @@ use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\Party;
+use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
@@ -511,6 +512,29 @@ if (! function_exists('brokerCashAccount')) {
                 'id' => (string) Str::uuid(),
                 'is_active' => true,
             ],
+        );
+    }
+}
+
+if (! function_exists('brokerCreatePumpVendorParty')) {
+    /**
+     * Branch-visible Pump Vendor party for Paid to Pump voucher fixtures.
+     *
+     * @param  array{owner: User, company: Company, branch: Branch}  $ctx
+     */
+    function brokerCreatePumpVendorParty(array $ctx, string $name): Party
+    {
+        return app(PartyService::class)->create(
+            $ctx['owner'],
+            $ctx['company'],
+            $ctx['branch'],
+            [
+                'name' => $name,
+                'short_name' => mb_substr($name, 0, 32),
+                'contact_person' => 'Pump Manager',
+                'contact_number' => '9876500000',
+            ],
+            [['role' => PartyRoleType::PumpVendor->value, 'attributes' => []]],
         );
     }
 }
