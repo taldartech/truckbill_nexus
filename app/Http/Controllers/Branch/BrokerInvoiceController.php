@@ -183,7 +183,15 @@ class BrokerInvoiceController extends Controller
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
         $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'view');
 
-        $brokerInvoice->load(['lines.lorryReceipt', 'lines.lorryHire', 'payments', 'billingCustomer']);
+        $brokerInvoice->load([
+            'lines.lorryReceipt.vehicle',
+            'lines.lorryReceipt.fromStation',
+            'lines.lorryReceipt.toStation',
+            'lines.lorryReceipt.goodsRows',
+            'lines.lorryHire',
+            'payments',
+            'billingCustomer',
+        ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $payload = $this->detailPayload($brokerInvoice, $maySeeFreight);
@@ -399,7 +407,14 @@ class BrokerInvoiceController extends Controller
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
         $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'print');
 
-        $brokerInvoice->load(['lines.lorryReceipt.vehicle', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.goodsRows', 'payments', 'billingCustomer']);
+        $brokerInvoice->load([
+            'lines.lorryReceipt.vehicle',
+            'lines.lorryReceipt.fromStation',
+            'lines.lorryReceipt.toStation',
+            'lines.lorryReceipt.goodsRows',
+            'payments',
+            'billingCustomer',
+        ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $snapshotGstin = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_gstin');
@@ -736,6 +751,8 @@ class BrokerInvoiceController extends Controller
                     'lr_number' => $lr->lr_number ?? $line->description,
                     'lr_date' => $lr?->lr_date?->format('d-m-Y'),
                     'vehicle_registration' => $lr?->vehicle?->registration_number,
+                    'from_station_name' => $lr?->fromStation->name ?? $lr?->from_text,
+                    'to_station_name' => $lr?->toStation->name ?? $lr?->to_text,
                     'destination' => $lr?->toStation->name ?? $lr?->to_text,
                     'client_invoice_number' => $lr?->client_invoice_number,
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
