@@ -12,6 +12,7 @@ use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
+use App\Domains\Partload\PartloadPrimaryOperationResolver;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -110,7 +111,7 @@ class PartloadChallanController extends Controller
                 'label' => $status->label(),
             ])->values()->all(),
             'challans' => [
-                'data' => collect($page->items())->map(fn (PartloadChallan $challan): array => $this->listRow($challan, $maySeeFreight))->values()->all(),
+                'data' => collect($page->items())->map(fn (PartloadChallan $challan): array => $this->listRow($challan, $maySeeFreight, $actor, $company, $branch))->values()->all(),
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
@@ -360,11 +361,19 @@ class PartloadChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
-        $challan->loadMissing(['driver', 'toAccountParty']);
+        $challan->loadMissing(['driver', 'toAccountParty', 'mainChallan', 'inwardRegister']);
+
+        $primaryOperation = app(PartloadPrimaryOperationResolver::class)->forChallan(
+            $challan,
+            $actor,
+            $company,
+            $branch,
+        );
 
         return Inertia::render('partload/challans/show', [
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
             'challan' => $this->detailPayload($challan, $maySeeFreight),
+            'primaryOperation' => $primaryOperation,
             'urls' => [
                 'index' => route('branch.partload.challans.index', absolute: false),
                 'edit' => $challan->status === PartloadChallanStatus::Draft
@@ -518,8 +527,10 @@ class PartloadChallanController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function listRow(PartloadChallan $challan, bool $maySeeFreight): array
+    private function listRow(PartloadChallan $challan, bool $maySeeFreight, User $actor, Company $company, Branch $branch): array
     {
+        $challan->loadMissing(['mainChallan', 'inwardRegister']);
+
         return [
             'id' => $challan->id,
             'challan_number' => $challan->challan_number,
@@ -533,6 +544,12 @@ class PartloadChallanController extends Controller
             'line_count' => $challan->lines->count(),
             'total_packages' => (string) $challan->total_packages,
             'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
+            'primary_operation' => app(PartloadPrimaryOperationResolver::class)->forChallan(
+                $challan,
+                $actor,
+                $company,
+                $branch,
+            ),
             'urls' => [
                 'show' => route('branch.partload.challans.show', $challan, absolute: false),
                 'edit' => $challan->status === PartloadChallanStatus::Draft
@@ -595,6 +612,12 @@ class PartloadChallanController extends Controller
                 'freight_payment_term_label' => $line->freight_payment_term?->label(),
             ])->values()->all(),
             'inward_id' => $challan->inwardRegister?->id,
+            'partload_main_challan_id' => $challan->partload_main_challan_id,
+            'main_challan' => $challan->mainChallan !== null ? [
+                'number' => $challan->mainChallan->main_challan_number,
+                'status_label' => $challan->mainChallan->status->label(),
+                'url' => route('branch.partload.main-challans.show', [$challan->mainChallan], absolute: false),
+            ] : null,
         ];
     }
 

@@ -130,10 +130,19 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $eligible = $this->mainChallans->eligibleChallans($company, $branch);
+        $preselectChallanId = $request->string('partload_challan_id')->toString() ?: null;
+        $selectedChallanIds = [];
+        if (
+            $preselectChallanId !== null
+            && $eligible->contains('id', $preselectChallanId)
+        ) {
+            $selectedChallanIds = [$preselectChallanId];
+        }
 
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/main-challans/create', [
+            'selectedChallanIds' => $selectedChallanIds,
             'eligibleChallans' => $eligible->map(fn ($challan): array => [
                 'id' => $challan->id,
                 'challan_number' => $challan->challan_number,

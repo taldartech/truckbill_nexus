@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Branch;
 
-use App\Domains\Broker\Enums\BrokerInvoiceStatus;
-use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
@@ -16,8 +14,8 @@ use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Document\DocumentAttachmentService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
-use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\PartloadPrimaryOperationResolver;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -32,10 +30,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\Branch;
-use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
-use App\Models\PartloadChallan;
 use App\Models\User;
 use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Money\DecimalMoney;
@@ -243,7 +239,7 @@ class PartloadBiltyController extends Controller
             'fromStation',
             'toStation',
             'referenceByParty',
-            'partloadChallanLines.challan',
+            'partloadChallanLines.challan.mainChallan',
             'partloadInwardLines.inwardRegister',
             'partloadDeliveryReceipt',
             'brokerInvoiceLines.brokerInvoice',
@@ -257,7 +253,7 @@ class PartloadBiltyController extends Controller
         $invoice = $lorryReceipt->brokerInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->brokerInvoice;
 
         $accountingVouchers = $this->accountingVouchersFor($company, $lorryReceipt);
-        $primaryOperation = $this->primaryOperationAction(
+        $primaryOperation = app(PartloadPrimaryOperationResolver::class)->forBilty(
             $lorryReceipt,
             $actor,
             $company,
@@ -781,134 +777,6 @@ class PartloadBiltyController extends Controller
     private function capabilities(): CompanyCapabilityResolver
     {
         return app(CompanyCapabilityResolver::class);
-    }
-
-    /**
-     * Next operational action for the Partload bilty show toolbar.
-     *
-     * @return array{kind: string, label: string, url: string}|null
-     */
-    private function primaryOperationAction(
-        LorryReceipt $lr,
-        User $actor,
-        Company $company,
-        Branch $branch,
-        ?PartloadChallan $challan,
-        bool $hasInward,
-        bool $hasDeliveryReceipt,
-        ?BrokerInvoice $invoice,
-    ): ?array {
-        if ($lr->status === LrStatus::Cancelled) {
-            return null;
-        }
-
-        $capabilities = $this->capabilities();
-
-        if (
-            $invoice !== null
-            && $invoice->status !== BrokerInvoiceStatus::Cancelled
-            && in_array($invoice->payment_status, [
-                BrokerInvoicePaymentStatus::Unpaid,
-                BrokerInvoicePaymentStatus::Partial,
-            ], true)
-            && $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_VIEW)
-        ) {
-            return [
-                'kind' => 'receive_payment',
-                'label' => 'Receive Payment',
-                'url' => route('branch.broker.invoices.show', [$invoice], absolute: false).'#payments',
-            ];
-        }
-
-        if (
-            $invoice === null
-            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
-            && $lr->delivered_at !== null
-            && $lr->billing_customer_party_id !== null
-            && $capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
-        ) {
-            return [
-                'kind' => 'create_invoice',
-                'label' => 'Create Invoice',
-                'url' => route('branch.ftl-invoices.create', [
-                    'billing_customer_party_id' => $lr->billing_customer_party_id,
-                ], absolute: false),
-            ];
-        }
-
-        if (
-            ! $hasDeliveryReceipt
-            && $hasInward
-            && $capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_CREATE)
-        ) {
-            return [
-                'kind' => 'create_delivery_receipt',
-                'label' => 'Create Delivery Receipt',
-                'url' => route('branch.partload.delivery-receipts.create', [
-                    'lorry_receipt_id' => $lr->id,
-                ], absolute: false),
-            ];
-        }
-
-        if (
-            $challan !== null
-            && in_array($challan->status, [PartloadChallanStatus::Dispatched, PartloadChallanStatus::Received], true)
-            && ! $hasInward
-            && $capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
-        ) {
-            return [
-                'kind' => 'create_inward',
-                'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', absolute: false),
-            ];
-        }
-
-        if (
-            $challan !== null
-            && $challan->status === PartloadChallanStatus::Draft
-            && $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW)
-        ) {
-            return [
-                'kind' => 'dispatch_challan',
-                'label' => 'Open Challan / Dispatch',
-                'url' => route('branch.partload.challans.show', [$challan], absolute: false),
-            ];
-        }
-
-        if (
-            $challan === null
-            && $lr->status === LrStatus::Pending
-            && $capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_CHALLANS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE)
-        ) {
-            return [
-                'kind' => 'create_challan',
-                'label' => 'Create Challan',
-                'url' => route('branch.partload.challans.create', array_filter([
-                    'from_station_id' => $lr->from_station_id,
-                    'to_station_id' => $lr->to_station_id,
-                ]), absolute: false),
-            ];
-        }
-
-        if (
-            $challan !== null
-            && $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW)
-        ) {
-            return [
-                'kind' => 'view_challan',
-                'label' => 'View Challan',
-                'url' => route('branch.partload.challans.show', [$challan], absolute: false),
-            ];
-        }
-
-        return null;
     }
 
     private function assertPermission(User $actor, Company $company, Branch $branch, string $code): void

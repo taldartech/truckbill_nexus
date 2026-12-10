@@ -23,6 +23,11 @@ type ChallanRow = {
     line_count: number;
     total_packages: string;
     total_amount: string | null;
+    primary_operation?: {
+        kind: string;
+        label: string;
+        url: string;
+    } | null;
     urls: { show: string; edit?: string | null; print?: string | null };
 };
 
@@ -276,6 +281,27 @@ export default function PartloadChallansIndex({
                                             </td>
                                             <td className="px-3 py-2 text-right">
                                                 <div className="flex justify-end gap-1.5">
+                                                    {row.primary_operation ? (
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                                        >
+                                                            <Link
+                                                                href={
+                                                                    row
+                                                                        .primary_operation
+                                                                        .url
+                                                                }
+                                                            >
+                                                                {
+                                                                    row
+                                                                        .primary_operation
+                                                                        .label
+                                                                }
+                                                            </Link>
+                                                        </Button>
+                                                    ) : null}
                                                     <Button
                                                         asChild
                                                         variant="outline"

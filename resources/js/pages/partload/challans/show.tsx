@@ -54,6 +54,12 @@ type Props = {
         remark: string | null;
         inward_id: string | null;
         to_station_id: string | null;
+        partload_main_challan_id?: string | null;
+        main_challan?: {
+            number: string;
+            status_label: string;
+            url: string;
+        } | null;
         lines: Array<{
             id: string;
             lr_number: string | null;
@@ -76,6 +82,11 @@ type Props = {
         create_inward: string | null;
         create_inward_form?: string | null;
     };
+    primaryOperation?: {
+        kind: string;
+        label: string;
+        url: string;
+    } | null;
     communication?: DocumentCommunicationSummary | null;
 };
 
@@ -83,6 +94,7 @@ export default function PartloadChallanShow({
     permissions,
     challan,
     urls,
+    primaryOperation = null,
     communication = null,
 }: Props) {
     const [openDialog, setOpenDialog] = useState<
@@ -151,18 +163,37 @@ export default function PartloadChallanShow({
                                     <Link href={urls.print}>Print</Link>
                                 </Button>
                             ) : null}
+                            {primaryOperation ? (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                >
+                                    <Link href={primaryOperation.url}>
+                                        {primaryOperation.label}
+                                    </Link>
+                                </Button>
+                            ) : null}
                             {permissions.can_dispatch && urls.dispatch ? (
                                 <Button
                                     type="button"
                                     size="sm"
-                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                    variant={
+                                        primaryOperation ? 'outline' : 'default'
+                                    }
+                                    className={
+                                        primaryOperation
+                                            ? undefined
+                                            : 'bg-[#2FB36F] text-white hover:bg-[#279960]'
+                                    }
                                     onClick={() => show('dispatch')}
                                 >
                                     Dispatch
                                 </Button>
                             ) : null}
                             {permissions.can_create_inward &&
-                            urls.create_inward_form ? (
+                            urls.create_inward_form &&
+                            primaryOperation?.kind !== 'create_inward' ? (
                                 <Button asChild variant="outline" size="sm">
                                     <Link href={urls.create_inward_form}>
                                         Inward Entry
@@ -170,7 +201,8 @@ export default function PartloadChallanShow({
                                 </Button>
                             ) : null}
                             {permissions.can_create_inward &&
-                            urls.create_inward ? (
+                            urls.create_inward &&
+                            primaryOperation?.kind !== 'create_inward' ? (
                                 <Button
                                     type="button"
                                     size="sm"
@@ -228,6 +260,25 @@ export default function PartloadChallanShow({
                                 {formatAmount(challan.paid_amount)}
                             </div>
                         </div>
+                        {challan.main_challan ? (
+                            <div>
+                                <div className="text-xs text-muted-foreground">
+                                    Main Challan
+                                </div>
+                                <div className="font-medium">
+                                    <Link
+                                        href={challan.main_challan.url}
+                                        className="text-[#2D8CFF] hover:underline"
+                                    >
+                                        {challan.main_challan.number}
+                                    </Link>
+                                    <span className="text-muted-foreground">
+                                        {' '}
+                                        · {challan.main_challan.status_label}
+                                    </span>
+                                </div>
+                            </div>
+                        ) : null}
                         <div>
                             <div className="text-xs text-muted-foreground">
                                 TOTAL
