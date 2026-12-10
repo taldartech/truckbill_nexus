@@ -4,7 +4,7 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **Re-evaluation campaign:** 10 December 2026 (revised Product Owner policy)  
 **Initial HEAD (assignment baseline):** `74b3ee78227f670d17e9d8529c23ad7bda79a7e3`  
-**Final local HEAD (after #6/#8 integration):** `594f1269c63158a02011b118000404edba1d64ba`  
+**Final local HEAD (after #6/#8 integration):** `e311056801d0d13ea5f41293004accbc68127dac`  
 **Policy shifts:** CI alone does not block; no active customers → obsolete schema drops allowed when unified replacement is complete.  
 **10 December PO exception:** reviewer-led corrections authorized for **PR #6** and **PR #8** (do not return to original developer).
 
