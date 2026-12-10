@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumericInput } from '@/components/numeric-input';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -646,12 +647,9 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
                                         >
                                             Combined Payment Amount
                                         </Label>
-                                        <Input
+                                        <NumericInput
                                             id="combined_amount"
-                                            type="number"
-                                            min="0.01"
-                                            step="0.01"
-                                            inputMode="decimal"
+                                            decimals={2}
                                             className="text-end tabular-nums"
                                             aria-invalid={
                                                 errorFor('amount')
@@ -659,10 +657,10 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
                                                     : undefined
                                             }
                                             value={form.data.amount}
-                                            onChange={(event) => {
+                                            onChange={(next) => {
                                                 form.setData((current) => ({
                                                     ...current,
-                                                    amount: event.target.value,
+                                                    amount: next,
                                                     confirm_duplicate: false,
                                                 }));
                                                 form.clearErrors('amount');

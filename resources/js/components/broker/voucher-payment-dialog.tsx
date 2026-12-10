@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumericInput } from '@/components/numeric-input';
 import { cn } from '@/lib/utils';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
@@ -722,11 +723,8 @@ export function VoucherPaymentDialog({
                                                                 )}
                                                             </td>
                                                             <td className="px-3 py-2">
-                                                                <Input
-                                                                    type="number"
-                                                                    min="0.01"
-                                                                    step="0.01"
-                                                                    inputMode="decimal"
+                                                                <NumericInput
+                                                                    decimals={2}
                                                                     className="text-end tabular-nums"
                                                                     aria-label={`Payment amount for ${hire?.hire_number ?? 'Lorry Hire'}`}
                                                                     aria-invalid={
@@ -738,13 +736,11 @@ export function VoucherPaymentDialog({
                                                                         line.amount
                                                                     }
                                                                     onChange={(
-                                                                        event,
+                                                                        next,
                                                                     ) =>
                                                                         setLineAmount(
                                                                             index,
-                                                                            event
-                                                                                .target
-                                                                                .value,
+                                                                            next,
                                                                         )
                                                                     }
                                                                 />

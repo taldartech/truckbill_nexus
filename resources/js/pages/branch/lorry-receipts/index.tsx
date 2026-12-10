@@ -132,6 +132,7 @@ type Props = {
         status: string;
         workflow_context?: string;
         ownership?: string;
+        without_lorry_hire?: string;
         from_date?: string;
         to_date?: string;
         consignor_party_id?: string;
@@ -289,6 +290,10 @@ export default function LorryReceiptsIndex({
     );
     const [vehicleId, setVehicleId] = useState(filters.vehicle_id ?? '');
     const [status, setStatus] = useState(filters.status);
+    const [ownership, setOwnership] = useState(filters.ownership ?? '');
+    const [withoutLorryHire, setWithoutLorryHire] = useState(
+        filters.without_lorry_hire === '1',
+    );
     const [fromDate, setFromDate] = useState(filters.from_date ?? '');
     const [toDate, setToDate] = useState(filters.to_date ?? '');
     const [deleteTarget, setDeleteTarget] = useState<LrRow | null>(null);
@@ -310,6 +315,8 @@ export default function LorryReceiptsIndex({
         transporter_party_id: transporterPartyId || undefined,
         vehicle_id: vehicleId || undefined,
         status: status || undefined,
+        ownership: ownership || undefined,
+        without_lorry_hire: withoutLorryHire ? '1' : undefined,
         from_date: fromDate || undefined,
         to_date: toDate || undefined,
         sort_by: activeSortBy,
@@ -340,6 +347,9 @@ export default function LorryReceiptsIndex({
                 transporter_party_id: filters.transporter_party_id || undefined,
                 vehicle_id: filters.vehicle_id || undefined,
                 status: filters.status || undefined,
+                ownership: filters.ownership || undefined,
+                without_lorry_hire:
+                    filters.without_lorry_hire === '1' ? '1' : undefined,
                 from_date: filters.from_date || undefined,
                 to_date: filters.to_date || undefined,
                 sort_by: field,
@@ -355,6 +365,8 @@ export default function LorryReceiptsIndex({
         setTransporterPartyId('');
         setVehicleId('');
         setStatus('');
+        setOwnership('');
+        setWithoutLorryHire(false);
         setFromDate('');
         setToDate('');
         router.get(urls.index, {}, { preserveState: true });
@@ -508,6 +520,24 @@ export default function LorryReceiptsIndex({
                         </div>
                         <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
                             <Label
+                                htmlFor="lr-ownership"
+                                className="text-[11px] font-semibold text-slate-600"
+                            >
+                                Ownership
+                            </Label>
+                            <select
+                                id="lr-ownership"
+                                className={filterControlClass}
+                                value={ownership}
+                                onChange={(e) => setOwnership(e.target.value)}
+                            >
+                                <option value="">All</option>
+                                <option value="own">Own</option>
+                                <option value="market">Market</option>
+                            </select>
+                        </div>
+                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
+                            <Label
                                 htmlFor="lr-status"
                                 className="text-[11px] font-semibold text-slate-600"
                             >
@@ -530,6 +560,21 @@ export default function LorryReceiptsIndex({
                                 ))}
                             </select>
                         </div>
+                        <label
+                            htmlFor="lr-awaiting-hire"
+                            className="flex min-w-0 items-end gap-2 pb-1 text-[11px] font-semibold text-slate-600 sm:w-auto"
+                        >
+                            <input
+                                id="lr-awaiting-hire"
+                                type="checkbox"
+                                className="size-3.5 rounded border-slate-300"
+                                checked={withoutLorryHire}
+                                onChange={(e) =>
+                                    setWithoutLorryHire(e.target.checked)
+                                }
+                            />
+                            Awaiting hire
+                        </label>
                         <div className="flex min-w-0 flex-col gap-1 sm:w-auto">
                             <Label
                                 htmlFor="lr-from-date"

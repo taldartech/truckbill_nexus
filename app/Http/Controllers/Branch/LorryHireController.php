@@ -88,7 +88,10 @@ class LorryHireController extends Controller
             'vehicle_id' => ['nullable', 'uuid'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date'],
-            'status' => ['nullable', Rule::enum(LorryHireStatus::class)],
+            'status' => ['nullable', Rule::in([
+                ...array_map(static fn (LorryHireStatus $status): string => $status->value, LorryHireStatus::cases()),
+                'open',
+            ])],
             'pending_memo' => ['nullable', 'boolean'],
             'payable_only' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -199,13 +202,16 @@ class LorryHireController extends Controller
                     'can_assign_memo' => $canAssignMemo,
                 ],
             ),
-            'statusOptions' => collect(LorryHireStatus::cases())->map(fn (LorryHireStatus $status): array => [
-                'value' => $status->value,
-                'label' => match ($status) {
-                    LorryHireStatus::Pending => 'Pending',
-                    LorryHireStatus::Active => 'Active',
-                    LorryHireStatus::Cancelled => 'Cancelled',
-                },
+            'statusOptions' => collect([
+                ['value' => 'open', 'label' => 'Open (Pending + Active)'],
+                ...collect(LorryHireStatus::cases())->map(fn (LorryHireStatus $status): array => [
+                    'value' => $status->value,
+                    'label' => match ($status) {
+                        LorryHireStatus::Pending => 'Pending',
+                        LorryHireStatus::Active => 'Active',
+                        LorryHireStatus::Cancelled => 'Cancelled',
+                    },
+                ])->all(),
             ])->values()->all(),
             'lorryHires' => [
                 'data' => collect($page->items())->map(

@@ -98,6 +98,7 @@ final class LorryReceiptService
         ?string $ownership = null,
         bool $awaitingTrip = false,
         bool $hasTrip = false,
+        bool $withoutLorryHire = false,
         int $perPage = 15,
         ?string $fromDate = null,
         ?string $toDate = null,
@@ -226,6 +227,10 @@ final class LorryReceiptService
                     $query->whereHas('trip', fn ($trip) => $trip->whereNull('deleted_at'))
                         ->orWhereHas('linkedTrip', fn ($trip) => $trip->whereNull('deleted_at'));
                 });
+        }
+
+        if ($withoutLorryHire) {
+            $builder->whereDoesntHave('lorryHire', fn ($query) => $query->whereNull('deleted_at'));
         }
 
         $direction = strtolower($sortDir) === 'asc' ? 'asc' : 'desc';

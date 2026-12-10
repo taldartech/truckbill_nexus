@@ -219,7 +219,14 @@ final class LorryHireService
             ]);
 
         if (filled($status)) {
-            $builder->where('status', $status);
+            if ($status === 'open') {
+                $builder->whereIn('status', [
+                    LorryHireStatus::Pending->value,
+                    LorryHireStatus::Active->value,
+                ]);
+            } else {
+                $builder->where('status', $status);
+            }
         }
 
         if ($pendingMemo) {

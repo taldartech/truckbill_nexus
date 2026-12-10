@@ -129,6 +129,8 @@ class LorryReceiptController extends Controller
         }
         $sortDir = strtolower($request->string('sort_dir')->toString()) === 'asc' ? 'asc' : 'desc';
 
+        $withoutLorryHire = $request->boolean('without_lorry_hire');
+
         $page = $this->lorryReceipts->search(
             company: $company,
             branch: $branch,
@@ -136,6 +138,7 @@ class LorryReceiptController extends Controller
             status: $request->string('status')->toString() ?: null,
             workflowContext: $workflowContext,
             ownership: $ownership,
+            withoutLorryHire: $withoutLorryHire,
             perPage: min(100, max(1, (int) $request->input('per_page', 15))),
             fromDate: $fromDate,
             toDate: $toDate,
@@ -179,6 +182,7 @@ class LorryReceiptController extends Controller
                 'status' => $request->string('status')->toString(),
                 'workflow_context' => $request->string('workflow_context')->toString(),
                 'ownership' => $ownership ?? '',
+                'without_lorry_hire' => $withoutLorryHire ? '1' : '',
                 'from_date' => $fromDate ?? '',
                 'to_date' => $toDate ?? '',
                 'consignor_party_id' => $consignorPartyId ?? '',

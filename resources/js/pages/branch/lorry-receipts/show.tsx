@@ -451,7 +451,12 @@ export default function LorryReceiptShow({
                                                 icon={Truck}
                                                 label={primaryOperation.label}
                                                 href={primaryOperation.url}
-                                                variant="default"
+                                                variant={
+                                                    primaryOperation.kind ===
+                                                    'create_lorry_hire'
+                                                        ? 'primary'
+                                                        : 'default'
+                                                }
                                                 size="sm"
                                             />
                                         ) : null}
