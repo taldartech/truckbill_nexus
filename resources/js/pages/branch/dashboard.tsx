@@ -36,6 +36,10 @@ type OwnFleetOverview = {
     links: {
         bilty_register: string | null;
         create_bilty: string | null;
+        own_vehicles?: string | null;
+        pending_bilties?: string | null;
+        in_progress_bilties?: string | null;
+        expenses?: string | null;
     };
 };
 
@@ -49,6 +53,8 @@ type BrokerOverview = {
     };
     links: {
         bilty_register: string | null;
+        awaiting_hire?: string | null;
+        open_hires?: string | null;
         lorry_hires: string | null;
         vouchers: string | null;
     };
@@ -81,6 +87,16 @@ export default function BranchDashboard({
     dashboardDescription,
     links,
 }: BranchDashboardProps) {
+    const hasOperationalSections =
+        Boolean(ownFleet?.entitled) ||
+        Boolean(
+            broker?.entitled &&
+            (broker.can_view_hires ||
+                broker.can_view_vouchers ||
+                broker.links.lorry_hires ||
+                broker.links.vouchers),
+        );
+
     return (
         <>
             <Head title="Operations" />
@@ -88,7 +104,7 @@ export default function BranchDashboard({
                 title="Dashboard"
                 description={
                     dashboardDescription ??
-                    `${branch.name} — subscribed operational modules in one workspace.`
+                    `${branch.name} — what needs attention in this branch.`
                 }
                 actions={
                     <>
@@ -133,19 +149,15 @@ export default function BranchDashboard({
                     <section className="mb-6 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="text-base font-semibold text-slate-800">
-                                OwnFleet operations
+                                OwnFleet — attention
                             </h2>
-                            <div className="flex flex-wrap gap-2">
-                                {ownFleet.links.bilty_register ? (
-                                    <Button asChild size="sm" variant="outline">
-                                        <Link
-                                            href={ownFleet.links.bilty_register}
-                                        >
-                                            Open Bilty Register
-                                        </Link>
-                                    </Button>
-                                ) : null}
-                            </div>
+                            {ownFleet.links.bilty_register ? (
+                                <Button asChild size="sm" variant="outline">
+                                    <Link href={ownFleet.links.bilty_register}>
+                                        Own Bilty Register
+                                    </Link>
+                                </Button>
+                            ) : null}
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             <MetricCard
@@ -154,13 +166,21 @@ export default function BranchDashboard({
                                 hint={`${ownFleet.metrics.available_vehicles} available · ${ownFleet.metrics.vehicles_on_trip} on trip`}
                                 icon={Truck}
                                 tone="green"
+                                href={
+                                    ownFleet.links.own_vehicles ??
+                                    ownFleet.links.bilty_register ??
+                                    undefined
+                                }
                             />
                             <MetricCard
                                 label="Pending Own Bilties"
                                 value={ownFleet.metrics.trips_pending}
-                                hint="Own vehicle Bilties awaiting dispatch"
+                                hint="Awaiting dispatch"
                                 icon={LayoutGrid}
                                 tone="blue"
+                                href={
+                                    ownFleet.links.pending_bilties ?? undefined
+                                }
                             />
                             <MetricCard
                                 label="In Progress"
@@ -168,21 +188,20 @@ export default function BranchDashboard({
                                 hint={`${ownFleet.metrics.trips_completed} completed`}
                                 icon={Truck}
                                 tone="amber"
+                                href={
+                                    ownFleet.links.in_progress_bilties ??
+                                    undefined
+                                }
                             />
                             <MetricCard
                                 label="Trip expenses"
                                 value={ownFleet.metrics.expenses_recorded}
-                                hint="Recorded diesel and expense lines"
+                                hint="Open in-progress Own Bilties to manage expenses"
                                 icon={Fuel}
                                 tone="amber"
+                                href={ownFleet.links.expenses ?? undefined}
                             />
                         </div>
-                        <p className="text-sm text-muted-foreground">
-                            Workflow: Create Own Vehicle Bilty (Trip created
-                            automatically) → Change Status → Manage Expenses →
-                            Deliver → Invoice → Receipt. Use the Bilty Register
-                            as the sole operational workspace.
-                        </p>
                     </section>
                 ) : null}
 
@@ -194,13 +213,15 @@ export default function BranchDashboard({
                     <section className="mb-6 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="text-base font-semibold text-slate-800">
-                                Broker operations
+                                Broker — attention
                             </h2>
                             <div className="flex flex-wrap gap-2">
-                                {broker.links.lorry_hires ? (
+                                {broker.links.bilty_register ? (
                                     <Button asChild size="sm" variant="outline">
-                                        <Link href={broker.links.lorry_hires}>
-                                            Lorry Hires
+                                        <Link
+                                            href={broker.links.bilty_register}
+                                        >
+                                            Market Bilty Register
                                         </Link>
                                     </Button>
                                 ) : null}
@@ -220,9 +241,14 @@ export default function BranchDashboard({
                                     value={
                                         broker.metrics.bilty_awaiting_hire ?? 0
                                     }
-                                    hint="Market vehicle Bilties without Lorry Hire"
+                                    hint="Market Bilties without Lorry Hire"
                                     icon={Truck}
                                     tone="blue"
+                                    href={
+                                        broker.links.awaiting_hire ??
+                                        broker.links.bilty_register ??
+                                        undefined
+                                    }
                                 />
                                 <MetricCard
                                     label="Open Lorry Hires"
@@ -230,42 +256,40 @@ export default function BranchDashboard({
                                     hint="Pending or active transporter obligations"
                                     icon={Wallet}
                                     tone="green"
+                                    href={
+                                        broker.links.open_hires ??
+                                        broker.links.lorry_hires ??
+                                        undefined
+                                    }
                                 />
                             </div>
                         ) : null}
                     </section>
                 ) : null}
 
-                <section className="space-y-3">
-                    <h2 className="text-base font-semibold text-slate-800">
-                        Shortcuts
-                    </h2>
-                    {modules.length > 0 ? (
-                        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                            {modules.map((module) => (
-                                <li key={module.key}>
-                                    <Link
-                                        href={module.href}
-                                        className="flex h-full flex-col gap-2 rounded-xl border border-border bg-card px-4 py-4 text-sm font-medium shadow-xs transition-colors hover:border-primary/40 hover:bg-muted/30"
-                                    >
-                                        <span className="text-foreground">
-                                            {module.label}
-                                        </span>
-                                        <span className="text-xs font-normal text-muted-foreground">
-                                            {module.description ??
-                                                'Open module →'}
-                                        </span>
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <ShellEmptyState
-                            title="Ready for operations"
-                            description="Use Bilty Register from the sidebar. Select an Own Vehicle for OwnFleet or a Market Vehicle for Broker."
-                        />
-                    )}
-                </section>
+                {!hasOperationalSections ? (
+                    <ShellEmptyState
+                        title="Ready for operations"
+                        description="Use Create Bilty or open modules from the sidebar. Select an Own Vehicle for OwnFleet or a Market Vehicle for Broker."
+                    />
+                ) : modules.length === 0 ? null : (
+                    <p className="text-sm text-muted-foreground">
+                        Tip: press{' '}
+                        <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs">
+                            Ctrl
+                        </kbd>
+                        /
+                        <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs">
+                            ⌘
+                        </kbd>
+                        +
+                        <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs">
+                            K
+                        </kbd>{' '}
+                        to jump to any authorized workspace without hunting the
+                        sidebar.
+                    </p>
+                )}
             </PageShell>
         </>
     );

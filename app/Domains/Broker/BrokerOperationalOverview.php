@@ -96,6 +96,18 @@ final class BrokerOperationalOverview
                 'bilty_register' => route('branch.lorry-receipts.index', [
                     'ownership' => 'market',
                 ], absolute: false),
+                'awaiting_hire' => $canViewHires
+                    ? route('branch.lorry-receipts.index', [
+                        'ownership' => 'market',
+                        'status' => LrStatus::Pending->value,
+                        'without_lorry_hire' => 1,
+                    ], absolute: false)
+                    : null,
+                'open_hires' => $canViewHires
+                    ? route('branch.broker.lorry-hires.index', [
+                        'status' => 'open',
+                    ], absolute: false)
+                    : null,
                 'lorry_hires' => $canViewHires
                     ? route('branch.broker.lorry-hires.index', absolute: false)
                     : null,

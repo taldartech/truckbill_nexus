@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -27,6 +28,8 @@ type MetricCardProps = {
     icon?: LucideIcon;
     tone?: MetricTone;
     className?: string;
+    /** When set, the whole card is an Inertia link. Omit to keep a static card. */
+    href?: string;
 };
 
 export function MetricCard({
@@ -36,38 +39,48 @@ export function MetricCard({
     icon: Icon,
     tone = 'neutral',
     className,
+    href,
 }: MetricCardProps) {
-    return (
-        <div
-            className={cn(
-                'rounded-xl border bg-gradient-to-br p-4 shadow-xs',
-                toneClass[tone],
-                className,
-            )}
-        >
-            <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        {label}
-                    </p>
-                    <p className="text-2xl font-semibold tracking-tight text-foreground">
-                        {value}
-                    </p>
-                    {hint ? (
-                        <p className="text-xs text-muted-foreground">{hint}</p>
-                    ) : null}
-                </div>
-                {Icon ? (
-                    <span
-                        className={cn(
-                            'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
-                            iconToneClass[tone],
-                        )}
-                    >
-                        <Icon className="size-4" aria-hidden />
-                    </span>
+    const cardClass = cn(
+        'rounded-xl border bg-gradient-to-br p-4 shadow-xs',
+        toneClass[tone],
+        href &&
+            'cursor-pointer outline-none transition-shadow hover:ring-2 hover:ring-ring/60 focus-visible:ring-2 focus-visible:ring-ring',
+        className,
+    );
+    const body = (
+        <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    {label}
+                </p>
+                <p className="text-2xl font-semibold tracking-tight text-foreground">
+                    {value}
+                </p>
+                {hint ? (
+                    <p className="text-xs text-muted-foreground">{hint}</p>
                 ) : null}
             </div>
+            {Icon ? (
+                <span
+                    className={cn(
+                        'inline-flex size-9 shrink-0 items-center justify-center rounded-lg',
+                        iconToneClass[tone],
+                    )}
+                >
+                    <Icon className="size-4" aria-hidden />
+                </span>
+            ) : null}
         </div>
     );
+
+    if (href) {
+        return (
+            <Link href={href} className={cardClass}>
+                {body}
+            </Link>
+        );
+    }
+
+    return <div className={cardClass}>{body}</div>;
 }

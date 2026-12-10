@@ -102,6 +102,21 @@ final class OwnFleetOperationalOverview
                     'ownership' => 'own',
                 ], absolute: false),
                 'create_bilty' => route('branch.lorry-receipts.create', absolute: false),
+                'own_vehicles' => route('branch.vehicles.index', [
+                    'ownership' => 'own',
+                ], absolute: false),
+                'pending_bilties' => route('branch.lorry-receipts.index', [
+                    'ownership' => 'own',
+                    'status' => 'pending',
+                ], absolute: false),
+                'in_progress_bilties' => route('branch.lorry-receipts.index', [
+                    'ownership' => 'own',
+                    'status' => 'in_progress',
+                ], absolute: false),
+                'expenses' => route('branch.lorry-receipts.index', [
+                    'ownership' => 'own',
+                    'status' => 'in_progress',
+                ], absolute: false),
             ],
         ];
     }

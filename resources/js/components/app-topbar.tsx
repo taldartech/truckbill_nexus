@@ -8,6 +8,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { NavCommandPalette } from '@/components/nav-command-palette';
 import { NotificationBell } from '@/components/notification-bell';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useInitials } from '@/hooks/use-initials';
@@ -87,6 +88,7 @@ export function AppTopbar({
 
             {user ? (
                 <>
+                    <NavCommandPalette />
                     <NotificationBell />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>

@@ -183,7 +183,7 @@ class BranchDashboardController extends Controller
         }
 
         return sprintf(
-            '%s — metrics and shortcuts reflect your Company subscription.',
+            '%s — attention metrics reflect your Company subscription.',
             implode(' · ', $labels),
         );
     }
