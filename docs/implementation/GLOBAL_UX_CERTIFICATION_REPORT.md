@@ -1,57 +1,66 @@
 # Global UX Certification Report (Cumulative)
 
-**Initial HEAD (this assignment):** `625d23dc95fd6191aca36afca1b37766e85e27a4`  
-**PR #10 HEAD:** `fbbbeabb9eac8d777186bcc16509572561206a79`  
-**Assignment:** PR #10 integration + CI recovery + continued global UX  
-**Verdict:** **LOCALLY PARTIAL — PR #10 integrated; CI P0/P1 fixes landed; Partload next-actions + NumericInput expansion delivered; full responsive/operational re-time incomplete**
+**Initial HEAD (this assignment):** `9c358c96337cc7be668fbc84088a4efa4bf74423`  
+**CI #230:** https://github.com/taldartech/truckbill_nexus/actions/runs/48543038376  
+**Assignment:** Final Global UX Completion, Responsive Certification & CI #230 Recovery  
+**Verdict:** **LOCALLY PARTIAL** — CI #230 Pest root causes fixed and verified on PG/MySQL; payment remount race + Quick Add markers landed; NumericInput controlled/uncontrolled completed; Partload Main Challan contextual actions on Challan workspace; responsive framework + high-frequency matrix evidence; full remaining ~175 screen browser certification and clean Partload Playwright re-run against a healthy local server remain open.
 
 ## Scope delivered (this batch)
 
-| Area                          | Result                                                                            |
-| ----------------------------- | --------------------------------------------------------------------------------- |
-| PR #10 integration            | Merged locally (`327a3a11`); Partload TBB eligibility preserved                   |
-| CI recovery                   | OwnFleet delete ordering; shell nav tests; Quick Add a11y; Financial To-Be-Billed |
-| Partload contextual actions   | `primaryOperation` on bilty show                                                  |
-| NumericInput expansion        | Partload bilty/challan, enquiry booking, controlled trip expenses                 |
-| Searchable Select / Quick Add | Add button accessible name `Add ${label}`                                         |
-| Full settle re-time           | Open                                                                              |
-| Full responsive matrix        | Open                                                                              |
+| Area                     | Result                                                                |
+| ------------------------ | --------------------------------------------------------------------- |
+| CI #230 Pest eligibility | Fixtures aligned to TBB-only Partload invoice rule (rules preserved)  |
+| CI #230 payment dialog   | Close confirmation when `balance_due` changes after Form remount      |
+| CI #230 Quick Add layout | `data-quick-add-control` on goods/package; assertion updated          |
+| NumericInput             | Controlled + uncontrolled; app-wide monetary/count migration          |
+| Partload Main Challan    | `PartloadPrimaryOperationResolver`; Challan show/index CTAs           |
+| Responsive framework     | `tests/e2e/certification/global-ux/` + high-frequency matrix evidence |
+| Workflow measurement     | Baseline worktree estimates + after Playwright metrics documented     |
+| Screen inventory         | Reconciled **215** routed screens; ~40 reviewed groups cumulative     |
 
 ## Counts (cumulative)
 
-| Inventory / Review             |                                        Previous |                                                                This Batch |      Cumulative |              Pending |
-| ------------------------------ | ----------------------------------------------: | ------------------------------------------------------------------------: | --------------: | -------------------: |
-| Page files inventoried         |                                             234 |                                                             0 (same tree) |             234 |                    — |
-| Routed screens                 |                                            ~206 |                                                                         0 |            ~206 |                    — |
-| Screens reviewed               |                                             ~18 | ~12 (Partload show/forms, challan, enquiry booking, trip expenses, shell) |             ~30 |                 ~176 |
-| Screens corrected              |                                              ~6 |                                                                       ~10 |             ~16 |                    — |
-| Responsive certified           |                           Dashboard 2 viewports |                                                           0 new viewports |         Partial |          Full matrix |
-| Shared components standardized | MetricCard, NumericInput, NavPalette, PageShell |                                                   Combobox Add aria-label | Same set + a11y | Broader NumericInput |
+| Inventory / Review            |       Previous |                                           This Batch |                     Cumulative |                    Pending |
+| ----------------------------- | -------------: | ---------------------------------------------------: | -----------------------------: | -------------------------: |
+| Page files inventoried        |            234 |                                                    0 |                            234 |                          — |
+| Routed screens                |           ~206 |                                   **215** reconciled |                        **215** |                          — |
+| Screens reviewed              |            ~30 |                     ~10 new groups (no double-count) |                        **~40** |                   **~175** |
+| Screens corrected             |            ~16 | ~8 shared/register + challan CTA + NumericInput lift |                        **~24** |                          — |
+| Responsive certified          | Dashboard only |              High-frequency 6 screens × 10 viewports |                        Partial |          Full route matrix |
+| NumericInput                  |        Partial |                 Controlled + uncontrolled completion | Complete for applicable fields | Documented exceptions only |
+| Searchable Select / Quick Add |        Partial |       Goods/package control markers + layout asserts |               Partial→stronger |       Full exception audit |
+| Contextual actions            |        Partial |                    Main Challan on Challan workspace |              Stronger Partload |     Broker/OwnFleet polish |
 
-## Verification (focused)
+## Verification
 
-| Check                                                | Result                                                               |
-| ---------------------------------------------------- | -------------------------------------------------------------------- |
-| PR #10 merge                                         | Local merge `327a3a11`; no LR UX filter loss                         |
-| Pest OwnFleet / Financial / Partload invoice / shell | Passed on PG `:5433`                                                 |
-| Playwright Partload / full settle                    | Not fully re-run this turn (eligibility + Add locator fixes applied) |
-| `composer ci:preflight`                              | Exit **0** (PG `:5433`)                                              |
-| Remote CI                                            | Not claimed                                                          |
-| Phase 11                                             | Not started                                                          |
+| Check                                       | Result                                                                                          |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| CI #230 Pest (PG `:5433`)                   | **PASS** focused Comprehensive Financial + OperationalGapClosure + Main Challan                 |
+| Eight-worker PG filter                      | **PASS**                                                                                        |
+| MySQL `:3307` focused                       | **PASS** (11 tests / 110 assertions)                                                            |
+| `npm run types:check` / `vp check` / Pint   | **PASS**                                                                                        |
+| High-frequency responsive matrix            | **6/6 pass** (system Chrome + demo)                                                             |
+| Partload Playwright recovered specs (local) | **Blocked by local server goto/branch-entry timeouts** — not the CI #230 dialog-stuck signature |
+| `composer ci:preflight`                     | See acceptance report                                                                           |
+| Remote CI                                   | Not claimed green until PO push                                                                 |
+| Phase 11                                    | Not started                                                                                     |
 
 ## Evidence
 
-`storage/app/e2e/global-ux-certification/dashboard/` (prior batch)  
-PR docs: `docs/PRs/10.md`
+- `docs/implementation/CI_230_RECOVERY_REGISTER.md`
+- `storage/app/e2e/global-ux-certification/` (high-frequency layouts + results JSON)
+- `storage/app/e2e/ux-before-after/`
+- `docs/implementation/UX_BEFORE_AFTER_COMPARISON.md`
+- `docs/implementation/RESPONSIVE_UI_SCREEN_INVENTORY.md`
 
 ## Remaining limitations
 
-1. **Responsive matrix** — Most of ~206 routed screens lack viewport certification evidence.
-2. **NumericInput** — Uncontrolled native form-post amount fields (e.g. trip advance/vendor payment) remain `type="number"`.
-3. **Partload Main Challan create** — Not a dedicated primary CTA; operators open Challan then Main Challan workspace.
-4. **Full Broker/OwnFleet/Partload settle** — Not re-timed with stopwatch in this batch; click reductions for attention path remain estimated.
-5. **Remote Actions** — Green status requires PO push of final HEAD.
+1. **~175 routed screens** lack per-screen browser visual certification (code/register reviews only for most).
+2. **Partload Playwright local re-run** hit environment timeouts (`page.goto` / branch entry) — CI #230 root causes fixed in code; green job needs healthy demo server or remote CI.
+3. **Full branch-static route sweep** still expensive (~15–25 min); dynamic/owner/admin personas not fully swept.
+4. **Broker/OwnFleet/Partload full settle click reductions** largely estimated; attention-path clicks measured; no false 25% full-path claim.
+5. **Remote Actions** green requires PO push of final HEAD.
 
 ## Commits
 
-Listed in the acceptance report after local logical commits (no push).
+Listed in the final acceptance report (local only; no push).

@@ -6,10 +6,12 @@
 
 ## Screen inventory
 
-| Source                                | Count | Notes                                                     |
-| ------------------------------------- | ----: | --------------------------------------------------------- |
-| Page files under `resources/js/pages` |   234 | Rechecked in this batch (`*.tsx`).                        |
-| Routed screens                        |   206 | Explore inventory. Not re-derived from `route:list` here. |
+| Source                                | Count | Notes                                                    |
+| ------------------------------------- | ----: | -------------------------------------------------------- |
+| Page files under `resources/js/pages` |   234 | Rechecked (`*.tsx`).                                     |
+| Unique Inertia page components        |   204 | Static `Inertia::render` inventory.                      |
+| Routed screens (route + page)         |   215 | Laravel routes + controller reflection (+ Fortify GETs). |
+| Non-routed page partials              |   ~30 | Forms, print layouts, shared section modules.            |
 
 Print, auth, and admin catalogue pages are inside the page-file count. The correction backlog below is limited to high-frequency branch operations.
 
