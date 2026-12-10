@@ -7,7 +7,6 @@ use App\Domains\Accounting\Enums\AccountingVoucherStatus;
 use App\Domains\Accounting\Enums\AccountingVoucherType;
 use App\Domains\Accounting\Enums\AccountNature;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Models\AccountingPeriod;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
@@ -16,8 +15,6 @@ use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\GlLedger;
-use App\Models\PartloadInvoice;
-use App\Models\TripInvoice;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -1202,42 +1199,6 @@ final class AccountingWorkspaceService
             );
         }
 
-        $tripInvoices = TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->where('status', '!=', TripInvoiceStatus::Cancelled->value)
-            ->where('balance_due', '>', 0)
-            ->whereDate('invoice_date', '<=', $asOfStr)
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name')
-            ->get();
-        foreach ($tripInvoices as $inv) {
-            $consumeInvoice(
-                $inv->billing_customer_party_id,
-                $inv->billingCustomer->name ?? ($inv->billing_customer_snapshot['name'] ?? null),
-                $inv->invoice_date->toDateString(),
-                $inv->balance_due,
-            );
-        }
-
-        $partloadInvoices = PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->where('status', '!=', 'cancelled')
-            ->where('balance_due', '>', 0)
-            ->whereDate('invoice_date', '<=', $asOfStr)
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name')
-            ->get();
-        foreach ($partloadInvoices as $inv) {
-            $consumeInvoice(
-                $inv->billing_customer_party_id,
-                $inv->billingCustomer?->name,
-                $inv->invoice_date->toDateString(),
-                $inv->balance_due,
-            );
-        }
-
         $customers = array_values($byCustomer);
         usort($customers, static fn (array $a, array $b): int => bccomp($b['total_pending'], $a['total_pending'], 2));
 
@@ -1337,32 +1298,6 @@ final class AccountingWorkspaceService
             ->get();
         foreach ($brokerInvoices as $inv) {
             $push($inv->id, $inv->invoice_number, $inv->invoice_date?->toDateString(), $inv->billingCustomer?->name, $inv->invoice_total, $inv->balance_due);
-        }
-
-        $tripInvoices = TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($partyId !== null, fn ($q) => $q->where('billing_customer_party_id', $partyId))
-            ->where('status', '!=', TripInvoiceStatus::Cancelled->value)
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name')
-            ->orderBy('invoice_date')
-            ->get();
-        foreach ($tripInvoices as $inv) {
-            $push($inv->id, $inv->invoice_number, $inv->invoice_date->toDateString(), $inv->billingCustomer?->name, $inv->invoice_total, $inv->balance_due);
-        }
-
-        $partloadInvoices = PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->when($partyId !== null, fn ($q) => $q->where('billing_customer_party_id', $partyId))
-            ->where('status', '!=', 'cancelled')
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name')
-            ->orderBy('invoice_date')
-            ->get();
-        foreach ($partloadInvoices as $inv) {
-            $push($inv->id, $inv->invoice_number, $inv->invoice_date->toDateString(), $inv->billingCustomer?->name, $inv->invoice_total, $inv->balance_due);
         }
 
         $unfilteredCount = count($allBills);
@@ -1484,52 +1419,6 @@ final class AccountingWorkspaceService
             $appendRow(
                 $inv->invoice_number,
                 $inv->invoice_date?->toDateString(),
-                $inv->billingCustomer?->name,
-                $inv->billingCustomer?->gstin,
-                $inv->taxable_total,
-                $inv->gst_amount,
-                $inv->invoice_total,
-                $inv->gst_rate_snapshot,
-            );
-        }
-
-        $tripInvoices = TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->where('status', '!=', TripInvoiceStatus::Cancelled->value)
-            ->whereDate('invoice_date', '>=', $from)
-            ->whereDate('invoice_date', '<=', $to)
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name,gstin')
-            ->orderBy('invoice_date')
-            ->get();
-        foreach ($tripInvoices as $inv) {
-            $appendRow(
-                $inv->invoice_number,
-                $inv->invoice_date->toDateString(),
-                $inv->billingCustomer->name ?? ($inv->billing_customer_snapshot['name'] ?? null),
-                $inv->billingCustomer->gstin ?? ($inv->billing_customer_snapshot['gstin'] ?? null),
-                $inv->taxable_total,
-                $inv->gst_amount,
-                $inv->invoice_total,
-                $inv->gst_rate_snapshot,
-            );
-        }
-
-        $partloadInvoices = PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->when($branch !== null, fn ($q) => $q->where('branch_id', $branch->id))
-            ->where('status', '!=', 'cancelled')
-            ->whereDate('invoice_date', '>=', $from)
-            ->whereDate('invoice_date', '<=', $to)
-            ->whereNull('deleted_at')
-            ->with('billingCustomer:id,name,gstin')
-            ->orderBy('invoice_date')
-            ->get();
-        foreach ($partloadInvoices as $inv) {
-            $appendRow(
-                $inv->invoice_number,
-                $inv->invoice_date->toDateString(),
                 $inv->billingCustomer?->name,
                 $inv->billingCustomer?->gstin,
                 $inv->taxable_total,

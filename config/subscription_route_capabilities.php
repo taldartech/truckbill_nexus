@@ -24,6 +24,7 @@ return [
         'branch.lorry-receipts.index' => 'lr.unified',
         'branch.lorry-receipts.print' => 'lr.unified',
         'branch.invoices.index' => 'customer_invoices',
+        'branch.ftl-invoices.create' => 'customer_invoices',
         'branch.payments.index' => 'customer_payments',
 
         // Broker
@@ -44,7 +45,6 @@ return [
         // OwnFleet
         'branch.trips.index' => 'ownfleet.trips',
         'branch.trips.driver-settlement.print' => 'ownfleet.trips',
-        'branch.trip-invoices.index' => 'ownfleet.invoices',
         'branch.vehicle-drivers.index' => 'ownfleet.vehicle_drivers',
         'branch.trips.expenses' => 'ownfleet.trip_expenses',
         'branch.fleet.documents.index' => 'ownfleet.vehicle_documents',
@@ -75,7 +75,6 @@ return [
         'branch.partload.inwards.index' => 'partload.inwards',
         'branch.partload.delivery-receipts.index' => 'partload.delivery_receipts',
         'branch.partload.delivery-receipts.print' => 'partload.delivery_receipts',
-        'branch.partload.invoices.index' => 'partload.invoices',
         'branch.partload.loading-reports.print' => 'partload.pending_loading',
 
         // Accounting

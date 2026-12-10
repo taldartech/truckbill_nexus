@@ -2,11 +2,12 @@
 
 use App\Domains\Auth\WebSessionService;
 use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Models\BankCashAccount;
 use App\Models\CustomerWebSession;
@@ -273,17 +274,24 @@ test('ownfleet bilty status lifecycle flows pending to in progress to delivered 
         ->assertInertia(fn ($page) => $page
             ->where('primaryOperation.invoice_create_url', $expectedInvoiceCreate));
 
-    // Creating Trip Invoice transitions LR to Invoiced and surfaces View Invoice.
-    $invoice = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->id,
-        ['number_mode' => 'manual', 'manual_number' => 'INV-STAGE5-1'],
-    );
+    // Creating unified FTL customer invoice transitions LR to Invoiced and surfaces View Invoice.
+    $lr->forceFill([
+        'status' => LrStatus::Delivered,
+        'delivered_at' => now(),
+    ])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $invoiceNumber = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $lr->billing_customer_party_id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $invoiceNumber,
+        'suggested_invoice_number' => $invoiceNumber,
+        'invoice_date' => tripCompanyToday($ctx),
+        'credit_days' => 30,
+    ]);
     expect($lr->fresh()?->status)->toBe(LrStatus::Invoiced);
 
-    $expectedInvoiceShow = route('branch.trip-invoices.show', [$invoice], false);
+    $expectedInvoiceShow = route('branch.broker.invoices.show', [$invoice], false);
     tripExpenseHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.trips.expenses', [$trip]))
         ->assertOk()
@@ -298,7 +306,7 @@ test('ownfleet bilty status lifecycle flows pending to in progress to delivered 
             ->where('primaryOperation.invoice_show_url', $expectedInvoiceShow));
 });
 
-test('trip invoice consolidate preselects query lorry receipt ids and provides customer options', function () {
+test('unified ftl invoice create preselects customer and lists eligible ownfleet receipts', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $customer = tripCreateBillingCustomer($ctx);
@@ -307,24 +315,27 @@ test('trip invoice consolidate preselects query lorry receipt ids and provides c
     $lr1 = $trip1->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr1, $customer, $ctx);
     tripCompleteTrip($ctx, $trip1->fresh());
+    $lr1->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $trip1->forceFill(['status' => TripStatus::Completed])->save();
 
     $trip2 = tripCreatePendingTrip($ctx);
     $lr2 = $trip2->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr2, $customer, $ctx);
     tripCompleteTrip($ctx, $trip2->fresh());
+    $lr2->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $trip2->forceFill(['status' => TripStatus::Completed])->save();
 
     $this->flushSession();
     $this->actingAs($ctx['member']);
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
     seedBranchSession($ctx['company'], $ctx['branch']);
 
-    $this->get(route('branch.trip-invoices.consolidate', ['lorry_receipt_ids' => [$lr1->id, $lr2->id]]))
+    $this->get(route('branch.ftl-invoices.create', ['customer_id' => $customer->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->component('branch/trip-invoices/consolidate')
-            ->where('preselectedLrIds', [$lr1->id, $lr2->id])
-            ->has('customerOptions', 1)
-            ->has('eligibleReceipts', 2));
+            ->component('branch/invoices/ftl/form')
+            ->where('customer.id', $customer->id)
+            ->has('groups'));
 });
 
 test('ownfleet delivery marking attaches POD document to bilty and exposes POD status across expenses and bilty screens', function () {

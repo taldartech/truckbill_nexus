@@ -10,7 +10,6 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Models\Branch;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
@@ -121,11 +120,6 @@ final class FtlInvoiceEligibility
         array $contexts,
         ?string $invoiceId,
     ): Builder {
-        $contexts = array_values(array_filter(
-            $contexts,
-            static fn (LrWorkflowContext $context): bool => $context !== LrWorkflowContext::Partload,
-        ));
-
         $currentInvoiceLrIds = $invoiceId === null
             ? []
             : BrokerInvoiceLine::query()
@@ -159,13 +153,6 @@ final class FtlInvoiceEligibility
                             ->when($invoiceId !== null, fn (Builder $q) => $q->whereKeyNot($invoiceId));
                     });
             })
-            ->whereDoesntHave('tripInvoiceLines', function (Builder $line): void {
-                $line->whereNull('deleted_at')
-                    ->whereHas('invoice', function (Builder $invoice): void {
-                        $invoice->whereNull('deleted_at')
-                            ->where('status', TripInvoiceStatus::Pending->value);
-                    });
-            })
             ->where(function (Builder $workflow): void {
                 $workflow
                     ->where(function (Builder $broker): void {
@@ -182,7 +169,8 @@ final class FtlInvoiceEligibility
                                     ->where('status', TripStatus::Completed->value);
                                 $trip->whereHas('linkedTrip', $completed)->orWhereHas('trip', $completed);
                             });
-                    });
+                    })
+                    ->orWhere('workflow_context', LrWorkflowContext::Partload->value);
             });
     }
 }

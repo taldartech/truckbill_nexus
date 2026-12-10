@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\ArchivedTripsReadService;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
@@ -15,7 +17,6 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -46,6 +47,7 @@ use App\Models\TripDropPickupAllocation;
 use App\Models\TripExpense;
 use App\Models\TripPickup;
 use App\Models\User;
+use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
@@ -54,6 +56,7 @@ use App\Support\Weight\OperationalWeight;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,6 +92,221 @@ class TripController extends Controller
         return redirect()
             ->route('branch.lorry-receipts.index')
             ->with('info', 'OwnFleet trip operations are managed from the Bilty Register.');
+    }
+
+    public function archivedIndex(Request $request, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $capabilities = app(CompanyCapabilityResolver::class);
+        $canViewOwnFleet = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_TRIPS)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_VIEW, $company, $branch);
+        $canViewBroker = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_LR)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch);
+        $canViewPartload = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_LR)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch);
+
+        if (! $canViewOwnFleet && ! $canViewBroker && ! $canViewPartload) {
+            abort(403, 'You do not have permission to view archived trips.');
+        }
+
+        $filters = [
+            'q' => $request->string('q')->toString(),
+            'workflow' => $request->string('workflow')->toString(),
+            'status' => $request->string('status')->toString(),
+            'from_date' => $request->string('from_date')->toString(),
+            'to_date' => $request->string('to_date')->toString(),
+        ];
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+
+        $page = app(ArchivedTripsReadService::class)->search(
+            company: $company,
+            branch: $branch,
+            includeOwnFleet: $canViewOwnFleet,
+            includeBroker: $canViewBroker,
+            mapOwnFleetTrip: function (Trip $trip, ?array $audit, string $timezone) use ($maySeeFreight): array {
+                $lr = $trip->lorryReceipt;
+                $summary = $this->profitPayload($trip, $maySeeFreight);
+
+                $routeStops = $trip->routeLegs
+                    ->sortBy('sequence_no')
+                    ->flatMap(fn ($leg): array => array_filter([
+                        $leg->fromStation?->name,
+                        $leg->toStation?->name,
+                    ]))
+                    ->values();
+                $lrFrom = $lr?->fromStation?->name;
+                $lrTo = $lr?->toStation?->name;
+                $fromName = $lrFrom ?? $routeStops->first();
+                $toName = $lrTo ?? ($routeStops->count() > 1 ? $routeStops->last() : null);
+
+                $driverName = $trip->driver?->name;
+                if ($driverName === null) {
+                    $driverName = $trip->primaryDriver?->name;
+                }
+
+                return [
+                    'id' => $trip->id,
+                    'workflow_context' => ArchivedTripsReadService::SOURCE_OWN_FLEET,
+                    'workflow_label' => 'OwnFleet',
+                    'lr_number' => $lr?->lr_number,
+                    'lr_date' => $lr?->lr_date?->format('d-m-Y'),
+                    'trip_type' => $trip->trip_type ?? 'one_way',
+                    'hire_number' => null,
+                    'transporter_name' => null,
+                    'customer_name' => $lr?->billingCustomer?->name,
+                    'status' => $trip->status->value,
+                    'vehicle_registration' => $trip->vehicle?->registration_number,
+                    'driver_name' => $driverName,
+                    'substitute_driver_name' => $trip->substituteDriver?->name,
+                    'from_station_name' => $fromName,
+                    'to_station_name' => $toName,
+                    'departure_at' => $trip->departure_at?->timezone($timezone)->format('d-m-Y H:i'),
+                    'actual_arrival_at' => $trip->actual_arrival_at?->timezone($timezone)->format('d-m-Y H:i'),
+                    'agreed_freight' => $summary['agreed_freight'] ?? null,
+                    'total_expenses' => $maySeeFreight ? ($summary['total_expenses'] ?? null) : null,
+                    'trip_profit' => $summary['trip_profit'] ?? null,
+                    'deleted_at' => $trip->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                    'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                    'deletion_reason' => $audit['remark'] ?? null,
+                    'show_url' => route('branch.trips.archived.show', [$trip->id], absolute: false),
+                ];
+            },
+            maySeeFreight: $maySeeFreight,
+            workflow: $filters['workflow'] !== '' ? $filters['workflow'] : null,
+            status: $filters['status'] !== '' ? $filters['status'] : null,
+            query: $filters['q'] !== '' ? $filters['q'] : null,
+            fromDate: $filters['from_date'] !== '' ? $filters['from_date'] : null,
+            toDate: $filters['to_date'] !== '' ? $filters['to_date'] : null,
+            perPage: min(100, max(1, (int) $request->input('per_page', 15))),
+            page: max(1, (int) $request->input('page', 1)),
+            includePartload: $canViewPartload,
+        );
+
+        $statusOptions = [];
+        if ($canViewOwnFleet) {
+            foreach (TripStatus::cases() as $tripStatus) {
+                $statusOptions[$tripStatus->value] = [
+                    'value' => $tripStatus->value,
+                    'label' => ucwords(str_replace('_', ' ', $tripStatus->value)),
+                ];
+            }
+        }
+        if ($canViewBroker || $canViewPartload) {
+            foreach (LrStatus::cases() as $lrStatus) {
+                if (! isset($statusOptions[$lrStatus->value])) {
+                    $statusOptions[$lrStatus->value] = [
+                        'value' => $lrStatus->value,
+                        'label' => $lrStatus->label(),
+                    ];
+                }
+            }
+        }
+
+        $workflowOptions = [];
+        if ($canViewOwnFleet) {
+            $workflowOptions[] = ['value' => ArchivedTripsReadService::SOURCE_OWN_FLEET, 'label' => 'OwnFleet'];
+        }
+        if ($canViewBroker) {
+            $workflowOptions[] = ['value' => ArchivedTripsReadService::SOURCE_BROKER, 'label' => 'Broker'];
+        }
+        if ($canViewPartload) {
+            $workflowOptions[] = ['value' => ArchivedTripsReadService::SOURCE_PARTLOAD, 'label' => 'Partload'];
+        }
+
+        return Inertia::render('branch/trips/archived', [
+            'filters' => $filters,
+            'statusOptions' => array_values($statusOptions),
+            'workflowOptions' => $workflowOptions,
+            'permissions' => [
+                'can_view_freight' => $maySeeFreight,
+                'can_filter_workflow' => count($workflowOptions) > 1,
+            ],
+            'trips' => [
+                'data' => $page->items(),
+                'meta' => [
+                    'current_page' => $page->currentPage(),
+                    'last_page' => $page->lastPage(),
+                    'total' => $page->total(),
+                    'per_page' => $page->perPage(),
+                ],
+            ],
+            'urls' => [
+                'index' => route('branch.trips.archived', absolute: false),
+                'bilty_register' => $canViewPartload && ! $canViewBroker
+                    ? route('branch.partload.bilties.index', absolute: false)
+                    : route('branch.lorry-receipts.index', absolute: false),
+            ],
+        ]);
+    }
+
+    public function archivedShow(Request $request, string $trip, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::TRIP_VIEW);
+
+        if (! Str::isUuid($trip)) {
+            abort(404);
+        }
+
+        try {
+            $tripModel = $this->trips->findArchivedForBranch($company, $branch, $trip);
+        } catch (TripDomainException $e) {
+            abort(404, $e->getMessage());
+        }
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $timezone = CompanyBusinessClock::timezone($company);
+
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            Trip::class => [$tripModel->id],
+            LorryReceipt::class => [$tripModel->lorry_receipt_id],
+        ]);
+        $audit = $auditMeta[Trip::class.':'.$tripModel->id]
+            ?? ($auditMeta[LorryReceipt::class.':'.$tripModel->lorry_receipt_id] ?? null);
+
+        $props = $this->tripWorkspaceProps($actor, $company, $branch, $tripModel, $maySeeFreight);
+        $props['permissions'] = [
+            ...$props['permissions'],
+            'can_edit' => false,
+            'can_dispatch' => false,
+            'can_complete' => false,
+            'can_cancel' => false,
+            'can_delete' => false,
+            'can_create_invoice' => false,
+            'can_quick_create_catalogues' => false,
+            'can_create_bank_cash' => false,
+        ];
+        $props['urls'] = array_merge($props['urls'], [
+            'index' => route('branch.trips.archived', absolute: false),
+            'lr_show' => ($tripModel->lorryReceipt !== null && ! $tripModel->lorryReceipt->trashed())
+                ? route('branch.lorry-receipts.show', [$tripModel->lorry_receipt_id], absolute: false)
+                : '',
+            'expenses' => null,
+            'multi_point' => null,
+            'show' => route('branch.trips.archived.show', [$tripModel->id], absolute: false),
+            'cancel' => null,
+            'destroy' => null,
+            'driver_settlement_print' => null,
+        ]);
+        if (is_array($props['documentDrawer'] ?? null)) {
+            $props['documentDrawer']['canUpload'] = false;
+            $props['documentDrawer']['canReplace'] = false;
+            $props['documentDrawer']['canDelete'] = false;
+        }
+        if (is_array($props['lrDocumentDrawer'] ?? null)) {
+            $props['lrDocumentDrawer']['canUpload'] = false;
+            $props['lrDocumentDrawer']['canReplace'] = false;
+            $props['lrDocumentDrawer']['canDelete'] = false;
+        }
+        $props['is_archived'] = true;
+        $props['archived_info'] = [
+            'deleted_at' => $tripModel->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+            'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+            'remark' => $audit['remark'] ?? null,
+        ];
+
+        return Inertia::render('branch/trips/show', $props);
     }
 
     public function createFromLorryReceipt(
@@ -138,7 +356,7 @@ class TripController extends Controller
             'lorryReceipt.toStation',
             'lorryReceipts.fromStation',
             'lorryReceipts.toStation',
-            'lorryReceipts.tripInvoiceLines.invoice',
+            'lorryReceipts.brokerInvoiceLines.brokerInvoice',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -216,11 +434,11 @@ class TripController extends Controller
             'lorryReceipt.fromStation',
             'lorryReceipt.toStation',
             'lorryReceipt.billingCustomer',
-            'lorryReceipt.tripInvoiceLines.invoice',
+            'lorryReceipt.brokerInvoiceLines.brokerInvoice',
             'lorryReceipts.fromStation',
             'lorryReceipts.toStation',
             'lorryReceipts.billingCustomer',
-            'lorryReceipts.tripInvoiceLines.invoice',
+            'lorryReceipts.brokerInvoiceLines.brokerInvoice',
             'vehicle',
             'driver',
             'primaryDriver',
@@ -1095,13 +1313,13 @@ class TripController extends Controller
         $tripDriverNet = bcsub($tripAdv, bcadd($tripSettle, $tripRecover, 2), 2);
 
         $activeInvoice = null;
-        if ($lr !== null && $lr->relationLoaded('tripInvoiceLines')) {
-            foreach ($lr->tripInvoiceLines as $line) {
+        if ($lr !== null && $lr->relationLoaded('brokerInvoiceLines')) {
+            foreach ($lr->brokerInvoiceLines as $line) {
                 if ($line->deleted_at !== null) {
                     continue;
                 }
-                $inv = $line->invoice;
-                if ($inv !== null && $inv->deleted_at === null && $inv->status !== TripInvoiceStatus::Cancelled) {
+                $inv = $line->brokerInvoice;
+                if ($inv !== null && $inv->deleted_at === null && $inv->status !== BrokerInvoiceStatus::Cancelled) {
                     $activeInvoice = $inv;
                     break;
                 }
@@ -1198,7 +1416,7 @@ class TripController extends Controller
                 'active_invoice' => ($activeInvoice !== null && $canViewInvoice) ? [
                     'id' => $activeInvoice->id,
                     'invoice_number' => $activeInvoice->invoice_number,
-                    'show_url' => route('branch.trip-invoices.show', [$activeInvoice], absolute: false),
+                    'show_url' => route('branch.broker.invoices.show', [$activeInvoice], absolute: false),
                 ] : null,
                 'can_create_invoice' => $canCreateInvoice,
                 'driver_trip_balance' => [
@@ -1231,7 +1449,7 @@ class TripController extends Controller
                     $canCreateInvoice,
                 ),
                 'invoice_show' => ($activeInvoice !== null && $canViewInvoice)
-                    ? route('branch.trip-invoices.show', [$activeInvoice], absolute: false)
+                    ? route('branch.broker.invoices.show', [$activeInvoice], absolute: false)
                     : null,
                 'add_expense' => route('branch.trips.expenses.store', [$trip], absolute: false),
                 'update_expense' => route('branch.trips.expenses.update', [$trip, 'EXPENSE_ID'], absolute: false),
@@ -1322,7 +1540,7 @@ class TripController extends Controller
                 ->where(function ($q) use ($trip): void {
                     $q->where('trip_id', $trip->id)->orWhere('id', $trip->lorry_receipt_id);
                 })
-                ->with(['fromStation', 'toStation', 'tripInvoiceLines.invoice'])
+                ->with(['fromStation', 'toStation', 'brokerInvoiceLines.brokerInvoice'])
                 ->orderBy('trip_sequence_no')
                 ->orderBy('lr_number')
                 ->get();
@@ -1338,7 +1556,7 @@ class TripController extends Controller
             'from_station_name' => $row->fromStation?->name,
             'to_station_name' => $row->toStation?->name,
             'freight_total' => $this->freightPresentation->presentAmount($row->freight_total, $maySeeFreight),
-            'show_url' => route('branch.lorry-receipts.show', [$row], absolute: false),
+            'show_url' => $row->trashed() ? null : route('branch.lorry-receipts.show', [$row], absolute: false),
         ])->all());
     }
 }

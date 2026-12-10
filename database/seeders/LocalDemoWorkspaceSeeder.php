@@ -45,8 +45,6 @@ use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Station\StationService;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -72,7 +70,6 @@ use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\Enums\PermissionDomain;
@@ -129,7 +126,6 @@ use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
-use App\Models\TripInvoice;
 use App\Models\Tyre;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -796,20 +792,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
         }
 
         $access->activateContext($owner, $company, $head);
-        $this->ensureOwnFleetInvoiceFixtures(
-            app(LorryReceiptService::class),
-            app(TripService::class),
-            app(TripInvoiceService::class),
-            app(TripInvoicePaymentService::class),
-            $company,
-            $head,
-            $owner,
-            $customerParty,
-            $vehicleHead,
-            $fromStation,
-            $toStation,
-            $catalogues,
-        );
         $this->ensureOwnFleetTripFixtures(
             $lorryReceipts,
             app(TripService::class),
@@ -918,7 +900,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 app(PartloadMainChallanService::class),
                 app(PartloadInwardService::class),
                 app(PartloadDeliveryReceiptService::class),
-                app(PartloadInvoiceService::class),
                 $company,
                 $head,
                 $owner,
@@ -2883,107 +2864,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
     /**
      * @param  array{truck: OwnerCatalogueItem, goods: OwnerCatalogueItem, package: OwnerCatalogueItem}  $catalogues
      */
-    private function ensureOwnFleetInvoiceFixtures(
-        LorryReceiptService $lorryReceipts,
-        TripService $trips,
-        TripInvoiceService $invoices,
-        TripInvoicePaymentService $payments,
-        Company $company,
-        Branch $branch,
-        User $actor,
-        Party $billingCustomer,
-        Vehicle $vehicle,
-        Station $fromStation,
-        Station $toStation,
-        array $catalogues,
-    ): void {
-        if (TripInvoice::query()->where('company_id', $company->id)->where('invoice_number', 'like', 'DEMO-OF-INV%')->exists()) {
-            return;
-        }
-
-        $completeTrip = function (LorryReceipt $lr, string $odometerStart, string $odometerEnd) use ($trips, $actor, $vehicle): Trip {
-            $trip = $trips->createFromLorryReceipt($lr, $actor, ['vehicle_id' => $vehicle->id]);
-            $movements = app(TripMovementService::class);
-            $firstGoodsRow = $lr->goodsRows()->first();
-            $pickupWeight = $firstGoodsRow !== null ? (string) $firstGoodsRow->charged_weight : '100';
-            $pickup = $movements->addPickup($trip, $actor, [
-                'station_id' => $lr->from_station_id,
-                'weight' => $pickupWeight,
-                'pickup_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
-            ]);
-            $drop = $movements->addDrop($trip, $actor, ['station_id' => $lr->to_station_id]);
-            $movements->upsertAllocation($trip, $actor, [
-                'trip_pickup_id' => $pickup->id,
-                'trip_drop_id' => $drop->id,
-                'allocation_weight' => $pickupWeight,
-                'freight' => (string) $lr->freight_total,
-            ]);
-            $dispatched = $trips->dispatch($trip->fresh(), $actor, ['starting_odometer' => $odometerStart]);
-
-            return $trips->complete($dispatched->fresh(), $actor, ['ending_odometer' => $odometerEnd]);
-        };
-
-        $lrPartial = $lorryReceipts->create($company, $branch, $actor, [
-            'workflow_context' => LrWorkflowContext::OwnFleet->value,
-            'vehicle_id' => $vehicle->id,
-            'billing_customer_party_id' => $billingCustomer->id,
-            'number_mode' => 'auto',
-            'lr_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
-            'from_station_id' => $fromStation->id,
-            'to_station_id' => $toStation->id,
-            'goods' => [[
-                'goods_type_id' => $catalogues['goods']->id,
-                'package_type_id' => $catalogues['package']->id,
-                'goods_description' => 'OwnFleet invoice partial demo',
-                'package_count' => 5,
-                'actual_weight' => 900,
-                'charged_weight' => 900,
-                'freight_rate_type' => FreightRateType::FixedAmount->value,
-                'freight_rate' => 22000,
-                'goods_value' => 150000,
-            ]],
-        ]);
-        $completeTrip($lrPartial, '4100', '4280');
-        $partial = $invoices->createIndividual($company, $branch, $actor, $lrPartial->id, [
-            'number_mode' => 'manual',
-            'manual_number' => 'DEMO-OF-INV-PARTIAL',
-        ]);
-        $payments->record($partial, $actor, [
-            'amount_received' => '5000',
-            'tds_amount' => '100',
-        ]);
-
-        $lrPaid = $lorryReceipts->create($company, $branch, $actor, [
-            'workflow_context' => LrWorkflowContext::OwnFleet->value,
-            'vehicle_id' => $vehicle->id,
-            'billing_customer_party_id' => $billingCustomer->id,
-            'number_mode' => 'auto',
-            'lr_date' => CarbonImmutable::now()->subDay()->toDateString(),
-            'from_station_id' => $fromStation->id,
-            'to_station_id' => $toStation->id,
-            'goods' => [[
-                'goods_type_id' => $catalogues['goods']->id,
-                'package_type_id' => $catalogues['package']->id,
-                'goods_description' => 'OwnFleet invoice paid demo',
-                'package_count' => 4,
-                'actual_weight' => 700,
-                'charged_weight' => 700,
-                'freight_rate_type' => FreightRateType::FixedAmount->value,
-                'freight_rate' => 12000,
-                'goods_value' => 90000,
-            ]],
-        ]);
-        $completeTrip($lrPaid, '4280', '4360');
-        $paidInvoice = $invoices->createIndividual($company, $branch, $actor, $lrPaid->id, [
-            'number_mode' => 'manual',
-            'manual_number' => 'DEMO-OF-INV-PAID',
-        ]);
-        $payments->record($paidInvoice, $actor, [
-            'fill_net' => true,
-            'tds_amount' => '0',
-        ]);
-    }
-
     /**
      * @param  array{truck: OwnerCatalogueItem, goods: OwnerCatalogueItem, package: OwnerCatalogueItem}  $catalogues
      */
@@ -3999,7 +3879,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
         PartloadMainChallanService $mainChallans,
         PartloadInwardService $inwards,
         PartloadDeliveryReceiptService $deliveryReceipts,
-        PartloadInvoiceService $invoices,
         Company $company,
         Branch $branch,
         User $owner,
@@ -4124,19 +4003,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'gst_amount' => 0,
         ]);
 
-        $tbbLr = $makePartloadBilty('tbb', PartloadFreightPaymentTerm::ToBeBilled, 'Partload TBB corporate freight', 3000);
-        $invoice = $invoices->create($company, $branch, $owner, [
-            'lorry_receipt_ids' => [$tbbLr->id],
-            'partload_delivery_receipt_ids' => [$dr->id],
-            'billing_customer_party_id' => $customer->id,
-            'invoice_date' => CarbonImmutable::now()->toDateString(),
-        ]);
-        $invoices->recordPayment($invoice, $owner, [
-            'amount_received' => '1500.00',
-            'payment_mode' => 'bank',
-            'bank_cash_account_id' => $bank->id,
-            'payment_date' => CarbonImmutable::now()->toDateString(),
-        ]);
+        $makePartloadBilty('tbb', PartloadFreightPaymentTerm::ToBeBilled, 'Partload TBB corporate freight', 3000);
     }
 
     /**

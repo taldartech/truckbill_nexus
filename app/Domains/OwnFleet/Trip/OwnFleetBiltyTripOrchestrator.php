@@ -2,19 +2,19 @@
 
 namespace App\Domains\OwnFleet\Trip;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
 use App\Models\Branch;
+use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
 use App\Models\LorryReceipt;
 use App\Models\Trip;
-use App\Models\TripInvoiceLine;
 use App\Models\User;
 use App\Support\Audit\AuditedTransaction;
 use Illuminate\Validation\ValidationException;
@@ -501,14 +501,14 @@ final class OwnFleetBiltyTripOrchestrator
             return 'one or more linked Bilties are already beyond Pending status.';
         }
 
-        $hasInvoice = TripInvoiceLine::query()
+        $hasInvoice = BrokerInvoiceLine::query()
             ->where('company_id', $trip->company_id)
             ->whereIn('lorry_receipt_id', $lrIds)
             ->whereNull('deleted_at')
-            ->whereHas('invoice', fn ($q) => $q
+            ->whereHas('brokerInvoice', fn ($q) => $q
                 ->where('company_id', $trip->company_id)
                 ->whereNull('deleted_at')
-                ->where('status', '!=', TripInvoiceStatus::Cancelled->value))
+                ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value))
             ->exists();
         if ($hasInvoice) {
             return 'an active customer invoice exists for this Trip.';

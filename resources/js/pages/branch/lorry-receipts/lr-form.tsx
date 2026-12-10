@@ -4645,7 +4645,7 @@ export default function LrForm({
                                                                             <div className="flex items-center justify-between gap-2">
                                                                                 <Label
                                                                                     htmlFor={`goods_${index}_charged_weight`}
-                                                                                    className="whitespace-nowrap text-xs"
+                                                                                    className="text-xs whitespace-nowrap"
                                                                                     required
                                                                                 >
                                                                                     Charged

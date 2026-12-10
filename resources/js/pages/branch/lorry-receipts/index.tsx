@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    Archive,
     ArrowDown,
     ArrowRightLeft,
     ArrowUp,
@@ -162,7 +163,7 @@ type Props = {
             per_page?: number;
         };
     };
-    urls: { index: string; create: string };
+    urls: { index: string; create: string; archived_trips?: string | null };
 };
 
 const filterControlClass =
@@ -386,6 +387,16 @@ export default function LorryReceiptsIndex({
                 >
                     <Link2 className="size-3.5" aria-hidden />
                     Add Linked Bilty
+                </Link>
+            ) : null}
+            {urls.archived_trips ? (
+                <Link
+                    href={urls.archived_trips}
+                    data-testid="archived-trips-link"
+                    className="app-index-header-btn gap-1.5"
+                >
+                    <Archive className="size-3.5" aria-hidden />
+                    Archived Trips
                 </Link>
             ) : null}
         </div>

@@ -12,6 +12,7 @@ use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Partload\Challan\PartloadChallanService;
@@ -19,7 +20,6 @@ use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
@@ -613,15 +613,22 @@ test('LEG-PAR-01152 and LEG-PAR-01153 delivery receipt show enforces view permis
 test('LEG-PAR-01249 and LEG-PAR-01250 partload invoice show enforces view permission and renders payload', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
+    $lr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
+        'invoice_date' => tripCompanyToday($ctx),
     ]);
 
     parOpsActAsBranch($ctx, $ctx['member']);
-    $this->get(route('branch.partload.invoices.show', $invoice))
+    $this->get(route('branch.broker.invoices.show', [$invoice]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('branch/partload/invoices/show')
+            ->component('broker/invoices/show')
             ->where('invoice.id', $invoice->id)
             ->where('invoice.invoice_number', $invoice->invoice_number)
             ->where('invoice.billing_customer_name', $ctx['customer']->name)
@@ -633,7 +640,7 @@ test('LEG-PAR-01249 and LEG-PAR-01250 partload invoice show enforces view permis
 
     $noPerm = parOpsNoPermMember($ctx);
     parOpsActAsBranch($ctx, $noPerm);
-    $this->get(route('branch.partload.invoices.show', $invoice))->assertForbidden();
+    $this->get(route('branch.broker.invoices.show', [$invoice]))->assertForbidden();
 });
 
 // =========================================================================
@@ -1856,15 +1863,21 @@ test('STAGE6-PARTLOAD-004 inward index/create, invoice print, and operational re
             ->where('inwards.data.0.id', $inward->id)
         );
 
-    $invoice = app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$lr->id],
+    $lr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
         'invoice_date' => now()->toDateString(),
     ]);
 
-    $this->get(route('branch.partload.invoices.print', $invoice))
+    $this->get(route('branch.broker.invoices.print', [$invoice]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('branch/partload/invoices/print')
+            ->component('broker/invoices/print')
             ->where('invoice.invoice_number', $invoice->invoice_number)
         );
 

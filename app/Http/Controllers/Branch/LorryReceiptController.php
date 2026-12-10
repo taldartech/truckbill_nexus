@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Branch;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
@@ -24,7 +25,6 @@ use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
@@ -40,19 +40,22 @@ use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\DocumentAttachment;
 use App\Models\DriverAdvanceEntry;
 use App\Models\LorryReceipt;
 use App\Models\Trip;
-use App\Models\TripInvoice;
 use App\Models\TripRouteLeg;
 use App\Models\User;
+use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Audit\AuditHistoryLink;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -220,6 +223,15 @@ class LorryReceiptController extends Controller
             'urls' => [
                 'index' => route('branch.lorry-receipts.index', absolute: false),
                 'create' => route('branch.lorry-receipts.create', absolute: false),
+                'archived_trips' => (
+                    app(CompanyCapabilityResolver::class)->allowsRead($company, CompanyCapabilities::OWNFLEET_TRIPS)
+                    && $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_VIEW, $company, $branch)
+                ) || (
+                    app(CompanyCapabilityResolver::class)->allowsRead($company, CompanyCapabilities::BROKER_LR)
+                    && $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch)
+                )
+                    ? route('branch.trips.archived', absolute: false)
+                    : null,
             ],
         ]);
     }
@@ -475,7 +487,7 @@ class LorryReceiptController extends Controller
             'driver',
             'intendedPayee',
             'referenceByParty',
-            'tripInvoiceLines.invoice',
+            'brokerInvoiceLines.brokerInvoice',
         ]);
 
         $linkedTrip = $this->trips->tripForLorryReceipt($lorryReceipt);
@@ -555,6 +567,97 @@ class LorryReceiptController extends Controller
                     ['role' => 'driver', 'label' => 'Driver', 'party' => $lorryReceipt->driver],
                 ],
             ),
+        ]);
+    }
+
+    public function archivedShow(Request $request, string $lorryReceipt, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::LR_VIEW);
+
+        if (! Str::isUuid($lorryReceipt)) {
+            abort(404);
+        }
+
+        $lrModel = LorryReceipt::onlyTrashed()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->where('workflow_context', LrWorkflowContext::Broker->value)
+            ->whereKey($lorryReceipt)
+            ->with([
+                'goodsRows' => fn ($q) => $q->withTrashed()->with(['goodsType', 'packageType']),
+                'ewayBills' => fn ($q) => $q->withTrashed(),
+                'additionalCharges' => fn ($q) => $q->withTrashed(),
+                'consignor' => fn ($q) => $q->withTrashed(),
+                'consignee' => fn ($q) => $q->withTrashed(),
+                'billingCustomer' => fn ($q) => $q->withTrashed(),
+                'fromStation',
+                'toStation',
+                'vehicle' => fn ($q) => $q->withTrashed(),
+                'driver' => fn ($q) => $q->withTrashed(),
+                'intendedPayee' => fn ($q) => $q->withTrashed(),
+                'referenceByParty' => fn ($q) => $q->withTrashed(),
+                'brokerInvoiceLines' => fn ($q) => $q->withTrashed()->with([
+                    'brokerInvoice' => fn ($inv) => $inv->withTrashed(),
+                ]),
+                'lorryHire' => fn ($q) => $q->withTrashed()->with([
+                    'transporter' => fn ($tq) => $tq->withTrashed(),
+                ]),
+            ])
+            ->first();
+
+        if ($lrModel === null) {
+            abort(404);
+        }
+
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        $timezone = CompanyBusinessClock::timezone($company);
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            LorryReceipt::class => [$lrModel->id],
+        ]);
+        $audit = $auditMeta[LorryReceipt::class.':'.$lrModel->id] ?? null;
+
+        $linkedHire = $lrModel->lorryHire;
+
+        return Inertia::render('branch/lorry-receipts/show', [
+            'is_archived' => true,
+            'archived_info' => [
+                'deleted_at' => $lrModel->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                'remark' => $audit['remark'] ?? null,
+            ],
+            'lorryReceipt' => $this->detailPayload($lrModel, $maySeeFreight),
+            'permissions' => [
+                'can_view' => true,
+                'can_create' => false,
+                'can_edit' => false,
+                'can_cancel' => false,
+                'can_delete' => false,
+                'can_view_freight' => $maySeeFreight,
+                'can_create_lorry_hire' => false,
+                'can_manage_expenses' => false,
+                'can_quick_create_catalogues' => false,
+            ],
+            'primaryOperation' => null,
+            'linkedTrip' => null,
+            'linkedLorryHire' => $linkedHire === null ? null : [
+                'id' => $linkedHire->id,
+                'hire_number' => $linkedHire->hire_number,
+                'transporter_name' => $linkedHire->transporter?->name,
+                'freight_total' => $this->freightPresentation->presentAmount($linkedHire->freight_total, $maySeeFreight),
+                'status' => $linkedHire->status->value,
+                'show_url' => null,
+                'edit_url' => null,
+            ],
+            'urls' => [
+                'index' => route('branch.trips.archived', absolute: false),
+                'edit' => '',
+                'cancel' => '',
+                'destroy' => '',
+                'print' => '',
+            ],
+            'documentDrawer' => null,
+            'communication' => null,
         ]);
     }
 
@@ -1239,7 +1342,7 @@ class LorryReceiptController extends Controller
                 default => null,
             };
 
-            $activeInvoice = $this->activeTripInvoice($lr);
+            $activeInvoice = $this->activeBrokerInvoice($lr);
             $canViewInvoice = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
                 && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_VIEW);
             $canCreateInvoice = $activeInvoice === null
@@ -1275,7 +1378,7 @@ class LorryReceiptController extends Controller
                     $canCreateInvoice,
                 ),
                 'invoice_show_url' => $activeInvoice !== null && $canViewInvoice
-                    ? route('branch.trip-invoices.show', [$activeInvoice], absolute: false)
+                    ? route('branch.broker.invoices.show', [$activeInvoice], absolute: false)
                     : null,
                 'invoice_number' => $activeInvoice !== null && $canViewInvoice
                     ? $activeInvoice->invoice_number
@@ -1522,18 +1625,18 @@ class LorryReceiptController extends Controller
         ];
     }
 
-    private function activeTripInvoice(LorryReceipt $lr): ?TripInvoice
+    private function activeBrokerInvoice(LorryReceipt $lr): ?BrokerInvoice
     {
-        if (! $lr->relationLoaded('tripInvoiceLines')) {
+        if (! $lr->relationLoaded('brokerInvoiceLines')) {
             return null;
         }
 
-        foreach ($lr->tripInvoiceLines as $line) {
+        foreach ($lr->brokerInvoiceLines as $line) {
             if ($line->deleted_at !== null) {
                 continue;
             }
-            $invoice = $line->invoice;
-            if ($invoice !== null && $invoice->deleted_at === null && $invoice->status !== TripInvoiceStatus::Cancelled) {
+            $invoice = $line->brokerInvoice;
+            if ($invoice !== null && $invoice->deleted_at === null && $invoice->status !== BrokerInvoiceStatus::Cancelled) {
                 return $invoice;
             }
         }

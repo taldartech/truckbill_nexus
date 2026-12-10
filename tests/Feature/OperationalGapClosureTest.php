@@ -9,6 +9,9 @@ use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Enquiry\EnquiryConversionService;
 use App\Domains\Enquiry\EnquiryQuotationService;
 use App\Domains\Enquiry\EnquiryService;
@@ -17,8 +20,6 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -30,7 +31,6 @@ use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Partload\Reports\PartloadPendingLoadingService;
@@ -424,19 +424,30 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         'delivered_at' => now()->toDateTimeString(),
     ]);
 
-    $invoice = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->id,
-        [
-            'invoice_date' => tripCompanyToday($ctx),
-        ],
-    );
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $delivered = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
 
-    app(TripInvoicePaymentService::class)->record($invoice, $ctx['member'], [
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$delivered->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
+    ]);
+
+    app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => $invoice->invoice_total,
-        'payment_mode_id' => $cashMode->id,
+        'payment_mode' => 'cash',
+        'bank_cash_account_id' => $cashAcc->id,
         'payment_date' => tripCompanyToday($ctx),
     ]);
 
@@ -617,17 +628,29 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
     ]))->toThrow(PartloadConflictException::class);
 
     // Partload Invoice for Due DR + TBB Bilty + Payment Settlement + Duplicate Invoicing Guard
-    $partloadInvoices = app(PartloadInvoiceService::class);
-    $pInvoice = $partloadInvoices->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$toPayLr->id, $tbbLr->id],
+    foreach ([$toPayLr, $tbbLr] as $plLr) {
+        $plLr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
+    }
+
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $pInvoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$toPayLr->fresh()->id, $tbbLr->fresh()->id],
         'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $suggested,
+        'suggested_invoice_number' => $suggested,
     ]);
 
-    expect(fn () => $partloadInvoices->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$toPayLr->id],
-    ]))->toThrow(PartloadConflictException::class);
+    expect(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$toPayLr->fresh()->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'PL-DUP',
+        'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+    ]))->toThrow(FtlInvoiceConflictException::class);
 
-    $partloadInvoices->recordPayment($pInvoice, $ctx['member'], [
+    app(BrokerInvoiceService::class)->recordPayment($pInvoice, $ctx['member'], [
         'amount_received' => $pInvoice->invoice_total,
         'payment_mode' => 'bank',
         'bank_cash_account_id' => $bankAcc->id,

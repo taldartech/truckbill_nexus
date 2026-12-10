@@ -6,7 +6,12 @@ use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
+use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\PermissionCodes;
 use App\Models\CustomerWebSession;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\TransporterVoucher;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -115,7 +120,7 @@ test('paid to pump requires the pump name', function () {
         'payment_type' => 'advance',
         'payment_mode' => 'paid_to_pump',
         'voucher_date' => now()->toDateString(),
-    ])->assertSessionHasErrors(['pump_reference' => 'Enter the Pump Name for Paid to Pump.']);
+    ])->assertSessionHasErrors(['pump_vendor_party_id' => 'Select a Pump Vendor for Paid to Pump.']);
 });
 
 test('voucher index links payments to the good hires register', function () {
@@ -326,7 +331,7 @@ test('voucher update stores pump_vendor_party_id and clears pump fields when mod
 });
 
 test('paid_to_pump rejects free-text pump_reference without pump_vendor_party_id on new vouchers', function () {
-    $ctx = seedBrokerLorryHireContext();
+    $ctx = brokerWorkspace();
     $hire = brokerCreateLorryHire($ctx);
 
     actAsVoucherOperator($ctx);
@@ -343,25 +348,31 @@ test('paid_to_pump rejects free-text pump_reference without pump_vendor_party_id
 });
 
 test('paid_to_pump rejects cross-company, inactive-role, and soft-deleted pump vendor parties', function () {
-    $ctx = seedBrokerLorryHireContext();
+    $ctx = brokerWorkspace();
     $hire = brokerCreateLorryHire($ctx);
 
-    $otherCtx = seedBrokerLorryHireContext();
-    $otherCompanyPump = app(PartyService::class)->create($otherCtx['company'], $otherCtx['branch'], $otherCtx['member'], [
+    $otherCtx = brokerWorkspace();
+    $otherCompanyPump = app(PartyService::class)->create($otherCtx['owner'], $otherCtx['company'], $otherCtx['branch'], [
         'name' => 'Other Company Pump',
-        'roles' => [PartyRoleType::PumpVendor->value],
-    ]);
+        'short_name' => 'OCP',
+        'contact_person' => 'Pump Manager',
+        'contact_number' => '9876500001',
+    ], [['role' => PartyRoleType::PumpVendor->value, 'attributes' => []]]);
 
-    $inactiveRolePump = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $inactiveRolePump = app(PartyService::class)->create($ctx['owner'], $ctx['company'], $ctx['branch'], [
         'name' => 'Inactive Role Pump',
-        'roles' => [PartyRoleType::PumpVendor->value],
-    ]);
+        'short_name' => 'IRP',
+        'contact_person' => 'Pump Manager',
+        'contact_number' => '9876500002',
+    ], [['role' => PartyRoleType::PumpVendor->value, 'attributes' => []]]);
     $inactiveRolePump->roles()->where('role', PartyRoleType::PumpVendor->value)->update(['deactivated_at' => now()]);
 
-    $deletedPump = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $deletedPump = app(PartyService::class)->create($ctx['owner'], $ctx['company'], $ctx['branch'], [
         'name' => 'Deleted Pump',
-        'roles' => [PartyRoleType::PumpVendor->value],
-    ]);
+        'short_name' => 'DP',
+        'contact_person' => 'Pump Manager',
+        'contact_number' => '9876500003',
+    ], [['role' => PartyRoleType::PumpVendor->value, 'attributes' => []]]);
     $deletedPump->delete();
 
     foreach ([$otherCompanyPump->id, $inactiveRolePump->id, $deletedPump->id] as $invalidPartyId) {
@@ -380,12 +391,14 @@ test('paid_to_pump rejects cross-company, inactive-role, and soft-deleted pump v
 });
 
 test('historical free-text paid_to_pump voucher is preserved on edit without fabricating party master association', function () {
-    $ctx = seedBrokerLorryHireContext();
+    $ctx = brokerWorkspace();
     $hire = brokerCreateLorryHire($ctx);
-    $pumpParty = app(PartyService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $pumpParty = app(PartyService::class)->create($ctx['owner'], $ctx['company'], $ctx['branch'], [
         'name' => 'Valid Pump',
-        'roles' => [PartyRoleType::PumpVendor->value],
-    ]);
+        'short_name' => 'VP',
+        'contact_person' => 'Pump Manager',
+        'contact_number' => '9876500004',
+    ], [['role' => PartyRoleType::PumpVendor->value, 'attributes' => []]]);
 
     actAsVoucherOperator($ctx);
     $this->post(route('branch.broker.vouchers.store'), [
@@ -419,18 +432,29 @@ test('historical free-text paid_to_pump voucher is preserved on edit without fab
 });
 
 test('payment_context hides parties_store_url when actor lacks party create permission', function () {
-    $ctx = seedBrokerLorryHireContext();
+    $ctx = brokerWorkspace();
     $hire = brokerCreateLorryHire($ctx);
 
-    $ctx['member']->roles()->detach();
-    $role = \App\Models\Role::query()->where('code', 'company_viewer')->first();
-    if ($role !== null) {
-        $ctx['member']->roles()->attach($role->id, ['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id]);
-    }
+    // Strip PLATFORM_CREATE while retaining voucher payment context access.
+    $permission = Permission::query()
+        ->where('code', PermissionCodes::PLATFORM_CREATE)
+        ->firstOrFail();
+    $role = Role::query()
+        ->where('slug', 'customer.admin')
+        ->where('domain', PermissionDomain::Customer->value)
+        ->firstOrFail();
+    RolePermission::query()
+        ->where('role_id', $role->id)
+        ->where('permission_id', $permission->id)
+        ->update([
+            'deactivated_at' => now(),
+            'deleted_at' => now(),
+        ]);
+    Cache::flush();
 
     actAsVoucherOperator($ctx);
 
-    $this->getJson(route('branch.broker.vouchers.payment-context', ['lorry_hire_id' => $hire->id]))
+    $this->getJson(route('branch.broker.vouchers.payment-context', ['hire_ids' => [$hire->id]]))
         ->assertOk()
         ->assertJsonPath('parties_store_url', null)
         ->assertJsonPath('permissions.can_create_party', false);

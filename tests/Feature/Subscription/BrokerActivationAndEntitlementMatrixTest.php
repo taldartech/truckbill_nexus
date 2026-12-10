@@ -457,7 +457,7 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
     foreach ([
         'branch.trips.index',
         'branch.vehicle-drivers.index',
-        'branch.trip-invoices.index',
+        'branch.invoices.index',
         'branch.partload.challans.index',
         'branch.accounting.vouchers.index',
     ] as $blockedRoute) {

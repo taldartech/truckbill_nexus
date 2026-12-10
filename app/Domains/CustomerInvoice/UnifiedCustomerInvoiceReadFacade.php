@@ -12,33 +12,33 @@ use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
-use App\Models\PartloadInvoice;
-use App\Models\TripInvoice;
 use App\Models\User;
+use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use stdClass;
 
 /**
- * Read-only consolidation of OwnFleet trip invoices and Broker customer invoices.
+ * Unified customer invoice read facade over `broker_invoices` across OwnFleet, Broker, and Partload.
  */
 final class UnifiedCustomerInvoiceReadFacade
 {
     private readonly CompanyCapabilityResolver $capabilities;
 
+    private readonly CustomerInvoiceDeletionEligibility $deletionEligibility;
+
     public function __construct(
         private readonly PermissionAuthorizer $authorizer,
         private readonly FreightAmountPresentation $freightPresentation,
         ?CompanyCapabilityResolver $capabilities = null,
+        ?CustomerInvoiceDeletionEligibility $deletionEligibility = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
+        $this->deletionEligibility = $deletionEligibility ?? app(CustomerInvoiceDeletionEligibility::class);
     }
 
     public function canViewOwnFleet(User $actor, Company $company, Branch $branch): bool
@@ -96,6 +96,45 @@ final class UnifiedCustomerInvoiceReadFacade
         array $filters,
         bool $maySeeFreight,
     ): LengthAwarePaginator {
+        return $this->runSearch($actor, $company, $branch, $filters, $maySeeFreight, archived: false);
+    }
+
+    /**
+     * Search soft-deleted (archived) customer invoices across permitted sources.
+     *
+     * @param  array{
+     *     q?: string|null,
+     *     customer_id?: string|null,
+     *     source?: string|null,
+     *     payment_status?: string|null,
+     *     invoice_status?: string|null,
+     *     page?: int,
+     *     per_page?: int
+     * }  $filters
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    public function searchArchived(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        array $filters,
+        bool $maySeeFreight,
+    ): LengthAwarePaginator {
+        return $this->runSearch($actor, $company, $branch, $filters, $maySeeFreight, archived: true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return LengthAwarePaginator<int, array<string, mixed>>
+     */
+    private function runSearch(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        array $filters,
+        bool $maySeeFreight,
+        bool $archived,
+    ): LengthAwarePaginator {
         $canTrip = $this->canViewOwnFleet($actor, $company, $branch);
         $canBroker = $this->canViewBroker($actor, $company, $branch);
         $canPartload = $this->canViewPartload($actor, $company, $branch);
@@ -123,33 +162,68 @@ final class UnifiedCustomerInvoiceReadFacade
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $page = max(1, (int) ($filters['page'] ?? 1));
 
-        $includeTrip = $canTrip && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::OwnFleet);
-        $includeBroker = $canBroker && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::Broker);
-        $includePartload = $canPartload && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::Partload);
+        $brokerContexts = $this->brokerWorkflowContextsFor($canTrip, $canBroker, $canPartload, $sourceFilter);
+        $includeCustomBroker = $canBroker && ($sourceFilter === null || $sourceFilter === CustomerInvoiceSource::Broker);
 
-        if ($includeTrip && ! $includeBroker && ! $includePartload) {
-            return $this->paginateTripInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
+        $deletableTarget = $archived
+            ? null
+            : $this->latestDeletableInvoiceTarget($actor, $company, $branch);
+
+        if ($brokerContexts === [] && ! $includeCustomBroker) {
+            return new Paginator([], 0, $perPage, $page, ['path' => request()->url(), 'query' => request()->query()]);
         }
 
-        if ($includeBroker && ! $includeTrip && ! $includePartload) {
-            return $this->paginateBrokerInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
+        $builder = $this->brokerInvoiceSearchQuery($company, $branch, $filters, $brokerContexts, $includeCustomBroker, $archived)
+            ->with([
+                'billingCustomer',
+                'lines.lorryReceipt' => static function ($query) use ($archived): void {
+                    if ($archived) {
+                        $query->withTrashed();
+                    }
+                },
+                'payments',
+            ]);
+
+        if ($archived) {
+            $builder->orderByDesc('deleted_at');
         }
 
-        if ($includePartload && ! $includeTrip && ! $includeBroker) {
-            return $this->paginatePartloadInvoices($company, $branch, $filters, $maySeeFreight, $perPage, $page);
-        }
+        /** @var Paginator<int, BrokerInvoice> $paginator */
+        $paginator = $builder
+            ->orderByDesc('invoice_date')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        return $this->paginateUnifiedUnion(
-            $company,
-            $branch,
-            $filters,
-            $maySeeFreight,
-            $perPage,
-            $page,
-            $includeTrip,
-            $includeBroker,
-            $includePartload,
-        );
+        $auditMeta = $archived
+            ? app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+                BrokerInvoice::class => array_values($paginator->getCollection()->pluck('id')->map(fn (mixed $id): string => (string) $id)->all()),
+            ])
+            : [];
+        $timezone = CompanyBusinessClock::timezone($company);
+
+        return $paginator
+            ->withPath(request()->url())
+            ->appends(request()->query())
+            ->through(fn (BrokerInvoice $invoice): array => $this->mapBrokerRow($invoice, $maySeeFreight, $deletableTarget, $archived, $auditMeta, $timezone));
+    }
+
+    public function isLatestAcrossModules(Company $company, Branch $branch, string $invoiceId): bool
+    {
+        $latest = $this->deletionEligibility->latestActiveInvoice($company, $branch);
+
+        return $latest !== null && (string) $latest->id === $invoiceId;
+    }
+
+    /**
+     * Returns the single deletable unified customer invoice when it is the latest active invoice
+     * in visibility scope, financially unpaid, and the actor is authorized to delete it.
+     *
+     * @return array{source: string, id: string, branch_id: string}|null
+     */
+    public function latestDeletableInvoiceTarget(User $actor, Company $company, Branch $branch): ?array
+    {
+        return $this->deletionEligibility->latestDeletableTarget($actor, $company, $branch);
     }
 
     /**
@@ -197,272 +271,33 @@ final class UnifiedCustomerInvoiceReadFacade
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, array<string, mixed>>
-     */
-    private function paginateTripInvoices(
-        Company $company,
-        Branch $branch,
-        array $filters,
-        bool $maySeeFreight,
-        int $perPage,
-        int $page,
-    ): LengthAwarePaginator {
-        $builder = $this->tripInvoiceSearchQuery($company, $branch, $filters)
-            ->with(['billingCustomer', 'lines.lorryReceipt'])
-            ->orderByDesc('invoice_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-
-        /** @var Paginator<int, TripInvoice> $paginator */
-        $paginator = $builder->paginate($perPage, ['*'], 'page', $page);
-
-        return $paginator
-            ->withPath(request()->url())
-            ->appends(request()->query())
-            ->through(fn (TripInvoice $invoice): array => $this->mapTripRow($invoice, $maySeeFreight));
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, array<string, mixed>>
-     */
-    private function paginateBrokerInvoices(
-        Company $company,
-        Branch $branch,
-        array $filters,
-        bool $maySeeFreight,
-        int $perPage,
-        int $page,
-    ): LengthAwarePaginator {
-        $builder = $this->brokerInvoiceSearchQuery($company, $branch, $filters)
-            ->with(['billingCustomer', 'lines.lorryReceipt', 'payments'])
-            ->orderByDesc('invoice_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-
-        /** @var Paginator<int, BrokerInvoice> $paginator */
-        $paginator = $builder->paginate($perPage, ['*'], 'page', $page);
-
-        return $paginator
-            ->withPath(request()->url())
-            ->appends(request()->query())
-            ->through(fn (BrokerInvoice $invoice): array => $this->mapBrokerRow($invoice, $maySeeFreight));
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, array<string, mixed>>
-     */
-    private function paginatePartloadInvoices(
-        Company $company,
-        Branch $branch,
-        array $filters,
-        bool $maySeeFreight,
-        int $perPage,
-        int $page,
-    ): LengthAwarePaginator {
-        $builder = $this->partloadInvoiceSearchQuery($company, $branch, $filters)
-            ->with(['billingCustomer', 'lines.lorryReceipt'])
-            ->orderByDesc('invoice_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
-
-        /** @var Paginator<int, PartloadInvoice> $paginator */
-        $paginator = $builder->paginate($perPage, ['*'], 'page', $page);
-
-        return $paginator
-            ->withPath(request()->url())
-            ->appends(request()->query())
-            ->through(fn (PartloadInvoice $invoice): array => $this->mapPartloadRow($invoice, $maySeeFreight));
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return LengthAwarePaginator<int, array<string, mixed>>
-     */
-    private function paginateUnifiedUnion(
-        Company $company,
-        Branch $branch,
-        array $filters,
-        bool $maySeeFreight,
-        int $perPage,
-        int $page,
-        bool $includeTrip = true,
-        bool $includeBroker = true,
-        bool $includePartload = true,
-    ): LengthAwarePaginator {
-        $union = $this->unifiedUnionQuery($company, $branch, $filters, $includeTrip, $includeBroker, $includePartload);
-
-        $total = (int) DB::query()->fromSub($union, 'unified_invoices')->count();
-
-        /** @var Collection<int, stdClass> $orderedSlice */
-        $orderedSlice = DB::query()
-            ->fromSub($union, 'unified_invoices')
-            ->orderByDesc('invoice_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->forPage($page, $perPage)
-            ->get();
-
-        $ownFleetValue = CustomerInvoiceSource::OwnFleet->value;
-        $brokerValue = CustomerInvoiceSource::Broker->value;
-        $partloadValue = CustomerInvoiceSource::Partload->value;
-
-        $tripIds = $orderedSlice
-            ->where('source', $ownFleetValue)
-            ->pluck('id')
-            ->map(fn (mixed $id): string => (string) $id)
-            ->all();
-
-        $brokerIds = $orderedSlice
-            ->where('source', $brokerValue)
-            ->pluck('id')
-            ->map(fn (mixed $id): string => (string) $id)
-            ->all();
-
-        $partloadIds = $orderedSlice
-            ->where('source', $partloadValue)
-            ->pluck('id')
-            ->map(fn (mixed $id): string => (string) $id)
-            ->all();
-
-        $trips = $tripIds === []
-            ? collect()
-            : TripInvoice::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->whereIn('id', $tripIds)
-                ->with(['billingCustomer', 'lines.lorryReceipt'])
-                ->get()
-                ->keyBy('id');
-
-        $brokers = $brokerIds === []
-            ? collect()
-            : BrokerInvoice::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->whereIn('id', $brokerIds)
-                ->with(['billingCustomer', 'lines.lorryReceipt', 'payments'])
-                ->get()
-                ->keyBy('id');
-
-        $partloads = $partloadIds === []
-            ? collect()
-            : PartloadInvoice::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->whereIn('id', $partloadIds)
-                ->with(['billingCustomer', 'lines.lorryReceipt'])
-                ->get()
-                ->keyBy('id');
-
-        $items = $orderedSlice
-            ->map(function (stdClass $row) use ($trips, $brokers, $partloads, $maySeeFreight, $ownFleetValue, $partloadValue): ?array {
-                $id = (string) $row->id;
-
-                if ($row->source === $ownFleetValue) {
-                    $invoice = $trips->get($id);
-
-                    return $invoice instanceof TripInvoice
-                        ? $this->mapTripRow($invoice, $maySeeFreight)
-                        : null;
-                }
-
-                if ($row->source === $partloadValue) {
-                    $invoice = $partloads->get($id);
-
-                    return $invoice instanceof PartloadInvoice
-                        ? $this->mapPartloadRow($invoice, $maySeeFreight)
-                        : null;
-                }
-
-                $invoice = $brokers->get($id);
-
-                return $invoice instanceof BrokerInvoice
-                    ? $this->mapBrokerRow($invoice, $maySeeFreight)
-                    : null;
-            })
-            ->filter()
-            ->values();
-
-        /** @var Collection<int, array<string, mixed>> $items */
-        return new Paginator(
-            $items,
-            $total,
-            $perPage,
-            $page,
-            ['path' => request()->url(), 'query' => request()->query()],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     */
-    private function unifiedUnionQuery(
-        Company $company,
-        Branch $branch,
-        array $filters,
-        bool $includeTrip = true,
-        bool $includeBroker = true,
-        bool $includePartload = true,
-    ): QueryBuilder {
-        $queries = [];
-
-        if ($includeTrip) {
-            $ownFleetSource = CustomerInvoiceSource::OwnFleet->value;
-            $queries[] = $this->tripInvoiceSearchQuery($company, $branch, $filters)
-                ->select(['id', DB::raw("'{$ownFleetSource}' as source"), 'invoice_date', 'created_at'])
-                ->toBase();
-        }
-
-        if ($includeBroker) {
-            $brokerSource = CustomerInvoiceSource::Broker->value;
-            $queries[] = $this->brokerInvoiceSearchQuery($company, $branch, $filters)
-                ->select(['id', DB::raw("'{$brokerSource}' as source"), 'invoice_date', 'created_at'])
-                ->toBase();
-        }
-
-        if ($includePartload) {
-            $partloadSource = CustomerInvoiceSource::Partload->value;
-            $queries[] = $this->partloadInvoiceSearchQuery($company, $branch, $filters)
-                ->select(['id', DB::raw("'{$partloadSource}' as source"), 'invoice_date', 'created_at'])
-                ->toBase();
-        }
-
-        $base = array_shift($queries);
-        foreach ($queries as $q) {
-            $base = $base->unionAll($q);
-        }
-
-        return $base;
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return Builder<TripInvoice>
-     */
-    private function tripInvoiceSearchQuery(Company $company, Branch $branch, array $filters): Builder
-    {
-        $builder = TripInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at');
-
-        $this->applyTripInvoiceFilters($builder, $filters);
-
-        return $builder;
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $brokerContexts
      * @return Builder<BrokerInvoice>
      */
-    private function brokerInvoiceSearchQuery(Company $company, Branch $branch, array $filters): Builder
-    {
-        $builder = BrokerInvoice::query()
+    private function brokerInvoiceSearchQuery(
+        Company $company,
+        Branch $branch,
+        array $filters,
+        ?array $brokerContexts = null,
+        bool $includeCustomBroker = true,
+        bool $archived = false,
+    ): Builder {
+        $builder = ($archived ? BrokerInvoice::onlyTrashed() : BrokerInvoice::query()->whereNull('deleted_at'))
             ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at');
+            ->where('branch_id', $branch->id);
+
+        if ($brokerContexts !== null) {
+            $builder->where(function (Builder $scope) use ($brokerContexts, $includeCustomBroker): void {
+                if ($brokerContexts !== []) {
+                    $scope->whereHas('lines.lorryReceipt', function (Builder $lr) use ($brokerContexts): void {
+                        $lr->whereIn('workflow_context', $brokerContexts);
+                    });
+                }
+                if ($includeCustomBroker) {
+                    $scope->orWhereDoesntHave('lines', fn (Builder $line) => $line->whereNotNull('lorry_receipt_id'));
+                }
+            });
+        }
 
         $this->applyBrokerInvoiceFilters($builder, $filters);
 
@@ -470,26 +305,36 @@ final class UnifiedCustomerInvoiceReadFacade
     }
 
     /**
-     * @param  Builder<TripInvoice>  $builder
-     * @param  array<string, mixed>  $filters
+     * @return list<string>
      */
-    private function applyTripInvoiceFilters(Builder $builder, array $filters): void
-    {
-        if (filled($filters['q'] ?? null)) {
-            CaseInsensitiveLike::whereContains($builder, 'invoice_number', (string) $filters['q']);
+    private function brokerWorkflowContextsFor(
+        bool $canTrip,
+        bool $canBroker,
+        bool $canPartload,
+        ?CustomerInvoiceSource $sourceFilter,
+    ): array {
+        if ($sourceFilter === CustomerInvoiceSource::OwnFleet) {
+            return $canTrip ? [LrWorkflowContext::OwnFleet->value] : [];
+        }
+        if ($sourceFilter === CustomerInvoiceSource::Broker) {
+            return $canBroker ? [LrWorkflowContext::Broker->value] : [];
+        }
+        if ($sourceFilter === CustomerInvoiceSource::Partload) {
+            return $canPartload ? [LrWorkflowContext::Partload->value] : [];
         }
 
-        if (filled($filters['customer_id'] ?? null)) {
-            $builder->where('billing_customer_party_id', (string) $filters['customer_id']);
+        $contexts = [];
+        if ($canTrip) {
+            $contexts[] = LrWorkflowContext::OwnFleet->value;
+        }
+        if ($canBroker) {
+            $contexts[] = LrWorkflowContext::Broker->value;
+        }
+        if ($canPartload) {
+            $contexts[] = LrWorkflowContext::Partload->value;
         }
 
-        if (filled($filters['payment_status'] ?? null)) {
-            $builder->where('payment_status', (string) $filters['payment_status']);
-        }
-
-        if (filled($filters['invoice_status'] ?? null)) {
-            $builder->where('status', (string) $filters['invoice_status']);
-        }
+        return $contexts;
     }
 
     /**
@@ -516,91 +361,37 @@ final class UnifiedCustomerInvoiceReadFacade
     }
 
     /**
+     * @param  array{source: string, id: string, branch_id?: string}|null  $deletableTarget
+     * @param  array<string, array{deleted_by_name: string|null, remark: string|null, audited_at: mixed}>  $auditMeta
      * @return array<string, mixed>
      */
-    private function mapTripRow(TripInvoice $invoice, bool $maySeeFreight): array
-    {
+    private function mapBrokerRow(
+        BrokerInvoice $invoice,
+        bool $maySeeFreight,
+        ?array $deletableTarget = null,
+        bool $archived = false,
+        array $auditMeta = [],
+        ?string $timezone = null,
+    ): array {
         $lrNumbers = $invoice->lines
             ->map(fn ($line) => $line->lorryReceipt?->lr_number)
             ->filter()
             ->values()
             ->all();
 
-        return [
-            'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::OwnFleet->value,
-            'source_label' => CustomerInvoiceSource::OwnFleet->label(),
-            'invoice_number' => $invoice->invoice_number,
-            'invoice_date' => $invoice->invoice_date->format('d-m-Y'),
-            'billing_customer_name' => $invoice->billingCustomer?->name,
-            'billing_customer_party_id' => $invoice->billing_customer_party_id,
-            'lr_numbers' => $lrNumbers,
-            'invoice_status' => $invoice->status->value,
-            'payment_status' => $invoice->payment_status->value,
-            'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
-            'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
-            'urls' => [
-                'show' => route('branch.trip-invoices.show', [$invoice], absolute: false),
-            ],
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     * @return Builder<PartloadInvoice>
-     */
-    private function partloadInvoiceSearchQuery(Company $company, Branch $branch, array $filters): Builder
-    {
-        $builder = PartloadInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at');
-
-        $this->applyPartloadInvoiceFilters($builder, $filters);
-
-        return $builder;
-    }
-
-    /**
-     * @param  Builder<PartloadInvoice>  $builder
-     * @param  array<string, mixed>  $filters
-     */
-    private function applyPartloadInvoiceFilters(Builder $builder, array $filters): void
-    {
-        if (filled($filters['q'] ?? null)) {
-            CaseInsensitiveLike::whereContains($builder, 'invoice_number', (string) $filters['q']);
-        }
-
-        if (filled($filters['customer_id'] ?? null)) {
-            $builder->where('billing_customer_party_id', (string) $filters['customer_id']);
-        }
-
-        if (filled($filters['payment_status'] ?? null)) {
-            $builder->where('payment_status', (string) $filters['payment_status']);
-        }
-
-        if (filled($filters['invoice_status'] ?? null)) {
-            $builder->where('status', (string) $filters['invoice_status']);
-        }
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function mapBrokerRow(BrokerInvoice $invoice, bool $maySeeFreight): array
-    {
-        $lrNumbers = $invoice->lines
-            ->map(fn ($line) => $line->lorryReceipt?->lr_number)
-            ->filter()
-            ->values()
-            ->all();
+        $displaySource = $this->deletionEligibility->displaySource($invoice);
+        $source = $displaySource->value;
+        $sourceLabel = $displaySource->label();
 
         $settledTotal = $invoice->settledTotal();
+        $canDelete = ! $archived
+            && $deletableTarget !== null
+            && $deletableTarget['id'] === (string) $invoice->id;
 
-        return [
+        $row = [
             'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::Broker->value,
-            'source_label' => CustomerInvoiceSource::Broker->label(),
+            'source' => $source,
+            'source_label' => $sourceLabel,
             'invoice_number' => $invoice->invoice_number,
             'manual_invoice_number' => $invoice->manual_invoice_number,
             'invoice_date' => $invoice->invoice_date?->format('d-m-Y'),
@@ -613,39 +404,41 @@ final class UnifiedCustomerInvoiceReadFacade
             'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
             'paid_amount' => $this->freightPresentation->presentAmount($settledTotal, $maySeeFreight),
             'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
+            'can_delete' => $canDelete,
             'urls' => [
-                'show' => route('branch.broker.invoices.show', [$invoice], absolute: false),
+                'show' => $archived
+                    ? route('branch.broker.invoices.archived.show', [$invoice->id], absolute: false)
+                    : route('branch.broker.invoices.show', [$invoice], absolute: false),
+                'destroy' => $canDelete
+                    ? route('branch.invoices.destroy', ['source' => $source, 'invoice' => $invoice->id], false)
+                    : null,
             ],
         ];
+
+        return $archived
+            ? array_merge($row, $this->archivedMetadata(BrokerInvoice::class, $invoice->id, $invoice->deleted_at, $auditMeta, $timezone))
+            : $row;
     }
 
     /**
-     * @return array<string, mixed>
+     * @param  array<string, array{deleted_by_name: string|null, remark: string|null, audited_at: mixed}>  $auditMeta
+     * @return array{deleted_at: string|null, deleted_by_name: string|null, deletion_reason: string|null}
      */
-    private function mapPartloadRow(PartloadInvoice $invoice, bool $maySeeFreight): array
-    {
-        $lrNumbers = $invoice->lines
-            ->map(fn ($line) => $line->lorryReceipt?->lr_number)
-            ->filter()
-            ->values()
-            ->all();
+    private function archivedMetadata(
+        string $subjectType,
+        string $id,
+        mixed $deletedAt,
+        array $auditMeta,
+        ?string $timezone,
+    ): array {
+        $entry = $auditMeta[$subjectType.':'.$id] ?? null;
 
         return [
-            'id' => $invoice->id,
-            'source' => CustomerInvoiceSource::Partload->value,
-            'source_label' => CustomerInvoiceSource::Partload->label(),
-            'invoice_number' => $invoice->invoice_number,
-            'invoice_date' => $invoice->invoice_date->format('d-m-Y'),
-            'billing_customer_name' => $invoice->billingCustomer?->name,
-            'billing_customer_party_id' => $invoice->billing_customer_party_id,
-            'lr_numbers' => $lrNumbers,
-            'invoice_status' => $invoice->status,
-            'payment_status' => $invoice->payment_status,
-            'invoice_total' => $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight),
-            'balance_due' => $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight),
-            'urls' => [
-                'show' => route('branch.partload.invoices.show', [$invoice], absolute: false),
-            ],
+            'deleted_at' => $deletedAt !== null
+                ? ($timezone !== null ? $deletedAt->timezone($timezone)->format('d-m-Y H:i') : $deletedAt->format('d-m-Y H:i'))
+                : null,
+            'deleted_by_name' => $entry['deleted_by_name'] ?? null,
+            'deletion_reason' => $entry['remark'] ?? null,
         ];
     }
 }

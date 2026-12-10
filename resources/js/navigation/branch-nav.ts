@@ -1,4 +1,5 @@
 import {
+    Archive,
     BatteryCharging,
     BookOpen,
     CalendarClock,
@@ -106,6 +107,14 @@ export function buildBranchNavigation(
                 ClipboardList,
                 { matchQuery: { report: 'pending_memo' } },
             ),
+        (nav.archived_trips ?? nav.ownfleet_trips) &&
+            item('Archived Trips', '/trips/archived', Archive, {
+                match: [
+                    '/trips/archived',
+                    '/lorry-receipts/archived',
+                    '/partload/bilties/archived',
+                ],
+            }),
     ]);
 
     const partloadOps = filterItems([
@@ -158,12 +167,27 @@ export function buildBranchNavigation(
                     '/partload/delivery-receipts/gr-lookup',
                 ],
             }),
+        (nav.archived_trips ?? nav.partload_bilties) &&
+            nav.partload_bilties &&
+            item(
+                'Archived Bilties',
+                '/trips/archived?workflow=partload',
+                Archive,
+                {
+                    match: ['/partload/bilties/archived'],
+                    matchQuery: { workflow: 'partload' },
+                },
+            ),
     ]);
 
     const billing = filterItems([
         nav.customer_invoices &&
             item('Customer Invoice', '/invoices', FileText, {
-                match: ['/invoices', '/trip-invoices', '/broker/invoices'],
+                match: ['/invoices', '/invoices/ftl', '/broker/invoices'],
+            }),
+        nav.customer_invoices &&
+            item('Archived Invoices', '/invoices/archived', Archive, {
+                match: ['/invoices/archived', '/broker/invoices/archived'],
             }),
         nav.customer_payments &&
             item('Customer Receipts', '/payments', Wallet, {
@@ -179,10 +203,6 @@ export function buildBranchNavigation(
         nav.broker_daily_payments &&
             item('Daily Payments', '/broker/daily-payments', CreditCard, {
                 match: ['/broker/daily-payments'],
-            }),
-        nav.partload_invoices &&
-            item('Partload Invoice', '/partload/invoices', FileText, {
-                match: ['/partload/invoices', '/partload/invoices/create'],
             }),
     ]);
 
@@ -395,6 +415,10 @@ export function buildBranchNavigation(
             item('Driver Master', '/drivers', UserCog, { match: ['/drivers'] }),
         nav.masters_vehicles &&
             item('Truck Master', '/vehicles', Truck, { match: ['/vehicles'] }),
+        nav.masters_vehicles &&
+            item('Archived Trucks', '/vehicles/archived', Archive, {
+                match: ['/vehicles/archived'],
+            }),
         nav.masters_truck_types &&
             item('Truck Type', '/truck-types', Truck, {
                 match: ['/truck-types'],

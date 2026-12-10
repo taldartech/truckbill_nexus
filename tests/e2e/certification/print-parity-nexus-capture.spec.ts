@@ -68,12 +68,12 @@ function resolveDemoIds(): DemoIds {
             '"broker_payment_invoice_id"=>$bp?->broker_invoice_id,',
             '"of_lr"=>App\\Models\\LorryReceipt::query()->where("company_id",$c?->id)->whereNull("deleted_at")->where("workflow_context","own_fleet")->latest()->value("id"),',
             '"of_trip"=>App\\Models\\Trip::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
-            '"of_invoice"=>App\\Models\\TripInvoice::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
+            '"of_invoice"=>App\\Models\\BrokerInvoice::query()->where("company_id",$c?->id)->whereNull("deleted_at")->whereHas("lines.lorryReceipt",fn($q)=>$q->where("workflow_context","own_fleet"))->latest()->value("id"),',
             '"pl_lr"=>App\\Models\\LorryReceipt::query()->where("company_id",$c?->id)->whereNull("deleted_at")->where("workflow_context","partload")->latest()->value("id"),',
             '"challan"=>App\\Models\\PartloadChallan::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
             '"main_challan"=>App\\Models\\PartloadMainChallan::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
             '"delivery"=>App\\Models\\PartloadDeliveryReceipt::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
-            '"pl_invoice"=>App\\Models\\PartloadInvoice::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
+            '"pl_invoice"=>App\\Models\\BrokerInvoice::query()->where("company_id",$c?->id)->whereNull("deleted_at")->whereHas("lines.lorryReceipt",fn($q)=>$q->where("workflow_context","partload"))->latest()->value("id"),',
             '"acct_voucher"=>App\\Models\\AccountingVoucher::query()->where("company_id",$c?->id)->whereNull("deleted_at")->latest()->value("id"),',
             '"sub_invoice"=>App\\Models\\SubscriptionInvoice::query()->where("company_id",$c?->id)->whereIn("status",["approved","issued"])->latest()->value("id"),',
             ']);',
@@ -262,7 +262,7 @@ const CAPTURES: CaptureSpec[] = [
         templateKey: 'partload',
         assertFinalizedInvoice: true,
         url: ({ pl_invoice }) =>
-            pl_invoice ? `/partload/invoices/${pl_invoice}/print` : null,
+            pl_invoice ? `/broker/invoices/${pl_invoice}/print` : null,
     },
     {
         id: '15-partload-loading-report',
@@ -323,7 +323,7 @@ const CAPTURES: CaptureSpec[] = [
         templateKey: 'standard',
         assertFinalizedInvoice: true,
         url: ({ of_invoice }) =>
-            of_invoice ? `/trip-invoices/${of_invoice}/print` : null,
+            of_invoice ? `/broker/invoices/${of_invoice}/print` : null,
     },
     {
         id: '18-ownfleet-driver-settlement',

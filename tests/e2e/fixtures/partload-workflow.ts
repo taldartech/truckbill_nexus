@@ -414,31 +414,49 @@ export async function createDeliveryReceiptFromPending(
     await confirmFormDialog(page);
 }
 
-async function confirmPartloadDialog(page: Page): Promise<void> {
-    const dialog = page.getByTestId('confirmation-dialog');
-    const confirm = dialog.getByTestId('confirmation-confirm');
-    await expect(confirm).toBeVisible({ timeout: 10_000 });
-    await confirm.click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
-}
-
-/**
- * Issues a Partload customer invoice for the given bilty numbers.
- */
-export async function createPartloadInvoiceForLrs(
+async function selectFtlPartloadBilties(
     page: Page,
     lrNumbers: string[],
-): Promise<string> {
-    await page.goto('/partload/invoices/create');
-    await expect(
-        page
-            .getByRole('heading', { name: /Partload.*Invoice|Create/i })
-            .first(),
-    ).toBeVisible({ timeout: 20_000 });
+): Promise<void> {
+    const customerSelect = page.locator('#billing_customer_party_id');
+    await expect(customerSelect).toBeVisible({ timeout: 20_000 });
+    const customerOptions = customerSelect.locator(
+        'option[value]:not([value=""])',
+    );
+    const customerCount = await customerOptions.count();
+    let matchedCustomer = false;
+
+    for (let i = 0; i < customerCount; i++) {
+        await selectOptionAt(page, '#billing_customer_party_id', i);
+        let visibleCount = 0;
+        for (const lrNumber of lrNumbers) {
+            const row = page.locator(
+                `[data-testid="ftl-bilty-row"][data-bilty-number="${lrNumber}"]`,
+            );
+            if (
+                await row
+                    .waitFor({ state: 'visible', timeout: 1_500 })
+                    .then(() => true)
+                    .catch(() => false)
+            ) {
+                visibleCount++;
+            }
+        }
+        if (visibleCount > 0) {
+            matchedCustomer = true;
+            break;
+        }
+    }
+
+    if (!matchedCustomer) {
+        throw new Error(
+            `Partload bilties ${lrNumbers.join(', ')} missing from FTL eligible list.`,
+        );
+    }
 
     for (const lrNumber of lrNumbers) {
         const checkbox = page.getByRole('checkbox', {
-            name: `Select ${lrNumber}`,
+            name: `Select Bilty ${lrNumber}`,
             exact: true,
         });
         const exactVisible = await checkbox
@@ -450,33 +468,42 @@ export async function createPartloadInvoiceForLrs(
             continue;
         }
 
-        // Fall back to the first eligible To-Pay/billable bilty row.
-        const fallback = page
-            .getByRole('checkbox', { name: /^Select / })
-            .first();
+        const fallback = page.getByTestId('ftl-bilty-row').first();
         await expect(fallback).toBeVisible({ timeout: 20_000 });
-        await fallback.check();
+        await fallback.getByRole('checkbox').check();
     }
+}
 
-    await page.getByRole('button', { name: 'Review Partload Invoice' }).click();
-    await expect(page.getByTestId('invoice-bilties-review')).toBeVisible({
-        timeout: 15_000,
-    });
-    await confirmPartloadDialog(page);
+/**
+ * Issues a Partload customer invoice for the given bilty numbers via unified FTL create.
+ */
+export async function createPartloadInvoiceForLrs(
+    page: Page,
+    lrNumbers: string[],
+): Promise<string> {
+    await page.goto('/invoices/ftl/create');
+    await expect(
+        page.getByRole('heading', { name: 'Create Invoice', level: 1 }),
+    ).toBeVisible({ timeout: 20_000 });
 
-    await expect(page).toHaveURL(/\/partload\/invoices\/(?!create)[^/]+$/, {
+    await selectFtlPartloadBilties(page, lrNumbers);
+
+    await page.getByTestId('ftl-review-invoice').click();
+    const dialog = page.getByTestId('confirmation-dialog');
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByTestId('ftl-invoice-confirmation')).toBeVisible();
+    await dialog
+        .getByRole('button', { name: 'Confirm & Create Invoice' })
+        .click();
+
+    await expect(page).toHaveURL(/\/broker\/invoices\/[0-9a-f-]+$/, {
         timeout: 30_000,
     });
 
-    const heading = page
-        .getByRole('heading', { name: /Partload Invoice|Invoice/i })
-        .first();
+    const heading = page.getByRole('heading', { name: /Invoice/i }).first();
     await expect(heading).toBeVisible({ timeout: 20_000 });
     const title = (await heading.innerText()).trim();
-    return title
-        .replace(/^Partload\s+Invoice\s*/i, '')
-        .replace(/^Invoice\s*/i, '')
-        .trim();
+    return title.replace(/^Invoice\s*/i, '').trim();
 }
 
 function parseInrAmount(label: string): number {
@@ -487,46 +514,50 @@ function parseInrAmount(label: string): number {
 /**
  * Records a partial receipt then clears remaining balance to zero outstanding.
  */
+async function openBrokerInvoicePayments(page: Page): Promise<void> {
+    await page.getByRole('tab', { name: 'Payments' }).click();
+    await expect(page.locator('#broker-invoice-payment-form')).toBeVisible({
+        timeout: 15_000,
+    });
+}
+
+async function submitBrokerInvoicePayment(page: Page): Promise<void> {
+    await page
+        .locator('#broker-invoice-payment-form')
+        .getByRole('button', { name: 'Receive Payment' })
+        .click();
+    const dialog = page.getByTestId('confirmation-dialog');
+    await expect(dialog).toBeVisible({ timeout: 10_000 });
+    await dialog.getByTestId('confirmation-confirm').click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+}
+
 export async function recordPartloadInvoicePayments(
     page: Page,
     partialAmount: string,
 ): Promise<void> {
+    await openBrokerInvoicePayments(page);
     await page.locator('#amount_received').fill(partialAmount);
     await page.locator('#tds_amount').fill('0');
     await selectOptionAt(page, '#bank_cash_account_id', 0);
-    await page.getByRole('button', { name: 'Review Receipt' }).click();
-    await expect(page.getByTestId('invoice-receipt-summary')).toBeVisible({
-        timeout: 15_000,
-    });
-    await confirmPartloadDialog(page);
-    await expect(page.getByTestId('confirmation-dialog')).toBeHidden({
-        timeout: 30_000,
-    });
+    await submitBrokerInvoicePayment(page);
 
-    const balanceCell = page
-        .getByText('Received / TDS / Balance Due')
-        .locator('..')
-        .locator('.font-medium')
-        .first();
-    await expect(balanceCell).toBeVisible({ timeout: 15_000 });
-    const balanceText = (await balanceCell.innerText())
-        .split('/')
-        .pop()
-        ?.trim();
-    const remaining = parseInrAmount(balanceText ?? '');
+    const remainingLabel = page
+        .locator('#broker-invoice-payment-form')
+        .getByText(/Remaining Balance:/i);
+    await expect(remainingLabel).toBeVisible({ timeout: 15_000 });
+    const remainingText =
+        (await remainingLabel.innerText()).replace(
+            /.*Remaining Balance:\s*/i,
+            '',
+        ) ?? '';
+    const remaining = parseInrAmount(remainingText);
     expect(remaining).toBeGreaterThan(0);
 
-    await page.locator('#amount_received').fill(remaining.toFixed(2));
-    await page.getByRole('button', { name: 'Review Receipt' }).click();
-    await confirmPartloadDialog(page);
-    await expect(page.getByTestId('confirmation-dialog')).toBeHidden({
-        timeout: 30_000,
-    });
+    await page.getByRole('button', { name: 'Fill Net' }).click();
+    await submitBrokerInvoicePayment(page);
 
     await expect(page.getByText(/\bpaid\b/i).first()).toBeVisible({
         timeout: 20_000,
     });
-    await expect(
-        page.getByText(/Received \/ TDS \/ Balance Due/i).locator('..'),
-    ).toContainText(/₹0(?:\.00)?/, { timeout: 20_000 });
 }

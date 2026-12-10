@@ -2,12 +2,13 @@
 
 namespace App\Domains\Partload\Reports;
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
-use App\Models\PartloadInvoice;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Export\SpreadsheetFormulaSanitizer;
 use App\Support\Money\DecimalMoney;
@@ -333,10 +334,11 @@ final class PartloadOperationalReportService
         $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
         $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
 
-        $query = PartloadInvoice::query()
+        $query = BrokerInvoice::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->whereNull('deleted_at')
+            ->whereHas('lines.lorryReceipt', fn ($lr) => $lr->where('workflow_context', LrWorkflowContext::Partload->value))
             ->with(['billingCustomer', 'lines'])
             ->whereDate('invoice_date', '>=', $fromDate)
             ->whereDate('invoice_date', '<=', $toDate)
@@ -357,18 +359,18 @@ final class PartloadOperationalReportService
             });
         }
 
-        /** @var Collection<int, PartloadInvoice> $invoices */
+        /** @var Collection<int, BrokerInvoice> $invoices */
         $invoices = $query->limit(500)->get();
 
         $totalBilled = '0.00';
         $totalReceived = '0.00';
         $totalBalance = '0.00';
 
-        $rows = $invoices->map(function (PartloadInvoice $inv) use ($maySeeFreight, &$totalBilled, &$totalReceived, &$totalBalance): array {
+        $rows = $invoices->map(function (BrokerInvoice $inv) use ($maySeeFreight, &$totalBilled, &$totalReceived, &$totalBalance): array {
             $billed = $this->money($inv->invoice_total);
             $received = $this->money($inv->amount_received);
             $balance = $this->money($inv->balance_due);
-            if ($inv->status !== 'cancelled') {
+            if ($inv->status !== BrokerInvoiceStatus::Cancelled) {
                 $totalBilled = bcadd($totalBilled, $billed, 2);
                 $totalReceived = bcadd($totalReceived, $received, 2);
                 $totalBalance = bcadd($totalBalance, $balance, 2);
@@ -377,15 +379,15 @@ final class PartloadOperationalReportService
             return [
                 'id' => $inv->id,
                 'invoice_number' => $inv->invoice_number,
-                'invoice_date' => $inv->invoice_date->toDateString(),
+                'invoice_date' => $inv->invoice_date?->toDateString() ?? '',
                 'customer' => $inv->billingCustomer->name ?? '-',
                 'line_count' => (string) $inv->lines->count(),
-                'status' => ucfirst($inv->status),
-                'payment_status' => ucfirst(str_replace('_', ' ', $inv->payment_status)),
+                'status' => ucfirst($inv->status->value),
+                'payment_status' => ucfirst(str_replace('_', ' ', $inv->payment_status->value)),
                 'invoice_total' => $this->presentMoney($billed, $maySeeFreight),
                 'amount_received' => $this->presentMoney($received, $maySeeFreight),
                 'balance_due' => $this->presentMoney($balance, $maySeeFreight),
-                'show_url' => route('branch.partload.invoices.show', [$inv], absolute: false),
+                'show_url' => route('branch.broker.invoices.show', [$inv], absolute: false),
             ];
         })->values()->all();
 

@@ -1,15 +1,18 @@
 <?php
 
 use App\Domains\Auth\WebSessionService;
-use App\Domains\OwnFleet\Invoice\Exceptions\TripInvoiceConflictException;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
+use App\Models\BrokerInvoice;
 use App\Models\CustomerWebSession;
-use App\Models\TripInvoice;
 use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
@@ -20,36 +23,46 @@ beforeEach(function () {
     Cache::flush();
     (new RbacSeeder)->run();
     (new SubscriptionCatalogueSeeder)->run();
+    $this->withoutMiddleware(PreventRequestForgery::class);
 });
 
 afterEach(function () {
     TenantContextHolder::clear();
 });
 
-function tripInvoiceForChargesEdit(array $ctx): TripInvoice
+/**
+ * @param  array<string, mixed>  $ctx
+ */
+function tripInvoiceForChargesEdit(array $ctx): BrokerInvoice
 {
     tripEnsureCompanyGstSnapshot($ctx['company']);
     $customer = tripCreateBillingCustomer($ctx);
-    $trip = tripCreatePendingTrip($ctx);
-    $lr = $trip->lorryReceipt()->firstOrFail();
-    tripAssignBillingCustomer($lr, $customer, $ctx);
-    tripCompleteTrip($ctx, $trip->fresh());
+    $trip = tripCreatePendingTrip(array_merge($ctx, ['billingCustomer' => $customer]));
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $lr = $status->changeStatus($trip->lorryReceipt()->firstOrFail(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $lr = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
 
-    return app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->fresh()->id,
-        [
-            'number_mode' => 'manual',
-            'manual_number' => 'CHG-'.uniqid(),
-            'charges' => [[
-                'charge_type' => 'detention',
-                'description' => 'Initial detention',
-                'amount' => '200',
-            ]],
-        ],
-    );
+    $ftl = app(FtlInvoiceService::class);
+    $manual = 'CHG-'.uniqid();
+
+    return $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lr->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => $manual,
+        'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+        'charges' => [[
+            'charge_type' => 'detention',
+            'description' => 'Initial detention',
+            'amount' => '200',
+        ]],
+    ]);
 }
 
 test('pending invoice without payments allows charge edit with remark and audit', function () {
@@ -57,8 +70,11 @@ test('pending invoice without payments allows charge edit with remark and audit'
     tripActivate($ctx['company'], $ctx['branch']);
     $invoice = tripInvoiceForChargesEdit($ctx);
     $beforeAudit = AuditEntry::query()->count();
+    $lrIds = $invoice->lines()->pluck('lorry_receipt_id')->all();
 
-    $updated = app(TripInvoiceService::class)->updateCharges($invoice, $ctx['member'], [
+    $updated = app(FtlInvoiceService::class)->update($ctx['member'], $invoice, [
+        'lorry_receipt_ids' => $lrIds,
+        'invoice_date' => $invoice->invoice_date?->toDateString() ?? tripCompanyToday($ctx),
         'edit_remark' => 'Customer agreed revised detention',
         'charges' => [[
             'charge_type' => 'demurrage',
@@ -79,29 +95,40 @@ test('charge revision preview matches the saved totals and does not persist', fu
     $invoice = tripInvoiceForChargesEdit($ctx);
     $beforeCharges = (string) $invoice->additional_charges_total;
     $beforeTotal = (string) $invoice->invoice_total;
-    $payload = [
-        'charges' => [[
-            'charge_type' => 'demurrage',
-            'description' => 'Revised demurrage',
-            'amount' => '750',
-        ]],
-    ];
+    $lrIds = $invoice->lines()->pluck('lorry_receipt_id')->all();
+    $customer = $invoice->billingCustomer;
+    $service = app(FtlInvoiceService::class);
+    $payloadCharges = [[
+        'charge_type' => 'demurrage',
+        'description' => 'Revised demurrage',
+        'amount' => '750',
+    ]];
 
-    $preview = app(TripInvoiceService::class)->previewChargeRevision($invoice, $ctx['member'], $payload);
+    $preview = $service->preview(
+        $ctx['member'],
+        $ctx['company'],
+        $ctx['branch'],
+        $customer,
+        $lrIds,
+        $invoice,
+        $payloadCharges,
+    );
 
-    expect($preview['revised']['additional_charges_total'])->toBe('750.00')
+    expect($preview['totals']['invoice_charges_total'])->toBe('750.00')
         ->and($invoice->fresh()->additional_charges_total)->toBe($beforeCharges)
         ->and((string) $invoice->fresh()->invoice_total)->toBe($beforeTotal)
-        ->and(bccomp($preview['revised']['gst_amount'], $preview['previous']['gst_amount'], 2))->toBe(1);
+        ->and(bccomp((string) $preview['totals']['gst_amount'], (string) $invoice->gst_amount, 2))->toBe(1);
 
-    $updated = app(TripInvoiceService::class)->updateCharges($invoice, $ctx['member'], [
+    $updated = $service->update($ctx['member'], $invoice, [
+        'lorry_receipt_ids' => $lrIds,
+        'invoice_date' => $invoice->invoice_date?->toDateString() ?? tripCompanyToday($ctx),
         'edit_remark' => 'Match the preview',
-        ...$payload,
+        'charges' => $payloadCharges,
     ]);
 
-    expect($updated->additional_charges_total)->toBe($preview['revised']['additional_charges_total'])
-        ->and((string) $updated->gst_amount)->toBe($preview['revised']['gst_amount'])
-        ->and((string) $updated->invoice_total)->toBe($preview['revised']['invoice_total']);
+    expect($updated->additional_charges_total)->toBe($preview['totals']['invoice_charges_total'])
+        ->and((string) $updated->gst_amount)->toBe($preview['totals']['gst_amount'])
+        ->and((string) $updated->invoice_total)->toBe($preview['totals']['invoice_total']);
 });
 
 test('charge revision preview endpoint returns the revised figures without saving', function () {
@@ -115,14 +142,17 @@ test('charge revision preview endpoint returns the revised figures without savin
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
     seedBranchSession($ctx['company'], $ctx['branch']);
 
-    $this->postJson(route('branch.trip-invoices.charges.preview', $invoice), [
+    $this->postJson(route('branch.ftl-invoices.preview'), [
+        'invoice_id' => $invoice->id,
+        'billing_customer_party_id' => $invoice->billing_customer_party_id,
+        'lorry_receipt_ids' => $invoice->lines()->pluck('lorry_receipt_id')->all(),
         'charges' => [[
             'charge_type' => 'halting',
             'description' => 'Halting at unload',
             'amount' => '100',
         ]],
     ])->assertOk()
-        ->assertJsonPath('revised.additional_charges_total', '100.00')
+        ->assertJsonPath('totals.invoice_charges_total', '100.00')
         ->assertJsonPath('charges.0.label', 'Halting')
         ->assertJsonPath('charges.0.description', 'Halting at unload');
 
@@ -133,8 +163,11 @@ test('charge edit requires remark', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $invoice = tripInvoiceForChargesEdit($ctx);
+    $lrIds = $invoice->lines()->pluck('lorry_receipt_id')->all();
 
-    expect(fn () => app(TripInvoiceService::class)->updateCharges($invoice, $ctx['member'], [
+    expect(fn () => app(FtlInvoiceService::class)->update($ctx['member'], $invoice, [
+        'lorry_receipt_ids' => $lrIds,
+        'invoice_date' => tripCompanyToday($ctx),
         'edit_remark' => '   ',
         'charges' => [],
     ]))->toThrow(ValidationException::class);
@@ -145,7 +178,7 @@ test('first payment locks additional charge edits', function () {
     tripActivate($ctx['company'], $ctx['branch']);
     $invoice = tripInvoiceForChargesEdit($ctx);
 
-    app(TripInvoicePaymentService::class)->record($invoice, $ctx['member'], [
+    app(BrokerInvoiceService::class)->recordPayment($invoice, $ctx['member'], [
         'amount_received' => '100',
     ]);
 
@@ -153,8 +186,12 @@ test('first payment locks additional charge edits', function () {
 
     expect($locked->charges_locked_at)->not->toBeNull();
 
-    expect(fn () => app(TripInvoiceService::class)->updateCharges($locked, $ctx['member'], [
+    $lrIds = $locked->lines()->pluck('lorry_receipt_id')->all();
+
+    expect(fn () => app(FtlInvoiceService::class)->update($ctx['member'], $locked, [
+        'lorry_receipt_ids' => $lrIds,
+        'invoice_date' => tripCompanyToday($ctx),
         'edit_remark' => 'Too late',
         'charges' => [],
-    ]))->toThrow(TripInvoiceConflictException::class);
+    ]))->toThrow(FtlInvoiceConflictException::class);
 });

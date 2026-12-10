@@ -2,9 +2,11 @@
 
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
-use App\Domains\OwnFleet\Invoice\Exceptions\TripInvoiceConflictException;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Models\BrokerInvoice;
 use App\Models\Trip;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -25,14 +27,15 @@ afterEach(function () {
 });
 
 /**
- * Contract: OwnFleet invoice eligibility follows completed Trip + OwnFleet LR + billing customer.
+ * Contract: unified FTL OwnFleet eligibility requires Delivered Bilty + completed Trip + billing customer.
  * Trip completion must not auto-mark the LR Delivered (delivery remains a separate LR lifecycle transition).
  */
-test('completing trip does not deliver lr and invoice uses completed trip not lr delivered status', function () {
+test('completing trip does not deliver lr and invoicing requires delivered bilty plus completed trip', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
     $customer = tripCreateBillingCustomer($ctx);
+    $ctx['customer'] = $customer;
     $trip = tripCreatePendingTrip($ctx);
     $lr = $trip->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr, $customer, $ctx);
@@ -48,19 +51,41 @@ test('completing trip does not deliver lr and invoice uses completed trip not lr
         ->and($lrAfterTrip->delivered_at)->toBeNull()
         ->and($lrAfterTrip->workflow_context)->toBe(LrWorkflowContext::OwnFleet);
 
-    $invoice = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lrAfterTrip->id,
-        ['number_mode' => 'manual', 'manual_number' => 'LR-DEL-CONTRACT-1'],
-    );
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
 
-    expect($invoice->lines)->toHaveCount(1)
-        ->and($invoice->lines->first()->trip_id)->toBe($completed->id);
+    expect(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lrAfterTrip->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'LR-DEL-CONTRACT-1',
+        'suggested_invoice_number' => $suggested,
+    ]))->toThrow(FtlInvoiceConflictException::class);
+
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lrAfterTrip, $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $delivered = $status->changeStatus($lrAfterTrip->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
+
+    $invoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$delivered->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'LR-DEL-CONTRACT-1',
+        'suggested_invoice_number' => $suggested,
+    ]);
+
+    expect($invoice)->toBeInstanceOf(BrokerInvoice::class)
+        ->and($invoice->lines)->toHaveCount(1)
+        ->and($invoice->lines->first()->lorry_receipt_id)->toBe($delivered->id);
 });
 
-test('delivered lr without completed trip remains ineligible for ownfleet trip invoice', function () {
+test('delivered lr without completed trip remains ineligible for ownfleet ftl invoice', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
@@ -76,26 +101,41 @@ test('delivered lr without completed trip remains ineligible for ownfleet trip i
 
     expect(Trip::query()->whereKey($trip->id)->firstOrFail()->status)->toBe(TripStatus::Pending);
 
-    expect(fn () => app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->fresh()->id,
-        ['number_mode' => 'manual', 'manual_number' => 'LR-DEL-CONTRACT-2'],
-    ))->toThrow(TripInvoiceConflictException::class);
+    $ftl = app(FtlInvoiceService::class);
+    $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
+
+    expect(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'LR-DEL-CONTRACT-2',
+        'suggested_invoice_number' => $suggested,
+    ]))->toThrow(FtlInvoiceConflictException::class);
 });
 
-test('invoice eligible list includes completed trip lr while lr status is still pending', function () {
+test('invoice eligible list includes delivered completed-trip lr', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
     $customer = tripCreateBillingCustomer($ctx);
     $trip = tripCreatePendingTrip($ctx);
     $lr = $trip->lorryReceipt()->firstOrFail();
     tripAssignBillingCustomer($lr, $customer, $ctx);
     tripCompleteTrip($ctx, $trip->fresh());
 
-    $eligible = app(TripInvoiceService::class)->listInvoiceEligibleLorryReceipts($ctx['company'], $ctx['branch']);
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $delivered = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
 
-    expect($eligible->pluck('id'))->toContain($lr->fresh()->id)
-        ->and($lr->fresh()->status)->toBe(LrStatus::Pending);
+    $eligible = app(FtlInvoiceService::class)
+        ->eligibleReceipts($ctx['member'], $ctx['company'], $ctx['branch'], $customer);
+
+    expect($eligible->pluck('id'))->toContain($delivered->id)
+        ->and($delivered->status)->toBe(LrStatus::Delivered);
 });

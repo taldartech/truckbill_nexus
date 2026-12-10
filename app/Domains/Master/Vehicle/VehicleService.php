@@ -27,6 +27,7 @@ use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Vehicle\IndianVehicleRegistration;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -276,6 +277,77 @@ final class VehicleService
             ->with(['truckType', 'tyreLayout', 'ownerParty', 'primaryDriver'])
             ->orderBy('registration_number');
 
+        $this->applySearchFilters($builder, $query, $vehicleType, $isActive, $ownership, $primaryDriver);
+
+        return $builder->paginate($perPage);
+    }
+
+    /**
+     * Search soft-deleted (archived) Vehicles visible in the active branch for read-only review.
+     *
+     * @return LengthAwarePaginator<int, Vehicle>
+     */
+    public function searchArchived(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        ?string $query = null,
+        ?string $vehicleType = null,
+        ?string $ownership = null,
+        int $perPage = 15,
+    ): LengthAwarePaginator {
+        $this->access->assertCanView($actor, $company, $branch);
+
+        $builder = Vehicle::onlyTrashed()
+            ->visibleInBranch($company->id, $branch->id)
+            ->with([
+                'truckType' => fn ($q) => $q->withTrashed(),
+                'tyreLayout' => fn ($q) => $q->withTrashed(),
+                'ownerParty' => fn ($q) => $q->withTrashed(),
+                'primaryDriver' => fn ($q) => $q->withTrashed(),
+            ])
+            ->orderByDesc('deleted_at')
+            ->orderBy('registration_number');
+
+        $this->applySearchFilters($builder, $query, $vehicleType, null, $ownership, null);
+
+        return $builder->paginate($perPage);
+    }
+
+    public function findArchivedForBranch(User $actor, Company $company, Branch $branch, string $vehicleId): Vehicle
+    {
+        $this->access->assertCanView($actor, $company, $branch);
+        $this->assertBranchBelongs($company, $branch);
+
+        $vehicle = Vehicle::onlyTrashed()
+            ->visibleInBranch($company->id, $branch->id)
+            ->whereKey($vehicleId)
+            ->with([
+                'truckType' => fn ($q) => $q->withTrashed(),
+                'tyreLayout' => fn ($q) => $q->withTrashed(),
+                'ownerParty' => fn ($q) => $q->withTrashed(),
+                'primaryDriver' => fn ($q) => $q->withTrashed(),
+            ])
+            ->first();
+
+        if ($vehicle === null) {
+            throw new MasterDomainException('Archived vehicle not found.');
+        }
+
+        return $vehicle;
+    }
+
+    /**
+     * @param  Builder<Vehicle>  $builder
+     */
+    private function applySearchFilters(
+        Builder $builder,
+        ?string $query,
+        ?string $vehicleType,
+        ?bool $isActive,
+        ?string $ownership,
+        ?string $primaryDriver,
+    ): void {
         if ($query !== null && trim($query) !== '') {
             CaseInsensitiveLike::whereAnyContains($builder, [
                 'registration_number',
@@ -306,8 +378,6 @@ final class VehicleService
         } elseif ($primaryDriver === 'unassigned') {
             $builder->whereNull('primary_driver_party_id');
         }
-
-        return $builder->paginate($perPage);
     }
 
     /**

@@ -10,13 +10,15 @@ use App\Domains\Broker\Adjustment\BrokerAdjustmentService;
 use App\Domains\Broker\Enums\VoucherPaymentMode;
 use App\Domains\Broker\Enums\VoucherPaymentType;
 use App\Domains\Broker\Enums\VoucherStatus;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\LorryHire\LorryHireRevisionService;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
-use App\Domains\OwnFleet\Invoice\TripInvoicePaymentService;
-use App\Domains\OwnFleet\Invoice\TripInvoiceService;
+use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -25,7 +27,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Invoice\PartloadInvoiceService;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -177,18 +178,29 @@ test('STAGE7-ACCT-001 planning budgets never post as GL expenses and actual OwnF
         'ending_odometer' => '10450',
     ]);
 
-    $inv = app(TripInvoiceService::class)->createIndividual(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        $lr->id,
-        [
-            'invoice_date' => tripCompanyToday($ctx),
-        ],
-    );
-    app(TripInvoicePaymentService::class)->record($inv, $ctx['member'], [
+    $lr->forceFill([
+        'status' => LrStatus::Delivered,
+        'delivered_at' => now(),
+    ])->save();
+    $trip->forceFill(['status' => TripStatus::Completed])->save();
+    $ftl = app(FtlInvoiceService::class);
+    $invoiceNumber = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $inv = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$lr->fresh()->id],
+        'invoice_number' => $invoiceNumber,
+        'suggested_invoice_number' => $invoiceNumber,
+        'invoice_date' => tripCompanyToday($ctx),
+        'credit_days' => 30,
+    ]);
+    $cashAccount = BankCashAccount::factory()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+    ]);
+    app(BrokerInvoiceService::class)->recordPayment($inv, $ctx['member'], [
         'amount_received' => (string) $inv->invoice_total,
-        'payment_mode_id' => $cashMode->id,
+        'payment_mode' => 'cash',
+        'bank_cash_account_id' => $cashAccount->id,
         'payment_date' => tripCompanyToday($ctx),
     ]);
 
@@ -284,15 +296,26 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
         'handling_charge' => 0,
         'gst_amount' => 0,
     ]);
-    app(PartloadInvoiceService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_ids' => [$tbb->id],
-        'partload_delivery_receipt_ids' => [$dr->id],
+    $tbb->forceFill([
+        'status' => LrStatus::Delivered,
+        'delivered_at' => now(),
         'billing_customer_party_id' => $ctx['customer']->id,
+    ])->save();
+
+    $ftl = app(FtlInvoiceService::class);
+    $plNumber = $ftl->suggestedInvoiceNumber($ctx['company']);
+    $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$tbb->fresh()->id],
+        'invoice_number' => $plNumber,
+        'suggested_invoice_number' => $plNumber,
         'invoice_date' => tripCompanyToday($ctx),
+        'credit_days' => 30,
     ]);
 
     expect(AccountingVoucher::query()->where('company_id', $ctx['company']->id)->count())->toBe(0)
-        ->and(LorryReceipt::query()->where('company_id', $ctx['company']->id)->count())->toBe(2);
+        ->and(LorryReceipt::query()->where('company_id', $ctx['company']->id)->count())->toBe(2)
+        ->and($dr->fresh())->not->toBeNull();
 });
 
 test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments, partload challans, and due delivery receipts reconcile at zero variance', function (): void {

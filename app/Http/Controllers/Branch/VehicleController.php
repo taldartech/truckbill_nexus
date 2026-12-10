@@ -32,9 +32,12 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDriverAssignment;
 use App\Rules\IndianVehicleRegistrationRule;
+use App\Support\Audit\ArchivedAuditLookup;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -104,9 +107,175 @@ class VehicleController extends Controller
             'dataVisibility' => $this->dataVisibilityPresentation($company),
             'links' => array_merge($this->branchMasterNavLinks(), [
                 'index' => route('branch.vehicles.index', absolute: false),
+                'archived' => route('branch.vehicles.archived', absolute: false),
                 'create' => route('branch.vehicles.create', absolute: false),
                 'store' => route('branch.vehicles.store', absolute: false),
             ]),
+        ]);
+    }
+
+    public function archivedIndex(Request $request, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+
+        try {
+            $ownership = $request->string('ownership')->toString();
+            $vehicleType = $request->string('vehicle_type')->toString();
+            $page = $this->vehicles->searchArchived(
+                actor: $actor,
+                company: $company,
+                branch: $branch,
+                query: $request->string('q')->toString() ?: null,
+                vehicleType: $vehicleType !== '' ? $vehicleType : null,
+                ownership: $ownership !== '' ? $ownership : null,
+                perPage: min(100, max(1, (int) $request->input('per_page', 15))),
+            );
+        } catch (MasterDomainException $e) {
+            abort(403, $e->getMessage());
+        }
+
+        $items = collect($page->items());
+        $vehicleIds = array_values($items->pluck('id')->map(fn (mixed $id): string => (string) $id)->all());
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            Vehicle::class => $vehicleIds,
+        ]);
+        $timezone = CompanyBusinessClock::timezone($company);
+
+        $rows = $items->map(function (Vehicle $vehicle) use ($auditMeta, $timezone): array {
+            $audit = $auditMeta[Vehicle::class.':'.$vehicle->id] ?? null;
+
+            return array_merge($this->vehiclePayload($vehicle), [
+                'odometer_km' => $vehicle->current_odometer_km !== null ? (string) $vehicle->current_odometer_km : null,
+                'deleted_at' => $vehicle->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                'deletion_reason' => $audit['remark'] ?? null,
+                'show_url' => route('branch.vehicles.archived.show', [$vehicle->id], absolute: false),
+            ]);
+        })->values()->all();
+
+        $allowedOwnerships = array_map(
+            fn (VehicleOwnership $o): array => [
+                'value' => $o->value,
+                'label' => $o === VehicleOwnership::Own ? 'Own Vehicle' : 'Market Vehicle',
+            ],
+            $this->capabilities->allowedVehicleOwnerships($company, forMutation: false),
+        );
+
+        return Inertia::render('branch/masters/vehicles/archived', [
+            'company' => $this->companyPayload($company),
+            'branch' => $this->branchPayload($branch),
+            'permissions' => $permissions,
+            'ownershipOptions' => $allowedOwnerships,
+            'filters' => [
+                'q' => $request->string('q')->toString(),
+                'ownership' => $request->string('ownership')->toString(),
+                'vehicle_type' => $request->string('vehicle_type')->toString(),
+            ],
+            'vehicles' => [
+                'data' => $rows,
+                'meta' => [
+                    'current_page' => $page->currentPage(),
+                    'last_page' => $page->lastPage(),
+                    'total' => $page->total(),
+                    'per_page' => $page->perPage(),
+                ],
+            ],
+            'links' => array_merge($this->branchMasterNavLinks(), [
+                'index' => route('branch.vehicles.archived', absolute: false),
+                'active_index' => route('branch.vehicles.index', absolute: false),
+            ]),
+        ]);
+    }
+
+    public function archivedShow(Request $request, string $vehicle, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+
+        if (! Str::isUuid($vehicle)) {
+            abort(404);
+        }
+
+        try {
+            $archivedVehicle = $this->vehicles->findArchivedForBranch($actor, $company, $branch, $vehicle);
+        } catch (MasterDomainException $e) {
+            $status = str_contains(strtolower($e->getMessage()), 'not authorized') ? 403 : 404;
+            abort($status, $e->getMessage());
+        }
+
+        $auditMeta = app(ArchivedAuditLookup::class)->forDeletedSubjects($company->id, [
+            Vehicle::class => [$archivedVehicle->id],
+        ]);
+        $audit = $auditMeta[Vehicle::class.':'.$archivedVehicle->id] ?? null;
+        $timezone = CompanyBusinessClock::timezone($company);
+
+        $permissions['can_edit'] = false;
+        $permissions['can_delete'] = false;
+        $permissions['can_create'] = false;
+
+        $assetWorkspace = app(VehicleAssetWorkspaceService::class)->buildForVehicle($actor, $company, $branch, $archivedVehicle);
+        $assetWorkspace['can_update_odometer'] = false;
+        if (is_array($assetWorkspace['documents'] ?? null)) {
+            $assetWorkspace['documents']['can_upload'] = false;
+        }
+        if (is_array($assetWorkspace['tyres'] ?? null)) {
+            $assetWorkspace['tyres']['can_manage'] = false;
+        }
+        if (is_array($assetWorkspace['batteries'] ?? null)) {
+            $assetWorkspace['batteries']['can_manage'] = false;
+        }
+        if (is_array($assetWorkspace['maintenance'] ?? null)) {
+            $assetWorkspace['maintenance']['can_manage'] = false;
+        }
+
+        $documentDrawer = $this->documentDrawerPayload(
+            $actor,
+            $company,
+            $branch,
+            'vehicle',
+            $archivedVehicle->id,
+            $this->documents,
+            $permissions,
+        );
+        if (is_array($documentDrawer)) {
+            $documentDrawer['canUpload'] = false;
+            $documentDrawer['canReplace'] = false;
+            $documentDrawer['canDelete'] = false;
+        }
+
+        return Inertia::render('branch/masters/vehicles/show', [
+            'company' => $this->companyPayload($company),
+            'branch' => $this->branchPayload($branch),
+            'permissions' => $permissions,
+            'vehicle' => $this->vehiclePayload($archivedVehicle),
+            'assetWorkspace' => $assetWorkspace,
+            'driverManagement' => null,
+            'documentDrawer' => $documentDrawer,
+            'links' => array_merge($this->branchMasterNavLinks(), [
+                'index' => route('branch.vehicles.archived', absolute: false),
+                'edit' => null,
+                'update' => null,
+                'destroy' => null,
+                'driverAssign' => null,
+                'driverRemove' => null,
+                'driverHistory' => null,
+                'vehicleDriversIndex' => null,
+                'partiesOptionsUrl' => null,
+                'partiesStoreUrl' => null,
+                'documents' => route('branch.documents.index', [
+                    'company' => $company,
+                    'branch' => $branch,
+                    'parentType' => 'vehicle',
+                    'parentId' => $archivedVehicle->id,
+                ], absolute: false),
+            ]),
+            'is_archived' => true,
+            'archived_info' => [
+                'deleted_at' => $archivedVehicle->deleted_at?->timezone($timezone)->format('d-m-Y H:i'),
+                'deleted_by_name' => $audit['deleted_by_name'] ?? null,
+                'remark' => $audit['remark'] ?? null,
+            ],
         ]);
     }
 

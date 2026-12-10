@@ -47,7 +47,7 @@ final class FtlInvoiceService
 {
     private const LINE_UNIQUE_INDEX = 'broker_inv_lines_company_lr_active_unique';
 
-    private const FTL_CONTEXTS = [LrWorkflowContext::Broker, LrWorkflowContext::OwnFleet];
+    private const FTL_CONTEXTS = [LrWorkflowContext::Broker, LrWorkflowContext::OwnFleet, LrWorkflowContext::Partload];
 
     public function __construct(
         private readonly FtlInvoiceAccess $access,

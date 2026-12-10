@@ -13,6 +13,7 @@ use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\CustomerInvoice\CustomerInvoiceDeletionEligibility;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceCalculator;
@@ -64,11 +65,17 @@ final class BrokerInvoiceService
         private readonly MasterDataVisibilityResolver $visibility = new MasterDataVisibilityResolver,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
         private readonly ?FtlInvoiceAccess $ftlAccess = null,
+        private readonly ?CustomerInvoiceDeletionEligibility $deletionEligibility = null,
     ) {}
 
     private function ftlAccess(): FtlInvoiceAccess
     {
         return $this->ftlAccess ?? app(FtlInvoiceAccess::class);
+    }
+
+    private function deletionEligibility(): CustomerInvoiceDeletionEligibility
+    {
+        return $this->deletionEligibility ?? app(CustomerInvoiceDeletionEligibility::class);
     }
 
     /**
@@ -914,10 +921,25 @@ final class BrokerInvoiceService
                     }
                 }
 
+                if (bccomp($deductionAmount, '0', 2) === 1 && ! filled(trim((string) ($payload['deduction_reason'] ?? '')))) {
+                    throw ValidationException::withMessages([
+                        'deduction_reason' => 'A deduction reason is required when recording a deduction.',
+                    ]);
+                }
+
                 $settlement = bcadd($amountReceived, bcadd($tdsAmount, $deductionAmount, 2), 2);
                 if (bccomp($settlement, '0', 2) !== 1) {
                     throw ValidationException::withMessages([
                         'amount_received' => 'Payment settlement must be greater than zero.',
+                    ]);
+                }
+
+                $newReceived = bcadd($this->storedDecimal($locked->amount_received), $amountReceived, 2);
+                $newTds = bcadd($this->storedDecimal($locked->customer_tds_amount), $tdsAmount, 2);
+                // OwnFleet Rules §10: cumulative invoice TDS cannot exceed the freight basis stored at issue.
+                if ($locked->tds_basis_freight !== null && bccomp($newTds, $this->storedDecimal($locked->tds_basis_freight), 2) === 1) {
+                    throw ValidationException::withMessages([
+                        'tds_amount' => 'Customer TDS cannot exceed the invoice TDS freight basis.',
                     ]);
                 }
 
@@ -957,14 +979,6 @@ final class BrokerInvoiceService
                     'created_by_user_id' => $actor->id,
                 ]);
 
-                $newReceived = bcadd($this->storedDecimal($locked->amount_received), $amountReceived, 2);
-                $newTds = bcadd($this->storedDecimal($locked->customer_tds_amount), $tdsAmount, 2);
-                // OwnFleet Rules §10: cumulative invoice TDS cannot exceed the freight basis stored at issue.
-                if ($locked->tds_basis_freight !== null && bccomp($newTds, $this->storedDecimal($locked->tds_basis_freight), 2) === 1) {
-                    throw ValidationException::withMessages([
-                        'tds_amount' => 'Customer TDS cannot exceed the invoice TDS freight basis.',
-                    ]);
-                }
                 $newBalance = bcsub($remaining, $settlement, 2);
                 if (bccomp($newBalance, '0', 2) === -1) {
                     $newBalance = '0.00';
@@ -1218,8 +1232,7 @@ final class BrokerInvoiceService
                     throw new BrokerConflictException('Cancelled invoices cannot be deleted.');
                 }
 
-                $this->assertNoPaymentsRecorded($locked, 'Invoices with payments cannot be deleted.');
-                $this->assertLatestDeletableInScope($locked, $company, $branch);
+                $this->deletionEligibility()->assertDeletableInTransaction($locked, $actor, $company, $branch);
 
                 $before = $locked->toArray();
 
@@ -1383,28 +1396,6 @@ final class BrokerInvoiceService
             || bccomp($this->storedDecimal($invoice->customer_tds_amount), '0', 2) === 1
         ) {
             throw new BrokerConflictException($message);
-        }
-    }
-
-    private function assertLatestDeletableInScope(BrokerInvoice $invoice, Company $company, Branch $branch): void
-    {
-        $query = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->whereNull('deleted_at');
-
-        if (! $this->visibility->isShared($company)) {
-            $query->where('branch_id', $branch->id);
-        }
-
-        $latest = $query
-            ->orderByDesc('created_at')
-            ->orderByRaw('LENGTH(invoice_number) DESC')
-            ->orderByDesc('invoice_number')
-            ->orderByDesc('id')
-            ->first();
-
-        if ($latest === null || $latest->id !== $invoice->id) {
-            throw new BrokerConflictException('Only the latest eligible invoice in scope can be deleted.');
         }
     }
 

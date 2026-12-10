@@ -180,7 +180,7 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
             await snap(page, '11-ownfleet-manage-expenses-1366');
         }
 
-        await page.goto('/trip-invoices');
+        await page.goto('/invoices?source=own_fleet');
         await expect(
             page.getByRole('heading', { name: 'Invoices' }),
         ).toBeVisible();
@@ -211,9 +211,9 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         ).toBeVisible();
         await snap(page, '17-partload-delivery-receipts-1366');
 
-        await page.goto('/partload/invoices');
+        await page.goto('/invoices?source=partload');
         await expect(
-            page.getByText(/Partload Customer Invoices/i).first(),
+            page.getByRole('heading', { name: 'Invoices' }),
         ).toBeVisible();
         await snap(page, '18-partload-invoices-1366');
 

@@ -2,6 +2,10 @@ import { Head, Link, router } from '@inertiajs/react';
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import {
+    ArchivedRecordBanner,
+    type ArchivedRecordInfo,
+} from '@/components/archived-record-banner';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
@@ -16,6 +20,8 @@ import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
 
 type Props = {
+    is_archived?: boolean;
+    archived_info?: ArchivedRecordInfo | null;
     bilty: {
         id: string;
         lr_number: string;
@@ -95,13 +101,15 @@ type Props = {
         edit: string | null;
         cancel: string | null;
         destroy: string | null;
-        print: string;
+        print: string | null;
     };
     documentDrawer?: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
     communication?: DocumentCommunicationSummary | null;
 };
 
 export default function PartloadBiltyShow({
+    is_archived = false,
+    archived_info = null,
     bilty,
     operationalLinks,
     accountingVouchers,
@@ -124,6 +132,14 @@ export default function PartloadBiltyShow({
         <>
             <Head title={`Partload Bilty ${bilty.lr_number}`} />
             <AppIndexPage>
+                {is_archived ? (
+                    <ArchivedRecordBanner
+                        info={archived_info}
+                        backHref={urls.index}
+                        backLabel="Back to Archived Trips"
+                        recordLabel="partload bilty"
+                    />
+                ) : null}
                 <AppIndexListCard
                     title={`Partload Bilty ${bilty.lr_number}`}
                     toolbar={
@@ -137,12 +153,18 @@ export default function PartloadBiltyShow({
                                 </Badge>
                             ) : null}
                             <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Booking Register</Link>
+                                <Link href={urls.index}>
+                                    {is_archived
+                                        ? 'Back to Archived Trips'
+                                        : 'Booking Register'}
+                                </Link>
                             </Button>
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.print}>Print</Link>
-                            </Button>
-                            {urls.edit ? (
+                            {!is_archived && urls.print ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={urls.print}>Print</Link>
+                                </Button>
+                            ) : null}
+                            {!is_archived && urls.edit ? (
                                 <Button
                                     asChild
                                     size="sm"
@@ -151,7 +173,7 @@ export default function PartloadBiltyShow({
                                     <Link href={urls.edit}>Edit Bilty</Link>
                                 </Button>
                             ) : null}
-                            {urls.cancel ? (
+                            {!is_archived && urls.cancel ? (
                                 <Button
                                     type="button"
                                     size="sm"
@@ -530,12 +552,16 @@ export default function PartloadBiltyShow({
                         </div>
                     </div>
                 </AppIndexListCard>
-                <div className="mt-4">
-                    <DocumentCommunicationPanel communication={communication} />
-                </div>
+                {!is_archived && communication ? (
+                    <div className="mt-4">
+                        <DocumentCommunicationPanel
+                            communication={communication}
+                        />
+                    </div>
+                ) : null}
             </AppIndexPage>
 
-            {documentDrawer ? (
+            {!is_archived && documentDrawer ? (
                 <DocumentDrawer
                     open={docsOpen}
                     onOpenChange={setDocsOpen}
@@ -543,59 +569,62 @@ export default function PartloadBiltyShow({
                 />
             ) : null}
 
-            <PartloadBiltyActionDialog
-                action="cancel"
-                target={
-                    cancelOpen
-                        ? {
-                              biltyNumber: bilty.lr_number,
-                              biltyDate: bilty.lr_date,
-                              statusLabel: bilty.status_label,
-                              paymentTermLabel:
-                                  bilty.freight_payment_term_label,
-                              from: bilty.from_station_name,
-                              to: bilty.to_station_name,
-                              consignor: bilty.consignor_name,
-                              consignee: bilty.consignee_name,
-                              billingCustomer: bilty.billing_customer_name,
-                              units: bilty.goods.reduce(
-                                  (sum, row) =>
-                                      sum + Number(row.package_count ?? 0),
-                                  0,
-                              ),
-                              chargedWeightKg: String(
-                                  bilty.goods.reduce(
+            {!is_archived ? (
+                <PartloadBiltyActionDialog
+                    action="cancel"
+                    target={
+                        cancelOpen
+                            ? {
+                                  biltyNumber: bilty.lr_number,
+                                  biltyDate: bilty.lr_date,
+                                  statusLabel: bilty.status_label,
+                                  paymentTermLabel:
+                                      bilty.freight_payment_term_label,
+                                  from: bilty.from_station_name,
+                                  to: bilty.to_station_name,
+                                  consignor: bilty.consignor_name,
+                                  consignee: bilty.consignee_name,
+                                  billingCustomer: bilty.billing_customer_name,
+                                  units: bilty.goods.reduce(
                                       (sum, row) =>
-                                          sum + Number(row.charged_weight ?? 0),
+                                          sum + Number(row.package_count ?? 0),
                                       0,
                                   ),
-                              ),
-                              netAmount: permissions.can_view_freight
-                                  ? netAmount
-                                  : null,
-                          }
-                        : null
-                }
-                onOpenChange={setCancelOpen}
-                processing={cancelProcessing}
-                errors={cancelErrors}
-                onConfirm={(remark) =>
-                    router.post(
-                        urls.cancel!,
-                        { remark },
-                        {
-                            preserveScroll: true,
-                            onStart: () => setCancelProcessing(true),
-                            onFinish: () => setCancelProcessing(false),
-                            onSuccess: () => setCancelOpen(false),
-                            onError: (errors) =>
-                                setCancelErrors([
-                                    ...new Set(Object.values(errors)),
-                                ]),
-                        },
-                    )
-                }
-            />
+                                  chargedWeightKg: String(
+                                      bilty.goods.reduce(
+                                          (sum, row) =>
+                                              sum +
+                                              Number(row.charged_weight ?? 0),
+                                          0,
+                                      ),
+                                  ),
+                                  netAmount: permissions.can_view_freight
+                                      ? netAmount
+                                      : null,
+                              }
+                            : null
+                    }
+                    onOpenChange={setCancelOpen}
+                    processing={cancelProcessing}
+                    errors={cancelErrors}
+                    onConfirm={(remark) =>
+                        router.post(
+                            urls.cancel!,
+                            { remark },
+                            {
+                                preserveScroll: true,
+                                onStart: () => setCancelProcessing(true),
+                                onFinish: () => setCancelProcessing(false),
+                                onSuccess: () => setCancelOpen(false),
+                                onError: (errors) =>
+                                    setCancelErrors([
+                                        ...new Set(Object.values(errors)),
+                                    ]),
+                            },
+                        )
+                    }
+                />
+            ) : null}
         </>
     );
 }
