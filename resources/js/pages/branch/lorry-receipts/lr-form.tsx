@@ -54,6 +54,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     formatFixed,
     formatPackageCount,
     kgToMt,
@@ -4639,7 +4645,7 @@ export default function LrForm({
                                                                             <div className="flex items-center justify-between gap-2">
                                                                                 <Label
                                                                                     htmlFor={`goods_${index}_charged_weight`}
-                                                                                    className="text-xs"
+                                                                                    className="whitespace-nowrap text-xs"
                                                                                     required
                                                                                 >
                                                                                     Charged
@@ -4650,20 +4656,32 @@ export default function LrForm({
                                                                                     row.actual_weight &&
                                                                                 row.actual_weight !==
                                                                                     '' ? (
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className="text-[11px] font-medium text-[#2A6FDB] underline"
-                                                                                        onClick={() =>
-                                                                                            applyGoodsField(
-                                                                                                index,
-                                                                                                {},
-                                                                                                'match_actual',
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        Match
-                                                                                        Actual
-                                                                                    </button>
+                                                                                    <TooltipProvider>
+                                                                                        <Tooltip>
+                                                                                            <TooltipTrigger
+                                                                                                asChild
+                                                                                            >
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    className="shrink-0 text-[11px] font-medium text-[#2A6FDB] underline"
+                                                                                                    onClick={() =>
+                                                                                                        applyGoodsField(
+                                                                                                            index,
+                                                                                                            {},
+                                                                                                            'match_actual',
+                                                                                                        )
+                                                                                                    }
+                                                                                                >
+                                                                                                    Actual
+                                                                                                </button>
+                                                                                            </TooltipTrigger>
+                                                                                            <TooltipContent>
+                                                                                                Match
+                                                                                                actual
+                                                                                                value
+                                                                                            </TooltipContent>
+                                                                                        </Tooltip>
+                                                                                    </TooltipProvider>
                                                                                 ) : null}
                                                                             </div>
                                                                             {row.id ? (
@@ -4890,14 +4908,9 @@ export default function LrForm({
                                                                             />
                                                                         </div>
                                                                         <div className="space-y-1 md:col-span-2 xl:col-span-3">
-                                                                            <Label className="flex items-center gap-1 text-xs">
-                                                                                <span>
-                                                                                    Goods
-                                                                                    Description
-                                                                                </span>
-                                                                                <span className="font-normal text-muted-foreground">
-                                                                                    (optional)
-                                                                                </span>
+                                                                            <Label className="text-xs">
+                                                                                Goods
+                                                                                Description
                                                                             </Label>
                                                                             <Input
                                                                                 name={`goods[${index}][goods_description]`}
@@ -5388,6 +5401,12 @@ export default function LrForm({
                                                         ...(mayViewFreight
                                                             ? [
                                                                   {
+                                                                      name: 'Charges',
+                                                                      value: formatAmount(
+                                                                          summary.totalAdditional,
+                                                                      ),
+                                                                  },
+                                                                  {
                                                                       name: 'Freight',
                                                                       value: formatAmount(
                                                                           summary.totalFreight,
@@ -5736,7 +5755,13 @@ export default function LrForm({
                     intendedPayeeType === 'agency') ? (
                     <PayeeConfirmationDialog
                         open={payeeConfirmOpen}
-                        onOpenChange={setPayeeConfirmOpen}
+                        onOpenChange={(next) => {
+                            if (!next) {
+                                cancelPayeeConfirmation();
+                            } else {
+                                setPayeeConfirmOpen(true);
+                            }
+                        }}
                         truckNumber={
                             selectedVehicle?.registration_number ?? '—'
                         }

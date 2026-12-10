@@ -1514,7 +1514,19 @@ export function LinkedBiltyForm({
                 (payeeType === 'owner' || payeeType === 'agency') ? (
                     <PayeeConfirmationDialog
                         open={payeeConfirmOpen}
-                        onOpenChange={setPayeeConfirmOpen}
+                        onOpenChange={(next) => {
+                            if (!next) {
+                                setPayeeType(
+                                    ownerPartyId === '' ? 'agency' : '',
+                                );
+                                setPayeePartyId('');
+                                setAgencyParty(null);
+                                setConfirmedPayeeKey(null);
+                                setPayeeConfirmOpen(false);
+                            } else {
+                                setPayeeConfirmOpen(true);
+                            }
+                        }}
                         truckNumber={vehicle?.registration_number ?? '—'}
                         payToType={payeeType}
                         payeeName={payeeName}
@@ -2062,16 +2074,30 @@ function GoodsRowFields({
             min?: string;
             required?: boolean;
             source: BiltyGoodsFieldSource;
+            labelAction?: React.ReactNode;
         },
     ) => (
         <div className="space-y-1">
-            <Label
-                htmlFor={`${idPrefix}_${field}`}
-                className="text-xs"
-                required={options.required ?? false}
-            >
-                {label}
-            </Label>
+            {options.labelAction ? (
+                <div className="flex items-center justify-between gap-2">
+                    <Label
+                        htmlFor={`${idPrefix}_${field}`}
+                        className="whitespace-nowrap text-xs"
+                        required={options.required ?? false}
+                    >
+                        {label}
+                    </Label>
+                    {options.labelAction}
+                </div>
+            ) : (
+                <Label
+                    htmlFor={`${idPrefix}_${field}`}
+                    className="text-xs"
+                    required={options.required ?? false}
+                >
+                    {label}
+                </Label>
+            )}
             <Input
                 id={`${idPrefix}_${field}`}
                 type="number"
@@ -2153,6 +2179,17 @@ function GoodsRowFields({
                     step: '0.001',
                     required: true,
                     source: 'charged_weight',
+                    labelAction:
+                        row.charged_weight !== row.actual_weight &&
+                        row.actual_weight !== '' ? (
+                            <button
+                                type="button"
+                                className="text-xs font-medium text-[#2D8CFF] hover:underline"
+                                onClick={() => onField({}, 'match_actual')}
+                            >
+                                Actual
+                            </button>
+                        ) : null,
                 })}
                 {numberField('goods_value', 'Goods Value', {
                     step: '0.01',
@@ -2219,16 +2256,6 @@ function GoodsRowFields({
                     </div>
                 </div>
             </div>
-            {row.charged_weight !== row.actual_weight &&
-            row.actual_weight !== '' ? (
-                <button
-                    type="button"
-                    className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                    onClick={() => onField({}, 'match_actual')}
-                >
-                    Use Actual Weight as Charged Weight
-                </button>
-            ) : null}
         </div>
     );
 }

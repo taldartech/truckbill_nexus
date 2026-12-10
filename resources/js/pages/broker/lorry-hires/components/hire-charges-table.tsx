@@ -210,7 +210,6 @@ export function HireChargesTable({
                                                 rate: event.target.value,
                                             })
                                         }
-                                        placeholder={hint}
                                         required
                                     />
                                     <span className="lrf-pf__hint block">

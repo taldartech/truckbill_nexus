@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Eye, Plus } from 'lucide-react';
+import { ArrowRightLeft, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -360,33 +360,31 @@ export default function VouchersIndex({
                                                 />
                                             </td>
                                             <td>
-                                                <div className="btn-action-row flex flex-nowrap items-center justify-center gap-1">
-                                                    {permissions.can_status &&
-                                                    row.next_status &&
-                                                    row.urls.status ? (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            className="h-7 text-xs"
-                                                            onClick={() =>
-                                                                setRowTransition(
-                                                                    row,
-                                                                )
-                                                            }
-                                                        >
-                                                            Mark{' '}
-                                                            {voucherStatusLabel(
-                                                                row.next_status,
-                                                            )}
-                                                        </Button>
-                                                    ) : null}
+                                                <div className="flex flex-nowrap items-center justify-center gap-0.5 [&_a]:size-7 [&_button]:size-7">
                                                     <AppIconAction
                                                         icon={Eye}
                                                         label="Open voucher"
                                                         href={row.urls.show}
                                                         variant="info"
+                                                        size="sm"
                                                     />
+                                                    {permissions.can_status &&
+                                                    row.next_status &&
+                                                    row.urls.status ? (
+                                                        <AppIconAction
+                                                            icon={
+                                                                ArrowRightLeft
+                                                            }
+                                                            label={`Change Status to ${voucherStatusLabel(row.next_status)}`}
+                                                            onClick={() =>
+                                                                setRowTransition(
+                                                                    row,
+                                                                )
+                                                            }
+                                                            variant="primary"
+                                                            size="sm"
+                                                        />
+                                                    ) : null}
                                                 </div>
                                             </td>
                                         </tr>
