@@ -4,7 +4,9 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **Re-evaluation campaign:** 10 December 2026 (revised Product Owner policy)  
 **Initial HEAD:** `782e47956ad7a4456491974a8730327f50ae8650`  
-**Policy shifts:** CI alone does not block; no active customers → obsolete schema drops allowed when unified replacement is complete; developers still own genuine implementation defects.
+**Final local HEAD (after merges + docs):** see latest `docs(prs)` commit on `main`  
+**Policy shifts:** CI alone does not block; no active customers → obsolete schema drops allowed when unified replacement is complete; developers still own genuine implementation defects.  
+**`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` after merges:** exit **1** — Pint on `tests/Feature/VoucherPaymentHttpTest.php` (PR #5 CI-only debt). See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md). Does **not** invalidate Approved integrations under revised policy.
 
 ## Ownership policy
 

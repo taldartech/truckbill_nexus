@@ -4,6 +4,8 @@ Outstanding CI / quality-gate items that **do not independently block** Product 
 
 Recorded against local `main` after selective merges of PRs #7, #9, and #5.
 
+**Post-merge `composer ci:preflight` (`NEXUS_TEST_DB_PORT=5433`):** exit **1** at `@lint:check` — Pint `fully_qualified_strict_types` / `ordered_imports` on `tests/Feature/VoucherPaymentHttpTest.php` (origin PR #5). Remaining preflight stages not reached in that run. Phpstan separately passed (`errors: 0`).
+
 ## Main branch failure baseline (independent of open PRs)
 
 Verified on pre-integration `main` (`782e4795`) with `NEXUS_TEST_DB_PORT=5433`:
