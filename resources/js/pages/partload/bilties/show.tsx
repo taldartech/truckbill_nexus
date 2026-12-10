@@ -85,6 +85,11 @@ type Props = {
         } | null;
         invoice: { number: string; url: string } | null;
     };
+    primaryOperation?: {
+        kind: string;
+        label: string;
+        url: string;
+    } | null;
     accountingVouchers: Array<{
         id: string;
         voucher_number: string;
@@ -112,6 +117,7 @@ export default function PartloadBiltyShow({
     archived_info = null,
     bilty,
     operationalLinks,
+    primaryOperation = null,
     accountingVouchers,
     permissions,
     urls,
@@ -164,12 +170,19 @@ export default function PartloadBiltyShow({
                                     <Link href={urls.print}>Print</Link>
                                 </Button>
                             ) : null}
-                            {!is_archived && urls.edit ? (
+                            {!is_archived && primaryOperation ? (
                                 <Button
                                     asChild
                                     size="sm"
                                     className="bg-[#2FB36F] text-white hover:bg-[#279960]"
                                 >
+                                    <Link href={primaryOperation.url}>
+                                        {primaryOperation.label}
+                                    </Link>
+                                </Button>
+                            ) : null}
+                            {!is_archived && urls.edit ? (
+                                <Button asChild size="sm" variant="outline">
                                     <Link href={urls.edit}>Edit Bilty</Link>
                                 </Button>
                             ) : null}
@@ -469,6 +482,14 @@ export default function PartloadBiltyShow({
                                         >
                                             {operationalLinks.challan.number} (
                                             {operationalLinks.challan.status})
+                                        </Link>
+                                    ) : primaryOperation?.kind ===
+                                      'create_challan' ? (
+                                        <Link
+                                            href={primaryOperation.url}
+                                            className="text-primary hover:underline"
+                                        >
+                                            Create Challan
                                         </Link>
                                     ) : (
                                         <span>Not loaded</span>
