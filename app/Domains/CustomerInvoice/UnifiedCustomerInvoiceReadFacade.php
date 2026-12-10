@@ -2,8 +2,6 @@
 
 namespace App\Domains\CustomerInvoice;
 
-use App\Domains\Broker\Enums\BrokerInvoiceStatus;
-use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
@@ -14,21 +12,17 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
-use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
 use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Database\CaseInsensitiveLike;
-use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use stdClass;
 
 /**
  * Unified customer invoice read facade over `broker_invoices` across OwnFleet, Broker, and Partload.
@@ -41,16 +35,20 @@ final class UnifiedCustomerInvoiceReadFacade
 
     private readonly FtlInvoiceAccess $ftlAccess;
 
+    private readonly CustomerInvoiceDeletionEligibility $deletionEligibility;
+
     public function __construct(
         private readonly PermissionAuthorizer $authorizer,
         private readonly FreightAmountPresentation $freightPresentation,
         ?CompanyCapabilityResolver $capabilities = null,
         ?MasterDataVisibilityResolver $visibility = null,
         ?FtlInvoiceAccess $ftlAccess = null,
+        ?CustomerInvoiceDeletionEligibility $deletionEligibility = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
         $this->visibility = $visibility ?? app(MasterDataVisibilityResolver::class);
         $this->ftlAccess = $ftlAccess ?? app(FtlInvoiceAccess::class);
+        $this->deletionEligibility = $deletionEligibility ?? app(CustomerInvoiceDeletionEligibility::class);
     }
 
     public function canViewOwnFleet(User $actor, Company $company, Branch $branch): bool
@@ -220,103 +218,22 @@ final class UnifiedCustomerInvoiceReadFacade
             ->through(fn (BrokerInvoice $invoice): array => $this->mapBrokerRow($invoice, $maySeeFreight, $deletableTarget, $archived, $auditMeta, $timezone));
     }
 
-    public function latestRowAcrossModules(Company $company, Branch $branch): ?stdClass
+    public function isLatestAcrossModules(Company $company, Branch $branch, string $invoiceId): bool
     {
-        $shared = $this->visibility->isShared($company);
+        $latest = $this->deletionEligibility->latestActiveInvoice($company, $branch);
 
-        /** @var stdClass|null $top */
-        $top = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->when(! $shared, fn (Builder $q) => $q->where('branch_id', $branch->id))
-            ->whereNull('deleted_at')
-            ->orderByDesc('invoice_date')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->select(['id', DB::raw("'".CustomerInvoiceSource::Broker->value."' as source"), 'invoice_date', 'created_at'])
-            ->toBase()
-            ->first();
-
-        return $top;
-    }
-
-    public function isLatestAcrossModules(Company $company, Branch $branch, string $source, string $invoiceId): bool
-    {
-        $top = $this->latestRowAcrossModules($company, $branch);
-
-        return $top !== null
-            && (string) $top->source === $source
-            && (string) $top->id === $invoiceId;
+        return $latest !== null && (string) $latest->id === $invoiceId;
     }
 
     /**
-     * Returns the single deletable invoice across Broker, OwnFleet, and Partload only when it is the
-     * latest active invoice in scope, is unpaid, and the actor is authorized to delete it.
+     * Returns the single deletable unified customer invoice when it is the latest active invoice
+     * in visibility scope, financially unpaid, and the actor is authorized to delete it.
      *
-     * @return array{source: string, id: string}|null
+     * @return array{source: string, id: string, branch_id: string}|null
      */
     public function latestDeletableInvoiceTarget(User $actor, Company $company, Branch $branch): ?array
     {
-        $top = $this->latestRowAcrossModules($company, $branch);
-        if ($top === null) {
-            return null;
-        }
-
-        $source = (string) $top->source;
-        $id = (string) $top->id;
-
-        $invoice = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereKey($id)
-            ->whereNull('deleted_at')
-            ->first();
-
-        if ($invoice === null
-            || $invoice->status === BrokerInvoiceStatus::Cancelled
-            || $invoice->payment_status !== BrokerInvoicePaymentStatus::Unpaid
-            || $invoice->payments()->whereNull('deleted_at')->exists()
-            || bccomp(DecimalMoney::normalize($invoice->amount_received, 2), '0.00', 2) !== 0
-            || bccomp(DecimalMoney::normalize($invoice->customer_tds_amount, 2), '0.00', 2) !== 0
-            || ! $this->canActorDeleteBrokerInvoice($actor, $company, $branch, $invoice)
-        ) {
-            return null;
-        }
-
-        return ['source' => $source, 'id' => $id];
-    }
-
-    private function canActorDeleteBrokerInvoice(User $actor, Company $company, Branch $branch, BrokerInvoice $invoice): bool
-    {
-        $receiptIds = BrokerInvoiceLine::query()
-            ->where('broker_invoice_id', $invoice->id)
-            ->whereNotNull('lorry_receipt_id')
-            ->pluck('lorry_receipt_id')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        $required = $receiptIds === []
-            ? [LrWorkflowContext::Broker]
-            : array_values(LorryReceipt::query()
-                ->whereIn('id', $receiptIds)
-                ->get(['workflow_context'])
-                ->map(static fn (LorryReceipt $receipt): LrWorkflowContext => $receipt->workflow_context)
-                ->unique(static fn (LrWorkflowContext $context): string => $context->value)
-                ->all());
-
-        if ($required === []) {
-            return false;
-        }
-
-        $allowed = $this->ftlAccess->cancellableContexts($actor, $company, $branch);
-        foreach ($required as $context) {
-            if (! in_array($context, $allowed, true)) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->deletionEligibility->latestDeletableTarget($actor, $company, $branch);
     }
 
     /**
@@ -454,7 +371,7 @@ final class UnifiedCustomerInvoiceReadFacade
     }
 
     /**
-     * @param  array{source: string, id: string}|null  $deletableTarget
+     * @param  array{source: string, id: string, branch_id?: string}|null  $deletableTarget
      * @param  array<string, array{deleted_by_name: string|null, remark: string|null, audited_at: mixed}>  $auditMeta
      * @return array<string, mixed>
      */
@@ -472,23 +389,13 @@ final class UnifiedCustomerInvoiceReadFacade
             ->values()
             ->all();
 
-        $contexts = $invoice->lines
-            ->map(fn ($line) => $line->lorryReceipt?->workflow_context)
-            ->filter()
-            ->unique(fn (LrWorkflowContext $c): string => $c->value)
-            ->values();
-
-        $sourceLabel = match (true) {
-            $contexts->count() === 1 && $contexts->first() === LrWorkflowContext::Partload => CustomerInvoiceSource::Partload->label(),
-            $contexts->count() === 1 && $contexts->first() === LrWorkflowContext::OwnFleet => CustomerInvoiceSource::OwnFleet->label(),
-            default => CustomerInvoiceSource::Broker->label(),
-        };
+        $displaySource = $this->deletionEligibility->displaySource($invoice);
+        $source = $displaySource->value;
+        $sourceLabel = $displaySource->label();
 
         $settledTotal = $invoice->settledTotal();
-        $source = CustomerInvoiceSource::Broker->value;
         $canDelete = ! $archived
             && $deletableTarget !== null
-            && $deletableTarget['source'] === $source
             && $deletableTarget['id'] === (string) $invoice->id;
 
         $row = [

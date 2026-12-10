@@ -367,7 +367,6 @@ class BrokerInvoiceController extends Controller
         if (! app(UnifiedCustomerInvoiceReadFacade::class)->isLatestAcrossModules(
             $company,
             $branch,
-            CustomerInvoiceSource::Broker->value,
             (string) $brokerInvoice->id,
         )) {
             $message = 'Only the latest unpaid invoice across all modules can be deleted.';

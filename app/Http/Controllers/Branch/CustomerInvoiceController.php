@@ -7,6 +7,7 @@ use App\Domains\Broker\Exceptions\BrokerConflictException;
 use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
@@ -298,9 +299,11 @@ class CustomerInvoiceController extends Controller
         ]);
         $remark = trim($validated['delete_remark']);
 
+        $shared = app(MasterDataVisibilityResolver::class)->isShared($company);
+
         $model = BrokerInvoice::query()
             ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
+            ->when(! $shared, fn ($query) => $query->where('branch_id', $branch->id))
             ->whereKey($invoice)
             ->whereNull('deleted_at')
             ->first();
@@ -309,7 +312,7 @@ class CustomerInvoiceController extends Controller
             abort(404);
         }
 
-        if (! $this->invoices->isLatestAcrossModules($company, $branch, CustomerInvoiceSource::Broker->value, $invoice)) {
+        if (! $this->invoices->isLatestAcrossModules($company, $branch, $invoice)) {
             throw ValidationException::withMessages([
                 'delete_remark' => 'Only the latest unpaid invoice across all modules can be deleted.',
             ]);
