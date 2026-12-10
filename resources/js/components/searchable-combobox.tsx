@@ -743,6 +743,7 @@ export function SearchableCombobox({
                 <a
                     href={addAction.href}
                     data-quick-add-action=""
+                    aria-label={`Add ${label}`}
                     className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
                 >
                     <Plus className="size-3.5" aria-hidden="true" />
@@ -757,6 +758,7 @@ export function SearchableCombobox({
                 <button
                     type="button"
                     data-quick-add-action=""
+                    aria-label={`Add ${label}`}
                     className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
                     onClick={(event) => {
                         event.preventDefault();

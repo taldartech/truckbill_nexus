@@ -208,7 +208,8 @@ test('partload delivery receipt update and delete lock rows, guard active invoic
     app(ChartOfAccountsBootstrapService::class)->ensureDefaults($ctx['company']);
     app(AccountingPeriodService::class)->ensureCurrentFinancialYear($ctx['company']);
 
-    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+    // Unified FTL invoice eligibility requires To-Be-Billed Partload Bilties (not To Pay).
+    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
     $drService = app(PartloadDeliveryReceiptService::class);
     $dr = $drService->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,

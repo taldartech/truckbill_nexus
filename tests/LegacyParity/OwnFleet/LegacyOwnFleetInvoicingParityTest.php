@@ -39,6 +39,7 @@ use App\Models\User;
 use App\Support\Files\FileScanStatus;
 use App\Support\Files\StoredFile;
 use App\Support\Tenant\TenantContextHolder;
+use Carbon\CarbonImmutable;
 use Database\Seeders\IndiaGeographySeeder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -342,8 +343,11 @@ test('[LEG-OWN-00810..00816, 00820..00823] payments, TDS 194C cumulative cap, de
     $lr1 = ownFleetDeliveredLrForCustomer($ctx, $customer);
     $lr2 = ownFleetDeliveredLrForCustomer($ctx, $customer);
 
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-01 10:00:00'));
     $inv1 = ownFleetLegacyFtlCreate($ctx, $customer, $lr1->id, ['invoice_number' => 'DEL-INV-1']);
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-06-01 10:00:01'));
     $inv2 = ownFleetLegacyFtlCreate($ctx, $customer, $lr2->id, ['invoice_number' => 'DEL-INV-2']);
+    CarbonImmutable::setTestNow();
 
     expect(fn () => $broker->softDelete($inv1, $ctx['member'], 'Not latest invoice'))
         ->toThrow(BrokerConflictException::class);

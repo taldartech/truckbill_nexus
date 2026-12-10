@@ -82,11 +82,13 @@ test('authenticated internal dashboard remains a technical shell', function () {
 
 test('internal sidebar exposes Batch G admin screens with super-admin invoice gate', function () {
     $sidebar = File::get(resource_path('js/components/app-sidebar.tsx'));
+    $appNav = File::get(resource_path('js/navigation/use-app-navigation.ts'));
     $adminNav = File::get(resource_path('js/navigation/admin-nav.ts'));
 
-    expect($sidebar)->toContain("from '@/navigation/admin-nav'");
-    expect($sidebar)->toContain('buildAdminNavigation');
-    expect($sidebar)->toContain('is_super_admin');
+    expect($sidebar)->toContain("from '@/navigation/use-app-navigation'");
+    expect($appNav)->toContain("from '@/navigation/admin-nav'");
+    expect($appNav)->toContain('buildAdminNavigation');
+    expect($appNav)->toContain('is_super_admin');
 
     expect($adminNav)->toContain("from '@/routes/admin'");
     expect($adminNav)->toContain('gstRates');

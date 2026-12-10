@@ -17,6 +17,16 @@ Outstanding and resolved CI / quality-gate items under the revised 10 December 2
 | 8      | Phpstan unread facade properties                                                      | Removed unused ctor deps                                  | `cc0c8c06`              | **Resolved** |
 | 9      | `vp check` class order on linked-bilty / lr-form                                      | Formatter applied                                         | `cc0c8c06`              | **Resolved** |
 
+## Resolved during PR #10 + UX continuation (local)
+
+| Origin | Item                                                        | Correction                                                    | Status       |
+| ------ | ----------------------------------------------------------- | ------------------------------------------------------------- | ------------ |
+| Main   | `LegacyOwnFleetInvoicingParityTest` soft-delete not latest  | Stabilize invoice `created_at` between creates                | **Resolved** |
+| Main   | `OwnerBranchNavigationShellTest` / `TechnicalUiShellTest`   | Assert `use-app-navigation` + `branch-nav` / `admin-nav`      | **Resolved** |
+| Main   | Playwright Partload missing from FTL eligible list          | PR #10 To-Be-Billed eligibility (workflows already set `tbb`) | **Resolved** |
+| Main   | Playwright `Add from station`                               | `aria-label={`Add ${label}`}` on combobox Quick Add           | **Resolved** |
+| PR #10 | `FinancialIntegrityAuditRegressionTest` To Pay + FTL create | Scenario uses To-Be-Billed                                    | **Resolved** |
+
 ## Main-branch baseline (may still appear independently)
 
 | Test                                                                    | Observed failure                            | Notes                 |

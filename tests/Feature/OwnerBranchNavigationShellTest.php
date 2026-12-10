@@ -70,14 +70,19 @@ test('branch panel pages and sidebar never expose CompanySwitcher', function () 
     }
 
     $sidebar = File::get(resource_path('js/components/app-sidebar.tsx'));
+    $branchNav = File::get(resource_path('js/navigation/branch-nav.ts'));
+    $appNav = File::get(resource_path('js/navigation/use-app-navigation.ts'));
     expect($sidebar)
         ->not->toContain('CompanySwitcher')
         ->and($sidebar)->toContain('Return to Owner Portal')
-        ->and($sidebar)->toContain('/parties')
-        ->and($sidebar)->toContain('/vehicles')
-        ->and($sidebar)->toContain('/bank-cash')
+        ->and($sidebar)->toContain("from '@/navigation/use-app-navigation'")
         ->and($sidebar)->not->toContain("href: '/masters'")
         ->and($sidebar)->not->toContain('branch-context-readonly');
+    expect($appNav)->toContain("from '@/navigation/branch-nav'");
+    expect($branchNav)
+        ->toContain('/parties')
+        ->and($branchNav)->toContain('/vehicles')
+        ->and($branchNav)->toContain('/bank-cash');
 
     $masterHeader = File::get(resource_path('js/components/masters/master-page-header.tsx'));
     expect($masterHeader)

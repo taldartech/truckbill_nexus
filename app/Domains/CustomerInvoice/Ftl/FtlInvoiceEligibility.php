@@ -24,8 +24,9 @@ use Illuminate\Database\Eloquent\Collection;
  * Which FTL Bilties a Billing Customer can be invoiced for (Rules §10 / §11, PO unified FTL invoice).
  *
  * Eligible: Broker or OwnFleet Bilty of this Branch, Delivered, billed to the customer, on no active
- * customer invoice (FTL or legacy OwnFleet trip invoice), Broker with an active Lorry Hire and OwnFleet
- * with a completed Trip. Memo / POD is not required. Partload Bilties are never eligible.
+ * customer invoice, Broker with an active Lorry Hire and OwnFleet with a completed Trip. Memo / POD
+ * is not required. Partload To-Be-Billed Bilties are eligible when Delivered or loaded on a
+ * dispatched/received Challan (or non-cancelled Main Challan path). To Pay / Paid are not.
  */
 final class FtlInvoiceEligibility
 {
