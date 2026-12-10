@@ -14,6 +14,7 @@ use App\Domains\Broker\Exceptions\BrokerDomainException;
 use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupLookup;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -231,6 +232,7 @@ final class TransporterVoucherService
      *     bank_cash_account_id?: string|null,
      *     cash_reference?: string|null,
      *     pump_reference?: string|null,
+     *     pump_vendor_party_id?: string|null,
      *     remark?: string|null,
      *     linked_bilty_group_id?: string|null,
      *     linked_bilty_group_payment_id?: string|null,
@@ -351,9 +353,13 @@ final class TransporterVoucherService
                         'cash_reference' => filled($payload['cash_reference'] ?? null)
                             ? trim((string) $payload['cash_reference'])
                             : null,
-                        'pump_reference' => filled($payload['pump_reference'] ?? null)
-                            ? trim((string) $payload['pump_reference'])
-                            : null,
+                        ...$this->resolvePumpFields(
+                            $company,
+                            $branch,
+                            $paymentMode,
+                            filled($payload['pump_vendor_party_id'] ?? null) ? (string) $payload['pump_vendor_party_id'] : null,
+                            filled($payload['pump_reference'] ?? null) ? (string) $payload['pump_reference'] : null,
+                        ),
                         'remark' => filled($payload['remark'] ?? null)
                             ? trim((string) $payload['remark'])
                             : null,
@@ -412,6 +418,7 @@ final class TransporterVoucherService
      *     voucher_date?: string|null,
      *     bank_cash_account_id?: string|null,
      *     pump_reference?: string|null,
+     *     pump_vendor_party_id?: string|null,
      *     remark: string,
      * }  $payload
      */
@@ -583,9 +590,14 @@ final class TransporterVoucherService
                     'bank_cash_account_id' => $paymentMode === VoucherPaymentMode::Bank && filled($payload['bank_cash_account_id'] ?? null)
                         ? (string) $payload['bank_cash_account_id']
                         : null,
-                    'pump_reference' => $paymentMode === VoucherPaymentMode::PaidToPump && filled($payload['pump_reference'] ?? null)
-                        ? trim((string) $payload['pump_reference'])
-                        : null,
+                    ...$this->resolvePumpFields(
+                        $company,
+                        $branch,
+                        $paymentMode,
+                        filled($payload['pump_vendor_party_id'] ?? null) ? (string) $payload['pump_vendor_party_id'] : null,
+                        filled($payload['pump_reference'] ?? null) ? (string) $payload['pump_reference'] : null,
+                        requirePumpVendor: ! ($locked->pump_vendor_party_id === null && filled($locked->pump_reference)),
+                    ),
                     'remark' => $remark,
                 ])->save();
 
@@ -958,6 +970,64 @@ final class TransporterVoucherService
         }
 
         return $money;
+    }
+
+    /**
+     * Resolve pump vendor party ID and display name for Paid to Pump vouchers.
+     *
+     * @return array{pump_vendor_party_id: string|null, pump_reference: string|null}
+     */
+    public function resolvePumpFields(
+        Company $company,
+        Branch $branch,
+        VoucherPaymentMode $paymentMode,
+        ?string $pumpVendorPartyId,
+        ?string $pumpReference,
+        bool $requirePumpVendor = true,
+    ): array {
+        if ($paymentMode !== VoucherPaymentMode::PaidToPump) {
+            return [
+                'pump_vendor_party_id' => null,
+                'pump_reference' => null,
+            ];
+        }
+
+        if ($pumpVendorPartyId !== null && $pumpVendorPartyId !== '') {
+            $pumpParty = Party::query()
+                ->visibleInBranch($company->id, $branch->id)
+                ->whereNull('deleted_at')
+                ->whereKey($pumpVendorPartyId)
+                ->whereHas('roles', function ($roleQuery): void {
+                    $roleQuery->where('role', PartyRoleType::PumpVendor->value)
+                        ->whereNull('deleted_at')
+                        ->whereNull('deactivated_at');
+                })
+                ->first(['id', 'name']);
+
+            if ($pumpParty === null) {
+                throw ValidationException::withMessages([
+                    'pump_vendor_party_id' => 'Select a valid Pump Vendor party.',
+                ]);
+            }
+
+            return [
+                'pump_vendor_party_id' => $pumpParty->id,
+                'pump_reference' => mb_substr(trim($pumpParty->name), 0, 128),
+            ];
+        }
+
+        if ($requirePumpVendor) {
+            throw ValidationException::withMessages([
+                'pump_vendor_party_id' => 'Select a valid Pump Vendor party.',
+            ]);
+        }
+
+        return [
+            'pump_vendor_party_id' => null,
+            'pump_reference' => $pumpReference !== null && trim($pumpReference) !== ''
+                ? trim($pumpReference)
+                : null,
+        ];
     }
 
     /**

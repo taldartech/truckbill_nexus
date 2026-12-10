@@ -17,9 +17,13 @@ use App\Domains\Broker\Voucher\VoucherPaymentService;
 use App\Domains\Broker\Voucher\VoucherPayoutExportService;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Master\Party\Enums\PartyRoleType;
+use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
@@ -198,13 +202,14 @@ class TransporterVoucherController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_vendor_party_id' => ['nullable', 'uuid', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_reference' => ['nullable', 'string', 'max:128'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'confirm_duplicate' => ['sometimes', 'boolean'],
         ], [
             'lines.*.amount.required' => 'Enter the payment amount.',
             'lines.*.amount.min' => 'Payment amount must be greater than zero.',
-            'pump_reference.required' => 'Enter the Pump Name for Paid to Pump.',
+            'pump_vendor_party_id.required' => 'Select a Pump Vendor for Paid to Pump.',
         ]);
 
         try {
@@ -213,6 +218,7 @@ class TransporterVoucherController extends Controller
                 'payment_mode' => $validated['payment_mode'],
                 'voucher_date' => $validated['voucher_date'],
                 'bank_cash_account_id' => $validated['bank_cash_account_id'] ?? null,
+                'pump_vendor_party_id' => $validated['pump_vendor_party_id'] ?? null,
                 'pump_reference' => $validated['pump_reference'] ?? null,
                 'remark' => $validated['remark'] ?? null,
                 'confirm_duplicate' => $request->boolean('confirm_duplicate'),
@@ -320,6 +326,8 @@ class TransporterVoucherController extends Controller
             )
             : number_format((float) $voucher->amount, 2, '.', '');
 
+        $canCreateParty = $this->canCreateParty($actor, $company, $branch);
+
         return Inertia::render('broker/vouchers/edit', [
             'voucher' => [
                 'id' => $voucher->id,
@@ -330,6 +338,7 @@ class TransporterVoucherController extends Controller
                 'payment_mode' => $voucher->payment_mode->value,
                 'voucher_date' => $voucher->voucher_date?->toDateString() ?? $this->vouchers->defaultVoucherDate($company),
                 'bank_cash_account_id' => $voucher->bank_cash_account_id ?? '',
+                'pump_vendor_party_id' => $voucher->pump_vendor_party_id ?? '',
                 'pump_reference' => $voucher->pump_reference ?? '',
                 'remark' => $voucher->remark ?? '',
                 'max_amount' => $maySeeFreight ? $maxEditable : null,
@@ -350,9 +359,17 @@ class TransporterVoucherController extends Controller
                 ->map(fn (BankCashAccount $account): array => ['id' => $account->id, 'name' => $account->name])
                 ->values()
                 ->all(),
+            'pumpVendors' => app(PartyOptionQuery::class)->forRoles(
+                $company,
+                $branch,
+                PartyRoleType::PumpVendor,
+                selectedId: $voucher->pump_vendor_party_id,
+            ),
             'urls' => [
                 'show' => route('branch.broker.vouchers.show', array_merge([$voucher], $preservedQuery), absolute: false),
                 'update' => route('branch.broker.vouchers.update', array_merge([$voucher], $preservedQuery), absolute: false),
+                'parties_options' => route('branch.parties.options', absolute: false),
+                'parties_store' => $canCreateParty ? route('branch.parties.store', absolute: false) : null,
             ],
         ]);
     }
@@ -369,9 +386,11 @@ class TransporterVoucherController extends Controller
             'payment_mode' => ['required', Rule::enum(VoucherPaymentMode::class)],
             'voucher_date' => ['required', 'date'],
             'bank_cash_account_id' => ['nullable', 'uuid'],
-            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value)],
+            'pump_vendor_party_id' => ['nullable', 'uuid', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && ! ($voucher->pump_vendor_party_id === null && filled($voucher->pump_reference)))],
+            'pump_reference' => ['nullable', 'string', 'max:128', Rule::requiredIf(fn (): bool => $request->input('payment_mode') === VoucherPaymentMode::PaidToPump->value && $voucher->pump_vendor_party_id === null && filled($voucher->pump_reference) && ! filled($request->input('pump_vendor_party_id')))],
             'remark' => ['required', 'string', 'max:2000'],
         ], [
+            'pump_vendor_party_id.required' => 'Select a Pump Vendor for Paid to Pump.',
             'pump_reference.required' => 'Enter the Pump Name for Paid to Pump.',
         ]);
 
@@ -557,6 +576,8 @@ class TransporterVoucherController extends Controller
      */
     private function voucherPermissions(User $actor, Company $company, Branch $branch, bool $maySeeFreight): array
     {
+        $canCreateParty = $this->canCreateParty($actor, $company, $branch);
+
         return [
             'can_view' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_VIEW, $company, $branch),
             'can_create' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_CREATE, $company, $branch),
@@ -626,6 +647,8 @@ class TransporterVoucherController extends Controller
         $transporter = $first?->transporter;
         $amount = fn (mixed $value): ?string => $this->freightPresentation->presentAmount($value, $maySeeFreight);
 
+        $canCreateParty = $this->canCreateParty($actor, $company, $branch);
+
         return [
             'payee' => [
                 'name' => $transporter?->name,
@@ -682,14 +705,24 @@ class TransporterVoucherController extends Controller
             'payment_type_options' => $this->enumOptions(VoucherPaymentType::cases()),
             'payment_mode_options' => $this->vouchers->paymentModeOptions(),
             'bank_cash_accounts' => $this->bankCashAccountOptions($company, $branch),
+            'pump_vendors' => app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::PumpVendor),
             'today' => $this->vouchers->defaultVoucherDate($company),
             'bank_cash_store_url' => route('branch.bank-cash.store', absolute: false),
+            'parties_options_url' => route('branch.parties.options', absolute: false),
+            'parties_store_url' => $canCreateParty ? route('branch.parties.store', absolute: false) : null,
             'permissions' => [
                 'can_bulk' => $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_BULK, $company, $branch),
                 'can_view_freight' => $maySeeFreight,
                 'can_create_bank_cash' => $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create'],
+                'can_create_party' => $canCreateParty,
             ],
         ];
+    }
+
+    private function canCreateParty(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer)['can_create']
+            && app(CompanyCapabilityResolver::class)->allowsMutate($company, CompanyCapabilities::MASTERS_PARTIES);
     }
 
     /**

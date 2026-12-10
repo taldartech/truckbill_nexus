@@ -204,6 +204,7 @@ final class LinkedBiltyCombinedPaymentService
      *     voucher_date?: string|null,
      *     bank_cash_account_id?: string|null,
      *     pump_reference?: string|null,
+     *     pump_vendor_party_id?: string|null,
      *     remark?: string|null,
      *     idempotency_key?: string|null,
      *     confirm_duplicate?: bool,
@@ -262,6 +263,13 @@ final class LinkedBiltyCombinedPaymentService
                     $this->bookBalance->lockTransporter($company, $transporterId);
 
                     $preview = $this->preview($locked, $payment);
+                    $pumpFields = $this->vouchers->resolvePumpFields(
+                        $company,
+                        $branch,
+                        $paymentMode,
+                        filled($payload['pump_vendor_party_id'] ?? null) ? (string) $payload['pump_vendor_party_id'] : null,
+                        filled($payload['pump_reference'] ?? null) ? (string) $payload['pump_reference'] : null,
+                    );
 
                     $record = LinkedBiltyGroupPayment::query()->create([
                         'id' => (string) Str::uuid(),
@@ -272,7 +280,7 @@ final class LinkedBiltyCombinedPaymentService
                         'payment_type' => $paymentType,
                         'payment_mode' => $paymentMode,
                         'bank_cash_account_id' => filled($payload['bank_cash_account_id'] ?? null) ? (string) $payload['bank_cash_account_id'] : null,
-                        'pump_reference' => filled($payload['pump_reference'] ?? null) ? trim((string) $payload['pump_reference']) : null,
+                        'pump_reference' => $pumpFields['pump_reference'],
                         'amount' => $preview['payment_amount'],
                         'offset_amount' => $preview['offset_amount'],
                         'allocation_lines' => [],
@@ -302,7 +310,8 @@ final class LinkedBiltyCombinedPaymentService
                                 'payment_mode' => $paymentMode->value,
                                 'voucher_date' => $paymentDate,
                                 'bank_cash_account_id' => $record->bank_cash_account_id,
-                                'pump_reference' => $record->pump_reference,
+                                'pump_reference' => $pumpFields['pump_reference'],
+                                'pump_vendor_party_id' => $pumpFields['pump_vendor_party_id'],
                                 'remark' => $record->remark,
                                 'linked_bilty_group_id' => $locked->id,
                                 'linked_bilty_group_payment_id' => $record->id,
