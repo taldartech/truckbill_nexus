@@ -532,7 +532,25 @@ async function submitBrokerInvoicePayment(page: Page): Promise<void> {
     const dialog = page.getByTestId('confirmation-dialog');
     await expect(dialog).toBeVisible({ timeout: 10_000 });
     await dialog.getByTestId('confirmation-confirm').click();
-    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const confirmError = dialog.getByTestId('confirmation-error');
+    await expect
+        .poll(
+            async () => {
+                if (await dialog.isHidden()) {
+                    return 'hidden';
+                }
+                if (
+                    (await confirmError.count()) > 0 &&
+                    (await confirmError.isVisible())
+                ) {
+                    return `error:${(await confirmError.innerText()).trim()}`;
+                }
+                return 'open';
+            },
+            { timeout: 30_000 },
+        )
+        .not.toMatch(/^error:/);
+    await expect(dialog).toBeHidden({ timeout: 5_000 });
 }
 
 export async function recordPartloadInvoicePayments(
@@ -540,8 +558,14 @@ export async function recordPartloadInvoicePayments(
     partialAmount: string,
 ): Promise<void> {
     await openBrokerInvoicePayments(page);
-    await page.locator('#amount_received').fill(partialAmount);
-    await page.locator('#tds_amount').fill('0');
+    const amount = page.locator('#amount_received');
+    await expect(amount).toBeVisible({ timeout: 15_000 });
+    await amount.click();
+    await amount.fill(partialAmount);
+    const tds = page.locator('#tds_amount');
+    if ((await tds.count()) > 0) {
+        await tds.fill('0');
+    }
     await selectOptionAt(page, '#bank_cash_account_id', 0);
     await submitBrokerInvoicePayment(page);
 

@@ -6,7 +6,7 @@ import {
     ReceiptText,
     RotateCcw,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     ArchivedRecordBanner,
@@ -39,6 +39,7 @@ import {
     type ConfirmationInfoItem,
 } from '@/components/form-confirmation/confirmation-layout';
 import InputError from '@/components/input-error';
+import { NumericInput } from '@/components/numeric-input';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -723,52 +724,53 @@ function PaymentsPanel({
         invoice.tds_basis_freight ?? invoice.taxable_total ?? 0,
     );
     const remainingBalance = Number(invoice.balance_due ?? 0);
+    const balanceKey = invoice.balance_due ?? '0';
+    const previousBalanceKey = useRef(balanceKey);
 
-    const applyTdsPercent = (percent: number) => {
-        const tdsInput = document.getElementById(
-            'tds_amount',
-        ) as HTMLInputElement | null;
-        const amtInput = document.getElementById(
-            'amount_received',
-        ) as HTMLInputElement | null;
-        const dedInput = document.getElementById(
-            'deduction_amount',
-        ) as HTMLInputElement | null;
-        if (!tdsInput) {
+    // Form remounts when balance_due changes (key below). Inertia success
+    // callbacks on the unmounted Form are dropped, so close confirmation here.
+    const [amountReceived, setAmountReceived] = useState(
+        () => invoice.balance_due ?? '',
+    );
+    const [tdsAmount, setTdsAmount] = useState('0');
+    const [deductionAmount, setDeductionAmount] = useState('0');
+
+    useEffect(() => {
+        if (previousBalanceKey.current === balanceKey) {
             return;
         }
+
+        previousBalanceKey.current = balanceKey;
+        setConfirmOpen(false);
+        setReceipt(null);
+        setConfirmErrors([]);
+        setSubmitting(false);
+        submitAllowed.current = false;
+        setAmountReceived(invoice.balance_due ?? '');
+        setTdsAmount('0');
+        setDeductionAmount('0');
+    }, [balanceKey, invoice.balance_due]);
+
+    const applyTdsPercent = (percent: number) => {
         const computedTds = Math.round(tdsBasis * (percent / 100) * 100) / 100;
-        tdsInput.value = computedTds.toFixed(2);
-        if (amtInput) {
-            const ded = Number(dedInput?.value || 0);
-            const net = Math.max(
-                0,
-                Math.round((remainingBalance - computedTds - ded) * 100) / 100,
-            );
-            amtInput.value = net.toFixed(2);
-        }
+        const formattedTds = computedTds.toFixed(2);
+        setTdsAmount(formattedTds);
+        const ded = Number(deductionAmount || 0);
+        const net = Math.max(
+            0,
+            Math.round((remainingBalance - computedTds - ded) * 100) / 100,
+        );
+        setAmountReceived(net.toFixed(2));
     };
 
     const fillNetAmount = () => {
-        const tdsInput = document.getElementById(
-            'tds_amount',
-        ) as HTMLInputElement | null;
-        const dedInput = document.getElementById(
-            'deduction_amount',
-        ) as HTMLInputElement | null;
-        const amtInput = document.getElementById(
-            'amount_received',
-        ) as HTMLInputElement | null;
-        if (!amtInput) {
-            return;
-        }
-        const tds = Number(tdsInput?.value || 0);
-        const ded = Number(dedInput?.value || 0);
+        const tds = Number(tdsAmount || 0);
+        const ded = Number(deductionAmount || 0);
         const net = Math.max(
             0,
             Math.round((remainingBalance - tds - ded) * 100) / 100,
         );
-        amtInput.value = net.toFixed(2);
+        setAmountReceived(net.toFixed(2));
     };
 
     const submitReversal = () => {
@@ -933,10 +935,16 @@ function PaymentsPanel({
                     className="grid max-w-xl gap-3 rounded-lg border border-border p-4"
                     onStart={() => setSubmitting(true)}
                     onFinish={() => setSubmitting(false)}
-                    onSuccess={() => setConfirmOpen(false)}
-                    onError={(errors) =>
-                        setConfirmErrors([...new Set(Object.values(errors))])
-                    }
+                    onSuccess={() => {
+                        setConfirmOpen(false);
+                        setReceipt(null);
+                        setConfirmErrors([]);
+                        setSubmitting(false);
+                    }}
+                    onError={(errors) => {
+                        setSubmitting(false);
+                        setConfirmErrors([...new Set(Object.values(errors))]);
+                    }}
                     onBefore={() => {
                         if (!submitAllowed.current) {
                             openConfirmation(
@@ -976,15 +984,15 @@ function PaymentsPanel({
                                         Fill Net
                                     </button>
                                 </div>
-                                <input
+                                <NumericInput
                                     id="amount_received"
                                     name="amount_received"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    defaultValue={invoice.balance_due ?? ''}
+                                    decimals={2}
+                                    min={0}
                                     required
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    value={amountReceived}
+                                    onChange={setAmountReceived}
+                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
                                 <InputError message={errors.amount_received} />
                             </div>
@@ -1023,14 +1031,14 @@ function PaymentsPanel({
                                         </button>
                                     </div>
                                 </div>
-                                <input
+                                <NumericInput
                                     id="tds_amount"
                                     name="tds_amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    defaultValue="0"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    decimals={2}
+                                    min={0}
+                                    value={tdsAmount}
+                                    onChange={setTdsAmount}
+                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
                                 <InputError message={errors.tds_amount} />
                             </div>
@@ -1038,14 +1046,14 @@ function PaymentsPanel({
                                 <Label htmlFor="deduction_amount">
                                     Deduction
                                 </Label>
-                                <input
+                                <NumericInput
                                     id="deduction_amount"
                                     name="deduction_amount"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    defaultValue="0"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    decimals={2}
+                                    min={0}
+                                    value={deductionAmount}
+                                    onChange={setDeductionAmount}
+                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
                                 <InputError message={errors.deduction_amount} />
                             </div>

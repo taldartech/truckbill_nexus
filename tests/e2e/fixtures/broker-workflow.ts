@@ -630,6 +630,24 @@ export async function openBrokerInvoicePrintPreview(page: Page): Promise<void> {
     await expect(page.getByText(/sample|invoice/i).first()).toBeVisible();
 }
 
+async function monetaryField(
+    page: Page,
+    label: RegExp,
+    fallbackId: string,
+): Promise<ReturnType<Page['locator']>> {
+    const spinbutton = page.getByRole('spinbutton', { name: label });
+    if ((await spinbutton.count()) > 0) {
+        return spinbutton.first();
+    }
+
+    const labelled = page.getByLabel(label);
+    if ((await labelled.count()) > 0) {
+        return labelled.first();
+    }
+
+    return page.locator(`#${fallbackId}`);
+}
+
 export async function recordBrokerInvoicePayments(
     page: Page,
     partialAmount: string,
@@ -639,16 +657,20 @@ export async function recordBrokerInvoicePayments(
         await paymentsTab.click();
     }
 
-    const amount = page.getByRole('spinbutton', { name: /Amount received/i });
+    const amount = await monetaryField(
+        page,
+        /Amount received/i,
+        'amount_received',
+    );
     await expect(amount).toBeVisible({ timeout: 15_000 });
     await amount.fill(partialAmount);
 
-    const tds = page.getByRole('spinbutton', { name: /Customer TDS|TDS/i });
-    if ((await tds.count()) > 0) {
+    const tds = await monetaryField(page, /Customer TDS|TDS/i, 'tds_amount');
+    if ((await tds.count()) > 0 && (await tds.isVisible())) {
         await tds.fill('0');
     }
-    const deduction = page.getByRole('spinbutton', { name: /Deduction/i });
-    if ((await deduction.count()) > 0) {
+    const deduction = await monetaryField(page, /Deduction/i, 'deduction');
+    if ((await deduction.count()) > 0 && (await deduction.isVisible())) {
         await deduction.fill('0');
     }
 

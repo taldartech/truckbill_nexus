@@ -628,16 +628,24 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
     ]))->toThrow(PartloadConflictException::class);
 
-    // Partload Invoice for Due DR + TBB Bilty + Payment Settlement + Duplicate Invoicing Guard
+    // To Pay settles at Due DR — not unified FTL. Invoice only To-Be-Billed.
     foreach ([$toPayLr, $tbbLr] as $plLr) {
         $plLr->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
     }
 
     $ftl = app(FtlInvoiceService::class);
+    expect(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
+        'billing_customer_party_id' => $ctx['customer']->id,
+        'lorry_receipt_ids' => [$toPayLr->fresh()->id],
+        'invoice_date' => tripCompanyToday($ctx),
+        'invoice_number' => 'PL-TOPAY',
+        'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),
+    ]))->toThrow(FtlInvoiceConflictException::class);
+
     $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
     $pInvoice = $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
         'billing_customer_party_id' => $ctx['customer']->id,
-        'lorry_receipt_ids' => [$toPayLr->fresh()->id, $tbbLr->fresh()->id],
+        'lorry_receipt_ids' => [$tbbLr->fresh()->id],
         'invoice_date' => tripCompanyToday($ctx),
         'invoice_number' => $suggested,
         'suggested_invoice_number' => $suggested,
@@ -645,7 +653,7 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
 
     expect(fn () => $ftl->create($ctx['member'], $ctx['company'], $ctx['branch'], [
         'billing_customer_party_id' => $ctx['customer']->id,
-        'lorry_receipt_ids' => [$toPayLr->fresh()->id],
+        'lorry_receipt_ids' => [$tbbLr->fresh()->id],
         'invoice_date' => tripCompanyToday($ctx),
         'invoice_number' => 'PL-DUP',
         'suggested_invoice_number' => $ftl->suggestedInvoiceNumber($ctx['company']),

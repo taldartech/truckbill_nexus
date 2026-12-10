@@ -98,11 +98,17 @@ async function assertQuickAddAligned(
         return;
     }
     await expect(add).toBeVisible();
+    const groupBox = await boxOf(group);
     const controlBox = await boxOf(control);
     const addBox = await boxOf(add.first());
+    // Approved layout: green "+ Add" sits above the input, right-aligned.
     expect(addBox.y + addBox.height).toBeLessThanOrEqual(controlBox.y + 4);
     expect(intersects(addBox, controlBox)).toBe(false);
     expect(addBox.width).toBeGreaterThan(20);
+    expect(addBox.x + addBox.width).toBeGreaterThan(
+        groupBox.x + groupBox.width * 0.5,
+    );
+    expect(controlBox.width).toBeGreaterThan(groupBox.width * 0.85);
 }
 
 async function assertPartyAddNotOverlappingLabel(page: Page): Promise<void> {

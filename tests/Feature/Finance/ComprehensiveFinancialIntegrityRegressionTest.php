@@ -92,7 +92,8 @@ test('FIN-001: business-date defaults resolve in company timezone across UTC mid
         'consignor_party_id' => $ctx['customer']->id,
         'consignee_party_id' => $ctx['customer']->id,
         'billing_customer_party_id' => $ctx['customer']->id,
-        'freight_payment_term' => PartloadFreightPaymentTerm::ToPay->value,
+        // Unified FTL invoices accept Partload To-Be-Billed only (Paid / To Pay settle at DR).
+        'freight_payment_term' => PartloadFreightPaymentTerm::ToBeBilled->value,
         'goods' => [[
             'goods_type_id' => $ctx['goodsType']->id,
             'package_type_id' => $ctx['packageType']->id,
@@ -293,16 +294,17 @@ test('FIN-003: duplicate DR, LorryHire, Trip, Vehicle allocation, and Invoice ov
         PermissionCodes::INVOICE_EDIT,
     ]);
 
-    $lrPl = partloadCreateBilty($pl, PartloadFreightPaymentTerm::ToPay);
+    // Duplicate-DR guard uses To Pay (settled at delivery). Invoice overpayment uses TBB.
+    $lrPlDr = partloadCreateBilty($pl, PartloadFreightPaymentTerm::ToPay);
     $dr = app(PartloadDeliveryReceiptService::class)->create($pl['company'], $pl['branch'], $pl['member'], [
-        'lorry_receipt_id' => $lrPl->id,
+        'lorry_receipt_id' => $lrPlDr->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $pl['customer']->id,
         'freight' => '1500.00',
     ]);
 
     expect(fn () => app(PartloadDeliveryReceiptService::class)->create($pl['company'], $pl['branch'], $pl['member'], [
-        'lorry_receipt_id' => $lrPl->id,
+        'lorry_receipt_id' => $lrPlDr->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $pl['customer']->id,
         'freight' => '1500.00',
@@ -316,6 +318,7 @@ test('FIN-003: duplicate DR, LorryHire, Trip, Vehicle allocation, and Invoice ov
         'is_active' => true,
     ]);
 
+    $lrPl = partloadCreateBilty($pl, PartloadFreightPaymentTerm::ToBeBilled);
     $lrPl->forceFill(['status' => LrStatus::Delivered, 'delivered_at' => now()])->save();
     $ftl = app(FtlInvoiceService::class);
     $suggested = $ftl->suggestedInvoiceNumber($pl['company']);

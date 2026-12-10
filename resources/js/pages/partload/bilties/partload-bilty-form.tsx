@@ -1310,7 +1310,10 @@ export default function PartloadBiltyForm({
 
                                         {/* Line 1: Goods Type, Package Type, Description */}
                                         <div className="grid gap-3 md:grid-cols-3">
-                                            <div className="space-y-1">
+                                            <div
+                                                className="space-y-1"
+                                                data-quick-add-control=""
+                                            >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <Label
                                                         htmlFor={`goods-${index}-goods-type`}
@@ -1383,7 +1386,10 @@ export default function PartloadBiltyForm({
                                                 />
                                             </div>
 
-                                            <div className="space-y-1">
+                                            <div
+                                                className="space-y-1"
+                                                data-quick-add-control=""
+                                            >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <Label
                                                         htmlFor={`goods-${index}-package-type`}
