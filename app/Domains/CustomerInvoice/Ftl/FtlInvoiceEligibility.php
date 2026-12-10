@@ -10,6 +10,9 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\OwnFleet\Enums\TripStatus;
+use App\Domains\Partload\Enums\PartloadChallanStatus;
+use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Models\Branch;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
@@ -136,15 +139,6 @@ final class FtlInvoiceEligibility
             ->where('billing_customer_party_id', $billingCustomerId)
             ->whereIn('workflow_context', array_map(static fn (LrWorkflowContext $c): string => $c->value, $contexts))
             ->whereNull('deleted_at')
-            ->whereNotNull('delivered_at')
-            ->where(function (Builder $status) use ($currentInvoiceLrIds): void {
-                $status->where('status', LrStatus::Delivered->value);
-                if ($currentInvoiceLrIds !== []) {
-                    $status->orWhere(function (Builder $own) use ($currentInvoiceLrIds): void {
-                        $own->whereIn('id', $currentInvoiceLrIds)->where('status', LrStatus::Invoiced->value);
-                    });
-                }
-            })
             ->whereDoesntHave('brokerInvoiceLines', function (Builder $line) use ($invoiceId): void {
                 $line->whereNull('deleted_at')
                     ->whereHas('brokerInvoice', function (Builder $invoice) use ($invoiceId): void {
@@ -153,24 +147,79 @@ final class FtlInvoiceEligibility
                             ->when($invoiceId !== null, fn (Builder $q) => $q->whereKeyNot($invoiceId));
                     });
             })
-            ->where(function (Builder $workflow): void {
+            ->where(function (Builder $workflow) use ($currentInvoiceLrIds): void {
+                $deliveredOrEditing = static function (Builder $scope) use ($currentInvoiceLrIds): void {
+                    $scope->whereNotNull('delivered_at')
+                        ->where(function (Builder $status) use ($currentInvoiceLrIds): void {
+                            $status->where('status', LrStatus::Delivered->value);
+                            if ($currentInvoiceLrIds !== []) {
+                                $status->orWhere(function (Builder $own) use ($currentInvoiceLrIds): void {
+                                    $own->whereIn('id', $currentInvoiceLrIds)->where('status', LrStatus::Invoiced->value);
+                                });
+                            }
+                        });
+                };
+
                 $workflow
-                    ->where(function (Builder $broker): void {
-                        $broker->where('workflow_context', LrWorkflowContext::Broker->value)
-                            ->whereHas('lorryHire', function (Builder $hire): void {
-                                $hire->whereNull('deleted_at')
-                                    ->where('status', '!=', LorryHireStatus::Cancelled->value);
-                            });
+                    ->where(function (Builder $broker) use ($deliveredOrEditing): void {
+                        $broker->where('workflow_context', LrWorkflowContext::Broker->value);
+                        $deliveredOrEditing($broker);
+                        $broker->whereHas('lorryHire', function (Builder $hire): void {
+                            $hire->whereNull('deleted_at')
+                                ->where('status', '!=', LorryHireStatus::Cancelled->value);
+                        });
                     })
-                    ->orWhere(function (Builder $ownFleet): void {
-                        $ownFleet->where('workflow_context', LrWorkflowContext::OwnFleet->value)
-                            ->where(function (Builder $trip): void {
-                                $completed = fn (Builder $q) => $q->whereNull('deleted_at')
-                                    ->where('status', TripStatus::Completed->value);
-                                $trip->whereHas('linkedTrip', $completed)->orWhereHas('trip', $completed);
-                            });
+                    ->orWhere(function (Builder $ownFleet) use ($deliveredOrEditing): void {
+                        $ownFleet->where('workflow_context', LrWorkflowContext::OwnFleet->value);
+                        $deliveredOrEditing($ownFleet);
+                        $ownFleet->where(function (Builder $trip): void {
+                            $completed = fn (Builder $q) => $q->whereNull('deleted_at')
+                                ->where('status', TripStatus::Completed->value);
+                            $trip->whereHas('linkedTrip', $completed)->orWhereHas('trip', $completed);
+                        });
                     })
-                    ->orWhere('workflow_context', LrWorkflowContext::Partload->value);
+                    ->orWhere(function (Builder $partload) use ($currentInvoiceLrIds): void {
+                        $partload->where('workflow_context', LrWorkflowContext::Partload->value)
+                            ->where(function (Builder $eligible) use ($currentInvoiceLrIds): void {
+                                if ($currentInvoiceLrIds !== []) {
+                                    $eligible->orWhere(function (Builder $own) use ($currentInvoiceLrIds): void {
+                                        $own->whereIn('id', $currentInvoiceLrIds)->where('status', LrStatus::Invoiced->value);
+                                    });
+                                }
+
+                                $eligible->orWhere(function (Builder $toBeBilled): void {
+                                    $toBeBilled->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
+                                        ->where(function (Builder $stage): void {
+                                            $stage->where(function (Builder $delivered): void {
+                                                $delivered->whereNotNull('delivered_at')
+                                                    ->where('status', LrStatus::Delivered->value);
+                                            })->orWhere(function (Builder $onChallan): void {
+                                                $onChallan->whereIn('status', [
+                                                    LrStatus::Pending->value,
+                                                    LrStatus::InProgress->value,
+                                                ])->whereHas('partloadChallanLines', function (Builder $line): void {
+                                                    $line->whereNull('deleted_at')
+                                                        ->whereHas('challan', function (Builder $challan): void {
+                                                            $challan->whereNull('deleted_at')
+                                                                ->whereIn('status', [
+                                                                    PartloadChallanStatus::Dispatched->value,
+                                                                    PartloadChallanStatus::Received->value,
+                                                                ])
+                                                                ->orWhere(function (Builder $onMain): void {
+                                                                    $onMain->whereNull('deleted_at')
+                                                                        ->where('status', '!=', PartloadChallanStatus::Cancelled->value)
+                                                                        ->whereHas('mainChallan', function (Builder $main): void {
+                                                                            $main->whereNull('deleted_at')
+                                                                                ->where('status', '!=', PartloadMainChallanStatus::Cancelled->value);
+                                                                        });
+                                                                });
+                                                        });
+                                                });
+                                            });
+                                        });
+                                });
+                            });
+                    });
             });
     }
 }

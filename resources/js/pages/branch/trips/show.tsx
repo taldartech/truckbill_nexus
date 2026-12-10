@@ -372,7 +372,7 @@ export default function TripShow({
                     <ArchivedRecordBanner
                         info={archived_info}
                         backHref={urls.index}
-                        backLabel="Back to Archived Trips"
+                        backLabel="Back to Archived Bilties"
                         recordLabel="trip"
                         className="mb-3"
                     />
@@ -463,7 +463,7 @@ export default function TripShow({
                                             icon={ArrowLeft}
                                             label={
                                                 is_archived
-                                                    ? 'Back to Archived Trips'
+                                                    ? 'Back to Archived Bilties'
                                                     : 'Back to Bilty'
                                             }
                                             href={

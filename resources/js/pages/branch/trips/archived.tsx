@@ -116,10 +116,10 @@ export default function TripsArchivedIndex({
 
     return (
         <>
-            <Head title="Archived Trips" />
+            <Head title="Archived Bilties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Archived Trips"
+                    title="Archived Bilties"
                     toolbar={
                         <Link
                             href={urls.bilty_register}
@@ -274,7 +274,7 @@ export default function TripsArchivedIndex({
                                     <tr>
                                         <td colSpan={columnCount}>
                                             <p className="app-index-empty">
-                                                No archived trips found.
+                                                No archived bilties found.
                                             </p>
                                         </td>
                                     </tr>

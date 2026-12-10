@@ -20,7 +20,11 @@ import {
 } from '@/components/form-confirmation/confirmation-layout';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatKgAsMt, formatPercent } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatPercent,
+} from '@/lib/display-format';
 
 /** Bilty context inherited by the Lorry Hire (read only on the form). */
 export type LorryHireReviewContext = {
@@ -330,6 +334,18 @@ function LorryHireCreateContent({ review }: { review: LorryHireCreateReview }) {
                     />
                 ) : null}
                 <ConfirmationSummaryCards items={hireSummary(review)} />
+                {review.showCustomerFreight &&
+                financials.profitOrLoss !== null &&
+                financials.profitOrLoss < 0 ? (
+                    <ConfirmationNotice
+                        tone="warning"
+                        testId="hire-loss-warning-dialog"
+                    >
+                        Bilty freight amount is less than lorry hire amount
+                        (Loss: {formatAmount(Math.abs(financials.profitOrLoss))}
+                        ).
+                    </ConfirmationNotice>
+                ) : null}
             </ConfirmationSection>
         </>
     );

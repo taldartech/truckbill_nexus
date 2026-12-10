@@ -351,7 +351,7 @@ export default function VouchersIndex({
                                             <td className="tabular-nums">
                                                 {formatAmount(row.amount)}
                                             </td>
-                                            <td>
+                                            <td className="whitespace-nowrap">
                                                 <WorkspaceStatusBadge
                                                     status={
                                                         row.status_label ??

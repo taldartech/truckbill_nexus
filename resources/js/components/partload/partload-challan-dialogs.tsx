@@ -96,7 +96,9 @@ export function ChallanBiltyTable({
                     key: 'bilty',
                     header: 'Bilty',
                     render: (row) => (
-                        <span className="font-medium">{row.biltyNumber}</span>
+                        <span className="font-medium whitespace-nowrap">
+                            {row.biltyNumber}
+                        </span>
                     ),
                 },
                 {
@@ -104,7 +106,7 @@ export function ChallanBiltyTable({
                     header: 'Customer',
                     render: (row) => (
                         <span
-                            className="block max-w-44 truncate"
+                            className="block max-w-32 truncate"
                             title={row.customer ?? undefined}
                         >
                             {row.customer ?? '—'}
@@ -130,7 +132,11 @@ export function ChallanBiltyTable({
                     key: 'weight',
                     header: 'Weight',
                     align: 'right',
-                    render: (row) => formatKgAsMt(row.weightKg),
+                    render: (row) => (
+                        <span className="whitespace-nowrap">
+                            {formatKgAsMt(row.weightKg)}
+                        </span>
+                    ),
                 },
                 {
                     key: 'term',
@@ -162,11 +168,11 @@ export function ChallanBiltyTable({
                     <td className="px-2.5 py-1.5 text-right tabular-nums">
                         {formatQuantity(sum(bilties, (row) => row.packages))}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums">
                         {formatKgAsMt(sum(bilties, (row) => row.weightKg))}
                     </td>
                     <td />
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums">
                         <FinancialValue
                             value={
                                 bilties.length > 0 &&
@@ -299,7 +305,7 @@ export function PartloadChallanConfirmationDialog({
                     </p>
                 )
             ) : (
-                <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <div className="grid gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
                     <ConfirmationSection title="Loaded Bilties">
                         <ChallanBiltyTable bilties={review.bilties} />
                     </ConfirmationSection>
@@ -370,7 +376,7 @@ export function PartloadChallanDispatchDialog({
                 effectiveDate={formatDisplayDate(new Date())}
             />
             <ChallanHeaderSections header={header} status={null} />
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
                 <ConfirmationSection title="Loaded Bilties">
                     <ChallanBiltyTable bilties={bilties} />
                 </ConfirmationSection>

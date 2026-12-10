@@ -108,7 +108,7 @@ export function buildBranchNavigation(
                 { matchQuery: { report: 'pending_memo' } },
             ),
         (nav.archived_trips ?? nav.ownfleet_trips) &&
-            item('Archived Trips', '/trips/archived', Archive, {
+            item('Archived Bilties', '/trips/archived', Archive, {
                 match: [
                     '/trips/archived',
                     '/lorry-receipts/archived',

@@ -14,6 +14,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
 use App\Domains\OwnFleet\Invoice\TripInvoiceTdsResolver;
+use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoiceCharge;
@@ -318,11 +319,7 @@ final class FtlInvoiceService
                 $this->replaceCharges($locked, $normalizedCharges);
 
                 if ($removedIds !== []) {
-                    LorryReceipt::query()
-                        ->where('company_id', $company->id)
-                        ->whereIn('id', $removedIds)
-                        ->where('status', LrStatus::Invoiced->value)
-                        ->update(['status' => LrStatus::Delivered->value]);
+                    $this->revertInvoicedStatuses($company, $removedIds);
                 }
                 $this->markInvoiced($company, $addedIds);
 
@@ -489,11 +486,50 @@ final class FtlInvoiceService
         $updated = LorryReceipt::query()
             ->where('company_id', $company->id)
             ->whereIn('id', $lorryReceiptIds)
-            ->where('status', LrStatus::Delivered->value)
+            ->where(function ($query): void {
+                $query->where('status', LrStatus::Delivered->value)
+                    ->orWhere(function ($partload): void {
+                        $partload->where('workflow_context', LrWorkflowContext::Partload->value)
+                            ->whereIn('status', [
+                                LrStatus::Pending->value,
+                                LrStatus::InProgress->value,
+                                LrStatus::Delivered->value,
+                            ]);
+                    });
+            })
             ->update(['status' => LrStatus::Invoiced->value]);
 
         if ($updated !== count($lorryReceiptIds)) {
-            throw new FtlInvoiceConflictException('One or more selected Bilties are no longer Delivered.');
+            throw new FtlInvoiceConflictException('One or more selected Bilties are no longer eligible for invoicing.');
+        }
+    }
+
+    /**
+     * @param  array<int, int|string>  $lorryReceiptIds
+     */
+    private function revertInvoicedStatuses(Company $company, array $lorryReceiptIds): void
+    {
+        $receipts = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->whereIn('id', $lorryReceiptIds)
+            ->where('status', LrStatus::Invoiced->value)
+            ->get();
+
+        foreach ($receipts as $receipt) {
+            if ($receipt->delivered_at !== null || $receipt->workflow_context !== LrWorkflowContext::Partload) {
+                $targetStatus = LrStatus::Delivered;
+            } else {
+                $dispatched = $receipt->partloadChallanLines()
+                    ->whereNull('deleted_at')
+                    ->whereHas('challan', fn ($q) => $q->whereNull('deleted_at')->whereIn('status', [
+                        PartloadChallanStatus::Dispatched->value,
+                        PartloadChallanStatus::Received->value,
+                    ]))
+                    ->exists();
+                $targetStatus = $dispatched ? LrStatus::InProgress : LrStatus::Pending;
+            }
+
+            $receipt->forceFill(['status' => $targetStatus])->save();
         }
     }
 

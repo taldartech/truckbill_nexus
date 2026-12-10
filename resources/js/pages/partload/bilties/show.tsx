@@ -136,7 +136,7 @@ export default function PartloadBiltyShow({
                     <ArchivedRecordBanner
                         info={archived_info}
                         backHref={urls.index}
-                        backLabel="Back to Archived Trips"
+                        backLabel="Back to Archived Bilties"
                         recordLabel="partload bilty"
                     />
                 ) : null}
@@ -155,7 +155,7 @@ export default function PartloadBiltyShow({
                             <Button asChild variant="outline" size="sm">
                                 <Link href={urls.index}>
                                     {is_archived
-                                        ? 'Back to Archived Trips'
+                                        ? 'Back to Archived Bilties'
                                         : 'Booking Register'}
                                 </Link>
                             </Button>

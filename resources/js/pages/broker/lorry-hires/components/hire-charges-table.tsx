@@ -8,6 +8,8 @@ import {
 } from '@/lib/display-format';
 import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
 import type { HireRateBasis } from '@/lib/lorry-hire-financials';
+import { parseNumeric } from '@/lib/operational-weight';
+import { cn } from '@/lib/utils';
 
 export type HireGoodsRow = HireRateBasis & { id: string; label: string };
 
@@ -125,6 +127,15 @@ export function HireChargesTable({
                             draft.rate_type,
                             row.rate_semantics,
                         );
+                        const customerAmount = parseNumeric(
+                            customer?.customer_freight_amount,
+                        );
+                        const transporterAmount = lineFreights[index];
+                        const isRateWarning =
+                            showCustomer &&
+                            customerAmount !== null &&
+                            transporterAmount !== null &&
+                            transporterAmount > customerAmount;
 
                         return (
                             <tr
@@ -203,7 +214,11 @@ export function HireChargesTable({
                                         type="number"
                                         min="0"
                                         step="0.01"
-                                        className="h-9 min-w-[7.5rem]"
+                                        className={cn(
+                                            'h-9 min-w-[7.5rem]',
+                                            isRateWarning &&
+                                                'border-amber-500 bg-amber-50/60 focus-visible:border-amber-600 focus-visible:ring-amber-500/30',
+                                        )}
                                         value={draft.rate}
                                         onChange={(event) =>
                                             onChange(index, {
@@ -215,6 +230,17 @@ export function HireChargesTable({
                                     <span className="lrf-pf__hint block">
                                         {hint}
                                     </span>
+                                    {isRateWarning ? (
+                                        <span
+                                            role="alert"
+                                            data-testid={`rate-loss-warning-${index}`}
+                                            className="mt-1 block text-xs font-medium text-amber-700"
+                                        >
+                                            Bilty freight (
+                                            {formatAmount(customerAmount)}) is
+                                            less than hire amount
+                                        </span>
+                                    ) : null}
                                     <InputError
                                         message={lineError(index, 'rate')}
                                     />
