@@ -643,6 +643,10 @@ export default function PartloadBiltyForm({
         }
 
         goods.forEach((row, index) => {
+            if (!row.goods_type_id) {
+                next[`goods.${index}.goods_type_id`] =
+                    'Goods Type is required.';
+            }
             const pkgErr = packageCountError(row);
             if (pkgErr) {
                 next[`goods.${index}.package_count`] = pkgErr;
@@ -1028,7 +1032,15 @@ export default function PartloadBiltyForm({
                             </div>
 
                             <div className="space-y-1">
-                                <Label htmlFor="lr_number">Bilty Number</Label>
+                                <Label
+                                    htmlFor="lr_number"
+                                    required={
+                                        mode === 'create' &&
+                                        numberMode === 'manual'
+                                    }
+                                >
+                                    Bilty Number
+                                </Label>
                                 {mode === 'create' ? (
                                     <div className="flex gap-1.5">
                                         <select
@@ -1270,22 +1282,29 @@ export default function PartloadBiltyForm({
                             <table className="w-full min-w-[1360px] table-fixed text-left text-xs">
                                 <colgroup>
                                     <col style={{ width: '2.25rem' }} />
-                                    <col style={{ width: '15%' }} />
                                     <col style={{ width: '14%' }} />
-                                    <col style={{ width: '12%' }} />
+                                    <col style={{ width: '13%' }} />
+                                    <col style={{ width: '11%' }} />
                                     <col style={{ width: '5%' }} />
-                                    <col style={{ width: '7%' }} />
-                                    <col style={{ width: '7%' }} />
-                                    <col style={{ width: '14%' }} />
+                                    <col style={{ width: '8%' }} />
+                                    <col style={{ width: '8.5%' }} />
+                                    <col style={{ width: '13.5%' }} />
                                     <col style={{ width: '7%' }} />
                                     <col style={{ width: '8%' }} />
                                     <col style={{ width: '2.75rem' }} />
                                 </colgroup>
                                 <thead className="border-b text-muted-foreground">
-                                    <tr>
+                                    <tr className="whitespace-nowrap">
                                         <th className="px-1.5 py-2">#</th>
                                         <th className="px-1.5 py-2">
                                             Goods Type
+                                            <span
+                                                data-slot="required-indicator"
+                                                className="ml-0.5 text-red-600 dark:text-red-500"
+                                                aria-hidden="true"
+                                            >
+                                                *
+                                            </span>
                                         </th>
                                         <th className="px-1.5 py-2">
                                             Package Type
@@ -1295,18 +1314,57 @@ export default function PartloadBiltyForm({
                                         </th>
                                         <th className="px-1.5 py-2 text-right">
                                             Units
+                                            {goods.some((row) =>
+                                                isUnitsRequired(row),
+                                            ) ? (
+                                                <span
+                                                    data-slot="required-indicator"
+                                                    className="ml-0.5 text-red-600 dark:text-red-500"
+                                                    aria-hidden="true"
+                                                >
+                                                    *
+                                                </span>
+                                            ) : null}
                                         </th>
                                         <th className="px-1.5 py-2 text-right">
                                             Actual (MT)
+                                            <span
+                                                data-slot="required-indicator"
+                                                className="ml-0.5 text-red-600 dark:text-red-500"
+                                                aria-hidden="true"
+                                            >
+                                                *
+                                            </span>
                                         </th>
                                         <th className="px-1.5 py-2 text-right">
                                             Charged (MT)
+                                            <span
+                                                data-slot="required-indicator"
+                                                className="ml-0.5 text-red-600 dark:text-red-500"
+                                                aria-hidden="true"
+                                            >
+                                                *
+                                            </span>
                                         </th>
                                         <th className="px-1.5 py-2">
                                             Rate Type
+                                            <span
+                                                data-slot="required-indicator"
+                                                className="ml-0.5 text-red-600 dark:text-red-500"
+                                                aria-hidden="true"
+                                            >
+                                                *
+                                            </span>
                                         </th>
                                         <th className="px-1.5 py-2 text-right">
                                             Rate
+                                            <span
+                                                data-slot="required-indicator"
+                                                className="ml-0.5 text-red-600 dark:text-red-500"
+                                                aria-hidden="true"
+                                            >
+                                                *
+                                            </span>
                                         </th>
                                         <th className="px-1.5 py-2 text-right">
                                             Freight
@@ -1365,6 +1423,7 @@ export default function PartloadBiltyForm({
                                                                     'other',
                                                                 )
                                                             }
+                                                            required
                                                         >
                                                             <option value="">
                                                                 Select goods
@@ -1386,6 +1445,13 @@ export default function PartloadBiltyForm({
                                                             )}
                                                         </select>
                                                     </QuickAddControl>
+                                                    <InputError
+                                                        message={
+                                                            errors[
+                                                                `goods.${index}.goods_type_id`
+                                                            ]
+                                                        }
+                                                    />
                                                 </td>
                                                 <td className="px-1.5 py-2">
                                                     <QuickAddControl
@@ -1446,6 +1512,13 @@ export default function PartloadBiltyForm({
                                                             )}
                                                         </select>
                                                     </QuickAddControl>
+                                                    <InputError
+                                                        message={
+                                                            errors[
+                                                                `goods.${index}.goods_type_id`
+                                                            ]
+                                                        }
+                                                    />
                                                 </td>
                                                 <td className="px-1.5 py-2">
                                                     <Input
@@ -2024,7 +2097,10 @@ export default function PartloadBiltyForm({
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="advance_payment_mode">
+                                        <Label
+                                            htmlFor="advance_payment_mode"
+                                            required={summary.advance > 0}
+                                        >
                                             Advance Mode
                                         </Label>
                                         <select

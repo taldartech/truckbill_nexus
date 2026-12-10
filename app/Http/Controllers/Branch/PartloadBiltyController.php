@@ -574,6 +574,7 @@ class PartloadBiltyController extends Controller
             'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
             'consignor_party_id' => ['required', 'uuid'],
             'consignee_party_id' => ['required', 'uuid'],
+            'goods.*.goods_type_id' => ['required', 'uuid'],
             'freight_payment_term' => ['nullable', Rule::enum(PartloadFreightPaymentTerm::class)],
             'gst_liability_by' => ['nullable', 'string', 'max:32'],
             'less_advance_received' => ['nullable', 'numeric', 'min:0'],
