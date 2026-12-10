@@ -1,6 +1,10 @@
 import { router } from '@inertiajs/react';
 import { Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import {
     SearchablePartySelect,
     type PartyOption,
@@ -45,6 +49,14 @@ export function QuotationDialog({
     prefilledTransporter,
 }: Props) {
     const isRevision = Boolean(editingQuotation);
+    const vehicleTypeOptions: ComboboxOption[] = useMemo(
+        () =>
+            vehicleTypes.map((vehicleType) => ({
+                id: vehicleType.id,
+                label: vehicleType.name,
+            })),
+        [vehicleTypes],
+    );
 
     const [transporterPartyId, setTransporterPartyId] = useState('');
     const [quotationDate, setQuotationDate] = useState(todayIso());
@@ -258,52 +270,32 @@ export function QuotationDialog({
                                 </select>
                             </div>
                         ) : (
-                            <div className="space-y-1">
-                                <Label htmlFor="quotation-vehicle-type">
-                                    Applicable Vehicle Type
-                                </Label>
-                                <select
-                                    id="quotation-vehicle-type"
-                                    value={vehicleTypeId}
-                                    onChange={(e) =>
-                                        setVehicleTypeId(e.target.value)
-                                    }
-                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    <option value="">
-                                        Any / Enquiry Default
-                                    </option>
-                                    {vehicleTypes.map((vt) => (
-                                        <option key={vt.id} value={vt.id}>
-                                            {vt.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <SearchableCombobox
+                                id="quotation-vehicle-type"
+                                name="quotation_vehicle_type"
+                                label="Applicable Vehicle Type"
+                                options={vehicleTypeOptions}
+                                value={vehicleTypeId}
+                                onValueChange={setVehicleTypeId}
+                                clearable
+                                placeholder="Any / Enquiry Default"
+                                emptyMessage="No vehicle types available."
+                            />
                         )}
                     </div>
 
                     {isWeightRate ? (
-                        <div className="space-y-1">
-                            <Label htmlFor="quotation-vehicle-type-weight">
-                                Applicable Vehicle Type
-                            </Label>
-                            <select
-                                id="quotation-vehicle-type-weight"
-                                value={vehicleTypeId}
-                                onChange={(e) =>
-                                    setVehicleTypeId(e.target.value)
-                                }
-                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                            >
-                                <option value="">Any / Enquiry Default</option>
-                                {vehicleTypes.map((vt) => (
-                                    <option key={vt.id} value={vt.id}>
-                                        {vt.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <SearchableCombobox
+                            id="quotation-vehicle-type-weight"
+                            name="quotation_vehicle_type_weight"
+                            label="Applicable Vehicle Type"
+                            options={vehicleTypeOptions}
+                            value={vehicleTypeId}
+                            onValueChange={setVehicleTypeId}
+                            clearable
+                            placeholder="Any / Enquiry Default"
+                            emptyMessage="No vehicle types available."
+                        />
                     ) : null}
 
                     <div className="space-y-1">

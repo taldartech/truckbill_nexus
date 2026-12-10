@@ -9,14 +9,14 @@ import {
     type QuickCreatedCatalogueItem,
 } from '@/components/masters/quick-create-catalogue-sheet';
 import {
-    QuickCreateStationSheet,
-    type QuickCreatedStation,
-} from '@/components/masters/quick-create-station-sheet';
-import {
     PartloadBiltyConfirmationDialog,
     type PartloadBiltyConfirmationReview,
 } from '@/components/partload/partload-bilty-confirmation-dialog';
 import { QuickAddControl } from '@/components/quick-add-control';
+import {
+    SearchableStationSelect,
+    type StationSelectOption,
+} from '@/components/searchable-station-select';
 import {
     SearchablePartySelect,
     type PartyOption,
@@ -299,6 +299,25 @@ export default function PartloadBiltyForm({
     const [stations, setStations] = useState<NamedOption[]>(
         formOptions.stations ?? [],
     );
+
+    const rememberStation = (option: StationSelectOption | null) => {
+        if (!option) {
+            return;
+        }
+        setStations((current) =>
+            current.some((row) => row.id === option.id)
+                ? current
+                : [
+                      ...current,
+                      {
+                          id: option.id,
+                          name: option.name?.trim() || 'Station',
+                          city: option.city ?? null,
+                          state: option.state ?? null,
+                      },
+                  ],
+        );
+    };
     const [goodsTypes, setGoodsTypes] = useState<NamedOption[]>(
         formOptions.goodsTypes ?? [],
     );
@@ -424,9 +443,6 @@ export default function PartloadBiltyForm({
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
     const [ackDeclaredBelowTotal, setAckDeclaredBelowTotal] = useState(false);
 
-    const [stationSheetTarget, setStationSheetTarget] = useState<
-        'from' | 'to' | null
-    >(null);
     const [catalogueSheetTarget, setCatalogueSheetTarget] = useState<{
         type: 'goods_type' | 'package_type';
         rowIndex: number;
@@ -967,65 +983,43 @@ export default function PartloadBiltyForm({
                                 </select>
                             </div>
 
-                            <div className="space-y-1">
-                                <Label htmlFor="from_station_id" required>
-                                    From Station
-                                </Label>
-                                <QuickAddControl
-                                    canAdd={canQuickCreateStations}
-                                    addLabel="Add"
-                                    addAriaLabel="Add from station"
-                                    onAdd={() => setStationSheetTarget('from')}
-                                >
-                                    <select
-                                        id="from_station_id"
-                                        className={fieldClass}
-                                        value={fromStationId}
-                                        onChange={(e) =>
-                                            setFromStationId(e.target.value)
-                                        }
-                                        required
-                                    >
-                                        <option value="">Select Station</option>
-                                        {stations.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </QuickAddControl>
-                                <InputError message={errors.from_station_id} />
-                            </div>
+                            <SearchableStationSelect
+                                id="from_station_id"
+                                name="from_station_id"
+                                label="From Station"
+                                options={stations}
+                                value={fromStationId}
+                                onValueChange={(next, option) => {
+                                    rememberStation(option);
+                                    setFromStationId(next);
+                                }}
+                                required
+                                createStoreUrl={
+                                    canQuickCreateStations
+                                        ? urls.stations_store
+                                        : undefined
+                                }
+                                error={errors.from_station_id}
+                            />
 
-                            <div className="space-y-1">
-                                <Label htmlFor="to_station_id" required>
-                                    To Station
-                                </Label>
-                                <QuickAddControl
-                                    canAdd={canQuickCreateStations}
-                                    addLabel="Add"
-                                    addAriaLabel="Add to station"
-                                    onAdd={() => setStationSheetTarget('to')}
-                                >
-                                    <select
-                                        id="to_station_id"
-                                        className={fieldClass}
-                                        value={toStationId}
-                                        onChange={(e) =>
-                                            setToStationId(e.target.value)
-                                        }
-                                        required
-                                    >
-                                        <option value="">Select Station</option>
-                                        {stations.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </QuickAddControl>
-                                <InputError message={errors.to_station_id} />
-                            </div>
+                            <SearchableStationSelect
+                                id="to_station_id"
+                                name="to_station_id"
+                                label="To Station"
+                                options={stations}
+                                value={toStationId}
+                                onValueChange={(next, option) => {
+                                    rememberStation(option);
+                                    setToStationId(next);
+                                }}
+                                required
+                                createStoreUrl={
+                                    canQuickCreateStations
+                                        ? urls.stations_store
+                                        : undefined
+                                }
+                                error={errors.to_station_id}
+                            />
 
                             <div className="space-y-1">
                                 <Label htmlFor="lr_number">Bilty Number</Label>
@@ -1329,10 +1323,19 @@ export default function PartloadBiltyForm({
                                                 <td className="px-1.5 py-2">
                                                     <QuickAddControl
                                                         compact
+                                                        label={
+                                                            <Label
+                                                                htmlFor={`goods-${index}-goods-type`}
+                                                                className="text-xs"
+                                                            >
+                                                                Goods Type
+                                                            </Label>
+                                                        }
                                                         canAdd={Boolean(
                                                             canQuickCreateCatalogues &&
                                                             urls.goods_types_store,
                                                         )}
+                                                        addLabel="Add"
                                                         addAriaLabel={`Add goods type row ${index + 1}`}
                                                         onAdd={() =>
                                                             setCatalogueSheetTarget(
@@ -1345,6 +1348,7 @@ export default function PartloadBiltyForm({
                                                         }
                                                     >
                                                         <select
+                                                            id={`goods-${index}-goods-type`}
                                                             name={`goods[${index}][goods_type_id]`}
                                                             aria-label={`Goods type row ${index + 1}`}
                                                             className={
@@ -1390,10 +1394,19 @@ export default function PartloadBiltyForm({
                                                 <td className="px-1.5 py-2">
                                                     <QuickAddControl
                                                         compact
+                                                        label={
+                                                            <Label
+                                                                htmlFor={`goods-${index}-package-type`}
+                                                                className="text-xs"
+                                                            >
+                                                                Package Type
+                                                            </Label>
+                                                        }
                                                         canAdd={Boolean(
                                                             canQuickCreateCatalogues &&
                                                             urls.package_types_store,
                                                         )}
+                                                        addLabel="Add"
                                                         addAriaLabel={`Add package type row ${index + 1}`}
                                                         onAdd={() =>
                                                             setCatalogueSheetTarget(
@@ -1406,6 +1419,7 @@ export default function PartloadBiltyForm({
                                                         }
                                                     >
                                                         <select
+                                                            id={`goods-${index}-package-type`}
                                                             name={`goods[${index}][package_type_id]`}
                                                             aria-label={`Package type row ${index + 1}`}
                                                             className={
@@ -2301,28 +2315,6 @@ export default function PartloadBiltyForm({
                     onClick: () => submitPayload(true),
                 }}
             />
-
-            {/* Quick Create Sheets */}
-            {urls.stations_store ? (
-                <QuickCreateStationSheet
-                    open={stationSheetTarget !== null}
-                    onOpenChange={(open) => {
-                        if (!open) {
-                            setStationSheetTarget(null);
-                        }
-                    }}
-                    storeUrl={urls.stations_store}
-                    onCreated={(created: QuickCreatedStation) => {
-                        setStations((curr) => [...curr, created]);
-                        if (stationSheetTarget === 'from') {
-                            setFromStationId(created.id);
-                        } else if (stationSheetTarget === 'to') {
-                            setToStationId(created.id);
-                        }
-                        setStationSheetTarget(null);
-                    }}
-                />
-            ) : null}
 
             {catalogueSheetTarget !== null ? (
                 <QuickCreateCatalogueSheet

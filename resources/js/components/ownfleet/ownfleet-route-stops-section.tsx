@@ -11,6 +11,10 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import InputError from '@/components/input-error';
 import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
+import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
@@ -282,30 +286,43 @@ export function OwnFleetRouteStopsSection({
     const returnDisabled =
         tripType === 'round_trip' && summary.isClosedLoop && Boolean(firstFrom);
 
+    const stationComboboxOptions: ComboboxOption[] = stations.map(
+        (station) => ({
+            id: station.id,
+            label: station.name,
+        }),
+    );
+
     const renderStationSelect = (
         id: string,
         name: string | undefined,
+        label: string,
         value: string,
         onChange: (val: string) => void,
         disabled = false,
-        placeholder = 'Select station',
+        onAdd?: () => void,
     ) => (
-        <select
+        <SearchableCombobox
             id={id}
-            name={name}
+            name={name ?? ''}
+            label={label}
+            options={stationComboboxOptions}
             value={value}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.value)}
+            onValueChange={onChange}
             required={!disabled}
-            className="trf-route-station-select"
-        >
-            <option value="">{placeholder}</option>
-            {stations.map((station) => (
-                <option key={station.id} value={station.id}>
-                    {station.name}
-                </option>
-            ))}
-        </select>
+            disabled={disabled}
+            clearable={false}
+            placeholder="Search and select station..."
+            emptyMessage="No stations available."
+            addAction={
+                onAdd
+                    ? {
+                          label: 'Add',
+                          onClick: onAdd,
+                      }
+                    : undefined
+            }
+        />
     );
 
     const renderStopCard = (leg: RoundTripLegDraft, index: number) => {
@@ -1245,42 +1262,23 @@ export function OwnFleetRouteStopsSection({
                                                 <div className="trf-route-board__line" />
                                             </div>
                                             <div className="trf-route-board__station">
-                                                <div className="trf-route-board__label-row">
-                                                    <label
-                                                        htmlFor="leg_0_from_station"
-                                                        className="trf-route-board__label"
-                                                    >
-                                                        Source
-                                                        <span className="trf-pf__req">
-                                                            *
-                                                        </span>
-                                                    </label>
-                                                    {canQuickCreateStations &&
-                                                    onQuickCreateStation ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                onQuickCreateStation(
-                                                                    (id) =>
-                                                                        handleSourceStationChange(
-                                                                            id,
-                                                                        ),
-                                                                )
-                                                            }
-                                                            className="trf-mini-icon-btn ml-auto"
-                                                            title="Add station"
-                                                        >
-                                                            +
-                                                        </button>
-                                                    ) : null}
-                                                </div>
                                                 {renderStationSelect(
                                                     'leg_0_from_station',
                                                     undefined,
+                                                    'Source',
                                                     leg.from_station_id,
                                                     handleSourceStationChange,
                                                     false,
-                                                    'Select start station',
+                                                    canQuickCreateStations &&
+                                                        onQuickCreateStation
+                                                        ? () =>
+                                                              onQuickCreateStation(
+                                                                  (id) =>
+                                                                      handleSourceStationChange(
+                                                                          id,
+                                                                      ),
+                                                              )
+                                                        : undefined,
                                                 )}
                                                 <InputError
                                                     message={
@@ -1314,19 +1312,9 @@ export function OwnFleetRouteStopsSection({
                                         </div>
 
                                         <div className="trf-route-board__station">
-                                            <div className="trf-route-board__label-row">
-                                                <label
-                                                    htmlFor={`leg_${index}_to_station`}
-                                                    className="trf-route-board__label"
-                                                >
-                                                    Stop {index + 1}
-                                                    <span className="trf-pf__req">
-                                                        *
-                                                    </span>
-                                                </label>
-                                                {!isFirst &&
-                                                legs.length >
-                                                    minLegsToDelete ? (
+                                            {!isFirst &&
+                                            legs.length > minLegsToDelete ? (
+                                                <div className="mb-1 flex justify-end">
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -1341,43 +1329,35 @@ export function OwnFleetRouteStopsSection({
                                                             aria-hidden
                                                         />
                                                     </button>
-                                                ) : null}
-                                                {canQuickCreateStations &&
-                                                onQuickCreateStation &&
-                                                !isReturnLockedToOrigin ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            onQuickCreateStation(
-                                                                (id) =>
-                                                                    updateLeg(
-                                                                        index,
-                                                                        {
-                                                                            to_station_id:
-                                                                                id,
-                                                                        },
-                                                                    ),
-                                                            )
-                                                        }
-                                                        className="trf-mini-icon-btn ml-auto"
-                                                        title="Add station"
-                                                    >
-                                                        +
-                                                    </button>
-                                                ) : null}
-                                            </div>
+                                                </div>
+                                            ) : null}
                                             {renderStationSelect(
                                                 `leg_${index}_to_station`,
                                                 isReturnLockedToOrigin
                                                     ? undefined
                                                     : `route_legs[${index}][to_station_id]`,
+                                                `Stop ${index + 1}`,
                                                 stopStationValue,
                                                 (val) =>
                                                     updateLeg(index, {
                                                         to_station_id: val,
                                                     }),
                                                 isReturnLockedToOrigin,
-                                                `Select stop ${index + 1}`,
+                                                canQuickCreateStations &&
+                                                    onQuickCreateStation &&
+                                                    !isReturnLockedToOrigin
+                                                    ? () =>
+                                                          onQuickCreateStation(
+                                                              (id) =>
+                                                                  updateLeg(
+                                                                      index,
+                                                                      {
+                                                                          to_station_id:
+                                                                              id,
+                                                                      },
+                                                                  ),
+                                                          )
+                                                    : undefined,
                                             )}
                                             <InputError
                                                 message={
