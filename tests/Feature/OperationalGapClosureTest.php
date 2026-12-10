@@ -5,6 +5,7 @@ use App\Domains\Broker\Enums\VoucherPaymentMode;
 use App\Domains\Broker\Enums\VoucherPaymentType;
 use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Broker\Invoice\BrokerInvoiceService;
+use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Consignment\Enums\LrStatus;
@@ -657,6 +658,6 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
         'payment_date' => tripCompanyToday($ctx),
     ]);
 
-    expect($pInvoice->fresh()->payment_status)->toBe('paid')
+    expect($pInvoice->fresh()->payment_status)->toBe(BrokerInvoicePaymentStatus::Paid)
         ->and((string) $pInvoice->fresh()->balance_due)->toBe('0.00');
 });

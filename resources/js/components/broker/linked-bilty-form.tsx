@@ -2134,7 +2134,7 @@ function GoodsRowFields({
                     error={errorFor(`${errorPrefix}.goods_type_id`)}
                     addAction={
                         onQuickCreateGoods
-                            ? { label: '+ Add', onClick: onQuickCreateGoods }
+                            ? { label: 'Add', onClick: onQuickCreateGoods }
                             : undefined
                     }
                 />

@@ -25,6 +25,8 @@ Identity/Access; Company/Branch; CRM/Enquiry; Masters; Consignment/LR; Broker; O
 
 Shared PostgreSQL database. Every tenant record has company_id; branch-specific records have branch_id; Owner-level masters use explicit owner_id. Internal Team has separate authorization. Enforce tenant scope in policies/query layers and database constraints. Evaluate PostgreSQL RLS as defence in depth, never sole control. Background jobs carry explicit tenant/branch context. Cache keys include tenant scope. Exports, downloads, APIs, real-time channels and error responses enforce same boundaries.
 
+**Client Select option cache (10 Dec 2026):** Front-end searchable Select caches (`resources/js/lib/select-option-cache.ts`) key by authenticated user, active company, active branch, endpoint and filter params; invalidate on master Quick Create and clear on logout. Initial authorized option pages preload on mount; large masters continue to use limited server-side search. See `docs/implementation/SELECT_OPTION_PRELOAD_ARCHITECTURE.md`.
+
 **Authorization sequence (general):** identity type and active status → company/branch eligibility for the requested surface → subscription entitlement → feature availability → role permission → business-state eligibility.
 
 **Owner identity deactivation vs company deactivation (DEC-002):** These are distinct.

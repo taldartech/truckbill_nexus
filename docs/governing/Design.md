@@ -39,6 +39,10 @@ Business rules: `Rules.md` §49. Every confirmation is built from the shared fou
 
 Layouts are workflow-specific rather than generic field lists. The Bilty reference (`resources/js/components/lorry-receipts/bilty-confirmation-dialog.tsx`) gives Broker a Vehicle & Payee panel (Pay To, Payee, TDS, PAN, declaration), while OwnFleet uses `resources/js/components/ownfleet/ownfleet-confirmation-dialog.tsx` on the shared `ConfirmationDialog` foundation (`size="xl"`, blue **Confirm & Create**, amber **Confirm & Update** with Field | Previous | Revised comparison, **Save & Manage Expenses** shortcut) with dedicated layouts for **One Way**, **Round Trip** (sequential outward/intermediate/return legs), and **Multi-Point** (pickups, deliveries, generated sibling Bilties) plus a Trip Planning summary badged **Planned — not posted**. All fit standard viewports (`1280×800`, `1366×768`, `1440×900`) without scrolling.
 
+### Searchable Select + Quick Add Field Header (10 Dec 2026)
+
+Applicable Selects use shared `SearchableCombobox` / party / vehicle / station wrappers: search + select, mount-time initial option preload, no Searching flicker on open when options are warm, server-side search for large masters. Quick Add for a field is a green `+ Add` text action on the **label header row** (right), with the full-width control below — never a bordered Add button beside the input. See `docs/implementation/GLOBAL_SEARCHABLE_SELECT_STANDARD.md` and `SELECT_OPTION_PRELOAD_ARCHITECTURE.md`.
+
 ### Quick Add Form Standard
 
 Business rules: `Rules.md` §50. Every Quick Add sheet is built from `resources/js/components/quick-add-sheet.tsx`:

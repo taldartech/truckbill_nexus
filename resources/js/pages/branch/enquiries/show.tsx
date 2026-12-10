@@ -28,6 +28,7 @@ import type {
 } from '@/components/enquiries/types';
 import type { VehicleQuickCreateCatalogues } from '@/components/masters/quick-create-vehicle-sheet';
 import { PageShell } from '@/components/page-shell';
+import { SearchableCombobox } from '@/components/searchable-combobox';
 import {
     SearchablePartySelect,
     type PartyOption,
@@ -924,25 +925,19 @@ export default function BranchEnquiryShow({
                             />
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1">
-                                <Label htmlFor="edit-vehicle-type">
-                                    Vehicle Type
-                                </Label>
-                                <select
-                                    id="edit-vehicle-type"
-                                    value={editVehicleTypeId}
-                                    onChange={(e) =>
-                                        setEditVehicleTypeId(e.target.value)
-                                    }
-                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                >
-                                    {vehicle_types.map((vt) => (
-                                        <option key={vt.id} value={vt.id}>
-                                            {vt.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                            <SearchableCombobox
+                                id="edit-vehicle-type"
+                                name="vehicle_type_id"
+                                label="Vehicle Type"
+                                options={vehicle_types.map((vehicleType) => ({
+                                    id: vehicleType.id,
+                                    label: vehicleType.name,
+                                }))}
+                                value={editVehicleTypeId}
+                                onValueChange={setEditVehicleTypeId}
+                                clearable={false}
+                                emptyMessage="No vehicle types available."
+                            />
                             <div className="space-y-1">
                                 <Label htmlFor="edit-loading-date">
                                     Expected Loading Date

@@ -250,7 +250,7 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
         $ctx['company'],
         null,
         PrintDocumentType::CustomerInvoice->value,
-        'gst',
+        'legacy_modern',
     );
     app(PrintTemplateConfigurationService::class)->save(
         $ctx['owner'],
@@ -276,8 +276,8 @@ test('ownfleet trip invoice, payment receipt, and driver settlement prints rende
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('broker/invoices/print')
-            ->where('printTemplate.template_key', 'gst')
-            ->where('printTemplate.layout_variant', 'gst')
+            ->where('printTemplate.template_key', 'legacy_modern')
+            ->where('printTemplate.layout_variant', 'legacy_modern')
             ->where('sampleBanner', null));
 
     $this->get(route('branch.broker.invoices.payments.print', [$invoice, $payment]))

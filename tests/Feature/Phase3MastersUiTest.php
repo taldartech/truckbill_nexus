@@ -250,14 +250,29 @@ test('vehicle and bank cash inertia crud masks account numbers', function () {
         ->assertInertia(fn ($page) => $page->missing('account.account_number'));
 });
 
-test('station create is owner-only while members can view directory', function () {
-    ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'member' => $member] = uiMastersWorkspace();
+test('station create is permission-gated for owner-scoped masters while viewers remain read-only', function () {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'member' => $member, 'viewer' => $viewer] = uiMastersWorkspace();
 
     uiActingAsCustomer($member, 'member-secret');
     enterBranchWorkspace($company, $branch)->assertRedirect();
     $this->get(route('branch.stations.index'))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('branch/masters/stations/index')->where('canManageOwnerStations', false));
+        ->assertInertia(fn ($page) => $page
+            ->component('branch/masters/stations/index')
+            ->where('canManageOwnerStations', true)
+            ->where('canCreateOwnerStations', true)
+            ->where('canEditOwnerStations', true)
+            ->where('canDeleteOwnerStations', false));
+    $this->get(route('branch.stations.create'))->assertRedirect(route('branch.stations.index'));
+
+    uiActingAsCustomer($viewer, 'viewer-secret');
+    enterBranchWorkspace($company, $branch)->assertRedirect();
+    $this->get(route('branch.stations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('branch/masters/stations/index')
+            ->where('canManageOwnerStations', false)
+            ->where('canCreateOwnerStations', false));
     $this->get(route('branch.stations.create'))->assertForbidden();
 
     uiActingAsCustomer($owner);

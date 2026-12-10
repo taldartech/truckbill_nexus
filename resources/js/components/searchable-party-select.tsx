@@ -7,6 +7,8 @@ import {
     SearchableCombobox,
     type ComboboxOption,
 } from '@/components/searchable-combobox';
+import { invalidateSelectOptionCaches } from '@/lib/select-option-cache';
+import { usePage } from '@inertiajs/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 export type PartyOption = {
@@ -113,6 +115,7 @@ export function SearchablePartySelect({
     disabled = false,
     driverModule,
 }: Props) {
+    const page = usePage();
     const partyByIdRef = useRef<Map<string, PartyOption>>(new Map());
     const [extraOptions, setExtraOptions] = useState<PartyOption[]>([]);
     const [quickCreateOpen, setQuickCreateOpen] = useState(false);
@@ -252,6 +255,13 @@ export function SearchablePartySelect({
                     role={quickCreateRole}
                     driverModule={driverModule}
                     onCreated={(party) => {
+                        invalidateSelectOptionCaches({
+                            companyId:
+                                page.props.workspace?.active_company_id ?? null,
+                            branchId:
+                                page.props.workspace?.active_branch_id ?? null,
+                            endpoint: searchUrl ?? undefined,
+                        });
                         setExtraOptions((current) => {
                             if (current.some((item) => item.id === party.id)) {
                                 return current;

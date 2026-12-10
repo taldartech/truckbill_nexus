@@ -11,6 +11,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { QuickCreateCatalogueSheet } from '@/components/masters/quick-create-catalogue-sheet';
 import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
+import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
@@ -212,7 +216,13 @@ export function BookingDetailsSection({
     const [extraGoodsTypes, setExtraGoodsTypes] = useState<
         { id: string; name: string }[]
     >([]);
-    const [goodsQuickOpen, setGoodsQuickOpen] = useState(false);
+    const [extraPackageTypes, setExtraPackageTypes] = useState<
+        { id: string; name: string }[]
+    >([]);
+    const [catalogueQuick, setCatalogueQuick] = useState<{
+        kind: 'goods_type' | 'package_type';
+        rowIndex: number;
+    } | null>(null);
 
     const [saving, setSaving] = useState(false);
     const [pendingReqOpen, setPendingReqOpen] = useState(false);
@@ -278,6 +288,20 @@ export function BookingDetailsSection({
     const allGoodsTypes = useMemo(
         () => [...masters.goods_types, ...extraGoodsTypes],
         [masters.goods_types, extraGoodsTypes],
+    );
+    const allPackageTypes = useMemo(
+        () => [...masters.package_types, ...extraPackageTypes],
+        [masters.package_types, extraPackageTypes],
+    );
+    const goodsTypeOptions: ComboboxOption[] = allGoodsTypes.map((goods) => ({
+        id: goods.id,
+        label: goods.name,
+    }));
+    const packageTypeOptions: ComboboxOption[] = allPackageTypes.map(
+        (packing) => ({
+            id: packing.id,
+            label: packing.name,
+        }),
     );
 
     const customerFreightTotal = useMemo(
@@ -794,52 +818,42 @@ export function BookingDetailsSection({
 
             {/* Goods, Customer Freight, Additional Charges & E-Way Bills */}
             <div className="space-y-3 rounded-lg border p-4">
-                <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">
-                        3. Goods, Weights & Customer Freight (Receivable)
-                    </h3>
-                    {masters.urls.goods_types_store ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setGoodsQuickOpen(true)}
-                        >
-                            <Plus className="mr-1 size-3.5" />
-                            Quick Add Goods Type
-                        </Button>
-                    ) : null}
-                </div>
+                <h3 className="text-sm font-semibold">
+                    3. Goods, Weights & Customer Freight (Receivable)
+                </h3>
 
                 {biltyGoods.map((row, idx) => (
                     <div
                         key={idx}
                         className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4"
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor={`bd-goods-type-${idx}`}>
-                                Goods Type
-                            </Label>
-                            <select
-                                id={`bd-goods-type-${idx}`}
-                                value={row.goods_type_id}
-                                onChange={(e) =>
-                                    updateBiltyGoodsRow(
-                                        idx,
-                                        { goods_type_id: e.target.value },
-                                        'other',
-                                    )
-                                }
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">Select goods type...</option>
-                                {allGoodsTypes.map((g) => (
-                                    <option key={g.id} value={g.id}>
-                                        {g.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <SearchableCombobox
+                            id={`bd-goods-type-${idx}`}
+                            name={`bd_goods_type_${idx}`}
+                            label="Goods Type"
+                            options={goodsTypeOptions}
+                            value={row.goods_type_id}
+                            onValueChange={(next) =>
+                                updateBiltyGoodsRow(
+                                    idx,
+                                    { goods_type_id: next },
+                                    'other',
+                                )
+                            }
+                            emptyMessage="No goods types available."
+                            addAction={
+                                masters.urls.goods_types_store
+                                    ? {
+                                          label: 'Add',
+                                          onClick: () =>
+                                              setCatalogueQuick({
+                                                  kind: 'goods_type',
+                                                  rowIndex: idx,
+                                              }),
+                                      }
+                                    : undefined
+                            }
+                        />
 
                         <div className="space-y-1">
                             <Label htmlFor={`bd-goods-desc-${idx}`}>
@@ -858,30 +872,34 @@ export function BookingDetailsSection({
                             />
                         </div>
 
-                        <div className="space-y-1">
-                            <Label htmlFor={`bd-package-type-${idx}`}>
-                                Package Type
-                            </Label>
-                            <select
-                                id={`bd-package-type-${idx}`}
-                                value={row.package_type_id}
-                                onChange={(e) =>
-                                    updateBiltyGoodsRow(
-                                        idx,
-                                        { package_type_id: e.target.value },
-                                        'other',
-                                    )
-                                }
-                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">Optional</option>
-                                {masters.package_types.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
+                        <SearchableCombobox
+                            id={`bd-package-type-${idx}`}
+                            name={`bd_package_type_${idx}`}
+                            label="Package Type"
+                            options={packageTypeOptions}
+                            value={row.package_type_id}
+                            onValueChange={(next) =>
+                                updateBiltyGoodsRow(
+                                    idx,
+                                    { package_type_id: next },
+                                    'other',
+                                )
+                            }
+                            placeholder="Search and select package type..."
+                            emptyMessage="No package types available."
+                            addAction={
+                                masters.urls.package_types_store
+                                    ? {
+                                          label: 'Add',
+                                          onClick: () =>
+                                              setCatalogueQuick({
+                                                  kind: 'package_type',
+                                                  rowIndex: idx,
+                                              }),
+                                      }
+                                    : undefined
+                            }
+                        />
 
                         <div className="space-y-1">
                             <Label htmlFor={`bd-units-${idx}`}>Units</Label>
@@ -1389,19 +1407,52 @@ export function BookingDetailsSection({
                 </div>
             ) : null}
 
-            {masters.urls.goods_types_store ? (
+            {catalogueQuick &&
+            (catalogueQuick.kind === 'goods_type'
+                ? masters.urls.goods_types_store
+                : masters.urls.package_types_store) ? (
                 <QuickCreateCatalogueSheet
-                    open={goodsQuickOpen}
-                    onOpenChange={setGoodsQuickOpen}
-                    storeUrl={masters.urls.goods_types_store}
-                    title="Quick Add Goods Type"
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setCatalogueQuick(null);
+                        }
+                    }}
+                    storeUrl={
+                        catalogueQuick.kind === 'goods_type'
+                            ? (masters.urls.goods_types_store ?? '')
+                            : (masters.urls.package_types_store ?? '')
+                    }
+                    title={
+                        catalogueQuick.kind === 'goods_type'
+                            ? 'Goods Type'
+                            : 'Package Type'
+                    }
                     onCreated={(created) => {
-                        setExtraGoodsTypes((prev) => [...prev, created]);
-                        updateBiltyGoodsRow(
-                            0,
-                            { goods_type_id: created.id },
-                            'other',
-                        );
+                        if (catalogueQuick.kind === 'goods_type') {
+                            setExtraGoodsTypes((prev) =>
+                                prev.some((item) => item.id === created.id)
+                                    ? prev
+                                    : [...prev, created],
+                            );
+                            updateBiltyGoodsRow(
+                                catalogueQuick.rowIndex,
+                                { goods_type_id: created.id },
+                                'other',
+                            );
+                        } else {
+                            setExtraPackageTypes((prev) =>
+                                prev.some((item) => item.id === created.id)
+                                    ? prev
+                                    : [...prev, created],
+                            );
+                            updateBiltyGoodsRow(
+                                catalogueQuick.rowIndex,
+                                { package_type_id: created.id },
+                                'other',
+                            );
+                        }
+                        setCatalogueQuick(null);
                     }}
                 />
             ) : null}

@@ -267,11 +267,6 @@ function parAccBilty(array $ctx, PartloadFreightPaymentTerm $term = PartloadFrei
         ]],
     ], $overrides));
 
-    $lr->forceFill([
-        'status' => LrStatus::Delivered,
-        'delivered_at' => now(),
-    ])->save();
-
     return $lr->fresh();
 }
 
@@ -283,6 +278,15 @@ function parAccFtlInvoice(array $ctx, array $lorryReceiptIds, array $overrides =
 {
     parAccSetTenant($ctx);
     tripGrant('customer.admin', PermissionCodes::INVOICE_CREATE);
+
+    LorryReceipt::query()
+        ->whereIn('id', $lorryReceiptIds)
+        ->where('company_id', $ctx['company']->id)
+        ->update([
+            'status' => LrStatus::Delivered->value,
+            'delivered_at' => now(),
+        ]);
+
     $ftl = app(FtlInvoiceService::class);
     $suggested = $ftl->suggestedInvoiceNumber($ctx['company']);
 

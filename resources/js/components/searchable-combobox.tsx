@@ -5,8 +5,18 @@ import {
     isOverlayLayerNode,
     useAnchoredPanel,
 } from '@/hooks/use-anchored-panel';
+import {
+    buildSelectParamsKey,
+    dedupeSelectFetch,
+    readInitialSelectOptions,
+    readSearchSelectOptions,
+    writeInitialSelectOptions,
+    writeSearchSelectOptions,
+    type SelectOptionCacheScope,
+} from '@/lib/select-option-cache';
 import { cn } from '@/lib/utils';
-import { ChevronDown, X } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import {
     useCallback,
     useEffect,
@@ -130,6 +140,38 @@ function filterOptionsLocally(
     );
 }
 
+function normalizeAddLabel(label: string): string {
+    const trimmed = label.trim();
+    if (trimmed === '' || trimmed === '+') {
+        return '+ Add';
+    }
+    if (trimmed.startsWith('+')) {
+        return trimmed;
+    }
+    return `+ ${trimmed}`;
+}
+
+async function fetchSelectOptions(
+    searchUrl: string,
+    params: URLSearchParams,
+    mapResponse: (json: unknown) => ComboboxOption[],
+    signal?: AbortSignal,
+): Promise<ComboboxOption[]> {
+    const response = await fetch(`${searchUrl}?${params.toString()}`, {
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        signal,
+    });
+    if (!response.ok) {
+        throw new Error('Search failed.');
+    }
+    const json: unknown = await response.json();
+    return mapResponse(json);
+}
+
 export function SearchableCombobox({
     id,
     name,
@@ -152,6 +194,7 @@ export function SearchableCombobox({
     showEmptyState = false,
     allowCustomValue = false,
 }: Props) {
+    const page = usePage();
     const listboxId = useId();
     const panelSearchId = useId();
     const rootRef = useRef<HTMLDivElement>(null);
@@ -165,9 +208,12 @@ export function SearchableCombobox({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [internalValue, setInternalValue] = useState(defaultValue);
-    const [remoteOptions, setRemoteOptions] = useState<ComboboxOption[] | null>(
-        null,
-    );
+    const [initialRemoteOptions, setInitialRemoteOptions] = useState<
+        ComboboxOption[] | null
+    >(null);
+    const [searchRemoteOptions, setSearchRemoteOptions] = useState<
+        ComboboxOption[] | null
+    >(null);
     const [loading, setLoading] = useState(false);
     const [searchError, setSearchError] = useState<string | null>(null);
     /** Last query that completed a successful remote search (null while unsettled). */
@@ -187,8 +233,36 @@ export function SearchableCombobox({
         });
 
     const selected = value ?? internalValue;
+    const fieldNoun = (label ?? 'option').toLowerCase();
     const resolvedPlaceholder =
-        placeholder ?? `Select ${(label ?? 'option').toLowerCase()}…`;
+        placeholder ?? `Search and select ${fieldNoun}...`;
+
+    const workspace = page.props.workspace;
+    const authUserId =
+        page.props.auth.user?.id !== undefined &&
+        page.props.auth.user?.id !== null
+            ? String(page.props.auth.user.id)
+            : null;
+
+    const cacheScopeBase = useMemo(
+        (): Omit<SelectOptionCacheScope, 'paramsKey'> => ({
+            userId: authUserId,
+            companyId: workspace?.active_company_id ?? null,
+            branchId: workspace?.active_branch_id ?? null,
+            endpoint: searchUrl ?? '',
+        }),
+        [
+            authUserId,
+            searchUrl,
+            workspace?.active_branch_id,
+            workspace?.active_company_id,
+        ],
+    );
+
+    const remoteOptions =
+        query.trim() === ''
+            ? (initialRemoteOptions ?? searchRemoteOptions)
+            : (searchRemoteOptions ?? initialRemoteOptions);
 
     const sourceOptions = remoteOptions ?? options;
 
@@ -273,41 +347,137 @@ export function SearchableCombobox({
         mergeCache(options);
     }, [options, mergeCache]);
 
+    // Preload authorized initial options while the page/form mounts.
+    useEffect(() => {
+        if (!searchUrl || !buildSearchParams || !mapResponse) {
+            return;
+        }
+
+        // Keep the initial-page cache stable across selection changes; still
+        // request selected_id so edit forms include the persisted value.
+        const params = buildSearchParams('', selected);
+        const stableParams = buildSearchParams('', '');
+        const paramsKey = buildSelectParamsKey(stableParams);
+        const scope: SelectOptionCacheScope = {
+            ...cacheScopeBase,
+            paramsKey,
+        };
+        const cached = readInitialSelectOptions(scope);
+        if (cached) {
+            setInitialRemoteOptions(cached);
+            mergeCache(cached);
+            setSettledQuery('');
+            return;
+        }
+
+        const controller = new AbortController();
+        const seq = ++requestSeqRef.current;
+        const dedupeKey = `${scopeKeyForFetch(scope)}::preload`;
+
+        // Avoid Searching flicker when static Inertia options already exist.
+        if (options.length === 0) {
+            setLoading(true);
+        }
+        setSearchError(null);
+
+        void dedupeSelectFetch(dedupeKey, () =>
+            fetchSelectOptions(
+                searchUrl,
+                params,
+                mapResponse,
+                controller.signal,
+            ),
+        )
+            .then((next) => {
+                if (seq !== requestSeqRef.current) {
+                    return;
+                }
+                writeInitialSelectOptions(scope, next);
+                setInitialRemoteOptions(next);
+                mergeCache(next);
+                setSettledQuery('');
+            })
+            .catch((fetchError: unknown) => {
+                if (
+                    fetchError instanceof DOMException &&
+                    fetchError.name === 'AbortError'
+                ) {
+                    return;
+                }
+                if (seq !== requestSeqRef.current) {
+                    return;
+                }
+                setSearchError('Unable to search.');
+                setSettledQuery(null);
+            })
+            .finally(() => {
+                if (seq === requestSeqRef.current) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            controller.abort();
+        };
+        // selected is intentionally omitted from deps so selection changes do
+        // not re-issue the initial page request.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- preload once per endpoint/scope
+    }, [buildSearchParams, cacheScopeBase, mapResponse, mergeCache, searchUrl]);
+
+    // Debounced remote search only when the user types a query.
     useEffect(() => {
         if (!open || !searchUrl || !buildSearchParams || !mapResponse) {
+            return;
+        }
+
+        const trimmed = query.trim();
+        if (trimmed === '') {
+            setSearchRemoteOptions(null);
+            setSettledQuery('');
+            setSearchError(null);
+            return;
+        }
+
+        const params = buildSearchParams(query, selected);
+        const paramsKey = buildSelectParamsKey(buildSearchParams('', selected));
+        const scope: SelectOptionCacheScope = {
+            ...cacheScopeBase,
+            paramsKey,
+        };
+        const cached = readSearchSelectOptions(scope, trimmed);
+        if (cached) {
+            setSearchRemoteOptions(cached);
+            mergeCache(cached);
+            setSettledQuery(trimmed);
+            setSearchError(null);
+            setLoading(false);
             return;
         }
 
         const controller = new AbortController();
         const seq = ++requestSeqRef.current;
         const timer = window.setTimeout(() => {
-            const params = buildSearchParams(query, selected);
-            const requestQuery = query.trim();
-
             setLoading(true);
             setSearchError(null);
             setSettledQuery(null);
 
-            void fetch(`${searchUrl}?${params.toString()}`, {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                credentials: 'same-origin',
-                signal: controller.signal,
-            })
-                .then(async (response) => {
-                    if (!response.ok) {
-                        throw new Error('Search failed.');
-                    }
-                    const json: unknown = await response.json();
+            const dedupeKey = `${scopeKeyForFetch(scope)}::q=${trimmed}`;
+            void dedupeSelectFetch(dedupeKey, () =>
+                fetchSelectOptions(
+                    searchUrl,
+                    params,
+                    mapResponse,
+                    controller.signal,
+                ),
+            )
+                .then((next) => {
                     if (seq !== requestSeqRef.current) {
                         return;
                     }
-                    const next = mapResponse(json);
-                    setRemoteOptions(next);
+                    writeSearchSelectOptions(scope, trimmed, next);
+                    setSearchRemoteOptions(next);
                     mergeCache(next);
-                    setSettledQuery(requestQuery);
+                    setSettledQuery(trimmed);
                 })
                 .catch((fetchError: unknown) => {
                     if (
@@ -319,7 +489,6 @@ export function SearchableCombobox({
                     if (seq !== requestSeqRef.current) {
                         return;
                     }
-                    // Failed requests must not be treated as empty Master results.
                     setSearchError('Unable to search.');
                     setSettledQuery(null);
                 })
@@ -336,6 +505,7 @@ export function SearchableCombobox({
         };
     }, [
         buildSearchParams,
+        cacheScopeBase,
         mapResponse,
         mergeCache,
         open,
@@ -346,14 +516,13 @@ export function SearchableCombobox({
 
     useEffect(() => {
         if (!open) {
-            setRemoteOptions(null);
             setQuery('');
+            setSearchRemoteOptions(null);
             setSearchError(null);
-            setSettledQuery(null);
-            setLoading(false);
-            requestSeqRef.current += 1;
+            setSettledQuery(initialRemoteOptions ? '' : null);
+            // Keep reusable initial options; do not clear the workspace cache.
         }
-    }, [open]);
+    }, [open, initialRemoteOptions]);
 
     useEffect(() => {
         if (!open) {
@@ -389,13 +558,11 @@ export function SearchableCombobox({
                 close();
             }
         };
-        // Focus moving elsewhere (Tab, or a sheet/dialog auto-focusing its first field) ends the session.
         const handleFocusIn = (event: FocusEvent) => {
             if (!isInside(event.target)) {
                 close();
             }
         };
-        // Window capture runs before an enclosing dialog's Escape handler, so Escape closes only the panel.
         const handleEscape = (event: globalThis.KeyboardEvent) => {
             if (event.key !== 'Escape') {
                 return;
@@ -405,7 +572,6 @@ export function SearchableCombobox({
             close();
             triggerRef.current?.focus();
         };
-        // Only the active overlay keeps an open dropdown: any newly mounted dialog or sheet closes this one.
         const layerObserver = new MutationObserver((mutations) => {
             const overlayOpened = mutations.some((mutation) =>
                 Array.from(mutation.addedNodes).some(
@@ -554,8 +720,6 @@ export function SearchableCombobox({
                 event.preventDefault();
             }
             const option = filtered[highlightedIndex];
-            // Enter/Tab only commit a listed option. Never accept raw search text
-            // when no option is highlighted (avoids incomplete custom selection).
             if (!option) {
                 return;
             }
@@ -566,39 +730,55 @@ export function SearchableCombobox({
         }
     };
 
-    const addButtonClassName = 'h-9 shrink-0 min-w-14 px-3';
+    const runAddAction = () => {
+        setOpen(false);
+        setQuery('');
+        triggerRef.current?.focus();
+        addAction?.onClick?.();
+    };
+
     const addActionControl =
         addAction && (addAction.href || addAction.onClick) ? (
             addAction.href ? (
-                <Button
-                    type="button"
-                    variant="outline"
-                    asChild
-                    className={addButtonClassName}
+                <a
+                    href={addAction.href}
                     data-quick-add-action=""
+                    className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
                 >
-                    <a href={addAction.href}>{addAction.label}</a>
-                </Button>
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>
+                        {normalizeAddLabel(addAction.label).replace(
+                            /^\+\s*/,
+                            '',
+                        )}
+                    </span>
+                </a>
             ) : (
-                <Button
+                <button
                     type="button"
-                    variant="outline"
-                    className={addButtonClassName}
                     data-quick-add-action=""
+                    className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
                     onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        setOpen(false);
-                        setQuery('');
-                        // The Quick Add sheet restores focus to the element focused when it opened.
-                        triggerRef.current?.focus();
-                        addAction.onClick?.();
+                        runAddAction();
                     }}
                 >
-                    {addAction.label}
-                </Button>
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>
+                        {normalizeAddLabel(addAction.label).replace(
+                            /^\+\s*/,
+                            '',
+                        )}
+                    </span>
+                </button>
             )
         ) : null;
+
+    const showSearchingIndicator =
+        loading &&
+        filtered.length === 0 &&
+        (query.trim() !== '' || initialRemoteOptions === null);
 
     const panel =
         open && panelContainer !== null
@@ -630,7 +810,7 @@ export function SearchableCombobox({
                               type="search"
                               value={query}
                               onChange={(event) => setQuery(event.target.value)}
-                              placeholder={`Search ${(label ?? 'option').toLowerCase()}…`}
+                              placeholder={`Search ${fieldNoun}…`}
                               autoComplete="off"
                               disabled={disabled}
                               aria-controls={listboxId}
@@ -644,17 +824,17 @@ export function SearchableCombobox({
                           ref={listRef}
                           className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
                       >
-                          {loading ? (
+                          {showSearchingIndicator ? (
                               <p className="px-2 py-3 text-sm text-muted-foreground">
                                   Searching…
                               </p>
                           ) : null}
-                          {!loading && filtered.length === 0 ? (
+                          {!showSearchingIndicator && filtered.length === 0 ? (
                               <p className="px-2 py-3 text-sm text-muted-foreground">
                                   {emptyMessage}
                               </p>
                           ) : null}
-                          {!loading
+                          {!showSearchingIndicator
                               ? filtered.map((option, index) => (
                                     <div
                                         key={option.id}
@@ -703,26 +883,29 @@ export function SearchableCombobox({
               )
             : null;
 
+    const labelRow = (
+        <div
+            ref={labelRowRef}
+            className="flex min-h-5 items-center justify-between gap-2"
+            data-searchable-combobox-label-row={id}
+        >
+            <Label
+                htmlFor={id}
+                required={required}
+                className="min-w-0 truncate"
+            >
+                {label}
+            </Label>
+            {addActionControl}
+        </div>
+    );
+
     if (showEmptyState) {
         return (
             <div className={cn('space-y-2', className)}>
-                <div
-                    ref={labelRowRef}
-                    className="flex min-h-5 items-center gap-2"
-                    data-searchable-combobox-label-row={id}
-                >
-                    <Label htmlFor={id} required={required}>
-                        {label}
-                    </Label>
-                </div>
-                <div
-                    className="flex min-w-0 items-start gap-1.5"
-                    data-quick-add-control=""
-                >
-                    <div className="min-w-0 flex-1 space-y-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                        <p>{emptyMessage}</p>
-                    </div>
-                    {addActionControl}
+                {labelRow}
+                <div className="min-w-0 space-y-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                    <p>{emptyMessage}</p>
                 </div>
                 <select
                     id={id}
@@ -747,97 +930,83 @@ export function SearchableCombobox({
 
     return (
         <div className={cn('space-y-2', className)} ref={rootRef}>
-            <div
-                ref={labelRowRef}
-                className="flex min-h-5 items-center gap-2"
-                data-searchable-combobox-label-row={id}
-            >
-                <Label htmlFor={id} required={required}>
-                    {label}
-                </Label>
-            </div>
-            <div
-                className="flex min-w-0 items-center gap-1.5"
-                data-quick-add-control=""
-            >
-                <div className="relative min-w-0 flex-1">
-                    <div className="flex gap-1" ref={anchorRef}>
-                        <button
-                            type="button"
-                            ref={triggerRef}
-                            role="combobox"
-                            id={`${id}-trigger`}
-                            disabled={disabled}
-                            aria-expanded={open}
-                            aria-controls={listboxId}
-                            aria-haspopup="listbox"
-                            aria-labelledby={`${id}-label`}
-                            aria-required={required ? 'true' : undefined}
-                            aria-invalid={error ? 'true' : undefined}
-                            aria-describedby={error ? `${id}-error` : undefined}
-                            className={cn(
-                                'flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
-                                !selectedOption && 'text-muted-foreground',
-                            )}
-                            onClick={() => {
-                                if (!disabled) {
-                                    setOpen((wasOpen) => !wasOpen);
-                                }
-                            }}
-                            onKeyDown={onTriggerKeyDown}
-                        >
-                            <span className="truncate text-left">
-                                {selected !== ''
-                                    ? selectedLabel
-                                    : resolvedPlaceholder}
-                            </span>
-                            <ChevronDown
-                                className={cn(
-                                    'size-4 shrink-0 opacity-50 transition-transform',
-                                    open && 'rotate-180',
-                                )}
-                            />
-                        </button>
-                        {clearable && selected !== '' && !disabled ? (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="icon"
-                                className="size-9 shrink-0"
-                                aria-label={`Clear ${label}`}
-                                onClick={() => {
-                                    applySelection('', null);
-                                }}
-                            >
-                                <X className="size-4" />
-                            </Button>
-                        ) : null}
-                    </div>
-
-                    {panel}
-
-                    <select
-                        id={id}
-                        name={name}
-                        required={required}
+            {labelRow}
+            <div className="relative min-w-0" ref={anchorRef}>
+                <div className="flex gap-1">
+                    <button
+                        type="button"
+                        ref={triggerRef}
+                        role="combobox"
+                        id={`${id}-trigger`}
                         disabled={disabled}
-                        className="sr-only"
-                        tabIndex={-1}
-                        aria-hidden="true"
-                        value={selected}
-                        onChange={handleNativeSelectChange}
+                        aria-expanded={open}
+                        aria-controls={listboxId}
+                        aria-haspopup="listbox"
+                        aria-labelledby={`${id}-label`}
+                        aria-required={required ? 'true' : undefined}
+                        aria-invalid={error ? 'true' : undefined}
+                        aria-describedby={error ? `${id}-error` : undefined}
+                        className={cn(
+                            'flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
+                            !selectedOption && 'text-muted-foreground',
+                        )}
+                        onClick={() => {
+                            if (!disabled) {
+                                setOpen((wasOpen) => !wasOpen);
+                            }
+                        }}
+                        onKeyDown={onTriggerKeyDown}
                     >
-                        <option value="" disabled={required}>
-                            {resolvedPlaceholder}
-                        </option>
-                        {selectOptions.map((option) => (
-                            <option key={option.id} value={option.id}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
+                        <span className="truncate text-left">
+                            {selected !== ''
+                                ? selectedLabel
+                                : resolvedPlaceholder}
+                        </span>
+                        <ChevronDown
+                            className={cn(
+                                'size-4 shrink-0 opacity-50 transition-transform',
+                                open && 'rotate-180',
+                            )}
+                        />
+                    </button>
+                    {clearable && selected !== '' && !disabled ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="size-9 shrink-0"
+                            aria-label={`Clear ${label}`}
+                            onClick={() => {
+                                applySelection('', null);
+                            }}
+                        >
+                            <X className="size-4" />
+                        </Button>
+                    ) : null}
                 </div>
-                {addActionControl}
+
+                {panel}
+
+                <select
+                    id={id}
+                    name={name}
+                    required={required}
+                    disabled={disabled}
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    value={selected}
+                    onChange={handleNativeSelectChange}
+                >
+                    <option value="" disabled={required}>
+                        {resolvedPlaceholder}
+                    </option>
+                    {selectOptions.map((option) => (
+                        <option key={option.id} value={option.id}>
+                            {option.label}
+                        </option>
+                    ))}
+                </select>
             </div>
             <span id={`${id}-label`} className="sr-only">
                 {label}
@@ -853,4 +1022,15 @@ export function SearchableCombobox({
             ) : null}
         </div>
     );
+}
+
+function scopeKeyForFetch(scope: SelectOptionCacheScope): string {
+    return [
+        scope.userId ?? '',
+        scope.ownerId ?? '',
+        scope.companyId ?? '',
+        scope.branchId ?? '',
+        scope.endpoint,
+        scope.paramsKey,
+    ].join('|');
 }

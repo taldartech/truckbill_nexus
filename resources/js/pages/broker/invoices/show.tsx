@@ -982,7 +982,6 @@ function PaymentsPanel({
                                     type="number"
                                     step="0.01"
                                     min="0"
-                                    max={invoice.balance_due ?? undefined}
                                     defaultValue={invoice.balance_due ?? ''}
                                     required
                                     className="w-full rounded-md border border-border px-2 py-1.5 text-sm"

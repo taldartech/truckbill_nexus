@@ -818,55 +818,37 @@ export function VoucherPaymentDialog({
                                         />
                                     </div>
 
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="voucher_payment_mode"
-                                            required
-                                        >
-                                            Payment Mode
-                                        </Label>
-                                        <select
-                                            id="voucher_payment_mode"
-                                            value={form.data.payment_mode}
-                                            onChange={(event) => {
-                                                const nextMode =
-                                                    event.target.value;
-                                                form.setData((current) => ({
-                                                    ...current,
-                                                    payment_mode: nextMode,
-                                                    ...(nextMode !==
-                                                    'paid_to_pump'
-                                                        ? {
-                                                              pump_vendor_party_id:
-                                                                  '',
-                                                              pump_reference:
-                                                                  '',
-                                                          }
-                                                        : {}),
-                                                    confirm_duplicate: false,
-                                                }));
-                                                form.clearErrors();
-                                            }}
-                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                        >
-                                            <option value="">
-                                                Select mode
-                                            </option>
-                                            {context.payment_mode_options.map(
-                                                (option) => (
-                                                    <option
-                                                        key={option.value}
-                                                        value={option.value}
-                                                    >
-                                                        {option.label}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                        <FieldError
-                                            message={errorFor('payment_mode')}
-                                        />
-                                    </div>
+                                    <SearchableCombobox
+                                        id="voucher_payment_mode"
+                                        name="payment_mode"
+                                        label="Payment Mode"
+                                        required
+                                        clearable={false}
+                                        options={context.payment_mode_options.map(
+                                            (option) => ({
+                                                id: option.value,
+                                                label: option.label,
+                                            }),
+                                        )}
+                                        value={form.data.payment_mode}
+                                        onValueChange={(nextMode) => {
+                                            form.setData((current) => ({
+                                                ...current,
+                                                payment_mode: nextMode,
+                                                ...(nextMode !== 'paid_to_pump'
+                                                    ? {
+                                                          pump_vendor_party_id:
+                                                              '',
+                                                          pump_reference: '',
+                                                      }
+                                                    : {}),
+                                                confirm_duplicate: false,
+                                            }));
+                                            form.clearErrors();
+                                        }}
+                                        emptyMessage="No payment modes available."
+                                        error={errorFor('payment_mode')}
+                                    />
 
                                     <div className="space-y-1">
                                         <Label
@@ -975,7 +957,7 @@ export function VoucherPaymentDialog({
                                                         ? context.parties_store_url
                                                         : null
                                                 }
-                                                createLabel="+ Add"
+                                                createLabel="Add"
                                                 value={
                                                     form.data
                                                         .pump_vendor_party_id

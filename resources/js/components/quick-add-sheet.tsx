@@ -273,13 +273,18 @@ export function QuickAddInlineAction({
     label?: string;
     onClick: () => void;
 }) {
+    const display = label.trim().startsWith('+')
+        ? label.trim()
+        : `+ ${label.trim()}`;
+
     return (
         <button
             type="button"
-            className="text-xs font-medium text-[#2D8CFF] hover:underline"
+            data-quick-add-action=""
+            className="inline-flex items-center gap-1 text-sm font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
             onClick={onClick}
         >
-            {label}
+            {display}
         </button>
     );
 }

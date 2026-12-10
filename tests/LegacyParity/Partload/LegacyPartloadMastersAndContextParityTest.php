@@ -846,7 +846,7 @@ it('confirms operational document tables carry branch_id (LEG-PAR-01263 test_doc
         'partload_challans',
         'partload_main_challans',
         'partload_delivery_receipts',
-        'partload_invoices',
+        'broker_invoices',
         'lorry_hires',
         'enquiries',
         'accounting_vouchers',

@@ -424,8 +424,9 @@ test('[LEG-OWN-00648..00653, 00656..00662, 00665..00666] vehicle master validate
         'tyre_layout_id' => $layout->id,
     ]))->toThrow(ValidationException::class);
 
-    // Toggle inactive + filter active only + filter by primary driver (company-shared vehicle edited by Owner; branch member blocked from editing company-shared).
-    expect(fn () => $vehicles->update($ctx['member'], $created, ['is_active' => false], 'Attempt member edit on shared', $ctx['branch']))
+    // Toggle inactive + filter active only + filter by primary driver.
+    // Operator may create owner-scoped vehicles but Create does not imply Edit.
+    expect(fn () => $vehicles->update($operator, $created, ['is_active' => false], 'Attempt operator edit without PLATFORM_EDIT', $ctx['branch']))
         ->toThrow(MasterDomainException::class);
     $vehicles->update($ctx['owner'], $created, ['is_active' => false], 'Pause vehicle', $ctx['branch']);
     expect($vehicles->search($ctx['member'], $ctx['company'], $ctx['branch'], isActive: true)->getCollection()->pluck('id')->all())

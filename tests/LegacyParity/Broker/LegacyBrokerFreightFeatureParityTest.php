@@ -537,11 +537,12 @@ test('LEG-BRO-00142 payment history includes pump details and hire show redacts 
     tripActivate($ctx['company'], $ctx['branch']);
     $hire = freightParityHire($ctx);
 
+    $pumpParty = brokerCreatePumpVendorParty($ctx, 'HP Pump');
     $voucher = app(TransporterVoucherService::class)->createForLorryHire($hire, $ctx['member'], [
         'amount' => '500.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
-        'pump_reference' => 'HP Pump',
+        'pump_vendor_party_id' => $pumpParty->id,
         'voucher_date' => now()->toDateString(),
     ]);
 

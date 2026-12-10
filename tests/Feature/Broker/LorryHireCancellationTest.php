@@ -324,11 +324,12 @@ test('cancel settle yes transfers only paid pump voucher amount to book', functi
     tripActivate($ctx['company'], $ctx['branch']);
     $hire = brokerCreateLorryHire($ctx);
 
+    $pumpParty = brokerCreatePumpVendorParty($ctx, 'Shell Nadiad');
     $voucher = app(TransporterVoucherService::class)->createForLorryHire($hire, $ctx['member'], [
         'amount' => '900.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
-        'pump_reference' => 'Shell Nadiad',
+        'pump_vendor_party_id' => $pumpParty->id,
     ]);
     $voucher = app(TransporterVoucherService::class)->transitionStatus(
         $voucher->fresh(),

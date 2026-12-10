@@ -60,19 +60,48 @@ async function assertQuickAddAligned(
     page: Page,
     control: Locator,
 ): Promise<void> {
+    const id = await control.getAttribute('id');
+    const labelRow =
+        id !== null
+            ? page.locator(`[data-searchable-combobox-label-row="${id}"]`)
+            : page.locator('[data-searchable-combobox-label-row="missing"]');
+    if ((await labelRow.count()) > 0) {
+        await expect(labelRow).toBeVisible();
+        const add = labelRow.locator('[data-quick-add-action]');
+        if ((await add.count()) === 0) {
+            return;
+        }
+        await expect(add).toBeVisible();
+        const trigger = id !== null ? page.locator(`#${id}-trigger`) : control;
+        const labelBox = await boxOf(labelRow);
+        const addBox = await boxOf(add.first());
+        const triggerBox = await boxOf(trigger);
+        expect(addBox.y).toBeGreaterThanOrEqual(labelBox.y - 2);
+        expect(addBox.y + addBox.height).toBeLessThanOrEqual(
+            labelBox.y + labelBox.height + 2,
+        );
+        expect(triggerBox.y).toBeGreaterThanOrEqual(
+            labelBox.y + labelBox.height - 2,
+        );
+        expect(intersects(addBox, triggerBox)).toBe(false);
+        expect(addBox.width).toBeGreaterThan(20);
+
+        return;
+    }
+
     const group = control.locator(
         'xpath=ancestor::*[@data-quick-add-control][1]',
     );
     await expect(group).toBeVisible();
-    const add = group.getByRole('button', { name: /^(Add|\+)$/ });
+    const add = group.locator('[data-quick-add-action]');
     if ((await add.count()) === 0) {
         return;
     }
     await expect(add).toBeVisible();
     const controlBox = await boxOf(control);
     const addBox = await boxOf(add.first());
-    expect(Math.abs(controlBox.height - addBox.height)).toBeLessThanOrEqual(2);
-    expect(Math.abs(controlBox.y - addBox.y)).toBeLessThanOrEqual(3);
+    expect(addBox.y + addBox.height).toBeLessThanOrEqual(controlBox.y + 4);
+    expect(intersects(addBox, controlBox)).toBe(false);
     expect(addBox.width).toBeGreaterThan(20);
 }
 
@@ -278,10 +307,9 @@ test.describe('Partload final UI layout', () => {
         }
 
         // From Station Quick Add
-        const fromAdd = page
-            .locator('#from_station_id')
-            .locator('xpath=ancestor::*[@data-quick-add-control][1]')
-            .getByRole('button', { name: /^Add$/ });
+        const fromAdd = page.locator(
+            '[data-searchable-combobox-label-row="from_station_id"] [data-quick-add-action]',
+        );
         if ((await fromAdd.count()) > 0) {
             await fromAdd.click();
             const sheet = page.getByRole('dialog', { name: /Add Station/i });

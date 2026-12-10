@@ -60,12 +60,13 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
     ]);
 
     // Pending voucher immediately reduces Balance Due in Transporter Payable report.
+    $pumpParty = brokerCreatePumpVendorParty($ctx, 'HP Fuel Station');
     app(TransporterVoucherService::class)->createForLorryHire($hire, $ctx['member'], [
         'amount' => '1000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
         'voucher_date' => now()->toDateString(),
-        'pump_reference' => 'HP Fuel Station',
+        'pump_vendor_party_id' => $pumpParty->id,
         'idempotency_key' => 'rpt-pending-voucher-1',
     ]);
 

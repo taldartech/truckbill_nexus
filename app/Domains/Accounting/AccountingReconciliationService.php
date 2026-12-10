@@ -6,6 +6,8 @@ use App\Domains\Accounting\Enums\AccountingPostingStatus;
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Enums\LorryHireStatus;
+use App\Domains\CustomerInvoice\CustomerInvoiceDeletionEligibility;
+use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
@@ -38,6 +40,7 @@ final class AccountingReconciliationService
 {
     public function __construct(
         private readonly AccountingWorkspaceService $workspace = new AccountingWorkspaceService,
+        private readonly CustomerInvoiceDeletionEligibility $customerInvoiceDeletionEligibility = new CustomerInvoiceDeletionEligibility,
         private readonly AccountingActivationLifecycleService $activation = new AccountingActivationLifecycleService,
     ) {}
 
@@ -177,7 +180,7 @@ final class AccountingReconciliationService
 
         [$label, $url] = match ($link->source_type) {
             BrokerInvoice::class, 'broker_invoice' => [
-                'Broker Customer Invoice',
+                $this->customerInvoiceSourceLabel($company, $link->source_id),
                 route('branch.broker.invoices.show', [$link->source_id], absolute: false),
             ],
             BrokerInvoicePayment::class, 'broker_invoice_payment' => [
@@ -521,6 +524,24 @@ final class AccountingReconciliationService
         return bccomp($this->money($cashFallback), '0.00', 2) === 1
             ? $this->money($cashFallback)
             : '0.00';
+    }
+
+    private function customerInvoiceSourceLabel(Company $company, string $invoiceId): string
+    {
+        $invoice = BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereKey($invoiceId)
+            ->first();
+
+        if ($invoice === null) {
+            return 'Broker Customer Invoice';
+        }
+
+        return match ($this->customerInvoiceDeletionEligibility->displaySource($invoice)) {
+            CustomerInvoiceSource::Partload => 'Partload Customer Invoice',
+            CustomerInvoiceSource::OwnFleet => 'Own Fleet Customer Invoice',
+            default => 'Broker Customer Invoice',
+        };
     }
 
     /**
