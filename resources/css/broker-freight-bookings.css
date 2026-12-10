@@ -149,22 +149,22 @@
 .voucher-register-index #voucherPaymentsTable {
     table-layout: fixed;
     width: 100%;
-    min-width: 68rem;
+    min-width: 75rem;
 }
 
 .voucher-register-index .app-index-table thead th:nth-child(1),
 .voucher-register-index .app-index-table tbody td:nth-child(1) {
-    width: 6.5rem;
+    width: 5rem;
 }
 
 .voucher-register-index .app-index-table thead th:nth-child(2),
 .voucher-register-index .app-index-table tbody td:nth-child(2) {
-    width: 7rem;
+    width: 7.5rem;
 }
 
 .voucher-register-index .app-index-table thead th:nth-child(3),
 .voucher-register-index .app-index-table tbody td:nth-child(3) {
-    width: 8rem;
+    width: 8.5rem;
 }
 
 .voucher-register-index .app-index-table thead th:nth-child(4),
@@ -174,7 +174,7 @@
 
 .voucher-register-index .app-index-table thead th:nth-child(5),
 .voucher-register-index .app-index-table tbody td:nth-child(5) {
-    width: 8rem;
+    width: 8.5rem;
 }
 
 .voucher-register-index .app-index-table thead th:nth-child(6),
@@ -198,9 +198,15 @@
     width: 6.5rem;
 }
 
+.voucher-register-index .app-index-table thead th:nth-child(10),
+.voucher-register-index .app-index-table tbody td:nth-child(10) {
+    width: 6.75rem;
+    white-space: nowrap;
+}
+
 .voucher-register-index .app-index-table thead th:last-child,
 .voucher-register-index .app-index-table tbody td:last-child {
-    width: 7rem;
+    width: 5.5rem;
 }
 
 .voucher-register-index .app-index-table td {
