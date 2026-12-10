@@ -498,7 +498,7 @@ class BrokerInvoiceController extends Controller
             'amount_received' => ['required', 'numeric', 'min:0'],
             'tds_amount' => ['nullable', 'numeric', 'min:0'],
             'deduction_amount' => ['nullable', 'numeric', 'min:0'],
-            'deduction_reason' => ['nullable', 'string', 'max:255'],
+            'deduction_reason' => ['nullable', 'required_with:deduction_amount', 'string', 'max:255'],
             'payment_mode' => ['nullable', 'string', 'max:32'],
             'payment_date' => ['nullable', 'date'],
             'reference' => ['nullable', 'string', 'max:128'],

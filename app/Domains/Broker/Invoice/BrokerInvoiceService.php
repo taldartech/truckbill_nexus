@@ -921,6 +921,12 @@ final class BrokerInvoiceService
                     }
                 }
 
+                if (bccomp($deductionAmount, '0', 2) === 1 && ! filled(trim((string) ($payload['deduction_reason'] ?? '')))) {
+                    throw ValidationException::withMessages([
+                        'deduction_reason' => 'A deduction reason is required when recording a deduction.',
+                    ]);
+                }
+
                 $settlement = bcadd($amountReceived, bcadd($tdsAmount, $deductionAmount, 2), 2);
                 if (bccomp($settlement, '0', 2) !== 1) {
                     throw ValidationException::withMessages([
