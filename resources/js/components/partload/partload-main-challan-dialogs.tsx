@@ -216,7 +216,10 @@ export function PartloadMainChallanConfirmationDialog({
                 header={review}
                 documentLabel="Main Challan"
                 status={
-                    <ConfirmationBadge tone="success" testId="challan-target-status">
+                    <ConfirmationBadge
+                        tone="success"
+                        testId="challan-target-status"
+                    >
                         Saved as Created
                     </ConfirmationBadge>
                 }
@@ -289,7 +292,9 @@ export function PartloadMainChallanDispatchDialog({
         >
             <ConfirmationStatusChange
                 current={
-                    <ConfirmationBadge tone="neutral">Created</ConfirmationBadge>
+                    <ConfirmationBadge tone="neutral">
+                        Created
+                    </ConfirmationBadge>
                 }
                 next={
                     <ConfirmationBadge tone="success">

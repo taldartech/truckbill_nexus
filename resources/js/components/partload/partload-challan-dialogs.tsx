@@ -265,7 +265,9 @@ export function PartloadChallanConfirmationDialog({
             size={isEdit ? 'large' : 'xl'}
             title={`Confirm Challan ${verb}`}
             description="Back to Edit keeps every entered value and selected Bilty. Saving places Bilties In Transit."
-            confirmLabel={isEdit ? 'Confirm, Update Challan' : 'Confirm, Save Challan'}
+            confirmLabel={
+                isEdit ? 'Confirm, Update Challan' : 'Confirm, Save Challan'
+            }
             processing={submit.processing}
             error={
                 submit.errors.length > 0 ? (
@@ -356,7 +358,9 @@ export function PartloadChallanDispatchDialog({
         >
             <ConfirmationStatusChange
                 current={
-                    <ConfirmationBadge tone="neutral">Created</ConfirmationBadge>
+                    <ConfirmationBadge tone="neutral">
+                        Created
+                    </ConfirmationBadge>
                 }
                 next={
                     <ConfirmationBadge tone="success">

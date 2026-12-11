@@ -571,6 +571,8 @@ class PartloadDeliveryReceiptController extends Controller
         $weightKg = $dr->inwardLine !== null
             ? (string) $dr->inwardLine->weight_kg
             : null;
+        $privateMarka = $dr->inwardLine?->private_marka;
+        $basisOfBooking = $dr->inwardLine?->basis_of_booking;
 
         return [
             'id' => $dr->id,
@@ -603,8 +605,8 @@ class PartloadDeliveryReceiptController extends Controller
             'status_label' => ucfirst((string) $dr->status),
             'consignee_address' => $dr->consignee?->address,
             'consignee_city' => $dr->consignee?->city,
-            'private_marka' => $dr->inwardLine?->private_marka ?? $dr->haste,
-            'basis_of_booking' => $dr->inwardLine?->basis_of_booking ?? $lr?->freight_payment_term?->label(),
+            'private_marka' => $privateMarka ?? $dr->haste,
+            'basis_of_booking' => $basisOfBooking ?? $lr?->freight_payment_term?->label(),
             'gr_date' => $lr?->lr_date?->toDateString(),
             'received_date' => $dr->inwardLine?->inwardRegister?->inward_date?->toDateString(),
             'collection_timing' => $lr === null

@@ -29,6 +29,7 @@ type DrRow = {
     payment_mode_label: string;
     collection_counterparty: string | null;
     collection_amount: string | null;
+    final_amount: string | null;
     status_label: string;
     urls: { show: string; edit: string; print: string };
 };

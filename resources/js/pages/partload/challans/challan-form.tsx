@@ -543,7 +543,7 @@ export default function PartloadChallanForm({
                             if (submitAllowed.current) {
                                 return true;
                             }
-                            openReview(false);
+                            openReview();
 
                             return false;
                         }}

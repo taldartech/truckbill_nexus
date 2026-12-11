@@ -18,6 +18,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
+use App\Models\LrGoodsRow;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInwardRegister;
 use App\Models\Station;
@@ -92,26 +93,33 @@ class PartloadInwardController extends Controller
                 ),
             ],
             'inwards' => [
-                'data' => collect($page->items())->map(fn (PartloadInwardRegister $inward): array => [
-                    'id' => $inward->id,
-                    'inward_number' => $inward->inward_number,
-                    'inward_date' => $inward->inward_date?->toDateString(),
-                    'challan_number' => $inward->challan?->challan_number,
-                    'from_station_name' => $inward->fromStation?->name,
-                    'to_station_name' => $inward->toStation?->name,
-                    'challan_date' => $inward->challan_date?->toDateString()
-                        ?? $inward->challan?->challan_date?->toDateString(),
-                    'vehicle_registration' => $inward->vehicle->registration_number ?? $inward->challan?->vehicle?->registration_number,
-                    'driver_name' => $inward->driver?->name ?? $inward->driver_name ?? $inward->challan?->driver?->name,
-                    'total_packages' => (string) ($inward->total_packages ?? '0.000'),
-                    'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
-                    'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
-                    'line_count' => $inward->lines->count(),
-                    'urls' => [
-                        'show' => route('branch.partload.inwards.show', $inward, absolute: false),
-                        'edit' => route('branch.partload.inwards.edit', $inward, absolute: false),
-                    ],
-                ])->values()->all(),
+                'data' => collect($page->items())->map(function (PartloadInwardRegister $inward): array {
+                    $vehicleRegistration = $inward->vehicle?->registration_number;
+                    $challanVehicleRegistration = $inward->challan?->vehicle?->registration_number;
+                    $driverName = $inward->driver?->name;
+                    $challanDriverName = $inward->challan?->driver?->name;
+
+                    return [
+                        'id' => $inward->id,
+                        'inward_number' => $inward->inward_number,
+                        'inward_date' => $inward->inward_date?->toDateString(),
+                        'challan_number' => $inward->challan?->challan_number,
+                        'from_station_name' => $inward->fromStation?->name,
+                        'to_station_name' => $inward->toStation?->name,
+                        'challan_date' => $inward->challan_date?->toDateString()
+                            ?? $inward->challan?->challan_date?->toDateString(),
+                        'vehicle_registration' => $vehicleRegistration ?? $challanVehicleRegistration,
+                        'driver_name' => $driverName ?? $inward->driver_name ?? $challanDriverName,
+                        'total_packages' => (string) ($inward->total_packages ?? '0.000'),
+                        'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
+                        'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
+                        'line_count' => $inward->lines->count(),
+                        'urls' => [
+                            'show' => route('branch.partload.inwards.show', $inward, absolute: false),
+                            'edit' => route('branch.partload.inwards.edit', $inward, absolute: false),
+                        ],
+                    ];
+                })->values()->all(),
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
@@ -194,8 +202,8 @@ class PartloadInwardController extends Controller
                 ->values()
                 ->all(),
             'manualEligibleBilties' => $manualEligibleBilties->map(function (LorryReceipt $lr) use ($company, $branch): array {
-                $packages = (string) $lr->goodsRows->sum(fn ($row) => (float) $row->packages);
-                $weight = (string) $lr->goodsRows->sum(fn ($row) => (float) $row->charged_weight_kg);
+                $packages = (string) $lr->goodsRows->sum(fn (LrGoodsRow $row): float => (float) $row->package_count);
+                $weight = (string) $lr->goodsRows->sum(fn (LrGoodsRow $row): float => (float) $row->charged_weight);
 
                 return [
                     'id' => $lr->id,
@@ -344,12 +352,12 @@ class PartloadInwardController extends Controller
             $inward = $this->inwards->update($company, $branch, $actor, $partloadInward, $validated);
         } catch (PartloadAuthorizationException $e) {
             abort(403, $e->getMessage());
-        } catch (PartloadDomainException $e) {
-            abort(404, $e->getMessage());
         } catch (PartloadConflictException $e) {
             throw ValidationException::withMessages([
                 'lines' => $e->getMessage(),
             ]);
+        } catch (PartloadDomainException $e) {
+            abort(404, $e->getMessage());
         }
 
         return redirect()
@@ -362,6 +370,11 @@ class PartloadInwardController extends Controller
      */
     private function presentInward(PartloadInwardRegister $inward, bool $canEdit): array
     {
+        $vehicleRegistration = $inward->vehicle?->registration_number;
+        $challanVehicleRegistration = $inward->challan?->vehicle?->registration_number;
+        $driverName = $inward->driver?->name;
+        $challanDriverName = $inward->challan?->driver?->name;
+
         return [
             'id' => $inward->id,
             'inward_number' => $inward->inward_number,
@@ -371,9 +384,8 @@ class PartloadInwardController extends Controller
                 ?? $inward->challan?->challan_date?->toDateString(),
             'from_station_name' => $inward->fromStation?->name,
             'to_station_name' => $inward->toStation?->name,
-            'vehicle_registration' => $inward->vehicle?->registration_number
-                ?? $inward->challan?->vehicle?->registration_number,
-            'driver_name' => $inward->driver?->name ?? $inward->driver_name ?? $inward->challan?->driver?->name,
+            'vehicle_registration' => $vehicleRegistration ?? $challanVehicleRegistration,
+            'driver_name' => $driverName ?? $inward->driver_name ?? $challanDriverName,
             'remark' => $inward->remark,
             'manual' => $inward->partload_challan_id === null,
             'total_packages' => (string) ($inward->total_packages ?? '0.000'),

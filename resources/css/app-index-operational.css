@@ -110,8 +110,7 @@
 }
 
 .app-index-filters input[type='date']::-webkit-calendar-picker-indicator,
-.app-index-filters
-    [data-slot='date-input']::-webkit-calendar-picker-indicator {
+.app-index-filters [data-slot='date-input']::-webkit-calendar-picker-indicator {
     flex-shrink: 0;
     opacity: 1;
     cursor: pointer;

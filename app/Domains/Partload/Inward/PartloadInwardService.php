@@ -456,7 +456,7 @@ final class PartloadInwardService
             ]);
         }
 
-        $lineRows = array_values($payload['lines'] ?? []);
+        $lineRows = $payload['lines'];
         if ($lineRows === []) {
             throw ValidationException::withMessages([
                 'lines' => 'Add at least one GR / Bilty line.',
@@ -466,7 +466,7 @@ final class PartloadInwardService
         $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
         $preparedLines = [];
         foreach ($lineRows as $index => $row) {
-            $lrId = (string) ($row['lorry_receipt_id'] ?? '');
+            $lrId = $row['lorry_receipt_id'];
             $lr = LorryReceipt::query()
                 ->where('company_id', $company->id)
                 ->whereKey($lrId)
@@ -659,7 +659,7 @@ final class PartloadInwardService
                     ->keyBy('id');
 
                 foreach ($payload['lines'] ?? [] as $index => $row) {
-                    $line = $lines->get((string) ($row['id'] ?? ''));
+                    $line = $lines->get($row['id']);
                     if ($line === null) {
                         throw ValidationException::withMessages([
                             "lines.{$index}.id" => 'Inward line was not found on this register.',
@@ -857,9 +857,6 @@ final class PartloadInwardService
         if ($lr->freight_payment_term === null) {
             $missing[] = 'Basis of Booking';
         }
-        if ($lr->freight_total === null) {
-            $missing[] = 'Freight';
-        }
         if (! filled($lr->billing_customer_party_id) || ! filled($lr->billingCustomer?->name)) {
             $missing[] = 'Agent';
         }
@@ -940,7 +937,7 @@ final class PartloadInwardService
             return [];
         }
 
-        return $query->pluck('id')->map(static fn ($id): string => (string) $id)->all();
+        return array_values($query->pluck('id')->map(static fn ($id): string => (string) $id)->all());
     }
 
     public function defaultDispositionForLine(

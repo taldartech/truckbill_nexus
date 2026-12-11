@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Import;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -22,7 +23,7 @@ final class CsvBulkUploadProcessor
      *     label: string,
      *     required?: bool,
      *     aliases?: list<string>,
-     *     rules?: list<string>|string,
+     *     rules?: list<string|ValidationRule>|string,
      *     unique?: bool,
      *     transform?: callable
      * }>  $columnSpecs
@@ -70,7 +71,7 @@ final class CsvBulkUploadProcessor
         $missingRequired = [];
         foreach ($columnSpecs as $field => $spec) {
             if (! empty($spec['required']) && ! isset($headerMap[$field])) {
-                $missingRequired[] = $spec['label'] ?? $field;
+                $missingRequired[] = $spec['label'];
             }
         }
 
@@ -124,7 +125,7 @@ final class CsvBulkUploadProcessor
                 $colIndex = $headerMap[$field] ?? null;
                 $rawVal = ($colIndex !== null && isset($row[$colIndex])) ? trim((string) $row[$colIndex]) : '';
 
-                if (isset($spec['transform']) && is_callable($spec['transform'])) {
+                if (isset($spec['transform'])) {
                     $val = ($spec['transform'])($rawVal);
                 } else {
                     $val = $rawVal;
@@ -138,14 +139,14 @@ final class CsvBulkUploadProcessor
                         [$field => $val],
                         [$field => $spec['rules']],
                         [],
-                        [$field => $spec['label'] ?? $field],
+                        [$field => $spec['label']],
                     );
 
                     if ($validator->fails()) {
                         foreach ($validator->errors()->all() as $msg) {
                             $rowErrors[] = [
                                 'row' => $rowNumber,
-                                'field' => $spec['label'] ?? $field,
+                                'field' => $spec['label'],
                                 'value' => $rawVal,
                                 'message' => $msg,
                             ];
@@ -159,11 +160,11 @@ final class CsvBulkUploadProcessor
                         $prevRow = $seenInBatch[$field][$normalizedVal];
                         $rowErrors[] = [
                             'row' => $rowNumber,
-                            'field' => $spec['label'] ?? $field,
+                            'field' => $spec['label'],
                             'value' => $rawVal,
                             'message' => sprintf(
                                 'Duplicate %s "%s" in uploaded file (first seen on row %d).',
-                                $spec['label'] ?? $field,
+                                $spec['label'],
                                 (string) $val,
                                 $prevRow,
                             ),
@@ -178,12 +179,7 @@ final class CsvBulkUploadProcessor
                 $customErrors = $rowValidator($rowData, $rowNumber);
                 if ($customErrors !== []) {
                     foreach ($customErrors as $err) {
-                        $rowErrors[] = is_array($err) ? $err : [
-                            'row' => $rowNumber,
-                            'field' => 'Row',
-                            'value' => '',
-                            'message' => (string) $err,
-                        ];
+                        $rowErrors[] = $this->normalizeError($err, $rowNumber);
                     }
                 }
             }
@@ -232,7 +228,7 @@ final class CsvBulkUploadProcessor
         }
 
         if ($errors !== []) {
-            usort($errors, fn (array $a, array $b): int => ($a['row'] ?? 0) <=> ($b['row'] ?? 0));
+            usort($errors, fn (array $a, array $b): int => $a['row'] <=> $b['row']);
         }
 
         $message = sprintf(
@@ -324,7 +320,7 @@ final class CsvBulkUploadProcessor
                 }
 
                 $val = $rowData[$field] ?? '';
-                if ($val === '' || $val === null) {
+                if ($val === '') {
                     continue;
                 }
 
@@ -386,7 +382,7 @@ final class CsvBulkUploadProcessor
         }
 
         $rawHeaders = fgetcsv($handle, 0, $delimiter);
-        if ($rawHeaders === false || $rawHeaders === []) {
+        if ($rawHeaders === false) {
             fclose($handle);
 
             return null;
@@ -423,6 +419,30 @@ final class CsvBulkUploadProcessor
         return [
             'headers' => $headers,
             'rows' => $rowGenerator(),
+        ];
+    }
+
+    /**
+     * @return array{row: int, field: string, value: string, message: string}
+     */
+    private function normalizeError(mixed $error, int $rowNumber): array
+    {
+        if (! is_array($error)) {
+            return [
+                'row' => $rowNumber,
+                'field' => 'Row',
+                'value' => '',
+                'message' => (string) $error,
+            ];
+        }
+
+        $row = $error['row'] ?? $rowNumber;
+
+        return [
+            'row' => is_numeric($row) ? (int) $row : $rowNumber,
+            'field' => (string) ($error['field'] ?? 'Row'),
+            'value' => (string) ($error['value'] ?? ''),
+            'message' => (string) ($error['message'] ?? ''),
         ];
     }
 

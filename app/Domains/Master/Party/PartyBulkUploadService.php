@@ -18,6 +18,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
 use App\Support\Import\CsvBulkUploadProcessor;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -173,7 +174,7 @@ final class PartyBulkUploadService
                     return [[
                         'row' => $rowNumber,
                         'field' => 'GST Number',
-                        'value' => (string) ($rowData['gst_number'] ?? ''),
+                        'value' => (string) $rowData['gst_number'],
                         'message' => 'GSTIN format is invalid.',
                     ]];
                 }
@@ -274,7 +275,7 @@ final class PartyBulkUploadService
      *     label: string,
      *     required?: bool,
      *     aliases?: list<string>,
-     *     rules?: list<string>|string,
+     *     rules?: list<string|ValidationRule>|string,
      *     unique?: bool
      * }>
      */

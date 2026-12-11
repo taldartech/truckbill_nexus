@@ -245,7 +245,7 @@ final class PartloadDeliveryReceiptService
         $inwardLine = $query->first();
         $lr = $inwardLine?->lorryReceipt;
 
-        if ($lr === null || $inwardLine === null) {
+        if ($inwardLine === null || $lr === null) {
             throw ValidationException::withMessages([
                 'key' => 'Selected GR is not a pending delivery inward line in this branch.',
             ]);
@@ -418,7 +418,7 @@ final class PartloadDeliveryReceiptService
                             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
                             : CompanyBusinessClock::today($company),
                         'lorry_receipt_id' => $lockedLr->id,
-                        'partload_inward_line_id' => $inwardLine?->id,
+                        'partload_inward_line_id' => $inwardLine->id,
                         'consignee_party_id' => $lockedLr->consignee_party_id,
                         'haste' => filled($payload['haste'] ?? null) ? trim((string) $payload['haste']) : null,
                         'payment_mode' => $mode,
@@ -897,6 +897,7 @@ final class PartloadDeliveryReceiptService
 
     /**
      * @param  array<string, mixed>  $payload
+     * @return numeric-string
      */
     private function collectableFreight(LorryReceipt $lr, array $payload): string
     {
@@ -962,6 +963,8 @@ final class PartloadDeliveryReceiptService
         $quantities = $this->lineQuantities($lr, $inwardLine);
         $lr->loadMissing(['consignee', 'goodsRows.goodsType']);
         $goodsRow = $lr->goodsRows->first();
+        $goodsTypeName = $goodsRow?->goodsType?->name;
+        $basisOfBooking = $inwardLine?->basis_of_booking;
 
         return [
             'lr_number' => (string) $lr->lr_number,
@@ -971,9 +974,9 @@ final class PartloadDeliveryReceiptService
             'consignee_city' => $lr->consignee?->city,
             'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
             'to_station_name' => $lr->toStation->name ?? $lr->to_text,
-            'goods_name' => $goodsRow?->goodsType?->name ?? $goodsRow?->goods_description,
+            'goods_name' => $goodsTypeName ?? ($goodsRow !== null ? $goodsRow->goods_description : null),
             'private_marka' => $inwardLine?->private_marka,
-            'basis_of_booking' => $inwardLine?->basis_of_booking ?? $lr->freight_payment_term?->label(),
+            'basis_of_booking' => $basisOfBooking ?? $lr->freight_payment_term?->label(),
             'gr_date' => $lr->lr_date?->toDateString(),
             'received_date' => $inwardLine?->inwardRegister?->inward_date?->toDateString(),
             'packages' => $quantities['packages'],

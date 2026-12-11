@@ -579,16 +579,12 @@ final class PartloadMainChallanService
                     ->with('lines')
                     ->firstOrFail();
 
-                if ($locked->status === PartloadMainChallanStatus::Cancelled) {
+                if (match ($locked->status) {
+                    PartloadMainChallanStatus::Cancelled => true,
+                    PartloadMainChallanStatus::Dispatched => throw new PartloadConflictException('Dispatched Main Challans cannot be cancelled.'),
+                    PartloadMainChallanStatus::Created => false,
+                }) {
                     return $locked;
-                }
-
-                if ($locked->status === PartloadMainChallanStatus::Dispatched) {
-                    throw new PartloadConflictException('Dispatched Main Challans cannot be cancelled.');
-                }
-
-                if ($locked->status !== PartloadMainChallanStatus::Created) {
-                    throw new PartloadConflictException('Only Created Main Challans can be cancelled.');
                 }
 
                 $before = ['status' => $locked->status->value];

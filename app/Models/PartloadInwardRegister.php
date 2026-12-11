@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 /**
  * @property Carbon|null $inward_date
  * @property Carbon|null $challan_date
+ * @property string|null $partload_challan_id Manual inwards have no challan. Nullable via raw SQL that schema inference does not see.
  * @property-read Collection<int, PartloadInwardLine> $lines
  */
 class PartloadInwardRegister extends Model
