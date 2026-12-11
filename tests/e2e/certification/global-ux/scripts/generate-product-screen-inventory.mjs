@@ -106,7 +106,7 @@ function collectInertiaPages() {
             inertia.add(match[1]);
         }
     }
-    return [...inertia].sort();
+    return [...inertia].sort((a, b) => a.localeCompare(b));
 }
 
 function ledgerModule(page) {
@@ -195,7 +195,6 @@ function ledgerModule(page) {
 }
 
 function resolveRouteName(page, routeInventory) {
-    const pagePath = page.replace(/^branch\//, '').replace(/\//g, '/');
     const candidates = routeInventory.routes.filter((route) => {
         if (route.method !== 'GET') {
             return false;
@@ -315,7 +314,9 @@ function buildInventory() {
         ...inertiaPages,
         ...EXTRA_LEDGER_SCREENS.map((entry) => entry.page),
     ];
-    const uniquePages = [...new Set(allPages)].sort();
+    const uniquePages = [...new Set(allPages)].sort((a, b) =>
+        a.localeCompare(b),
+    );
 
     if (uniquePages.length !== 215) {
         console.error(
