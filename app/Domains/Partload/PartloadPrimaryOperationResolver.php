@@ -107,7 +107,9 @@ class PartloadPrimaryOperationResolver
             return [
                 'kind' => 'create_inward',
                 'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', absolute: false),
+                'url' => route('branch.partload.inwards.create', [
+                    'challan_id' => $challan->id,
+                ], absolute: false),
             ];
         }
 
@@ -193,24 +195,10 @@ class PartloadPrimaryOperationResolver
         }
 
         if ($challan->status === PartloadChallanStatus::Draft) {
-            $mainOperation = $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
-            if ($mainOperation !== null) {
-                return $mainOperation;
-            }
-
-            if (
-                blank($challan->partload_main_challan_id)
-                && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_MAIN_CHALLANS)
-                && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE)
-            ) {
-                return [
-                    'kind' => 'create_main_challan',
-                    'label' => 'Create Main Challan',
-                    'url' => route('branch.partload.main-challans.create', [
-                        'partload_challan_id' => $challan->id,
-                    ], absolute: false),
-                ];
-            }
+            // Main Challan is optional. When already consolidated, open the MC.
+            // Otherwise leave primary null so the page Dispatch control is primary —
+            // do not force Create Main Challan as the next step.
+            return $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
         }
 
         return null;

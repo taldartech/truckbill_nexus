@@ -29,7 +29,7 @@ function partloadChallanPrimaryOpAuth(array $ctx): void
     seedBranchSession($ctx['company'], $ctx['branch']);
 }
 
-it('surfaces create main challan as primary operation on draft challan show', function (): void {
+it('does not force main challan as primary on draft challan show', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -42,17 +42,12 @@ it('surfaces create main challan as primary operation on draft challan show', fu
 
     partloadChallanPrimaryOpAuth($ctx);
 
-    $expectedCreateUrl = route('branch.partload.main-challans.create', [
-        'partload_challan_id' => $challan->id,
-    ], absolute: false);
-
     $this->get(route('branch.partload.challans.show', $challan))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('partload/challans/show')
-            ->where('primaryOperation.kind', 'create_main_challan')
-            ->where('primaryOperation.label', 'Create Main Challan')
-            ->where('primaryOperation.url', $expectedCreateUrl));
+            ->where('primaryOperation', null)
+            ->where('challan.main_challan', null));
 });
 
 it('preselects challan on main challan create when opened from challan primary operation', function (): void {

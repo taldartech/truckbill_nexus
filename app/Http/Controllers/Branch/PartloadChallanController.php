@@ -393,6 +393,12 @@ class PartloadChallanController extends Controller
                 'create_inward_form' => $challan->status === PartloadChallanStatus::Dispatched
                     ? route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false)
                     : null,
+                'create_main_challan' => $challan->status === PartloadChallanStatus::Draft
+                    && blank($challan->partload_main_challan_id)
+                    ? route('branch.partload.main-challans.create', [
+                        'partload_challan_id' => $challan->id,
+                    ], absolute: false)
+                    : null,
             ],
             'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
                 actor: $actor,
@@ -515,9 +521,11 @@ class PartloadChallanController extends Controller
             'lr_date' => $lr->lr_date?->toDateString(),
             'billing_customer_name' => $lr->billingCustomer?->name,
             'from_station_name' => $lr->fromStation?->name,
+            'to_station_id' => $lr->to_station_id,
             'to_station_name' => $lr->toStation?->name,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
+            'is_transshipment' => (bool) ($quantities['is_transshipment'] ?? false),
             'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),

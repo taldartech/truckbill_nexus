@@ -15,6 +15,7 @@ use App\Domains\Document\DocumentAttachmentService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Partload\PartloadPrimaryOperationResolver;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -248,6 +249,7 @@ class PartloadBiltyController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $permissions = $this->permissions($actor, $company, $branch, $maySeeFreight);
         $challan = $lorryReceipt->partloadChallanLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->challan;
+        $mainChallan = $challan?->mainChallan;
         $inward = $lorryReceipt->partloadInwardLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->inwardRegister;
         $dr = $lorryReceipt->partloadDeliveryReceipt;
         $invoice = $lorryReceipt->brokerInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->brokerInvoice;
@@ -272,6 +274,13 @@ class PartloadBiltyController extends Controller
                     'status' => $challan->status->label(),
                     'url' => route('branch.partload.challans.show', [$challan], absolute: false),
                 ] : null,
+                'main_challan' => $mainChallan !== null && $mainChallan->status !== PartloadMainChallanStatus::Cancelled
+                    ? [
+                        'number' => $mainChallan->main_challan_number,
+                        'status' => $mainChallan->status->label(),
+                        'url' => route('branch.partload.main-challans.show', [$mainChallan], absolute: false),
+                    ]
+                    : null,
                 'inward' => $inward !== null ? [
                     'number' => $inward->inward_number,
                     'url' => route('branch.partload.inwards.show', [$inward], absolute: false),
@@ -380,6 +389,7 @@ class PartloadBiltyController extends Controller
             'bilty' => $this->serializeBiltyDetail($lrModel, $this->freightPresentation, $maySeeFreight),
             'operationalLinks' => [
                 'challan' => null,
+                'main_challan' => null,
                 'inward' => null,
                 'delivery_receipt' => null,
                 'invoice' => null,
