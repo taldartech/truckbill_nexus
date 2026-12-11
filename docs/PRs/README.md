@@ -12,6 +12,12 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 ## Open PR census — 11 December 2026 (Final UX Gap Closure)
 
+## Open PR census — 11 December 2026 (Responsive / OwnFleet / Print)
+
+| Census moment                       | Open PRs | Action                               |
+| ----------------------------------- | -------: | ------------------------------------ |
+| Baseline `b400ebfa` / CI #233 green |    **0** | None — continue verification backlog |
+
 | Census moment                                 | Open PRs | Action                                                         |
 | --------------------------------------------- | -------: | -------------------------------------------------------------- |
 | Assignment start (`1e474806` = `origin/main`) |    **0** | None to review/merge — continue CI/UX/print/responsive backlog |

@@ -36,9 +36,7 @@ export function filterSweepModules(
     const allowed = new Set<DynamicSweepModule>();
     for (const raw of modules) {
         const normalized = raw.trim().toLowerCase();
-        if (
-            (DYNAMIC_SWEEP_MODULES as readonly string[]).includes(normalized)
-        ) {
+        if ((DYNAMIC_SWEEP_MODULES as readonly string[]).includes(normalized)) {
             allowed.add(normalized as DynamicSweepModule);
         }
     }

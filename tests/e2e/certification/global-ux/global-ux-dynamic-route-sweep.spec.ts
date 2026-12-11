@@ -26,9 +26,7 @@ import { CertificationResultsWriter } from './results-writer';
 
 function demoPassword(): string {
     return (
-        process.env.LOCAL_DEMO_PASSWORD ??
-        process.env.E2E_USER_PASSWORD ??
-        ''
+        process.env.LOCAL_DEMO_PASSWORD ?? process.env.E2E_USER_PASSWORD ?? ''
     );
 }
 
@@ -48,7 +46,9 @@ test.describe('Global UX certification — dynamic route sweep @dynamic-route-sw
     });
 
     for (const module of DYNAMIC_SWEEP_MODULES) {
-        test(`${module} — resolved demo dynamic GET routes`, async ({ page }) => {
+        test(`${module} — resolved demo dynamic GET routes`, async ({
+            page,
+        }) => {
             test.skip(
                 !dynamicSweepEnabled(),
                 'Requires E2E_REQUIRE_DEMO=1, GLOBAL_UX_DYNAMIC_SWEEP=1, and LOCAL_DEMO_PASSWORD.',
@@ -67,7 +67,10 @@ test.describe('Global UX certification — dynamic route sweep @dynamic-route-sw
                 (entry) => entry.resolution === 'resolved',
             );
             if (entries.length === 0) {
-                test.skip(true, `No resolved dynamic fixtures for module ${module}`);
+                test.skip(
+                    true,
+                    `No resolved dynamic fixtures for module ${module}`,
+                );
             }
 
             test.setTimeout(

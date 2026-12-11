@@ -107,7 +107,7 @@ final class CertificationRouteFixtureResolver
         $out = [];
 
         foreach ($routes as $route) {
-            if (($route['sweepTier'] ?? '') !== 'dynamic') {
+            if ($route['sweepTier'] !== 'dynamic') {
                 continue;
             }
 
@@ -124,7 +124,7 @@ final class CertificationRouteFixtureResolver
     private function resolveOne(array $route): array
     {
         $fixtureId = $route['name'] ?? Str::slug(trim($route['path'], '/'), '.');
-        $persona = $this->personaForModule($route['module'] ?? 'branch', $route['uri']);
+        $persona = $this->personaForModule($route['module'], $route['uri']);
 
         $nonPageReason = $this->nonPageDynamicReason($route['uri']);
         if ($nonPageReason !== null) {
@@ -168,6 +168,7 @@ final class CertificationRouteFixtureResolver
 
     /**
      * @param  RouteInventoryRoute  $route
+     * @param  'resolved'|'not-applicable'|'blocked'  $resolution
      * @return ResolvedRouteFixture
      */
     private function entry(

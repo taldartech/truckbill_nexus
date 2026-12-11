@@ -50,13 +50,6 @@ export type UxJourneyMeterHandles = {
     networkRequests: { count: number };
 };
 
-const emptyDomCounters = (): DomUxCounters => ({
-    clicks: 0,
-    keyPresses: 0,
-    fieldEntries: 0,
-    repeatedFieldTouches: 0,
-});
-
 /**
  * Idempotent browser-side meter: listeners attach once per document; counters persist in sessionStorage across Inertia visits.
  */
@@ -95,7 +88,8 @@ export async function installUxJourneyMeter(page: Page): Promise<void> {
                     clicks: window.__uxJourney.clicks,
                     keyPresses: window.__uxJourney.keyPresses,
                     fieldEntries: window.__uxJourney.fieldEntries,
-                    repeatedFieldTouches: window.__uxJourney.repeatedFieldTouches,
+                    repeatedFieldTouches:
+                        window.__uxJourney.repeatedFieldTouches,
                     fieldTouches: window.__uxJourney.fieldTouches ?? {},
                 };
             }
@@ -286,9 +280,11 @@ export async function readDomUxCounters(page: Page): Promise<DomUxCounters> {
                     window.__uxJourney = {
                         ...parsed,
                         fieldTouches:
-                            (parsed as DomUxCounters & {
-                                fieldTouches?: Record<string, number>;
-                            }).fieldTouches ?? {},
+                            (
+                                parsed as DomUxCounters & {
+                                    fieldTouches?: Record<string, number>;
+                                }
+                            ).fieldTouches ?? {},
                     };
 
                     return {
@@ -319,8 +315,7 @@ export async function readDomUxCounters(page: Page): Promise<DomUxCounters> {
 export async function assertUxJourneyMeterSelfTest(page: Page): Promise<void> {
     const meter = await startUxJourneyMeter(page);
 
-    const baseUrl =
-        process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8000';
+    const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8000';
     await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {
         document.body.innerHTML = `

@@ -2,10 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type RouteFixtureResolution =
-    | 'resolved'
-    | 'blocked'
-    | 'not-applicable';
+export type RouteFixtureResolution = 'resolved' | 'blocked' | 'not-applicable';
 
 export type RouteFixtureEntry = {
     fixtureId: string;
@@ -44,18 +41,24 @@ export function loadCertificationRouteFixtures(
     return JSON.parse(fs.readFileSync(target, 'utf8')) as RouteFixtureExport;
 }
 
-export function ensureCertificationRouteFixtures(root?: string): RouteFixtureExport {
+export function ensureCertificationRouteFixtures(
+    root?: string,
+): RouteFixtureExport {
     const target = certificationRouteFixturesPath(root);
     if (fs.existsSync(target)) {
         return loadCertificationRouteFixtures(root);
     }
 
     const cwd = root ?? process.cwd();
-    execFileSync('php', ['artisan', 'e2e:export-certification-route-fixtures'], {
-        cwd,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 120_000,
-    });
+    execFileSync(
+        'php',
+        ['artisan', 'e2e:export-certification-route-fixtures'],
+        {
+            cwd,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 120_000,
+        },
+    );
 
     return loadCertificationRouteFixtures(cwd);
 }

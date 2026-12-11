@@ -247,8 +247,7 @@ function tripMovementEndpoint(
     kind: OwnFleetTripMovementKind,
     nextLrStatus: string | null | undefined,
 ): OwnFleetTripMovementEndpoint {
-    const expectedLrStatus =
-        kind === 'dispatch' ? 'in_progress' : 'delivered';
+    const expectedLrStatus = kind === 'dispatch' ? 'in_progress' : 'delivered';
     if (urls.change_status && nextLrStatus === expectedLrStatus) {
         return {
             type: 'bilty',

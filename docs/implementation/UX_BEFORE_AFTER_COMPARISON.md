@@ -6,13 +6,13 @@
 
 ## Method (honest)
 
-| Layer                     | What it measures                                                         | How                                                                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layer                     | What it measures                                                                                                                | How                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Measured (Playwright)** | DOM clicks, field `input` events, keydown (excl. modifiers/Tab), Inertia visits, XHR/fetch/document requests, journey wall time | `tests/e2e/ux/workflow-interaction-measurement.spec.ts` + `ux-journey-metrics.ts` → per-scenario `storage/app/e2e/ux-before-after/after-*.json` merged to `measurements-after.json` |
-| **Estimated (baseline)**  | Action clicks & transitions on settlement / filter hunts                 | Worktree code inspection + `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md` → `storage/app/e2e/ux-before-after/baseline-action-estimates.json`       |
-| **Estimated (after)**     | Where UI differs but baseline DOM re-run was not executed                | Same register rules on current React controllers/pages                                                                                                           |
-| **Unchanged**             | Steps that foundation did not remove                                     | UX foundation did not remove confirmations or skip invoice/payment dialogs                                                                                       |
-| **N/A**                   | Human operator minutes                                                   | Only Playwright duration is recorded (includes `expect` waits; not comparable to trained operators)                                                              |
+| **Estimated (baseline)**  | Action clicks & transitions on settlement / filter hunts                                                                        | Worktree code inspection + `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md` → `storage/app/e2e/ux-before-after/baseline-action-estimates.json`                          |
+| **Estimated (after)**     | Where UI differs but baseline DOM re-run was not executed                                                                       | Same register rules on current React controllers/pages                                                                                                                              |
+| **Unchanged**             | Steps that foundation did not remove                                                                                            | UX foundation did not remove confirmations or skip invoice/payment dialogs                                                                                                          |
+| **N/A**                   | Human operator minutes                                                                                                          | Only Playwright duration is recorded (includes `expect` waits; not comparable to trained operators)                                                                                 |
 
 **DOM counters:** Reliable when `activateUxJourneyMeter(page)` is called immediately before the measured segment (excludes login / LR setup). A **deterministic self-test** (`assertUxJourneyMeterSelfTest`) runs in the spec before scenario tests and must pass.
 
@@ -32,16 +32,16 @@ Parallel workers can race demo login; re-run flaky rows with `--workers=1` if ne
 Action clicks (baseline) = register estimate (opens page / dialog / confirmation, not keystrokes).  
 **Measured clicks** = Playwright DOM `click` events in the active meter segment.
 
-| #   | Scenario            | Action clicks (before → after) | Measured DOM clicks (after) | Page transitions / Inertia (before → after) | Field entry (after measured) | Network (after measured) | Journey duration | Before source | After source              |
-| --- | ------------------- | -----------------------------: | --------------------------: | ------------------------------------------: | ---------------------------- | -----------------------: | ---------------- | ------------- | ------------------------- |
-| 1   | Broker settlement   |        18–20 → **18–20 est.** (Δ 0) |                      **21** |             7 est. → **9 measured** Inertia | 23 inputs, 1 repeat          |                   **31** | **17.5 s** PW†   | Estimated     | **Measured**              |
-| 2   | OwnFleet settlement |              17 → **17 est.** (Δ 0) |                         N/A |               6 est. → **N/A** (e2e failed) | N/A                          |                      N/A | N/A              | Estimated     | N/A measure               |
-| 3   | Partload settlement |       19–20 → **13–16 est.**\* |                         N/A |                    11 est. → **7–8 est.**\* | N/A                          |  N/A (e2e failed)        | N/A              | Estimated     | Estimated\* / N/A measure |
-| 4   | Awaiting Lorry Hire |               3 → **1 est.** (Δ −2) |                       **1** |               1 est. → **2** Inertia‡       | 0                            |                   **6**‡ | **2.9 s** PW‡    | Estimated     | **Measured**              |
-| 5   | Open Lorry Hires    |               2 → **1 est.** (Δ −1) |                       **1** |               1 est. → **2** Inertia‡       | 0                            |                   **6**‡ | **7.8 s** PW‡    | Estimated     | **Measured**              |
-| 6   | Master Quick Add    |                2 → **2 est.** (Δ 0) |                       **1**§ |                                       0 → **1** Inertia | 0                            |                    **5** | **5.3 s** PW     | Estimated     | **Measured** (partial UI) |
-| 7   | Invoice creation    |                4 → **4 est.** (Δ 0) |                       **3**¶ |            3 est. → **9** Inertia¶          | 1 input                      |                   **30** | **23.5 s** PW¶   | Estimated     | **Measured** (invoice segment) |
-| 8   | Customer payment    |                3 → **3 est.** (Δ 0) |                       **3**¶ |                 0 → **8** Inertia¶          | 3 inputs                     |                   **28** | **21.1 s** PW¶   | Estimated     | **Measured** (payment segment) |
+| #   | Scenario            | Action clicks (before → after) | Measured DOM clicks (after) | Page transitions / Inertia (before → after) | Field entry (after measured) | Network (after measured) | Journey duration | Before source | After source                   |
+| --- | ------------------- | -----------------------------: | --------------------------: | ------------------------------------------: | ---------------------------- | -----------------------: | ---------------- | ------------- | ------------------------------ |
+| 1   | Broker settlement   |   18–20 → **18–20 est.** (Δ 0) |                      **21** |             7 est. → **9 measured** Inertia | 23 inputs, 1 repeat          |                   **31** | **17.5 s** PW†   | Estimated     | **Measured**                   |
+| 2   | OwnFleet settlement |         17 → **17 est.** (Δ 0) |                         N/A |               6 est. → **N/A** (e2e failed) | N/A                          |                      N/A | N/A              | Estimated     | N/A measure                    |
+| 3   | Partload settlement |       19–20 → **13–16 est.**\* |                         N/A |                    11 est. → **7–8 est.**\* | N/A                          |         N/A (e2e failed) | N/A              | Estimated     | Estimated\* / N/A measure      |
+| 4   | Awaiting Lorry Hire |          3 → **1 est.** (Δ −2) |                       **1** |                     1 est. → **2** Inertia‡ | 0                            |                   **6**‡ | **2.9 s** PW‡    | Estimated     | **Measured**                   |
+| 5   | Open Lorry Hires    |          2 → **1 est.** (Δ −1) |                       **1** |                     1 est. → **2** Inertia‡ | 0                            |                   **6**‡ | **7.8 s** PW‡    | Estimated     | **Measured**                   |
+| 6   | Master Quick Add    |           2 → **2 est.** (Δ 0) |                      **1**§ |                           0 → **1** Inertia | 0                            |                    **5** | **5.3 s** PW     | Estimated     | **Measured** (partial UI)      |
+| 7   | Invoice creation    |           4 → **4 est.** (Δ 0) |                      **3**¶ |                     3 est. → **9** Inertia¶ | 1 input                      |                   **30** | **23.5 s** PW¶   | Estimated     | **Measured** (invoice segment) |
+| 8   | Customer payment    |           3 → **3 est.** (Δ 0) |                      **3**¶ |                          0 → **8** Inertia¶ | 3 inputs                     |                   **28** | **21.1 s** PW¶   | Estimated     | **Measured** (payment segment) |
 
 \*Partload **after** estimate assumes operators follow `PartloadPrimaryOperationResolver` CTAs on **bilty show** and **challan show** instead of sidebar register hops. **Label-only — not measured.** E2E helpers still use sidebar paths.
 
@@ -76,11 +76,11 @@ Baseline bilty show had static lifecycle text only (`0ac1262` tree). After recon
 
 ### 4 & 5 — Awaiting hire / Open hires
 
-| Step                    | Before (est.)                                                             | After (measured)                                                                                                  |
-| ----------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Reach filtered register | Sidebar → Bilty → manual filters **or** unlinked metrics                  | Dashboard `MetricCard` `href` — **1** click from operations dashboard                                             |
-| Clicks                  | 3 / 2                                                                     | **1** / **1**                                                                                                     |
-| Evidence                | Baseline dashboard metrics not links                                      | `tests/e2e/branch/dashboard-attention-deep-links.spec.ts`, measured JSON                                          |
+| Step                    | Before (est.)                                            | After (measured)                                                         |
+| ----------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Reach filtered register | Sidebar → Bilty → manual filters **or** unlinked metrics | Dashboard `MetricCard` `href` — **1** click from operations dashboard    |
+| Clicks                  | 3 / 2                                                    | **1** / **1**                                                            |
+| Evidence                | Baseline dashboard metrics not links                     | `tests/e2e/branch/dashboard-attention-deep-links.spec.ts`, measured JSON |
 
 ### 6 — Master Quick Add
 
@@ -94,15 +94,15 @@ Segment-isolated counters: **3** clicks each. Amount fields use `NumericInput` �
 
 ## Evidence locations
 
-| Artifact                                              | Path                                                             |
-| ----------------------------------------------------- | ---------------------------------------------------------------- |
-| After Playwright metrics (merged)                     | `storage/app/e2e/ux-before-after/measurements-after.json`        |
-| Per-scenario rows                                       | `storage/app/e2e/ux-before-after/after-<scenario>.json`          |
-| Baseline action-click estimates                       | `storage/app/e2e/ux-before-after/baseline-action-estimates.json` |
-| Estimation rules & register baselines                 | `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md`     |
-| Measurement harness                                   | `tests/e2e/fixtures/ux-journey-metrics.ts`                       |
-| Measurement spec                                      | `tests/e2e/ux/workflow-interaction-measurement.spec.ts`          |
-| Baseline worktree (read-only)                         | **Unavailable** (`git worktree` entry stale)                     |
+| Artifact                              | Path                                                             |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| After Playwright metrics (merged)     | `storage/app/e2e/ux-before-after/measurements-after.json`        |
+| Per-scenario rows                     | `storage/app/e2e/ux-before-after/after-<scenario>.json`          |
+| Baseline action-click estimates       | `storage/app/e2e/ux-before-after/baseline-action-estimates.json` |
+| Estimation rules & register baselines | `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md`     |
+| Measurement harness                   | `tests/e2e/fixtures/ux-journey-metrics.ts`                       |
+| Measurement spec                      | `tests/e2e/ux/workflow-interaction-measurement.spec.ts`          |
+| Baseline worktree (read-only)         | **Unavailable** (`git worktree` entry stale)                     |
 
 ### Commands used (after tree, 2026-12-11)
 

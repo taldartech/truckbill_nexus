@@ -66,7 +66,22 @@ class E2eExportCertificationRouteFixturesCommand extends Command
             return self::FAILURE;
         }
 
-        $entries = $resolver->resolveDynamicRoutes($inventory['routes']);
+        $normalizedRoutes = [];
+        foreach ($inventory['routes'] as $route) {
+            if (! is_string($route['path'] ?? null) || ! is_string($route['uri'] ?? null)) {
+                continue;
+            }
+
+            $normalizedRoutes[] = [
+                'path' => $route['path'],
+                'uri' => $route['uri'],
+                'name' => isset($route['name']) && is_string($route['name']) ? $route['name'] : null,
+                'module' => is_string($route['module'] ?? null) ? $route['module'] : 'branch',
+                'sweepTier' => is_string($route['sweepTier'] ?? null) ? $route['sweepTier'] : '',
+            ];
+        }
+
+        $entries = $resolver->resolveDynamicRoutes($normalizedRoutes);
 
         $counts = [
             'resolved' => 0,
@@ -74,7 +89,7 @@ class E2eExportCertificationRouteFixturesCommand extends Command
             'not-applicable' => 0,
         ];
         foreach ($entries as $entry) {
-            $counts[$entry['resolution']] = ($counts[$entry['resolution']] ?? 0) + 1;
+            $counts[$entry['resolution']]++;
         }
 
         $payload = [

@@ -296,3 +296,7 @@ Record date, fact, reason, affected modules and ADR/PR/issue when technology/ver
 ## Final UX Gap Closure (11 December 2026)
 
 Open PRs: **0**. Product screen static review **215/215**. Fleet Phase 10 + Partload Playwright **15/15** local after NumericInput locator/testid fixes. Partload print mapping **7** formats with populated Nexus PDFs. Global UX route sweeps partial (**148** unique paths). Remote CI #232 Partload passed / Fleet failed pre-fix. Phase 11 not started. Absolute no-push.
+
+## Responsive / OwnFleet / Print verification (11 December 2026)
+
+Baseline CI #233 green on `b400ebfa`. Open PRs: **0**. Certification framework now uses Passed/Failed/Partial/NotApplicable/Blocked (no HTTP-skip-as-pass). OwnFleet trip show completes via bilty `change_status` so FTL eligibility receives Delivered+Completed Trip — complete-workflow Playwright **5/5**. Measurement meter self-test + independent scenarios. Dynamic fixtures: **89/102** resolved (opt-in sweep). Full 215×10 ResponsiveCertified **not** claimed (6 full-matrix + tooling). Partload print PO package ready; visual sign-off Pending. Phase 11 not started. No push.

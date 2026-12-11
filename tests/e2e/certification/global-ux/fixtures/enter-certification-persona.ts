@@ -6,16 +6,17 @@ import {
     companyContextUrl,
     postWorkspaceContext,
 } from '../../../fixtures/owner-global-panel';
-import { CertificationPersona, type CertificationPersonaId } from './certification-personas';
+import {
+    CertificationPersona,
+    type CertificationPersonaId,
+} from './certification-personas';
 import { loadBrokerJourneyCompanyId } from './load-broker-journey';
 
 const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
 
 function demoPassword(): string {
     return (
-        process.env.LOCAL_DEMO_PASSWORD ??
-        process.env.E2E_USER_PASSWORD ??
-        ''
+        process.env.LOCAL_DEMO_PASSWORD ?? process.env.E2E_USER_PASSWORD ?? ''
     );
 }
 
@@ -50,7 +51,11 @@ export async function enterCertificationPersona(
             return;
         case CertificationPersona.Public:
             return;
-        default:
-            throw new Error(`Unsupported certification persona: ${persona}`);
+        default: {
+            const unsupported: string = String(persona);
+            throw new Error(
+                `Unsupported certification persona: ${unsupported}`,
+            );
+        }
     }
 }
