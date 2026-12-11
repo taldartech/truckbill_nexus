@@ -236,7 +236,6 @@ export default function PartloadMainChallanForm({
         null,
     );
     const [confirmOpen, setConfirmOpen] = useState(false);
-    const [dispatchOnSave, setDispatchOnSave] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
@@ -412,16 +411,15 @@ export default function PartloadMainChallanForm({
                 : [],
     });
 
-    const openReview = (dispatch: boolean) => {
+    const openReview = () => {
         const formElement = document.getElementById(
             FORM_ID,
         ) as HTMLFormElement | null;
         if (formElement && !formElement.reportValidity()) {
             return;
         }
-        setDispatchOnSave(dispatch);
         setConfirmErrors([]);
-        setReview(buildReview(dispatch));
+        setReview(buildReview(false));
         setConfirmOpen(true);
     };
 
@@ -451,7 +449,7 @@ export default function PartloadMainChallanForm({
     const title =
         mode === 'create'
             ? 'Create Main Challan'
-            : `Edit Draft Main Challan ${mainChallan?.main_challan_number ?? ''}`;
+            : `Edit Main Challan ${mainChallan?.main_challan_number ?? ''}`;
 
     return (
         <>
@@ -979,7 +977,7 @@ export default function PartloadMainChallanForm({
                                                             className="px-3 py-6 text-muted-foreground"
                                                             colSpan={6}
                                                         >
-                                                            No Draft Challans
+                                                            No Created Challans
                                                             available for
                                                             consolidation.
                                                         </td>
@@ -999,13 +997,6 @@ export default function PartloadMainChallanForm({
                                     />
                                 ))}
 
-                                {dispatchOnSave ? (
-                                    <input
-                                        type="hidden"
-                                        name="dispatch"
-                                        value="1"
-                                    />
-                                ) : null}
                                 <div className="flex flex-wrap gap-2">
                                     <Button
                                         type="button"
@@ -1013,24 +1004,11 @@ export default function PartloadMainChallanForm({
                                             processing ||
                                             selectedRows.length === 0
                                         }
-                                        onClick={() => openReview(false)}
+                                        onClick={() => openReview()}
                                     >
                                         {mode === 'create'
-                                            ? 'Review & Save Draft'
-                                            : 'Review & Update Draft'}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        disabled={
-                                            processing ||
-                                            selectedRows.length === 0
-                                        }
-                                        onClick={() => openReview(true)}
-                                    >
-                                        {mode === 'create'
-                                            ? 'Review & Dispatch'
-                                            : 'Review Update & Dispatch'}
+                                            ? 'Review & Save Main Challan'
+                                            : 'Review & Update Main Challan'}
                                     </Button>
                                 </div>
                             </>

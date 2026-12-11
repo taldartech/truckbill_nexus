@@ -33,7 +33,7 @@ it('dispatches on challan create by default so bilty becomes in transit', functi
         'lorry_receipt_ids' => [$lr->id],
     ]);
 
-    expect($challan->status)->toBe(PartloadChallanStatus::Dispatched)
+    expect($challan->status)->toBe(PartloadChallanStatus::Created)
         ->and($lr->fresh()->status)->toBe(LrStatus::InProgress);
 });
 
@@ -59,6 +59,8 @@ it('does not mark bilty delivered when creating a delivery receipt', function ()
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
     ]);
+
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
 
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
@@ -122,7 +124,7 @@ it('includes partload tbb bilties for consignor invoice party without delivered_
         'lorry_receipt_ids' => [$lr->id],
     ]);
 
-    expect($challan->status)->toBe(PartloadChallanStatus::Dispatched);
+    expect($challan->status)->toBe(PartloadChallanStatus::Created);
 
     $eligible = app(FtlInvoiceEligibility::class)->eligibleReceipts(
         $ctx['company'],

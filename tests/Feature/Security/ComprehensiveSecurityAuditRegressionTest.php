@@ -115,6 +115,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
     $challanBilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
     $dispatchedBilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
     $drBilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+    $drInwardLine = partloadDeliveryInwardLine($ctx, $drBilty);
     $extraBilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
 
     $challans = app(PartloadChallanService::class);
@@ -145,7 +146,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'partload_challan_ids' => [$draftChallan->id],
+        'partload_challan_ids' => [$dispatchedChallan->id],
         'truck_freight' => '2500.00',
         'dispatch' => false,
     ]);
@@ -160,6 +161,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
 
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $drBilty->id,
+        'partload_inward_line_id' => $drInwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $bank->id,
         'freight' => '1500.00',
@@ -279,6 +281,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
             ->where('permissions.can_view_freight', false)
             ->where('deliveryReceipts.data.0.final_amount', null));
 
+    partloadDeliveryInwardLine($ctx, $extraBilty);
     secBranchHttpAs($noFreight, $ctx['company'], $ctx['branch']);
     $this->get(route('branch.partload.delivery-receipts.create', ['lorry_receipt_id' => $extraBilty->id]))
         ->assertOk()

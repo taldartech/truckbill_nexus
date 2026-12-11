@@ -373,7 +373,7 @@ export default function PartloadInwardsCreate({
                                 onClick={() => setMode('electronic')}
                                 disabled={eligibleChallans.length === 0}
                             >
-                                From Dispatched Challan
+                                From In Progress Challan
                             </Button>
                             <Button
                                 type="button"
@@ -611,7 +611,7 @@ export default function PartloadInwardsCreate({
                             </div>
                         ) : eligibleChallans.length === 0 ? (
                             <p className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-                                No Dispatched Challans are awaiting Inward. Use
+                                No In Progress Challans are awaiting Inward. Use
                                 Manual (typed Challan) for legacy-style
                                 receiving.
                             </p>
@@ -623,7 +623,7 @@ export default function PartloadInwardsCreate({
                                             htmlFor="partload_challan_id"
                                             required
                                         >
-                                            Dispatched Challan
+                                            In Progress Challan
                                         </Label>
                                         <select
                                             id="partload_challan_id"

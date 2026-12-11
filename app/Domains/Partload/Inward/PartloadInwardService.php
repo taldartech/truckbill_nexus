@@ -45,7 +45,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Inward Registers for Partload receiving (Rules §12).
  *
- * Electronic path: one register per Dispatched Challan FK.
+ * Electronic path: one register per In Progress Challan FK.
  * Manual path (legacy): typed challan_number / challan_date without FK.
  */
 final class PartloadInwardService
@@ -121,7 +121,7 @@ final class PartloadInwardService
     }
 
     /**
-     * Dispatched Challans ready to be received into an Inward Register.
+     * In Progress Challans ready to be received into an Inward Register.
      *
      * Legacy: inward is recorded at the receiving branch. Nexus electronic path therefore
      * includes origin-branch challans and destination-station challans for this branch
@@ -138,7 +138,7 @@ final class PartloadInwardService
 
             return PartloadChallan::query()
                 ->where('company_id', $company->id)
-                ->where('status', PartloadChallanStatus::Dispatched->value)
+                ->where('status', PartloadChallanStatus::InProgress->value)
                 ->whereNull('deleted_at')
                 ->where(function ($scope) use ($branch, $receivingStationIds): void {
                     $scope->where('branch_id', $branch->id);
@@ -221,8 +221,8 @@ final class PartloadInwardService
             ]);
         }
 
-        if ($challan->status !== PartloadChallanStatus::Dispatched) {
-            throw new PartloadConflictException('Only Dispatched Challans can be received into an Inward Register.');
+        if ($challan->status !== PartloadChallanStatus::InProgress) {
+            throw new PartloadConflictException('Only In Progress Challans can be received into an Inward Register.');
         }
 
         $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
@@ -356,7 +356,7 @@ final class PartloadInwardService
                     }
 
                     $challan->forceFill([
-                        'status' => PartloadChallanStatus::Received,
+                        'status' => PartloadChallanStatus::Completed,
                     ])->save();
 
                     $this->audit->write(

@@ -671,8 +671,7 @@ final class PartloadDeliveryReceiptService
                             ->where('lorry_receipt_id', $lr->id)
                             ->whereNull('deleted_at')
                             ->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', [
-                                PartloadChallanStatus::Dispatched->value,
-                                PartloadChallanStatus::Received->value,
+                                ...PartloadChallanStatus::occupyingValues(),
                             ]))
                             ->exists();
 

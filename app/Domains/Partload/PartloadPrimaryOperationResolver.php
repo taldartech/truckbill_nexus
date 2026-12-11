@@ -80,9 +80,16 @@ class PartloadPrimaryOperationResolver
             ];
         }
 
+        if ($challan !== null && filled($challan->partload_main_challan_id)) {
+            $mainOperation = $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
+            if ($mainOperation !== null) {
+                return $mainOperation;
+            }
+        }
+
         if (
             $challan !== null
-            && in_array($challan->status, [PartloadChallanStatus::Dispatched, PartloadChallanStatus::Received], true)
+            && $challan->status === PartloadChallanStatus::InProgress
             && ! $hasInward
             && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
             && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
@@ -96,22 +103,15 @@ class PartloadPrimaryOperationResolver
             ];
         }
 
-        if ($challan !== null && $challan->status === PartloadChallanStatus::Draft) {
-            $mainOperation = $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
-            if ($mainOperation !== null) {
-                return $mainOperation;
-            }
-        }
-
         if (
             $challan !== null
-            && $challan->status === PartloadChallanStatus::Draft
+            && $challan->status === PartloadChallanStatus::Created
             && $this->capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
             && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW)
         ) {
             return [
-                'kind' => 'dispatch_challan',
-                'label' => 'Open Challan / Dispatch',
+                'kind' => 'view_challan',
+                'label' => 'Open Challan',
                 'url' => route('branch.partload.challans.show', [$challan], absolute: false),
             ];
         }
@@ -182,8 +182,12 @@ class PartloadPrimaryOperationResolver
 
         $hasInward = $challan->inwardRegister !== null;
 
+        if (filled($challan->partload_main_challan_id)) {
+            return $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
+        }
+
         if (
-            $challan->status === PartloadChallanStatus::Dispatched
+            $challan->status === PartloadChallanStatus::InProgress
             && ! $hasInward
             && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
             && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
@@ -195,20 +199,13 @@ class PartloadPrimaryOperationResolver
             ];
         }
 
-        if ($challan->status === PartloadChallanStatus::Draft) {
-            // Main Challan is optional. When already consolidated, open the MC.
-            // Otherwise leave primary null so the page Dispatch control is primary —
-            // do not force Create Main Challan as the next step.
-            return $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
-        }
-
         return null;
     }
 
     /**
      * @return array{kind: string, label: string, url: string}|null
      */
-    private function mainChallanOperationForDraftChallan(
+    private function mainChallanOperationForChallan(
         PartloadChallan $challan,
         User $actor,
         Company $company,
@@ -230,10 +227,10 @@ class PartloadPrimaryOperationResolver
             return null;
         }
 
-        if ($main->status === PartloadMainChallanStatus::Draft) {
+        if ($main->status === PartloadMainChallanStatus::Created) {
             return [
                 'kind' => 'open_main_challan',
-                'label' => 'Open Main Challan / Dispatch',
+                'label' => 'Open Main Challan',
                 'url' => route('branch.partload.main-challans.show', [$main], absolute: false),
             ];
         }

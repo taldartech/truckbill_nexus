@@ -28,7 +28,7 @@ import {
 import { formatDisplayDate } from '@/lib/dates';
 import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
 
-/** One Draft Challan consolidated on the Main Challan; weight is canonical KG. */
+/** One Challan consolidated on the Main Challan; weight is canonical KG. */
 export type MainChallanChallanReview = {
     id: string;
     challanNumber: string;
@@ -57,9 +57,9 @@ type SubmitProps = {
 };
 
 const DISPATCH_CONSEQUENCES = [
-    'Every consolidated Challan is dispatched and its Bilties move into transit.',
+    'Every consolidated Challan moves to In Progress.',
     'When Accounting is active, the Main Challan settlement is posted to accounts.',
-    'A dispatched Main Challan can no longer be edited or cancelled.',
+    'The Main Challan is saved as Created and can still be edited or cancelled. Cancelling releases Challans back to Created.',
 ];
 
 function sum(
@@ -194,14 +194,12 @@ export function PartloadMainChallanConfirmationDialog({
             onOpenChange={submit.onOpenChange}
             tone={isEdit ? 'update' : 'create'}
             size={isEdit ? 'large' : 'xl'}
-            title={
-                review.dispatch
-                    ? `Confirm Main Challan ${verb} & Dispatch`
-                    : `Confirm Main Challan ${verb}`
-            }
-            description="Back to Edit keeps every entered value and selected Challan."
+            title={`Confirm Main Challan ${verb}`}
+            description="Back to Edit keeps every entered value and selected Challan. Saving creates the operational record."
             confirmLabel={
-                review.dispatch ? `Confirm, ${verb} & Dispatch` : undefined
+                isEdit
+                    ? 'Confirm, Update Main Challan'
+                    : 'Confirm, Save Main Challan'
             }
             processing={submit.processing}
             error={
@@ -218,13 +216,8 @@ export function PartloadMainChallanConfirmationDialog({
                 header={review}
                 documentLabel="Main Challan"
                 status={
-                    <ConfirmationBadge
-                        tone={review.dispatch ? 'success' : 'neutral'}
-                        testId="challan-target-status"
-                    >
-                        {review.dispatch
-                            ? 'Saved as Dispatched'
-                            : 'Saved as Draft'}
+                    <ConfirmationBadge tone="success" testId="challan-target-status">
+                        Saved as Created
                     </ConfirmationBadge>
                 }
             />
@@ -248,18 +241,16 @@ export function PartloadMainChallanConfirmationDialog({
                 testId="challan-summary"
                 items={challanSettlementSummary(review.settlement)}
             />
-            {review.dispatch ? (
-                <ConfirmationNotice
-                    tone="info"
-                    title="Dispatch on save"
-                    items={DISPATCH_CONSEQUENCES}
-                />
-            ) : null}
+            <ConfirmationNotice
+                tone="info"
+                title="On save"
+                items={DISPATCH_CONSEQUENCES}
+            />
         </ConfirmationDialog>
     );
 }
 
-/** Draft → Dispatched status change for a saved Main Challan. */
+/** Legacy dispatch dialog retained for the route; save already creates the operational record. */
 export function PartloadMainChallanDispatchDialog({
     open,
     header,
@@ -298,11 +289,11 @@ export function PartloadMainChallanDispatchDialog({
         >
             <ConfirmationStatusChange
                 current={
-                    <ConfirmationBadge tone="neutral">Draft</ConfirmationBadge>
+                    <ConfirmationBadge tone="neutral">Created</ConfirmationBadge>
                 }
                 next={
                     <ConfirmationBadge tone="success">
-                        Dispatched
+                        In Progress
                     </ConfirmationBadge>
                 }
                 effectiveDate={formatDisplayDate(new Date())}
@@ -332,7 +323,7 @@ export function PartloadMainChallanDispatchDialog({
     );
 }
 
-/** Cancellation of a Draft Main Challan; consolidated Challans are released. */
+/** Cancellation of a Created Main Challan; consolidated Challans return to Created. */
 export function PartloadMainChallanCancelDialog({
     open,
     header,
@@ -427,7 +418,7 @@ export function PartloadMainChallanCancelDialog({
                 items={[
                     `${challanCount} Challan${challanCount === 1 ? ' is' : 's are'} released and can be consolidated again.`,
                     'The Main Challan stays in the register as Cancelled for audit.',
-                    'Nothing was posted to accounts for this Draft, so no reversal is needed.',
+                    'Released Challans return to Created. An active Accounting settlement is reversed.',
                 ]}
                 testId="confirmation-consequences"
             />

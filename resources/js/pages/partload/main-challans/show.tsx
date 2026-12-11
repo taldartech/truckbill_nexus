@@ -137,7 +137,7 @@ export default function PartloadMainChallanShow({
                             </Button>
                             {urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.edit}>Edit Draft</Link>
+                                    <Link href={urls.edit}>Edit</Link>
                                 </Button>
                             ) : null}
                             {urls.print ? (

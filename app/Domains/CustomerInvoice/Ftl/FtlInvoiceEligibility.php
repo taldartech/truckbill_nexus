@@ -212,8 +212,7 @@ final class FtlInvoiceEligibility
                                                         ->whereHas('challan', function (Builder $challan): void {
                                                             $challan->whereNull('deleted_at')
                                                                 ->whereIn('status', [
-                                                                    PartloadChallanStatus::Dispatched->value,
-                                                                    PartloadChallanStatus::Received->value,
+                                                                    ...PartloadChallanStatus::occupyingValues(),
                                                                 ])
                                                                 ->orWhere(function (Builder $onMain): void {
                                                                     $onMain->whereNull('deleted_at')

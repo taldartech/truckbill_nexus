@@ -11,7 +11,7 @@ Do **not** treat existing Nexus Partload code or tests as source of truth.
 | Module           | Legacy Analysis | Workflow | UI      | Browser | Financial | Responsive | Print      | Commit     | Status      |
 | ---------------- | --------------- | -------- | ------- | ------- | --------- | ---------- | ---------- | ---------- | ----------- |
 | Bilty            | Actual          | Actual   | Actual  | Actual  | Actual    | Actual     | Actual     | `a8b50f8f` | Complete    |
-| Loading Report   | Actual          | Actual   | Actual  | Pending | N/A       | Actual     | Actual     | —          | In progress |
+| Loading Report   | Actual          | Actual   | Actual  | Actual  | N/A       | Actual     | Actual     | `65fe4632` | Complete    |
 | Challan          | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | Pending    | —          | In progress |
 | Main Challan     | Actual          | Actual   | Pending | Pending | Pending   | Pending    | Pending    | —          | In progress |
 | Inward           | Pending         | Pending  | Pending | Pending | Pending   | Pending    | Applicable | —          | Pending     |
@@ -19,18 +19,19 @@ Do **not** treat existing Nexus Partload code or tests as source of truth.
 
 ## Draft Challan removal (Stage 3 gate)
 
-**Runtime status:** Draft removed from Partload Challan / Main Challan enums and services (working tree → Stage 3 commit).
+**Runtime status:** Draft removed from Partload Challan / Main Challan enums and services.
 
 Legacy Challan statuses applied: **Created → In Progress → Completed → Cancelled**.
 
 - Save Challan → `created` + Bilty `In Transit` (no Draft record)
 - Main Challan save → children `in_progress`
 - Inward completion → challan `completed`
+- Migration `2026_12_11_174500_remap_partload_challan_statuses.php` remaps historical draft/dispatched/received rows
 
 ## Commit sequence (planned)
 
 1. `refactor(partload): reconstruct bilty from legacy` — **done** (`a8b50f8f`)
-2. `refactor(partload): reconstruct loading report from legacy`
+2. `refactor(partload): reconstruct loading report from legacy` — **done** (`65fe4632`)
 3. `refactor(partload): remove draft and reconstruct challan`
 4. `refactor(partload): reconstruct main challan from legacy`
 5. `refactor(partload): reconstruct inward from legacy`

@@ -6,10 +6,19 @@ use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Partload\Challan\PartloadChallanService;
+use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Inward\PartloadInwardService;
+use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\LorryReceipt;
+use App\Models\PartloadChallan;
+use App\Models\PartloadInwardLine;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -128,6 +137,67 @@ if (! function_exists('partloadCreateBilty')) {
                 'freight_amount' => 1500,
             ]],
         ]);
+    }
+}
+
+if (! function_exists('partloadMoveChallanInProgress')) {
+    /**
+     * Legacy Main Challan save moves a Created Challan to In Progress so it can be inwarded.
+     *
+     * @param  array<string, mixed>  $ctx
+     */
+    function partloadMoveChallanInProgress(array $ctx, PartloadChallan $challan): PartloadChallan
+    {
+        $fresh = $challan->fresh() ?? $challan;
+        if ($fresh->status === PartloadChallanStatus::InProgress) {
+            return $fresh;
+        }
+
+        $company = Company::query()->findOrFail($fresh->company_id);
+        $branch = Branch::query()->findOrFail($fresh->branch_id);
+
+        app(PartloadMainChallanService::class)->create(
+            $company,
+            $branch,
+            $ctx['member'],
+            [
+                'from_station_id' => $fresh->from_station_id,
+                'to_station_id' => $fresh->to_station_id,
+                'vehicle_id' => $fresh->vehicle_id,
+                'driver_party_id' => $fresh->driver_party_id,
+                'partload_challan_ids' => [$fresh->id],
+            ],
+        );
+
+        return $fresh->fresh() ?? $fresh;
+    }
+}
+
+if (! function_exists('partloadDeliveryInwardLine')) {
+    /**
+     * Receive a Bilty through a Main Challan so a Delivery Receipt has a delivery-disposition GR line.
+     *
+     * @param  array<string, mixed>  $ctx
+     */
+    function partloadDeliveryInwardLine(array $ctx, LorryReceipt $lr): PartloadInwardLine
+    {
+        $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+            'from_station_id' => $lr->from_station_id,
+            'to_station_id' => $lr->to_station_id,
+            'vehicle_id' => $ctx['vehicle']->id,
+            'driver_party_id' => $ctx['primaryDriver']->id,
+            'lorry_receipt_ids' => [$lr->id],
+        ]);
+        $challan = partloadMoveChallanInProgress($ctx, $challan);
+        $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
+            'partload_challan_id' => $challan->id,
+            'lines' => [[
+                'lorry_receipt_id' => $lr->id,
+                'disposition' => PartloadInwardDisposition::Delivery->value,
+            ]],
+        ]);
+
+        return $inward->lines->firstOrFail();
     }
 }
 

@@ -13,28 +13,26 @@ beforeEach(function (): void {
     (new SubscriptionCatalogueSeeder)->run();
 });
 
-it('lists dispatched challans as in transit and excludes drafts', function (): void {
+it('lists in progress challans and excludes created challans', function (): void {
     $ctx = partloadWorkspace();
-    $dispatchedLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $draftLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
+    $inProgressLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+    $createdLr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
 
     $challans = app(PartloadChallanService::class);
-    $dispatched = $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $inProgress = partloadMoveChallanInProgress($ctx, $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$dispatchedLr->id],
-        'dispatch' => true,
-    ]);
+        'lorry_receipt_ids' => [$inProgressLr->id],
+    ]));
 
     $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$draftLr->id],
-        'dispatch' => false,
+        'lorry_receipt_ids' => [$createdLr->id],
     ]);
 
     $snapshot = app(PartloadInTransitService::class)->snapshot(
@@ -44,6 +42,6 @@ it('lists dispatched challans as in transit and excludes drafts', function (): v
     );
 
     expect($snapshot['totals']['count'])->toBe(1)
-        ->and($snapshot['rows'][0]['id'])->toBe($dispatched->id)
+        ->and($snapshot['rows'][0]['id'])->toBe($inProgress->id)
         ->and($snapshot['rows'][0]['line_count'])->toBe(1);
 });

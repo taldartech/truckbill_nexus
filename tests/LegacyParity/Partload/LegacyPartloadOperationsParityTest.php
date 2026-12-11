@@ -555,7 +555,7 @@ test('LEG-PAR-01118 and LEG-PAR-01119 inward register show enforces view permiss
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($challan, $ctx['member']);
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
         'lines' => [['lorry_receipt_id' => $lr->id, 'disposition' => PartloadInwardDisposition::Delivery->value]],
@@ -584,8 +584,10 @@ test('LEG-PAR-01118 and LEG-PAR-01119 inward register show enforces view permiss
 test('LEG-PAR-01152 and LEG-PAR-01153 delivery receipt show enforces view permission and renders payload', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
         'haste' => 'Handle with care',
@@ -741,13 +743,13 @@ test('LEG-PAR-01158 challans index filters by search vehicle and status', functi
         'from_date' => now()->startOfMonth()->toDateString(),
         'to_date' => now()->endOfMonth()->toDateString(),
         'vehicle_id' => $ctx['vehicle']->id,
-        'status' => 'draft',
+        'status' => 'created',
     ]))->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('partload/challans/index')
             ->where('filters.search', $match->challan_number)
             ->where('filters.vehicle_id', $ctx['vehicle']->id)
-            ->where('filters.status', 'draft')
+            ->where('filters.status', 'created')
             ->has('challans.data', 1)
             ->where('challans.data.0.id', $match->id)
         );
@@ -1248,7 +1250,7 @@ test('LEG-PAR-01242 loading report create page includes pending bilties and forw
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$transshipLr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($ch, $ctx['member']);
+    $ch = partloadMoveChallanInProgress($ctx, $ch);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $ch->id,
         'lines' => [['lorry_receipt_id' => $transshipLr->id, 'disposition' => PartloadInwardDisposition::Forward->value]],
@@ -1308,7 +1310,7 @@ test('LEG-PAR-01244 loading report print renders station wise groups without mut
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$forwardLr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($ch, $ctx['member']);
+    $ch = partloadMoveChallanInProgress($ctx, $ch);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $ch->id,
         'lines' => [['lorry_receipt_id' => $forwardLr->id, 'disposition' => PartloadInwardDisposition::Forward->value]],
@@ -1428,7 +1430,7 @@ test('LEG-PAR-01255 gr lookup returns consignee and charge defaults without pref
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($ch, $ctx['member']);
+    $ch = partloadMoveChallanInProgress($ctx, $ch);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $ch->id,
         'lines' => [['lorry_receipt_id' => $lr->id, 'disposition' => PartloadInwardDisposition::Delivery->value]],
@@ -1464,11 +1466,13 @@ test('LEG-PAR-01256 delivery receipt store requires lorry receipt and payment mo
 test('LEG-PAR-01257 delivery receipt store requires due from party when mode is due', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     parOpsActAsBranch($ctx, $ctx['member']);
 
     $this->from(route('branch.partload.delivery-receipts.create'))
         ->post(route('branch.partload.delivery-receipts.store'), [
             'lorry_receipt_id' => $lr->id,
+            'partload_inward_line_id' => $inwardLine->id,
             'dr_date' => now()->toDateString(),
             'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         ])
@@ -1481,10 +1485,12 @@ test('LEG-PAR-01258 delivery receipt store persists gst config rate and clears d
     $cash = parOpsEnableAccounting($ctx);
     parOpsConfigureGstBranch($ctx['company'], $ctx['branch'], 12, '0.00');
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     parOpsActAsBranch($ctx, $ctx['member']);
 
     $this->post(route('branch.partload.delivery-receipts.store'), [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'dr_date' => now()->toDateString(),
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -1516,10 +1522,12 @@ test('LEG-PAR-01259 delivery receipt accounting voucher follows store update and
     $cash = parOpsEnableAccounting($ctx);
     parOpsConfigureGstBranch($ctx['company'], $ctx['branch'], 12, '0.00');
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     parOpsActAsBranch($ctx, $ctx['member']);
 
     $payload = [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'dr_date' => now()->toDateString(),
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -1576,17 +1584,19 @@ test('LEG-PAR-01259 delivery receipt accounting voucher follows store update and
             ->where('source_id', $dr->id)
             ->where('status', 'posted')
             ->count())->toBe(0)
-        ->and($lr->fresh()->status)->toBe(LrStatus::Pending);
+        ->and($lr->fresh()->status)->toBe(LrStatus::InProgress);
 });
 
 test('LEG-PAR-01260 delivery receipt update in closed financial year is rejected with validation error', function (): void {
     $ctx = partloadWorkspace();
     $cash = parOpsEnableAccounting($ctx);
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     parOpsActAsBranch($ctx, $ctx['member']);
 
     $payload = [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'dr_date' => now()->toDateString(),
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -1613,8 +1623,10 @@ test('LEG-PAR-01262 delivery receipt register exposes workflow register columns'
     $ctx = partloadWorkspace();
     $cash = parOpsEnableAccounting($ctx);
     $lr = partloadCreateBilty($ctx);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'dr_date' => now()->toDateString(),
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -1630,7 +1642,7 @@ test('LEG-PAR-01262 delivery receipt register exposes workflow register columns'
             ->where('deliveryReceipts.data.0.id', $dr->id)
             ->where('deliveryReceipts.data.0.lr_number', $lr->lr_number)
             ->where('deliveryReceipts.data.0.destination_name', $ctx['toStation']->name)
-            ->where('deliveryReceipts.data.0.packages', '5')
+            ->where('deliveryReceipts.data.0.packages', '5.000')
             ->where('deliveryReceipts.data.0.freight_payment_term_label', 'To Pay')
             ->where('deliveryReceipts.data.0.payment_mode_label', 'Cash')
             ->where('deliveryReceipts.data.0.collection_counterparty', $cash->name)
@@ -1649,7 +1661,7 @@ test('LEG-PAR-01261 delivery receipt create page lists gr sources with consignee
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($ch, $ctx['member']);
+    $ch = partloadMoveChallanInProgress($ctx, $ch);
     app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $ch->id,
         'lines' => [['lorry_receipt_id' => $lr->id, 'disposition' => PartloadInwardDisposition::Delivery->value]],
@@ -1843,7 +1855,7 @@ test('STAGE6-PARTLOAD-004 inward index/create, invoice print, and operational re
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
     ]);
-    app(PartloadChallanService::class)->dispatch($challan, $ctx['member']);
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
 
     parOpsRealBranchSession($ctx);
 

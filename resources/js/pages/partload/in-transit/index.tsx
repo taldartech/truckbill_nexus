@@ -168,7 +168,7 @@ export default function PartloadInTransitIndex({
                                         Challan
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Dispatched
+                                        In Progress
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Route
@@ -198,7 +198,7 @@ export default function PartloadInTransitIndex({
                                             colSpan={9}
                                             className="px-3 py-8 text-center text-muted-foreground"
                                         >
-                                            No Dispatched Challans are in
+                                            No In Progress Challans are in
                                             transit.
                                         </td>
                                     </tr>

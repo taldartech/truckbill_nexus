@@ -248,8 +248,8 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
-        if ($main->status !== PartloadMainChallanStatus::Draft) {
-            abort(422, 'Only Draft Main Challans can be edited.');
+        if ($main->status !== PartloadMainChallanStatus::Created) {
+            abort(422, 'Only Created Main Challans can be edited.');
         }
 
         $eligible = $this->mainChallans->eligibleChallans($company, $branch);
@@ -377,14 +377,12 @@ class PartloadMainChallanController extends Controller
             'mainChallan' => $this->detailPayload($main, $maySeeFreight),
             'urls' => [
                 'index' => route('branch.partload.main-challans.index', absolute: false),
-                'edit' => $main->status === PartloadMainChallanStatus::Draft
+                'edit' => $main->status === PartloadMainChallanStatus::Created
                     ? route('branch.partload.main-challans.edit', $main, absolute: false)
                     : null,
                 'print' => route('branch.partload.main-challans.print', $main, absolute: false),
-                'dispatch' => $main->status === PartloadMainChallanStatus::Draft
-                    ? route('branch.partload.main-challans.dispatch', $main, absolute: false)
-                    : null,
-                'cancel' => $main->status === PartloadMainChallanStatus::Draft
+                'dispatch' => null,
+                'cancel' => $main->status === PartloadMainChallanStatus::Created
                     ? route('branch.partload.main-challans.cancel', $main, absolute: false)
                     : null,
             ],
@@ -510,7 +508,7 @@ class PartloadMainChallanController extends Controller
             'total_amount' => $this->freightPresentation->presentAmount($main->total_amount, $maySeeFreight),
             'urls' => [
                 'show' => route('branch.partload.main-challans.show', $main, absolute: false),
-                'edit' => $main->status === PartloadMainChallanStatus::Draft
+                'edit' => $main->status === PartloadMainChallanStatus::Created
                     ? route('branch.partload.main-challans.edit', $main, absolute: false)
                     : null,
                 'print' => route('branch.partload.main-challans.print', $main, absolute: false),

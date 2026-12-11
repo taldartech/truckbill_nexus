@@ -243,8 +243,8 @@ class PartloadChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
-        if ($challan->status !== PartloadChallanStatus::Draft) {
-            abort(422, 'Only Draft Challans can be edited.');
+        if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
+            abort(422, 'Only Created or In Progress Challans can be edited.');
         }
 
         $eligible = $this->challans->eligibleBilties($company, $branch);
@@ -376,24 +376,21 @@ class PartloadChallanController extends Controller
             'primaryOperation' => $primaryOperation,
             'urls' => [
                 'index' => route('branch.partload.challans.index', absolute: false),
-                'edit' => $challan->status === PartloadChallanStatus::Draft
+                'edit' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.edit', $challan, absolute: false)
                     : null,
                 'print' => route('branch.partload.challans.print', $challan, absolute: false),
-                'dispatch' => $challan->status === PartloadChallanStatus::Draft
-                    && blank($challan->partload_main_challan_id)
-                    ? route('branch.partload.challans.dispatch', $challan, absolute: false)
-                    : null,
-                'cancel' => in_array($challan->status, [PartloadChallanStatus::Draft, PartloadChallanStatus::Dispatched], true)
+                'dispatch' => null,
+                'cancel' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.cancel', $challan, absolute: false)
                     : null,
-                'create_inward' => $challan->status === PartloadChallanStatus::Dispatched
+                'create_inward' => $challan->status === PartloadChallanStatus::InProgress
                     ? route('branch.partload.inwards.store', absolute: false)
                     : null,
-                'create_inward_form' => $challan->status === PartloadChallanStatus::Dispatched
+                'create_inward_form' => $challan->status === PartloadChallanStatus::InProgress
                     ? route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false)
                     : null,
-                'create_main_challan' => $challan->status === PartloadChallanStatus::Draft
+                'create_main_challan' => $challan->status === PartloadChallanStatus::Created
                     && blank($challan->partload_main_challan_id)
                     ? route('branch.partload.main-challans.create', [
                         'partload_challan_id' => $challan->id,
@@ -560,7 +557,7 @@ class PartloadChallanController extends Controller
             ),
             'urls' => [
                 'show' => route('branch.partload.challans.show', $challan, absolute: false),
-                'edit' => $challan->status === PartloadChallanStatus::Draft
+                'edit' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.edit', $challan, absolute: false)
                     : null,
                 'print' => route('branch.partload.challans.print', $challan, absolute: false),

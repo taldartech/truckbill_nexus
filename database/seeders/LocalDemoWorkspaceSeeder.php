@@ -3936,9 +3936,9 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $makePartloadBilty('pending', PartloadFreightPaymentTerm::ToPay, 'Partload pending cargo', 1800);
         $makePartloadBilty('paid', PartloadFreightPaymentTerm::Paid, 'Partload paid booking cartons', 1200);
 
-        // 2. Dispatched Challan in In-Transit
+        // 2. Created Challan moved In Progress by a Main Challan (in-transit register)
         $transitLr = $makePartloadBilty('transit', PartloadFreightPaymentTerm::ToPay, 'Partload in-transit parcels', 2200);
-        $challans->create($company, $branch, $owner, [
+        $transitChallan = $challans->create($company, $branch, $owner, [
             'challan_date' => CarbonImmutable::now()->subDay()->toDateString(),
             'from_station_id' => $fromStation->id,
             'to_station_id' => $toStation->id,
@@ -3946,10 +3946,18 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'driver_party_id' => $driver->id,
             'lorry_receipt_ids' => [$transitLr->id],
             'truck_freight' => 1100,
-            'dispatch' => true,
+        ]);
+        $mainChallans->create($company, $branch, $owner, [
+            'main_challan_date' => CarbonImmutable::now()->subDay()->toDateString(),
+            'from_station_id' => $fromStation->id,
+            'to_station_id' => $toStation->id,
+            'vehicle_id' => $vehicle->id,
+            'driver_party_id' => $driver->id,
+            'partload_challan_ids' => [$transitChallan->id],
+            'truck_freight' => 1100,
         ]);
 
-        // 3. Dispatched Main Challan fixture
+        // 3. Created Main Challan fixture (child Challans move to In Progress)
         $mainLr = $makePartloadBilty('main', PartloadFreightPaymentTerm::ToPay, 'Partload main challan batch', 2600);
         $childChallan = $challans->create($company, $branch, $owner, [
             'challan_date' => CarbonImmutable::now()->subDay()->toDateString(),
@@ -3967,7 +3975,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'driver_party_id' => $driver->id,
             'partload_challan_ids' => [$childChallan->id],
             'truck_freight' => 1300,
-            'dispatch' => true,
         ]);
 
         // 4. Inwarded Pending Delivery + Delivered Due DR + Partload Invoice
@@ -3980,7 +3987,15 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'vehicle_id' => $vehicle->id,
             'driver_party_id' => $driver->id,
             'lorry_receipt_ids' => [$pendingDrLr->id, $deliveredLr->id],
-            'dispatch' => true,
+        ]);
+        $mainChallans->create($company, $branch, $owner, [
+            'main_challan_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
+            'from_station_id' => $fromStation->id,
+            'to_station_id' => $toStation->id,
+            'vehicle_id' => $vehicle->id,
+            'driver_party_id' => $driver->id,
+            'partload_challan_ids' => [$inwardChallan->id],
+            'truck_freight' => 900,
         ]);
         $inward = $inwards->createFromChallan($company, $branch, $owner, [
             'partload_challan_id' => $inwardChallan->id,

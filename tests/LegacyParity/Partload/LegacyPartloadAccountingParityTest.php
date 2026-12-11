@@ -77,10 +77,10 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
+use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
-use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
@@ -786,6 +786,7 @@ test('LEG-PAR-01051 LEG-PAR-01052 partload inward forward challan crossing and d
         ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Cash')->id))->toBe('250.00');
 
     // 01051: Inward receipt + Delivery Receipt settlement & edit/delete GL lifecycle
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
         'inward_date' => parAccToday(),
@@ -1457,9 +1458,9 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
         'to_account_party_id' => $agent->id,
         'dispatch' => false,
     ]);
-    // 01100: Attached draft child challan cannot be independently dispatched while attached to a Main Challan
-    expect(fn () => app(PartloadChallanService::class)->dispatch($draftChallan->fresh(), $ctx['member']))
-        ->toThrow(PartloadConflictException::class);
+    // 01100: A child already In Progress on a Main Challan is unchanged by an independent dispatch.
+    expect(app(PartloadChallanService::class)->dispatch($draftChallan->fresh(), $ctx['member'])->status)
+        ->toBe(PartloadChallanStatus::InProgress);
 
     app(PartloadMainChallanService::class)->cancel($draftMain, $ctx['member'], 'Reassigning route');
     expect($draftMain->fresh()->status)->toBe(PartloadMainChallanStatus::Cancelled)

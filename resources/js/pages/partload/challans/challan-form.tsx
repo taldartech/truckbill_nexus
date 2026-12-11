@@ -255,8 +255,7 @@ export default function PartloadChallanForm({
         null,
     );
     const [confirmOpen, setConfirmOpen] = useState(false);
-    // Legacy: saving a Challan places selected Bilties In Transit (Nexus: Dispatched).
-    const [dispatchOnSave, setDispatchOnSave] = useState(true);
+    // Legacy: saving a Challan places selected Bilties In Transit and persists Created.
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
@@ -401,16 +400,15 @@ export default function PartloadChallanForm({
                 : [],
     });
 
-    const openReview = (dispatch: boolean) => {
+    const openReview = () => {
         const formElement = document.getElementById(
             FORM_ID,
         ) as HTMLFormElement | null;
         if (formElement && !formElement.reportValidity()) {
             return;
         }
-        setDispatchOnSave(dispatch);
         setConfirmErrors([]);
-        setReview(buildReview(dispatch));
+        setReview(buildReview(false));
         setConfirmOpen(true);
     };
 
@@ -513,7 +511,7 @@ export default function PartloadChallanForm({
     const title =
         mode === 'create'
             ? 'Create Challan'
-            : `Edit Draft Challan ${challan?.challan_number ?? ''}`;
+            : `Edit Challan ${challan?.challan_number ?? ''}`;
 
     return (
         <>
@@ -1179,36 +1177,17 @@ export default function PartloadChallanForm({
                                     />
                                 </PartloadBiltyFormSection>
 
-                                {dispatchOnSave ? (
-                                    <input
-                                        type="hidden"
-                                        name="dispatch"
-                                        value="1"
-                                    />
-                                ) : null}
                                 <PartloadBiltyFormActions>
                                     <Button
                                         type="button"
                                         disabled={
                                             processing || selected.length === 0
                                         }
-                                        onClick={() => openReview(false)}
+                                        onClick={() => openReview()}
                                     >
                                         {mode === 'create'
-                                            ? 'Review & Save Draft'
-                                            : 'Review & Update Draft'}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        disabled={
-                                            processing || selected.length === 0
-                                        }
-                                        onClick={() => openReview(true)}
-                                    >
-                                        {mode === 'create'
-                                            ? 'Review & Dispatch'
-                                            : 'Review Update & Dispatch'}
+                                            ? 'Review & Save Challan'
+                                            : 'Review & Update Challan'}
                                     </Button>
                                 </PartloadBiltyFormActions>
                             </>

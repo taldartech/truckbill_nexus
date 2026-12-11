@@ -263,33 +263,41 @@ export async function createAndDispatchPartloadChallan(
 ): Promise<string> {
     await fillPartloadChallanForm(page, lrNumbers);
 
-    const dispatchSave = page.getByRole('button', {
-        name: /Review & Dispatch/i,
-    });
-    if ((await dispatchSave.count()) > 0 && (await dispatchSave.isEnabled())) {
-        await dispatchSave.click();
-    } else {
-        await page
-            .getByRole('button', { name: /Review & Save Draft/i })
-            .click();
-    }
+    await page.getByRole('button', { name: /Review & Save Challan/i }).click();
     await confirmFormDialog(page);
 
     await expect(page).toHaveURL(/\/partload\/challans\/(?!create$)[^/]+$/, {
         timeout: 30_000,
     });
     const challanPath = page.url();
+    const heading = page.getByRole('heading', { name: /^Challan /i }).first();
+    const challanNumber = ((await heading.textContent()) ?? '')
+        .replace(/^Challan\s+/i, '')
+        .trim();
 
-    const dispatch = page.getByRole('button', { name: /^Dispatch$/i });
-    if ((await dispatch.count()) > 0 && (await dispatch.isEnabled())) {
-        await dispatch.first().click();
-        await confirmFormDialog(page);
-        await expect(
-            page.getByText(/Dispatched|In Transit/i).first(),
-        ).toBeVisible({
-            timeout: 20_000,
-        });
+    await page.goto('/partload/main-challans/create');
+    const pick = page
+        .locator('table tbody tr')
+        .filter({ hasText: challanNumber })
+        .locator('input[type="checkbox"][aria-label^="Select"]')
+        .first();
+    await expect(pick).toBeVisible({ timeout: 20_000 });
+    await pick.check();
+    await selectOptionAt(page, '#from_station_id', 0);
+    await selectOptionAt(page, '#to_station_id', 1);
+    await selectOptionAt(page, '#vehicle_id', 0);
+    await selectOptionAt(page, '#driver_party_id', 0);
+    const mainFreight = page.locator('#truck_freight');
+    if ((await mainFreight.count()) > 0) {
+        await mainFreight.fill('2500');
     }
+    await page
+        .getByRole('button', { name: /Review & Save Main Challan/i })
+        .click();
+    await confirmFormDialog(page);
+    await expect(page).toHaveURL(/\/partload\/main-challans\/(?!create$)[^/]+$/, {
+        timeout: 30_000,
+    });
 
     return challanPath;
 }

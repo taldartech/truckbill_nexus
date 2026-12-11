@@ -51,15 +51,15 @@ it('consolidates draft challans onto a main challan and cascades dispatch', func
         'dispatch' => true,
     ]);
 
-    expect($main->status)->toBe(PartloadMainChallanStatus::Dispatched)
+    expect($main->status)->toBe(PartloadMainChallanStatus::Created)
         ->and($main->lines)->toHaveCount(2)
-        ->and($challanA->fresh()->status)->toBe(PartloadChallanStatus::Dispatched)
-        ->and($challanB->fresh()->status)->toBe(PartloadChallanStatus::Dispatched)
+        ->and($challanA->fresh()->status)->toBe(PartloadChallanStatus::InProgress)
+        ->and($challanB->fresh()->status)->toBe(PartloadChallanStatus::InProgress)
         ->and($challanA->fresh()->partload_main_challan_id)->toBe($main->id);
 
-    // Already dispatched via Main — independent dispatch is a no-op, not a conflict.
+    // Already In Progress via Main — independent dispatch does not change status.
     expect($challans->dispatch($challanA->fresh(), $ctx['member'])->status)
-        ->toBe(PartloadChallanStatus::Dispatched);
+        ->toBe(PartloadChallanStatus::InProgress);
 });
 
 it('blocks duplicate challan attachment and releases on cancel', function (): void {
@@ -84,7 +84,7 @@ it('blocks duplicate challan attachment and releases on cancel', function (): vo
         'partload_challan_ids' => [$challan->id],
     ]);
 
-    expect($main->status)->toBe(PartloadMainChallanStatus::Draft)
+    expect($main->status)->toBe(PartloadMainChallanStatus::Created)
         ->and($challan->fresh()->partload_main_challan_id)->toBe($main->id);
 
     expect(fn () => $mains->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -95,8 +95,8 @@ it('blocks duplicate challan attachment and releases on cancel', function (): vo
         'partload_challan_ids' => [$challan->id],
     ]))->toThrow(PartloadConflictException::class);
 
-    expect(fn () => $challans->dispatch($challan->fresh(), $ctx['member']))
-        ->toThrow(PartloadConflictException::class);
+    expect($challans->dispatch($challan->fresh(), $ctx['member'])->status)
+        ->toBe(PartloadChallanStatus::InProgress);
 
     $mains->cancel($main, $ctx['member'], 'Wrong consolidation');
 
@@ -106,7 +106,7 @@ it('blocks duplicate challan attachment and releases on cancel', function (): vo
             PartloadChallan::query()
                 ->whereKey($challan->id)
                 ->whereNull('partload_main_challan_id')
-                ->where('status', PartloadChallanStatus::Draft->value)
+                ->where('status', PartloadChallanStatus::Created->value)
                 ->exists(),
         )->toBeTrue();
 });

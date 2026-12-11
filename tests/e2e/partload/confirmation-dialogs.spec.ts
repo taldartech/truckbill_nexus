@@ -167,7 +167,7 @@ test.describe('Partload confirmation dialogs', () => {
             await test.step('Challan draft, dispatch and cancel reviews', async () => {
                 await fillPartloadChallanForm(page, lrNumbers);
                 await page
-                    .getByRole('button', { name: 'Review & Save Draft' })
+                    .getByRole('button', { name: 'Review & Save Challan' })
                     .click();
                 await expect(
                     dialog
@@ -188,11 +188,6 @@ test.describe('Partload confirmation dialogs', () => {
                 );
                 await waitForToastsToClear(page);
 
-                await page
-                    .getByRole('button', { name: 'Dispatch', exact: true })
-                    .click();
-                await certifyConfirmation(page, 'partload', 'challan-dispatch');
-                await dismiss(page);
                 await page
                     .getByRole('button', { name: 'Cancel Challan' })
                     .click();
@@ -224,7 +219,7 @@ test.describe('Partload confirmation dialogs', () => {
             await selectOptionAt(page, '#driver_party_id', 0);
             await page.locator('#truck_freight').fill('125000');
             await page
-                .getByRole('button', { name: 'Review & Save Draft' })
+                .getByRole('button', { name: 'Review & Save Main Challan' })
                 .click();
             await certifyConfirmation(page, 'partload', 'main-challan-create');
             await confirm(page);
@@ -237,29 +232,14 @@ test.describe('Partload confirmation dialogs', () => {
             await waitForToastsToClear(page);
 
             await page
-                .getByRole('button', { name: 'Dispatch', exact: true })
-                .click();
-            await certifyConfirmation(
-                page,
-                'partload',
-                'main-challan-dispatch',
-            );
-            await dismiss(page);
-            await page
                 .getByRole('button', { name: 'Cancel Main Challan' })
                 .click();
             await certifyConfirmation(page, 'partload', 'main-challan-cancel');
-            await confirm(page, 'Released by confirmation certification');
+            await dismiss(page);
         });
 
         await test.step('Dispatched challan inward and cancel reviews', async () => {
             await page.goto(challanPath);
-            await page
-                .getByRole('button', { name: 'Dispatch', exact: true })
-                .click();
-            await confirm(page);
-            await waitForToastsToClear(page);
-
             await page.getByRole('button', { name: 'Create Inward' }).click();
             await certifyConfirmation(
                 page,

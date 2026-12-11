@@ -283,6 +283,7 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
         'truck_freight' => 500,
         'dispatch' => true,
     ]);
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
     ]);
@@ -400,6 +401,7 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
         'truck_freight' => 1500,
         'dispatch' => true,
     ]);
+    $challan = partloadMoveChallanInProgress($partloadCtx, $challan);
     $inward = app(PartloadInwardService::class)->createFromChallan($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
         'partload_challan_id' => $challan->id,
     ]);

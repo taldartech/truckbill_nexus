@@ -18,7 +18,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 
 /**
- * In-Transit register — Dispatched Partload Challans awaiting Inward.
+ * In-Transit register — In Progress Partload Challans awaiting Inward.
  */
 final class PartloadInTransitService
 {
@@ -51,7 +51,7 @@ final class PartloadInTransitService
             $builder = PartloadChallan::query()
                 ->where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
-                ->where('status', PartloadChallanStatus::Dispatched->value)
+                ->where('status', PartloadChallanStatus::InProgress->value)
                 ->whereNull('deleted_at')
                 ->with(['fromStation', 'toStation', 'vehicle', 'driver', 'lines'])
                 ->orderByDesc('dispatched_at')

@@ -522,8 +522,7 @@ final class FtlInvoiceService
                 $dispatched = $receipt->partloadChallanLines()
                     ->whereNull('deleted_at')
                     ->whereHas('challan', fn ($q) => $q->whereNull('deleted_at')->whereIn('status', [
-                        PartloadChallanStatus::Dispatched->value,
-                        PartloadChallanStatus::Received->value,
+                        ...PartloadChallanStatus::occupyingValues(),
                     ]))
                     ->exists();
                 $targetStatus = $dispatched ? LrStatus::InProgress : LrStatus::Pending;

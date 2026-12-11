@@ -203,7 +203,7 @@ final class AccountingActivationLifecycleService
 
         $partloadChallanPayables = PartloadChallan::query()
             ->where('company_id', $company->id)
-            ->whereIn('status', [PartloadChallanStatus::Dispatched->value, PartloadChallanStatus::Received->value])
+            ->whereIn('status', PartloadChallanStatus::occupyingValues())
             ->where('ownership_mode', VehicleOwnership::Market->value)
             ->whereNull('to_account_party_id')
             ->whereNull('deleted_at')
@@ -211,7 +211,7 @@ final class AccountingActivationLifecycleService
 
         $partloadMainChallanPayables = PartloadMainChallan::query()
             ->where('company_id', $company->id)
-            ->where('status', PartloadMainChallanStatus::Dispatched->value)
+            ->whereIn('status', [PartloadMainChallanStatus::Created->value, PartloadMainChallanStatus::Dispatched->value])
             ->where('ownership_mode', VehicleOwnership::Market->value)
             ->whereNull('to_account_party_id')
             ->whereNull('deleted_at')
@@ -611,7 +611,7 @@ final class AccountingActivationLifecycleService
 
         PartloadChallan::query()
             ->where('company_id', $company->id)
-            ->whereIn('status', [PartloadChallanStatus::Dispatched->value, PartloadChallanStatus::Received->value])
+            ->whereIn('status', PartloadChallanStatus::occupyingValues())
             ->whereDate('challan_date', '>=', $from)
             ->whereDate('challan_date', '<=', $to)
             ->whereNull('deleted_at')
@@ -625,7 +625,7 @@ final class AccountingActivationLifecycleService
 
         PartloadMainChallan::query()
             ->where('company_id', $company->id)
-            ->where('status', PartloadMainChallanStatus::Dispatched->value)
+            ->whereIn('status', [PartloadMainChallanStatus::Created->value, PartloadMainChallanStatus::Dispatched->value])
             ->whereDate('main_challan_date', '>=', $from)
             ->whereDate('main_challan_date', '<=', $to)
             ->whereNull('deleted_at')
@@ -809,7 +809,7 @@ final class AccountingActivationLifecycleService
 
             PartloadChallan::query()
                 ->where('company_id', $company->id)
-                ->whereIn('status', [PartloadChallanStatus::Dispatched->value, PartloadChallanStatus::Received->value])
+                ->whereIn('status', PartloadChallanStatus::occupyingValues())
                 ->whereDate('challan_date', '>=', $from)
                 ->whereDate('challan_date', '<=', $to)
                 ->whereNull('deleted_at')
@@ -818,7 +818,7 @@ final class AccountingActivationLifecycleService
 
             PartloadMainChallan::query()
                 ->where('company_id', $company->id)
-                ->where('status', PartloadMainChallanStatus::Dispatched->value)
+                ->whereIn('status', [PartloadMainChallanStatus::Created->value, PartloadMainChallanStatus::Dispatched->value])
                 ->whereDate('main_challan_date', '>=', $from)
                 ->whereDate('main_challan_date', '<=', $to)
                 ->whereNull('deleted_at')

@@ -52,7 +52,7 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
         'dispatch' => true,
     ]);
 
-    expect($challan->status)->toBe(PartloadChallanStatus::Dispatched)
+    expect($challan->status)->toBe(PartloadChallanStatus::Created)
         ->and($challan->lines)->toHaveCount(2)
         ->and((float) $challan->to_pay_amount)->toBe(1500.0)
         ->and((float) $challan->paid_amount)->toBe(1500.0)
@@ -65,7 +65,7 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$a->id],
-    ]))->toThrow(ValidationException::class);
+    ]))->toThrow(PartloadConflictException::class);
 
     $c = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
     $draft = $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -84,14 +84,16 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
         'lorry_receipt_ids' => [$c->id],
         'dispatch' => false,
     ]))->toThrow(PartloadConflictException::class);
-    expect($draft->status)->toBe(PartloadChallanStatus::Draft);
+    expect($draft->status)->toBe(PartloadChallanStatus::Created);
+
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
 
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
     ]);
 
     expect($inward->lines)->toHaveCount(2)
-        ->and($challan->fresh()->status)->toBe(PartloadChallanStatus::Received);
+        ->and($challan->fresh()->status)->toBe(PartloadChallanStatus::Completed);
 
     $deliveryLine = $inward->lines->first(
         static fn ($line): bool => $line->disposition->value === 'delivery',
@@ -122,7 +124,7 @@ it('cancels a draft challan and releases bilty loading locks', function (): void
         'dispatch' => false,
     ]);
 
-    expect($challan->status)->toBe(PartloadChallanStatus::Draft);
+    expect($challan->status)->toBe(PartloadChallanStatus::Created);
 
     $challans->cancel($challan, $ctx['member'], 'Operator cancelled before dispatch');
 
@@ -150,14 +152,14 @@ it('rejects inward lines received above dispatched quantities', function (): voi
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
 
-    $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $challan = partloadMoveChallanInProgress($ctx, app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
         'dispatch' => true,
-    ]);
+    ]));
 
     $challanLine = $challan->lines->first();
     $dispatchedPackages = (float) $challanLine->packages;
@@ -177,14 +179,14 @@ it('rejects a second inward register for the same dispatched challan', function 
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
 
-    $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $challan = partloadMoveChallanInProgress($ctx, app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
         'dispatch' => true,
-    ]);
+    ]));
 
     app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
