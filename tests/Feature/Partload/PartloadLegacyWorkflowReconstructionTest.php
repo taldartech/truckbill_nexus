@@ -82,6 +82,30 @@ it('does not mark bilty delivered when creating a delivery receipt', function ()
         ->and($lr->fresh()->delivered_at)->toBeNull();
 });
 
+it('creates a manual inward register with typed challan metadata', function (): void {
+    $ctx = partloadWorkspace();
+    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+
+    $inward = app(PartloadInwardService::class)->createManual($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'challan_number' => 'MC-LEGACY-901',
+        'challan_date' => now()->toDateString(),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'driver_name' => 'Legacy Driver',
+        'lines' => [[
+            'lorry_receipt_id' => $lr->id,
+            'packages' => 5,
+            'weight_kg' => 1000,
+            'disposition' => 'delivery',
+        ]],
+    ]);
+
+    expect($inward->partload_challan_id)->toBeNull()
+        ->and($inward->challan_number)->toBe('MC-LEGACY-901')
+        ->and($inward->lines)->toHaveCount(1)
+        ->and($inward->lines->first()?->disposition->value)->toBe('delivery');
+});
+
 it('includes partload tbb bilties for consignor invoice party without delivered_at', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);

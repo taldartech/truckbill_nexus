@@ -24,14 +24,16 @@ class PartloadInwardRegister extends Model
 
     protected $fillable = [
         'id', 'company_id', 'branch_id', 'inward_number', 'inward_date',
-        'partload_challan_id', 'from_station_id', 'to_station_id',
-        'vehicle_id', 'driver_party_id', 'status', 'remark', 'created_by_user_id',
+        'partload_challan_id', 'challan_number', 'challan_date',
+        'from_station_id', 'to_station_id',
+        'vehicle_id', 'driver_party_id', 'driver_name', 'status', 'remark', 'created_by_user_id',
     ];
 
     protected function casts(): array
     {
         return [
             'inward_date' => 'date',
+            'challan_date' => 'date',
         ];
     }
 
