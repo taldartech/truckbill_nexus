@@ -1,21 +1,26 @@
 # Responsive UI Screen Inventory
 
-**Baseline HEAD:** `9c358c96337cc7be668fbc84088a4efa4bf74423` (inventory re-derived this batch)  
-**Status:** Partial — module counts reconciled; selective code-review corrections landed; full viewport matrix open.
+**Baseline HEAD:** `dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35` (inventory re-derived 2026-12-11)  
+**Status:** Partial — machine counts reconciled; selective code-review corrections landed; full viewport matrix open.
 
 ## Reconciled counts
 
-| Metric                                             |   Count | Method                                                                                                                             |
-| -------------------------------------------------- | ------: | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Page files (`resources/js/pages/**/*.tsx`)         | **234** | `find` (unchanged)                                                                                                                 |
-| Unique Inertia page components                     | **204** | `Inertia::render('…')` across `app/` + Fortify views                                                                               |
-| **Routed screens** (screen id = HTTP route + page) | **215** | Laravel `Route` list + reflection on controller actions (+ Fortify auth GETs)                                                      |
-| Non-routed page modules (forms, print, partials)   | **~30** | Page files not mounted as a sole route target (e.g. `lr-form`, `partload-bilty-form`, `main-challan-form`, job-card print layouts) |
+| Metric                                            |   Count | Method                                                                                                           |
+| ------------------------------------------------- | ------: | ---------------------------------------------------------------------------------------------------------------- |
+| Page files (`resources/js/pages/**/*.tsx`)        | **235** | `node tests/e2e/certification/global-ux/scripts/count-screen-inventory.mjs` (+1 vs prior: shared/module partial) |
+| Unique Inertia page components                    | **204** | Static `Inertia::render('…')` across `app/` (unchanged)                                                          |
+| **Product screen ledger** (UX certification unit) | **215** | Module table below — distinct user-facing screen identities (not raw GET cardinality)                            |
+| Non-routed page modules (forms, print, partials)  |  **31** | Page files with no matching `Inertia::render` basename                                                           |
+| GET routes (Playwright inventory)                 | **313** | `php artisan route:list --json` → `route-inventory.json`                                                         |
+| Page-capable GET routes (e2e harness)             | **280** | Excludes `download` + `fragment` sweep tiers only (still includes `{id}` dynamic rows)                           |
+
+Machine snapshot: `tests/e2e/certification/global-ux/screen-inventory-summary.json`.
 
 Notes:
 
-- Prior “~206” routed screens was an explore estimate; **215** is the current tree (includes `welcome`, workspace selectors, notifications, capability-blocked).
-- **Do not** count routed screens and page files as the same number — registers share one page component across index/create/show routes.
+- **215 ≠ 280:** The ledger counts PO-visible screens (owner SPA leaves, Fortify auth, capability-blocked pages). The harness counts every qualifying GET, including each dynamic `{id}` pattern once.
+- **235 ≠ 204:** One page component serves many routes; **31** files are partials (LR form, print layouts, hire sections, etc.).
+- **Do not** add product ledger + page files + GET routes — different units.
 - Excludes Inertia DevTools and non–user-facing internals.
 
 ## Module breakdown (routed screens)
@@ -80,10 +85,13 @@ Notes:
 | UX-R-14 | `broker/vouchers/edit`                                                            | Yes              | `NumericInput` on payment amount                          |
 | UX-R-15 | Partload registers (`inwards/index`, `challans/index`, `delivery-receipts/index`) | Yes (pattern OK) | No change                                                 |
 | UX-R-16 | `accounting/vouchers/index`                                                       | Yes (pattern OK) | No change                                                 |
+| UX-R-17 | `accounting/vouchers/create`, `accounting/opening-balances/create`                | Yes              | `SearchableLedgerSelect` on GL lines (global UX batch)    |
+| UX-R-18 | Partload `challans/show` primary CTA                                              | Yes              | `PartloadPrimaryOperationResolver` (reconstruction)       |
 
-**This batch:** 10 newly reviewed screen groups, **8** with corrections (+ 1 shared component lifting 2 screens).  
-**Cumulative reviewed (unique):** **~40** routed screens / groups. **Pending review:** **~175** routed screens.  
-**Cumulative corrected:** **~24** (prior ~16 + ~8 this batch). Browser viewport **certified:** still partial (Dashboard only).
+**Prior batch:** 10 newly reviewed screen groups, **8** with corrections (+ 1 shared component lifting 2 screens).  
+**This batch (global UX):** **2** newly reviewed groups, **2** corrected (accounting ledger + challan CTA already in tree).  
+**Cumulative reviewed (unique):** **~42** product screens / groups. **Pending review:** **~173** (`215 − 42`).  
+**Cumulative corrected:** **~26**. Browser viewport **certified:** partial (dashboard high-frequency matrix + route/panel sweeps when demo e2e runs).
 
 ## Viewport matrix
 
@@ -117,7 +125,7 @@ Also spot-check 200% zoom on bilty show and one create form. Status must not dep
 
 ## Evidence location
 
-`storage/app/e2e/global-ux-certification/` (Playwright dashboard deep-link spec).
+`storage/app/e2e/global-ux-certification/` — high-frequency matrix, branch static route sweep (`global-ux-route-sweep.spec.ts`), admin + owner panel sweep (`global-ux-panel-sweep.spec.ts`, demo-gated).
 
 ## Not certified
 

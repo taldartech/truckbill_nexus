@@ -6,12 +6,13 @@
 
 ## Screen inventory
 
-| Source                                | Count | Notes                                                    |
-| ------------------------------------- | ----: | -------------------------------------------------------- |
-| Page files under `resources/js/pages` |   234 | Rechecked (`*.tsx`).                                     |
-| Unique Inertia page components        |   204 | Static `Inertia::render` inventory.                      |
-| Routed screens (route + page)         |   215 | Laravel routes + controller reflection (+ Fortify GETs). |
-| Non-routed page partials              |   ~30 | Forms, print layouts, shared section modules.            |
+| Source                                |     Count | Notes                                                                   |
+| ------------------------------------- | --------: | ----------------------------------------------------------------------- |
+| Page files under `resources/js/pages` |       235 | `screen-inventory-summary.json` (2026-12-11).                           |
+| Unique Inertia page components        |       204 | Static `Inertia::render` inventory.                                     |
+| Product screen ledger                 |       215 | Distinct user-facing screens — see `RESPONSIVE_UI_SCREEN_INVENTORY.md`. |
+| Non-routed page partials              |        31 | Forms, print layouts, shared section modules.                           |
+| GET routes (e2e harness)              | 313 / 280 | Raw / page-capable (excludes download+fragment).                        |
 
 Print, auth, and admin catalogue pages are inside the page-file count. The correction backlog below is limited to high-frequency branch operations.
 
@@ -67,7 +68,7 @@ The bilty show lifecycle block only links Challan, Inward, Delivery Receipt, and
 | DR       |                       3 |                          2 | Sidebar Delivery Receipt → create → confirmation.                                          |
 | Invoice  |                       3 |                          2 | Customer Invoice register → create → confirmation.                                         |
 | Payment  |                       3 |                          1 | Customer Receipts (`/payments`), then the receipt action.                                  |
-| **Path** |               **19–20** |                     **11** | No next-step create control on the bilty show.                                             |
+| **Path** |               **19–20** |                     **11** | Baseline: no next-step create on bilty show.                                               |
 
 ### Enquiry → Convert
 
@@ -115,6 +116,20 @@ Dashboard → click “Bilty awaiting Hire” → filtered market Pending regist
 | Create Hire CTA prominence   |             — |            — | Primary button styling only; same confirm dialog retained.           |
 
 Do not treat the full Broker settle path as 25% shorter until voucher/invoice/payment dialogs are remeasured in browser certification.
+
+## After — Partload reconstruction (`primaryOperation` + challan workspace)
+
+**Measured:** none end-to-end (Playwright settlement still environment-sensitive). **Estimated** when operators use bilty/challan show primary CTAs (`PartloadPrimaryOperationResolver`) instead of sidebar register hops.
+
+| Step (est.)              | Before (sidebar path) |                                       After (primary CTA path) |           Δ action clicks | Δ Inertia visits |
+| ------------------------ | --------------------: | -------------------------------------------------------------: | ------------------------: | ---------------: |
+| Challan from bilty       |                     4 | 2–3 (Create Challan on show → form; optional dispatch confirm) |              **−1 to −2** |           **−1** |
+| Inward from challan      |                     3 |   2 (Receive Inward on challan show with `challan_id` prefill) |                    **−1** |           **−1** |
+| DR / Invoice / Payment   |                3 each |   2 each (deep-linked create / invoice hash / payment section) | **−1 each** when CTA used |      **−1 each** |
+| Optional Main Challan    |       +3 sidebar hops |                 +1–2 (Open Main Challan on draft challan show) |              **−1 to −2** |           **−1** |
+| **Full TBB path (est.)** |    **19–20** / **11** |                                            **13–16** / **7–8** |              **−4 to −6** |     **−3 to −4** |
+
+Label: **estimated** from code-path inspection + `UX_BEFORE_AFTER_COMPARISON.md` row 3; not a measured Playwright wall-clock reduction.
 
 ## Out of scope for this register
 

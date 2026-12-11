@@ -22,7 +22,7 @@ export type CertificationScreenResult = {
     module: string;
     screen: string;
     path: string;
-    suite: 'high-frequency' | 'route-sweep';
+    suite: 'high-frequency' | 'route-sweep' | 'panel-sweep';
     viewports: CertificationViewportResult[];
     status: CertificationCheckStatus;
     finishedAt: string;
@@ -32,7 +32,7 @@ export type CertificationRunSummary = {
     runId: string;
     startedAt: string;
     finishedAt: string;
-    suite: 'high-frequency' | 'route-sweep' | 'combined';
+    suite: 'high-frequency' | 'route-sweep' | 'panel-sweep' | 'combined';
     pass: number;
     fail: number;
     skip: number;

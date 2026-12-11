@@ -13,6 +13,7 @@ import {
 } from '@/components/accounting/accounting-shortcut-help-dialog';
 import type { AccountingShortcutListing } from '@/components/accounting/accounting-shortcut-registry';
 import { QuickCreateLedgerSheet } from '@/components/accounting/quick-create-ledger-sheet';
+import { SearchableLedgerSelect } from '@/components/accounting/searchable-ledger-select';
 import { VoucherBillReferenceField } from '@/components/accounting/voucher-bill-reference-field';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
@@ -533,95 +534,53 @@ export default function AccountingVoucherCreate({
                                                         className="border-b last:border-0"
                                                     >
                                                         <td className="px-3 py-2">
-                                                            <div className="space-y-1">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <Label
-                                                                        htmlFor={`voucher-line-ledger-${index}`}
-                                                                        className="text-xs text-muted-foreground"
-                                                                        required
-                                                                    >
-                                                                        Ledger
-                                                                    </Label>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="text-xs font-medium text-primary hover:underline"
-                                                                        onClick={() =>
-                                                                            openQuickCreate(
-                                                                                index,
-                                                                            )
-                                                                        }
-                                                                    >
-                                                                        + Add
-                                                                    </button>
-                                                                </div>
-                                                                <select
-                                                                    id={`voucher-line-ledger-${index}`}
-                                                                    name={`lines[${index}][gl_ledger_id]`}
-                                                                    required
-                                                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                                                    value={
-                                                                        line.gl_ledger_id
-                                                                    }
-                                                                    onChange={(
-                                                                        event,
-                                                                    ) => {
-                                                                        const value =
-                                                                            event
-                                                                                .target
-                                                                                .value;
-                                                                        setLines(
-                                                                            (
-                                                                                current,
-                                                                            ) =>
-                                                                                current.map(
-                                                                                    (
-                                                                                        row,
-                                                                                        rowIndex,
-                                                                                    ) =>
-                                                                                        rowIndex ===
-                                                                                        index
-                                                                                            ? {
-                                                                                                  ...row,
-                                                                                                  gl_ledger_id:
-                                                                                                      value,
-                                                                                                  broker_invoice_id:
-                                                                                                      '',
-                                                                                              }
-                                                                                            : row,
-                                                                                ),
-                                                                        );
-                                                                    }}
-                                                                >
-                                                                    <option value="">
-                                                                        Select
-                                                                    </option>
-                                                                    {ledgers.map(
+                                                            <SearchableLedgerSelect
+                                                                id={`voucher-line-ledger-${index}`}
+                                                                name={`lines[${index}][gl_ledger_id]`}
+                                                                label="Ledger"
+                                                                ledgers={ledgers}
+                                                                value={
+                                                                    line.gl_ledger_id
+                                                                }
+                                                                onValueChange={(
+                                                                    value,
+                                                                ) => {
+                                                                    setLines(
                                                                         (
-                                                                            ledger,
-                                                                        ) => (
-                                                                            <option
-                                                                                key={
-                                                                                    ledger.id
-                                                                                }
-                                                                                value={
-                                                                                    ledger.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    ledger.name
-                                                                                }
-                                                                            </option>
+                                                                            current,
+                                                                        ) =>
+                                                                            current.map(
+                                                                                (
+                                                                                    row,
+                                                                                    rowIndex,
+                                                                                ) =>
+                                                                                    rowIndex ===
+                                                                                    index
+                                                                                        ? {
+                                                                                              ...row,
+                                                                                              gl_ledger_id:
+                                                                                                  value,
+                                                                                              broker_invoice_id:
+                                                                                                  '',
+                                                                                          }
+                                                                                        : row,
+                                                                            ),
+                                                                    );
+                                                                }}
+                                                                required
+                                                                addAction={{
+                                                                    label: 'Add',
+                                                                    onClick: () =>
+                                                                        openQuickCreate(
+                                                                            index,
                                                                         ),
-                                                                    )}
-                                                                </select>
-                                                                <InputError
-                                                                    message={
-                                                                        errors[
-                                                                            `lines.${index}.gl_ledger_id`
-                                                                        ]
-                                                                    }
-                                                                />
-                                                            </div>
+                                                                }}
+                                                                error={
+                                                                    errors[
+                                                                        `lines.${index}.gl_ledger_id`
+                                                                    ]
+                                                                }
+                                                            />
                                                         </td>
                                                         {billWise ? (
                                                             <td className="px-3 py-2">

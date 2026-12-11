@@ -1,0 +1,49 @@
+{
+  "generatedAt": "2026-12-11T05:30:49.078Z",
+  "head": "dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35",
+  "pageFiles": 235,
+  "uniqueInertiaComponents": 204,
+  "nonRoutedPageModules": 31,
+  "routeInventoryTotalGet": 313,
+  "e2ePageCapableGetRoutes": 280,
+  "productScreenLedger": 215,
+  "bySweepTier": {
+    "public": 5,
+    "branch-static": 106,
+    "dynamic": 102,
+    "download": 27,
+    "admin-static": 34,
+    "authenticated-static": 32,
+    "fragment": 6,
+    "public-auth": 1
+  },
+  "moduleBreakdownRouted": {
+    "branch": 144,
+    "accounting": 26,
+    "admin": 50,
+    "broker": 28,
+    "auth": 3,
+    "masters": 1,
+    "operations": 1,
+    "owner": 1,
+    "partload": 26
+  },
+  "sampleNonRoutedPageModules": [
+    "branch/lorry-receipts/lr-form-sections.tsx",
+    "branch/lorry-receipts/lr-form.tsx",
+    "branch/lorry-receipts/print.tsx",
+    "branch/masters/catalogues/index.tsx",
+    "branch/masters/index.tsx",
+    "branch/trips/driver-settlement-print.tsx",
+    "broker/deliveries/memo-print.tsx",
+    "broker/invoices/index.tsx",
+    "broker/invoices/payment-receipt-print.tsx",
+    "broker/invoices/print.tsx",
+    "broker/lorry-hires/components/custom-amounts-section.tsx",
+    "broker/lorry-hires/components/fixed-adjustments-section.tsx",
+    "broker/lorry-hires/components/hire-charges-table.tsx",
+    "broker/lorry-hires/components/hire-edit-mark-delivered.tsx",
+    "broker/lorry-hires/components/linked-bilty-context-panel.tsx"
+  ],
+  "sampleInertiaMissingFile": []
+}

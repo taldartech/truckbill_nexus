@@ -2,7 +2,7 @@
 
 **Baseline commit:** `0ac1262bdd6d71f65dda3b49eb8fdaa5a847a58a` (inspected in disposable worktree `/tmp/nexus-ux-baseline`; history not modified)  
 **After tree:** current `HEAD` (local)  
-**Captured:** 2026-12-10
+**Captured:** 2026-12-10 (Playwright rows); **2026-12-11** Partload reconstruction estimates appended below.
 
 ## Method (honest)
 
@@ -32,14 +32,14 @@ Action clicks = opens page / dialog / confirmation (not keystrokes in fields).
 | --- | ------------------- | -----------------------------: | ------------------------------------------: | -------------------------------------- | ------------- | -----------------------: | ---------------- | ------------- | ------------------------- |
 | 1   | Broker settlement   |        18–20 → **18–20** (Δ 0) |             7 est. → **9 measured** Inertia | Unchanged (forms)                      | Unchanged     |                   **31** | **17.5 s** PW    | Estimated     | Measured PW + est. clicks |
 | 2   | OwnFleet settlement |              17 → **17** (Δ 0) |               6 est. → **N/A** (e2e failed) | Unchanged                              | Unchanged     |                      N/A | N/A              | Estimated     | Unchanged / N/A measure   |
-| 3   | Partload settlement |       19–20 → **15–18 est.**\* |                   11 est. → **9–10 est.**\* | Unchanged                              | Unchanged     |  N/A (failed at payment) | N/A              | Estimated     | Estimated\*               |
+| 3   | Partload settlement |       19–20 → **13–16 est.**\* |                    11 est. → **7–8 est.**\* | Unchanged                              | Unchanged     |  N/A (failed at payment) | N/A              | Estimated     | Estimated\*               |
 | 4   | Awaiting Lorry Hire |               3 → **1** (Δ −2) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**† | **4.8 s** PW†    | Estimated     | Measured PW + est. clicks |
 | 5   | Open Lorry Hires    |               2 → **1** (Δ −1) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**† | **5.4 s** PW†    | Estimated     | Measured PW + est. clicks |
 | 6   | Master Quick Add    |                2 → **2** (Δ 0) |                                       0 → 0 | Unchanged                              | Unchanged     |                    **8** | **3.8 s** PW     | Estimated     | Measured PW               |
 | 7   | Invoice creation    |                4 → **4** (Δ 0) |            3 est. → **8 measured** Inertia‡ | Unchanged                              | Unchanged     |                   **27** | **15.9 s** PW‡   | Estimated     | Measured PW + est. clicks |
 | 8   | Customer payment    |                3 → **3** (Δ 0) |                 0 → **8 measured** Inertia‡ | `NumericInput` on amount (same fields) | Unchanged     |                   **28** | **16.8 s** PW‡   | Estimated     | Measured PW + est. clicks |
 
-\*Partload **after** estimate assumes operators follow new bilty `primaryOperation` CTAs (`PartloadBiltyController` / `resources/js/pages/partload/bilties/show.tsx`) instead of sidebar register hops. E2E helpers still use sidebar paths; not remeasured end-to-end.
+\*Partload **after** estimate assumes operators follow `PartloadPrimaryOperationResolver` CTAs on **bilty show** and **challan show** (inward prefill, optional Main Challan open, invoice/payment deep links) instead of sidebar register hops. **Label-only — not measured.** E2E helpers still use sidebar paths.
 
 †Playwright segment includes login + branch entry before dashboard (3 Inertia visits in artifact). **Post-dashboard** attention path: **1** action click, **1** Inertia visit (deep link with `without_lorry_hire=1` / `status=open`).
 
@@ -62,7 +62,7 @@ Dashboard OwnFleet metrics gained `href` deep links (same pattern as broker). Tr
 
 ### 3 — Partload settlement
 
-Baseline bilty show had static lifecycle text only (`/tmp/nexus-ux-baseline/.../partload/bilties/show.tsx`). After tree adds `primaryOperation` create-next links. Estimated savings when used: **~4–6** action clicks and **~4–6** Inertia visits across challan → inward → DR → invoice, without removing confirmations.
+Baseline bilty show had static lifecycle text only (`/tmp/nexus-ux-baseline/.../partload/bilties/show.tsx`). After reconstruction: bilty + challan show `primaryOperation` (+ Main Challan branch on draft challan). Estimated savings when CTAs are used: **~4–6** action clicks and **~3–4** Inertia visits on the full TBB path (see `UX_WORKFLOW_SIMPLIFICATION_REGISTER.md` Partload reconstruction table), without removing confirmations.
 
 ### 4 & 5 — Awaiting hire / Open hires
 

@@ -22,5 +22,8 @@ E2E_REQUIRE_DEMO=1 E2E_USER_PASSWORD="$LOCAL_DEMO_PASSWORD" npm run test:e2e:glo
 | `route-inventory.json`             | Generated GET route inventory                                |
 | `global-ux-high-frequency.spec.ts` | Full matrix on dashboard, bilty, challan, invoice, masters   |
 | `global-ux-route-sweep.spec.ts`    | Representative viewports on branch-static GET routes         |
+| `global-ux-panel-sweep.spec.ts`    | Admin-static routes + owner panel leaves (demo login)        |
+| `certify-route.ts`                 | Shared layout certification helper                           |
+| `screen-inventory-summary.json`    | Machine-readable page / route counts                         |
 
 Evidence paths: `storage/app/e2e/global-ux-certification/{module}/{screen}/{viewport}/layout.png`
