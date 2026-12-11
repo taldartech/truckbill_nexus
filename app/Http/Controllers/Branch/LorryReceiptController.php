@@ -432,7 +432,7 @@ class LorryReceiptController extends Controller
             'pod_document' => ['nullable', 'file', 'max:2048', 'mimes:pdf,jpg,jpeg,png,webp'],
             'pod_number' => ['nullable', 'string', 'max:64'],
             'remark' => ['nullable', 'string', 'max:500'],
-            'return_to' => ['nullable', 'string', Rule::in(['index', 'expenses', 'show'])],
+            'return_to' => ['nullable', 'string', Rule::in(['index', 'expenses', 'show', 'trip'])],
         ]);
 
         $payload = $validated;
@@ -461,6 +461,15 @@ class LorryReceiptController extends Controller
             return redirect()
                 ->route('branch.lorry-receipts.show', [$lorryReceipt])
                 ->with('success', 'Bilty status updated to '.$statusLabel.'.');
+        }
+
+        if (($validated['return_to'] ?? null) === 'trip') {
+            $trip = $this->trips->tripForLorryReceipt($lorryReceipt);
+            if ($trip !== null) {
+                return redirect()
+                    ->route('branch.trips.show', [$trip])
+                    ->with('success', 'Bilty status updated to '.$statusLabel.'.');
+            }
         }
 
         return redirect()

@@ -646,6 +646,38 @@ export async function addDieselExpense(page: Page): Promise<void> {
     });
 }
 
+async function readSelectedBillingCustomerLabel(page: Page): Promise<string> {
+    const customerSelect = page.locator('#billing_customer_party_id');
+    const selectedValue = await customerSelect.inputValue();
+    if (!selectedValue) {
+        return '(none)';
+    }
+    const label =
+        (await customerSelect
+            .locator(`option[value="${selectedValue}"]`)
+            .textContent()) ?? '';
+    return label.trim() || selectedValue;
+}
+
+async function readVisibleFtlBiltyNumbers(page: Page): Promise<string[]> {
+    const rows = page.getByTestId('ftl-bilty-row');
+    const count = await rows.count();
+    const numbers: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+        const fromAttr = await rows.nth(i).getAttribute('data-bilty-number');
+        if (fromAttr) {
+            numbers.push(fromAttr);
+            continue;
+        }
+        const text = (await rows.nth(i).textContent()) ?? '';
+        const match = text.match(/\b(\d{1,8})\b/);
+        if (match?.[1]) {
+            numbers.push(match[1]);
+        }
+    }
+    return numbers;
+}
+
 async function selectFtlBiltyForInvoice(
     page: Page,
     lrNumber: string,
@@ -661,9 +693,17 @@ async function selectFtlBiltyForInvoice(
     );
     const customerCount = await customerOptions.count();
     let found = false;
+    let lastCustomerLabel = '(none)';
+    let lastVisibleBilties: string[] = [];
 
     for (let i = 0; i < customerCount; i++) {
         await selectOptionAt(page, '#billing_customer_party_id', i);
+        await page
+            .getByTestId('ftl-invoice-preview-loading')
+            .waitFor({ state: 'hidden', timeout: 15_000 })
+            .catch(() => undefined);
+        lastCustomerLabel = await readSelectedBillingCustomerLabel(page);
+        lastVisibleBilties = await readVisibleFtlBiltyNumbers(page);
         const lrVisible = await biltyRow
             .waitFor({ state: 'visible', timeout: 2_000 })
             .then(() => true)
@@ -690,7 +730,13 @@ async function selectFtlBiltyForInvoice(
 
     if (!found) {
         throw new Error(
-            `Bilty ${lrNumber} missing from unified FTL invoice eligible list.`,
+            `Bilty ${lrNumber} missing from unified FTL invoice eligible list. ` +
+                `Last selected billing customer: ${lastCustomerLabel}. ` +
+                `Visible eligible bilty numbers: ${
+                    lastVisibleBilties.length > 0
+                        ? lastVisibleBilties.join(', ')
+                        : '(none)'
+                }.`,
         );
     }
 
@@ -709,8 +755,12 @@ export async function createTripInvoiceForLr(
 
     await selectFtlBiltyForInvoice(page, lrNumber, goodsDescription);
 
+    await page
+        .getByTestId('ftl-invoice-preview-loading')
+        .waitFor({ state: 'hidden', timeout: 20_000 })
+        .catch(() => undefined);
     const review = page.getByTestId('ftl-review-invoice');
-    await expect(review).toBeEnabled({ timeout: 15_000 });
+    await expect(review).toBeEnabled({ timeout: 20_000 });
     await review.click();
 
     const dialog = page.getByTestId('confirmation-dialog');

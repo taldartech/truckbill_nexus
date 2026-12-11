@@ -325,6 +325,7 @@ export function FtlInvoiceSummary({
                 className="grid grid-cols-2 gap-2 sm:grid-cols-6"
                 aria-busy="true"
                 aria-label="Calculating invoice amounts"
+                data-testid="ftl-invoice-preview-loading"
             >
                 {Array.from({ length: 6 }, (_, index) => (
                     <Skeleton key={index} className="h-14 rounded-lg" />

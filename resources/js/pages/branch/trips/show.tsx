@@ -17,6 +17,7 @@ import {
     OwnFleetTripMovementDialog,
     OwnFleetTripPointEntryDialog,
     OwnFleetTripPointRemovalDialog,
+    type OwnFleetTripMovementEndpoint,
     type OwnFleetTripMovementKind,
     type TripPointEntry,
     type TripPointRemoval,
@@ -106,6 +107,8 @@ type Trip = {
     cancelled_at: string | null;
     cancellation_remark: string | null;
     created_at: string | null;
+    lr_status_label?: string | null;
+    next_lr_status?: string | null;
 };
 
 type Movements = {
@@ -193,6 +196,7 @@ type Props = {
         remove_allocation: string;
         dispatch: string;
         complete: string;
+        change_status?: string | null;
         add_expense: string;
         remove_expense: string;
         cancel?: string | null;
@@ -236,6 +240,27 @@ function expenseTableHeaders(mutable: boolean): string[] {
         headers.push('');
     }
     return headers;
+}
+
+function tripMovementEndpoint(
+    urls: Props['urls'],
+    kind: OwnFleetTripMovementKind,
+    nextLrStatus: string | null | undefined,
+): OwnFleetTripMovementEndpoint {
+    const expectedLrStatus =
+        kind === 'dispatch' ? 'in_progress' : 'delivered';
+    if (urls.change_status && nextLrStatus === expectedLrStatus) {
+        return {
+            type: 'bilty',
+            url: urls.change_status,
+            returnTo: 'trip',
+        };
+    }
+
+    return {
+        type: 'trip',
+        url: kind === 'dispatch' ? urls.dispatch : urls.complete,
+    };
 }
 
 export default function TripShow({
@@ -1877,15 +1902,15 @@ export default function TripShow({
             {movementKind ? (
                 <OwnFleetTripMovementDialog
                     kind={movementKind}
-                    endpoint={{
-                        type: 'trip',
-                        url:
-                            movementKind === 'dispatch'
-                                ? urls.dispatch
-                                : urls.complete,
-                    }}
+                    endpoint={tripMovementEndpoint(
+                        urls,
+                        movementKind,
+                        trip.next_lr_status,
+                    )}
                     subject={tripSubject}
-                    currentStatusLabel={tripStatusLabel(trip.status)}
+                    currentStatusLabel={
+                        trip.lr_status_label ?? tripStatusLabel(trip.status)
+                    }
                     plan={{
                         plannedStartingOdometer: trip.planned_starting_odometer,
                         expectedDistance: trip.expected_distance,
