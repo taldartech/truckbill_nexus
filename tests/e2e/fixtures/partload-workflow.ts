@@ -57,6 +57,27 @@ export async function selectOptionAt(
     await field.selectOption(value);
 }
 
+async function selectOptionByLabel(
+    page: Page,
+    selector: string,
+    label: RegExp | string,
+): Promise<void> {
+    const trigger = page.locator(`${selector}-trigger`);
+    if ((await trigger.count()) > 0) {
+        await trigger.click();
+        const option = page
+            .getByRole('listbox')
+            .getByRole('option', { name: label })
+            .first();
+        await expect(option).toBeVisible({ timeout: 10_000 });
+        await option.click();
+
+        return;
+    }
+
+    await page.locator(selector).selectOption({ label });
+}
+
 export async function loginAndEnterPartloadBranch(page: Page): Promise<void> {
     const { email, password } = demoCredentials();
     await loginAs(page, email, password);
@@ -79,14 +100,18 @@ export async function fillPartloadBiltyForm(
         await date.fill(todayIsoDate());
     }
 
-    for (const selector of [
-        '#consignor_party_id',
-        '#consignee_party_id',
-        '#billing_customer_party_id',
-    ]) {
-        if ((await page.locator(selector).count()) > 0) {
-            await selectOptionAt(page, selector, 0);
-        }
+    // TBB derives Billing Customer from Consignor — must have Customer role.
+    if ((await page.locator('#consignor_party_id').count()) > 0) {
+        await selectOptionByLabel(
+            page,
+            '#consignor_party_id',
+            /Alpha Customer Consignor/i,
+        ).catch(async () => {
+            await selectOptionAt(page, '#consignor_party_id', 0);
+        });
+    }
+    if ((await page.locator('#consignee_party_id').count()) > 0) {
+        await selectOptionAt(page, '#consignee_party_id', 0);
     }
 
     // TBB keeps freight billable after delivery (To Pay settles at DR).
@@ -193,27 +218,16 @@ export async function fillPartloadChallanForm(
     );
     await expect(eligibleRows.first()).toBeVisible({ timeout: 20_000 });
 
-    const firstRow = page.locator('table tbody tr').first();
-    const routeText = (
-        (await firstRow.locator('td').nth(3).textContent()) ?? ''
-    )
-        .replace(/\s+/g, ' ')
-        .trim();
-    const [fromName, toName] = routeText
-        .split('→')
-        .map((part) => part.trim())
-        .filter(Boolean);
-
-    if (fromName) {
-        await page
-            .locator('#from_station_id')
-            .selectOption({ label: fromName });
-    }
-    if (toName && toName !== fromName) {
-        await page.locator('#to_station_id').selectOption({ label: toName });
-    }
-
     await expect(eligibleRows.first()).toBeVisible({ timeout: 20_000 });
+
+    if ((await page.locator('#from_station_id').count()) > 0) {
+        await selectOptionAt(page, '#from_station_id', 0);
+    }
+    if ((await page.locator('#to_station_id').count()) > 0) {
+        await selectOptionAt(page, '#to_station_id', 1).catch(async () => {
+            await selectOptionAt(page, '#to_station_id', 0);
+        });
+    }
 
     if ((await page.locator('#vehicle_id').count()) > 0) {
         await selectOptionAt(page, '#vehicle_id', 0);
@@ -295,9 +309,12 @@ export async function createAndDispatchPartloadChallan(
         .getByRole('button', { name: /Review & Save Main Challan/i })
         .click();
     await confirmFormDialog(page);
-    await expect(page).toHaveURL(/\/partload\/main-challans\/(?!create$)[^/]+$/, {
-        timeout: 30_000,
-    });
+    await expect(page).toHaveURL(
+        /\/partload\/main-challans\/(?!create$)[^/]+$/,
+        {
+            timeout: 30_000,
+        },
+    );
 
     return challanPath;
 }

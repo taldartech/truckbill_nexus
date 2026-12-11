@@ -981,6 +981,8 @@ final class PartloadDeliveryReceiptService
             'inward_number' => $inwardLine?->inwardRegister?->inward_number,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
             'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
+            'freight_collectable' => $this->collectsFreightAtDelivery($lr),
+            'collection_timing' => $this->collectionTiming($lr),
         ];
     }
 

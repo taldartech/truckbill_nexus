@@ -96,8 +96,10 @@ export default function PartloadDeliveryReceiptCreate({
 }: Props) {
     const [selectedLrId, setSelectedLrId] = useState(lorryReceipt?.id ?? '');
     const [inwardLineId, setInwardLineId] = useState(initialInwardLineId ?? '');
+    const initialCollectable =
+        initialBiltyContext?.freight_collectable !== false;
     const [freight, setFreight] = useState(
-        lorryReceipt?.freight_total ?? '0.00',
+        initialCollectable ? (lorryReceipt?.freight_total ?? '0.00') : '0.00',
     );
     const [handlingCharge, setHandlingCharge] = useState('0');
     const [deliveryCharge, setDeliveryCharge] = useState('0');
@@ -110,8 +112,11 @@ export default function PartloadDeliveryReceiptCreate({
     const [lessAmount, setLessAmount] = useState('0');
     const [drDate, setDrDate] = useState('');
     const [haste, setHaste] = useState('');
-    const [freightCollectable, setFreightCollectable] = useState(true);
-    const [collectionTiming, setCollectionTiming] = useState('');
+    const [freightCollectable, setFreightCollectable] =
+        useState(initialCollectable);
+    const [collectionTiming, setCollectionTiming] = useState(
+        initialBiltyContext?.collection_timing ?? '',
+    );
     const [dueFromName, setDueFromName] = useState('');
 
     const formRef = useRef<FormComponentRef>(null);
