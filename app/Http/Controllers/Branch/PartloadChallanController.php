@@ -243,6 +243,10 @@ class PartloadChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
+        $challan->loadMissing([
+            'toAccountParty',
+            'lines.lorryReceipt.goodsRows.goodsType',
+        ]);
         if ($challan->status !== PartloadChallanStatus::Draft) {
             abort(422, 'Only Draft Challans can be edited.');
         }
@@ -316,6 +320,10 @@ class PartloadChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
+        $challan->loadMissing([
+            'toAccountParty',
+            'lines.lorryReceipt.goodsRows.goodsType',
+        ]);
 
         $validated = $request->validate([
             'challan_date' => ['nullable', 'date'],
@@ -361,7 +369,13 @@ class PartloadChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
-        $challan->loadMissing(['driver', 'toAccountParty', 'mainChallan', 'inwardRegister']);
+        $challan->loadMissing([
+            'driver',
+            'toAccountParty',
+            'mainChallan',
+            'inwardRegister',
+            'lines.lorryReceipt.goodsRows.goodsType',
+        ]);
 
         $primaryOperation = app(PartloadPrimaryOperationResolver::class)->forChallan(
             $challan,
@@ -417,6 +431,10 @@ class PartloadChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
+        $challan->loadMissing([
+            'toAccountParty',
+            'lines.lorryReceipt.goodsRows.goodsType',
+        ]);
 
         return $this->renderPrintPage(
             'partload/challans/print',
@@ -440,7 +458,7 @@ class PartloadChallanController extends Controller
                 'branch' => [
                     'id' => $branch->id,
                     'name' => $branch->name,
-                    'address' => $branch->address,
+                    'address' => implode(', ', array_filter([$branch->address, $branch->city, $branch->state, $branch->pin])),
                     'contact_number' => $branch->contact_number,
                 ],
                 'permissions' => [
@@ -578,6 +596,7 @@ class PartloadChallanController extends Controller
             'driver_party_id' => $challan->driver_party_id,
             'to_account_party_id' => $challan->to_account_party_id,
             'to_account_party_name' => $challan->toAccountParty?->name,
+            'prepared_by' => $challan->created_by_user_id ? User::query()->whereKey($challan->created_by_user_id)->value('name') : null,
             'from_station_name' => $challan->fromStation?->name,
             'to_station_name' => $challan->toStation?->name,
             'vehicle_registration' => $challan->vehicle?->registration_number,
@@ -597,20 +616,30 @@ class PartloadChallanController extends Controller
             'total_weight_kg' => (string) $challan->total_weight_kg,
             'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
             'remark' => $challan->remark,
-            'lines' => $challan->lines->map(fn ($line): array => [
-                'id' => $line->id,
-                'lorry_receipt_id' => $line->lorry_receipt_id,
-                'lr_number' => $line->lorryReceipt?->lr_number,
-                'billing_customer_name' => $line->lorryReceipt?->billingCustomer?->name,
-                'consignee_name' => $line->lorryReceipt?->consignee?->name,
-                'to_station_id' => $line->to_station_id,
-                'to_station_name' => $line->toStation?->name,
-                'packages' => (string) $line->packages,
-                'weight_kg' => (string) $line->weight_kg,
-                'freight_amount' => $this->freightPresentation->presentAmount($line->freight_amount, $maySeeFreight),
-                'freight_payment_term' => $line->freight_payment_term?->value,
-                'freight_payment_term_label' => $line->freight_payment_term?->label(),
-            ])->values()->all(),
+            'lines' => $challan->lines->map(function ($line) use ($maySeeFreight): array {
+                $itemNames = $line->lorryReceipt?->goodsRows
+                    ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
+                    ->filter()
+                    ->unique()
+                    ->implode(', ');
+
+                return [
+                    'id' => $line->id,
+                    'lorry_receipt_id' => $line->lorry_receipt_id,
+                    'lr_number' => $line->lorryReceipt?->lr_number,
+                    'private_marka' => $line->lorryReceipt?->reference_by,
+                    'item_name' => filled($itemNames) ? $itemNames : null,
+                    'billing_customer_name' => $line->lorryReceipt?->billingCustomer?->name,
+                    'consignee_name' => $line->lorryReceipt?->consignee?->name,
+                    'to_station_id' => $line->to_station_id,
+                    'to_station_name' => $line->toStation?->name,
+                    'packages' => (string) $line->packages,
+                    'weight_kg' => (string) $line->weight_kg,
+                    'freight_amount' => $this->freightPresentation->presentAmount($line->freight_amount, $maySeeFreight),
+                    'freight_payment_term' => $line->freight_payment_term?->value,
+                    'freight_payment_term_label' => $line->freight_payment_term?->label(),
+                ];
+            })->values()->all(),
             'inward_id' => $challan->inwardRegister?->id,
             'partload_main_challan_id' => $challan->partload_main_challan_id,
             'main_challan' => $challan->mainChallan !== null ? [

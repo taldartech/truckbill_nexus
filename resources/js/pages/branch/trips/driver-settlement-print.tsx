@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { formatAmount, formatAmountInWords } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
 
@@ -109,7 +110,8 @@ export default function DriverSettlementPrint({
                     </div>
                 </div>
 
-                <div className="rounded-xl border border-border bg-white p-6 shadow-xs print:border-0 print:shadow-none">
+                <PrintOuterFrame>
+                <div className="rounded-xl border border-border bg-white p-6 shadow-xs print:border print:border-black print:shadow-none">
                     <div className="flex items-start justify-between border-b border-border pb-4">
                         <div>
                             <h1 className="text-lg font-bold text-slate-900">
@@ -330,6 +332,7 @@ export default function DriverSettlementPrint({
                         </div>
                     </div>
                 </div>
+                </PrintOuterFrame>
             </PrintDocumentShell>
         </>
     );

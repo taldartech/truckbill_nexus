@@ -248,6 +248,7 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
+        $main->loadMissing(['toAccountParty']);
         if ($main->status !== PartloadMainChallanStatus::Draft) {
             abort(422, 'Only Draft Main Challans can be edited.');
         }
@@ -323,6 +324,7 @@ class PartloadMainChallanController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
+        $main->loadMissing(['toAccountParty']);
 
         $validated = $request->validate([
             'main_challan_date' => ['nullable', 'date'],
@@ -370,6 +372,7 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
+        $main->loadMissing(['toAccountParty']);
         $main->loadMissing(['driver']);
 
         return Inertia::render('partload/main-challans/show', [
@@ -410,6 +413,7 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
+        $main->loadMissing(['toAccountParty']);
 
         return $this->renderPrintPage(
             'partload/main-challans/print',
@@ -433,7 +437,7 @@ class PartloadMainChallanController extends Controller
                 'branch' => [
                     'id' => $branch->id,
                     'name' => $branch->name,
-                    'address' => $branch->address,
+                    'address' => implode(', ', array_filter([$branch->address, $branch->city, $branch->state, $branch->pin])),
                     'contact_number' => $branch->contact_number,
                 ],
                 'permissions' => [
@@ -504,6 +508,8 @@ class PartloadMainChallanController extends Controller
             'status_label' => $main->status->label(),
             'from_station_name' => $main->fromStation?->name,
             'to_station_name' => $main->toStation?->name,
+            'to_account_party_name' => $main->toAccountParty?->name,
+            'prepared_by' => $main->created_by_user_id ? User::query()->whereKey($main->created_by_user_id)->value('name') : null,
             'vehicle_registration' => $main->vehicle?->registration_number,
             'driver_name' => $main->driver?->name,
             'challan_count' => $main->lines->count(),
@@ -535,6 +541,8 @@ class PartloadMainChallanController extends Controller
             'driver_party_id' => $main->driver_party_id,
             'from_station_name' => $main->fromStation?->name,
             'to_station_name' => $main->toStation?->name,
+            'to_account_party_name' => $main->toAccountParty?->name,
+            'prepared_by' => $main->created_by_user_id ? User::query()->whereKey($main->created_by_user_id)->value('name') : null,
             'vehicle_registration' => $main->vehicle?->registration_number,
             'driver_name' => $main->driver?->name,
             'ownership_mode' => $main->ownership_mode->value,

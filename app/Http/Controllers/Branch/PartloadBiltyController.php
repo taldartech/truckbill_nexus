@@ -562,7 +562,7 @@ class PartloadBiltyController extends Controller
             'partload/bilties/print',
             $company,
             $branch,
-            PrintDocumentType::Bilty,
+            PrintDocumentType::PartloadBilty,
             [
                 ...$shell,
                 'lorryReceipt' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),

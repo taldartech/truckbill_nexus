@@ -851,14 +851,44 @@ class LorryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $shell = $this->biltyPrintShellData($lorryReceipt, $company, $branch, $maySeeFreight);
 
+        $tripLorryReceipts = [];
+        if ($lorryReceipt->workflow_context === LrWorkflowContext::OwnFleet && $linkedTrip !== null) {
+            $tripLorryReceipts = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->where('trip_id', $linkedTrip->id)
+                ->with([
+                    'goodsRows.goodsType',
+                    'goodsRows.packageType',
+                    'ewayBills',
+                    'additionalCharges',
+                    'consignor',
+                    'consignee',
+                    'billingCustomer',
+                    'fromStation',
+                    'toStation',
+                    'vehicle',
+                    'driver',
+                    'intendedPayee',
+                    'referenceByParty',
+                ])
+                ->orderBy('trip_sequence_no')
+                ->orderBy('id')
+                ->get()
+                ->each(fn (LorryReceipt $lr) => $lr->setRelation('trip', $linkedTrip))
+                ->map(fn (LorryReceipt $lr): array => $this->detailPayload($lr, $maySeeFreight))
+                ->values()
+                ->all();
+        }
+
         return $this->renderPrintPage(
             'branch/lorry-receipts/print',
             $company,
             $branch,
-            PrintDocumentType::Bilty,
+            PrintDocumentType::forLrWorkflowContext($lorryReceipt->workflow_context),
             [
                 ...$shell,
                 'lorryReceipt' => $this->detailPayload($lorryReceipt, $maySeeFreight),
+                'tripLorryReceipts' => count($tripLorryReceipts) > 1 ? $tripLorryReceipts : [],
                 'urls' => [
                     'show' => route('branch.lorry-receipts.show', [$lorryReceipt], absolute: false),
                     'pdf' => route('branch.documents.pdf', ['lorry_receipt', $lorryReceipt->id], absolute: false),

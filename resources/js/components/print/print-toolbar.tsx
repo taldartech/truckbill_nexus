@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { printPdfFromUrl } from '@/lib/print-pdf';
 
 type Props = {
     backHref?: string | null;
@@ -40,11 +41,6 @@ export function PrintToolbar({
                         <Link href={secondaryHref}>{secondaryLabel}</Link>
                     </Button>
                 ) : null}
-                {templateName ? (
-                    <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                        Template: {templateName}
-                    </span>
-                ) : null}
             </div>
             <div className="flex items-center gap-2">
                 {pdfDownloadUrl ? (
@@ -63,7 +59,11 @@ export function PrintToolbar({
                     type="button"
                     size="sm"
                     className="bg-[#2FB36F] text-white hover:bg-[#23965C]"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                        pdfDownloadUrl
+                            ? printPdfFromUrl(pdfDownloadUrl)
+                            : window.print()
+                    }
                 >
                     <Printer className="mr-1.5 size-4" />
                     {printLabel}

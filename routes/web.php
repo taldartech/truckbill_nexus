@@ -288,12 +288,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.settings.update');
     Route::get('/management/companies/{company}/settings/signature', [OwnerSettingsController::class, 'signature'])
         ->name('owner.companies.settings.signature');
+    Route::get('/management/print-configuration', [OwnerPrintTemplatesController::class, 'index'])
+        ->name('owner.print-configuration.index');
+    Route::post('/management/print-configuration', [OwnerPrintTemplatesController::class, 'storeGlobal'])
+        ->name('owner.print-configuration.store');
+    Route::post('/management/print-configuration/save-all', [OwnerPrintTemplatesController::class, 'saveAll'])
+        ->name('owner.print-configuration.save-all');
+    Route::post('/management/print-configuration/set-all-default', [OwnerPrintTemplatesController::class, 'setAllDefault'])
+        ->name('owner.print-configuration.set-all-default');
+    Route::match(['get', 'post'], '/management/print-configuration/preview', [OwnerPrintTemplatesController::class, 'preview'])
+        ->name('owner.print-configuration.preview');
     Route::get('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'show'])
         ->name('owner.companies.print-templates');
     Route::post('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'store'])
         ->name('owner.companies.print-templates.store');
-    Route::post('/management/companies/{company}/print-templates/reset', [OwnerPrintTemplatesController::class, 'reset'])
-        ->name('owner.companies.print-templates.reset');
     Route::get('/management/companies/{company}/communication-settings', [OwnerCommunicationSettingsController::class, 'index'])
         ->name('owner.communication-settings.index');
     Route::post('/management/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])

@@ -220,6 +220,7 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['lorryReceipt.goodsRows.goodsType', 'inwardLine.inwardRegister']);
         $dr->loadMissing(['consignee', 'dueFromParty']);
 
         return Inertia::render('partload/delivery-receipts/show', [
@@ -254,6 +255,7 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['lorryReceipt.goodsRows.goodsType', 'inwardLine.inwardRegister']);
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
 
         return Inertia::render('partload/delivery-receipts/edit', [
@@ -283,6 +285,7 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['lorryReceipt.goodsRows.goodsType', 'inwardLine.inwardRegister']);
 
         $validated = $request->validate([
             'dr_date' => ['required', 'date'],
@@ -324,6 +327,7 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['lorryReceipt.goodsRows.goodsType', 'inwardLine.inwardRegister']);
 
         $validated = $request->validate([
             'delete_remark' => ['required', 'string', 'max:2000'],
@@ -349,6 +353,7 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['lorryReceipt.goodsRows.goodsType', 'inwardLine.inwardRegister']);
 
         return $this->renderPrintPage(
             'partload/delivery-receipts/print',
@@ -360,6 +365,7 @@ class PartloadDeliveryReceiptController extends Controller
                     'id' => $company->id,
                     'name' => $company->name,
                     'gstin' => $company->gstin,
+                    'pan' => $company->pan,
                     'registered_address' => $company->registered_address,
                     'mobile' => $company->mobile,
                     'logo_url' => $company->logo_file_id !== null
@@ -372,7 +378,7 @@ class PartloadDeliveryReceiptController extends Controller
                 'branch' => [
                     'id' => $branch->id,
                     'name' => $branch->name,
-                    'address' => $branch->address,
+                    'address' => implode(', ', array_filter([$branch->address, $branch->city, $branch->state, $branch->pin])),
                     'contact_number' => $branch->contact_number,
                 ],
                 'permissions' => [
@@ -527,10 +533,16 @@ class PartloadDeliveryReceiptController extends Controller
         }
 
         $lr = $dr->lorryReceipt;
-        $goodsName = $lr?->goodsRows?->first()?->goodsType->name
-            ?? $lr?->goodsRows?->first()->goods_description
+        $inward = $dr->inwardLine;
+        $goodsName = $lr?->goodsRows?->first()?->goodsType?->name
+            ?? $lr?->goodsRows?->first()?->goods_description
+            ?? $inward?->goods_description
             ?? null;
-        $packages = $lr?->goodsRows?->sum('package_count');
+        $packages = $lr?->goodsRows?->sum('package_count') ?? $inward?->package_count;
+        $weightKg = $lr?->goodsRows?->sum('actual_weight') ?? $inward?->weight_kg;
+        $preparedBy = $dr->created_by_user_id
+            ? User::query()->whereKey($dr->created_by_user_id)->value('name')
+            : null;
 
         return [
             'id' => $dr->id,
@@ -540,6 +552,9 @@ class PartloadDeliveryReceiptController extends Controller
             'partload_inward_line_id' => $dr->partload_inward_line_id,
             'consignee_party_id' => $dr->consignee_party_id,
             'consignee_name' => $dr->consignee?->name,
+            'consignee_address' => $dr->consignee?->address,
+            'consignee_city' => $dr->consignee?->city,
+            'prepared_by' => $preparedBy,
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
@@ -562,16 +577,35 @@ class PartloadDeliveryReceiptController extends Controller
             'status' => $dr->status,
             'remark' => $dr->remark,
             'edit_remark' => $dr->edit_remark,
-            'lr' => $lr === null ? null : [
+            'lr' => $lr === null ? ($inward === null ? null : [
+                'id' => $inward->id,
+                'lr_number' => $inward->gr_number ?? 'GR-'.$inward->id,
+                'lr_date' => $inward->gr_date?->toDateString(),
+                'rec_date' => $inward->inwardRegister?->inward_date?->toDateString(),
+                'consignor_name' => $inward->consignor_name,
+                'consignee_name' => $inward->consignee_name,
+                'from_station_name' => $inward->from_station_name,
+                'to_station_name' => $inward->to_station_name,
+                'goods_name' => $goodsName,
+                'packages' => $packages,
+                'weight_kg' => $weightKg,
+                'private_marka' => $inward->private_marka,
+                'freight_payment_term_label' => $inward->freight_payment_term,
+                'show_url' => null,
+            ]) : [
                 'id' => $lr->id,
                 'lr_number' => $lr->lr_number,
                 'lr_date' => $lr->lr_date?->toDateString(),
+                'rec_date' => null,
                 'consignor_name' => $lr->consignor?->name,
                 'consignee_name' => $lr->consignee?->name,
                 'from_station_name' => $lr->fromStation?->name,
                 'to_station_name' => $lr->toStation?->name,
                 'goods_name' => $goodsName,
                 'packages' => $packages,
+                'weight_kg' => $weightKg,
+                'private_marka' => $lr->reference_by,
+                'freight_payment_term_label' => $lr->freight_payment_term?->label(),
                 'show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
             ],
             'accounting_voucher' => $voucher,
