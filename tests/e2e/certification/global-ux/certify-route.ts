@@ -1,131 +1,114 @@
 import { type Page } from '@playwright/test';
+import {
+    classifyNavigationThrownError,
+    classifyPageSurfaceAfterNavigation,
+} from './certify-page-surface';
+import {
+    aggregateScreenStatus,
+    CertificationResult,
+    type CertificationCheckResult,
+    type CertificationResultStatus,
+    isResponsiveCertified,
+} from './certification-status';
 import { captureLayoutEvidence } from './evidence';
 import {
-    assertNoDocumentHorizontalOverflow,
     assertNavigationUsable,
+    assertNoDocumentHorizontalOverflow,
+    type LayoutAssertionOptions,
 } from './layout-assertions';
 import type { CertificationResultsWriter } from './results-writer';
-import { ROUTE_SWEEP_VIEWPORTS } from './viewports';
+import {
+    resolveRouteSweepViewports,
+    type RouteSweepViewportOptions,
+    type ViewportPreset,
+} from './viewports';
+
+export type CertifyRouteLayoutOptions = {
+    suite?:
+        | 'route-sweep'
+        | 'panel-sweep'
+        | 'dynamic-route-sweep'
+        | 'framework-self-test';
+    viewports?: readonly ViewportPreset[];
+    routeSweepViewports?: RouteSweepViewportOptions;
+    layout?: LayoutAssertionOptions;
+};
 
 export async function certifyRouteLayout(
     page: Page,
     resultsWriter: CertificationResultsWriter,
     routePath: string,
     module: string,
-    options?: { suite?: 'route-sweep' | 'panel-sweep' },
-): Promise<'pass' | 'fail' | 'skip'> {
+    options?: CertifyRouteLayoutOptions,
+): Promise<CertificationResultStatus> {
     const suite = options?.suite ?? 'route-sweep';
     const screenId = routePath.replace(/^\//, '').replace(/\//g, '-') || 'root';
+    const viewports =
+        options?.viewports ??
+        resolveRouteSweepViewports(options?.routeSweepViewports);
     const viewportResults = [];
 
-    for (const viewport of ROUTE_SWEEP_VIEWPORTS) {
+    for (const viewport of viewports) {
         await page.setViewportSize({
             width: viewport.width,
             height: viewport.height,
         });
 
-        const checks: {
-            id: string;
-            status: 'pass' | 'fail' | 'skip';
-            message?: string;
-        }[] = [];
+        let checks: CertificationCheckResult[] = [];
+        let viewportStatus: CertificationResultStatus;
 
-        let response = null;
         try {
-            response = await page.goto(routePath, {
+            const response = await page.goto(routePath, {
                 waitUntil: 'domcontentloaded',
             });
-        } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
-            if (
-                message.includes('Download is starting') ||
-                message.includes('ERR_NETWORK') ||
-                message.includes('NS_ERROR')
-            ) {
-                checks.push({
-                    id: 'navigation',
-                    status: 'skip',
-                    message: message.slice(0, 200),
-                });
-                viewportResults.push({
-                    viewport: viewport.name,
-                    status: 'skip' as const,
-                    checks,
-                });
-                continue;
+            const httpStatus = response?.status() ?? 0;
+            const surface = await classifyPageSurfaceAfterNavigation(
+                page,
+                routePath,
+                httpStatus,
+            );
+            checks = [...surface.checks];
+
+            if (surface.skipLayoutAssertions) {
+                viewportStatus = surface.status;
+            } else {
+                try {
+                    const hasTopbar =
+                        (await page.getByTestId('app-topbar').count()) > 0;
+                    if (hasTopbar) {
+                        await assertNavigationUsable(page, {
+                            requireTopbar: options?.layout?.requireTopbar,
+                        });
+                    }
+                    await assertNoDocumentHorizontalOverflow(page);
+                    checks.push({
+                        id: 'nav',
+                        status: CertificationResult.Passed,
+                    });
+                    checks.push({
+                        id: 'overflow',
+                        status: CertificationResult.Passed,
+                    });
+                    viewportStatus = CertificationResult.Passed;
+                } catch (error) {
+                    const message =
+                        error instanceof Error ? error.message : String(error);
+                    checks.push({
+                        id: 'layout',
+                        status: CertificationResult.Failed,
+                        message,
+                    });
+                    viewportStatus = CertificationResult.Failed;
+                }
             }
-            throw error;
-        }
-        const status = response?.status() ?? 0;
-
-        if (status >= 400) {
-            checks.push({
-                id: 'http',
-                status: 'skip',
-                message: `HTTP ${status}`,
-            });
-            viewportResults.push({
-                viewport: viewport.name,
-                status: 'skip' as const,
-                checks,
-            });
-            continue;
-        }
-
-        const isJson = await page
-            .evaluate(
-                () =>
-                    document.contentType?.includes('json') ??
-                    document.body?.innerText?.trim().startsWith('{'),
-            )
-            .catch(() => false);
-        const hasBranchTopbar =
-            (await page.getByTestId('app-topbar').count()) > 0;
-        if (isJson) {
-            checks.push({
-                id: 'shell',
-                status: 'skip',
-                message: 'JSON response (not an Inertia page)',
-            });
-            viewportResults.push({
-                viewport: viewport.name,
-                status: 'skip' as const,
-                checks,
-            });
-            continue;
-        }
-        if (!hasBranchTopbar && (await page.locator('h1').count()) === 0) {
-            checks.push({
-                id: 'shell',
-                status: 'skip',
-                message:
-                    'No branch topbar or page heading (fragment or redirect)',
-            });
-            viewportResults.push({
-                viewport: viewport.name,
-                status: 'skip' as const,
-                checks,
-            });
-            continue;
-        }
-
-        try {
-            if (hasBranchTopbar) {
-                await assertNavigationUsable(page);
-            }
-            await assertNoDocumentHorizontalOverflow(page);
-            checks.push({ id: 'nav', status: 'pass' });
-            checks.push({ id: 'overflow', status: 'pass' });
         } catch (error) {
-            const message =
-                error instanceof Error ? error.message : String(error);
-            checks.push({ id: 'layout', status: 'fail', message });
+            const surface = classifyNavigationThrownError(error);
+            checks = surface.checks;
+            viewportStatus = surface.status;
         }
 
         let evidencePath: string | undefined;
-        const failed = checks.some((check) => check.status === 'fail');
-        if (!failed) {
+        if (viewportStatus === CertificationResult.Passed) {
             evidencePath = await captureLayoutEvidence(
                 page,
                 module,
@@ -134,28 +117,32 @@ export async function certifyRouteLayout(
                 { fullPage: false },
             );
         }
+
         viewportResults.push({
             viewport: viewport.name,
-            status: failed ? ('fail' as const) : ('pass' as const),
+            status: viewportStatus,
             checks,
             evidencePath,
         });
     }
 
-    const screenStatus = viewportResults.some((item) => item.status === 'fail')
-        ? 'fail'
-        : viewportResults.every((item) => item.status === 'skip')
-          ? 'skip'
-          : 'pass';
+    const requiredViewportNames = viewports.map((viewport) => viewport.name);
+    const screenStatus = aggregateScreenStatus(
+        viewportResults,
+        requiredViewportNames,
+    );
 
     resultsWriter.recordScreen({
         module,
         screen: screenId,
         path: routePath,
         suite,
-        status: screenStatus,
         viewports: viewportResults,
+        status: screenStatus,
+        requiredViewports: requiredViewportNames,
     });
 
     return screenStatus;
 }
+
+export { isResponsiveCertified };

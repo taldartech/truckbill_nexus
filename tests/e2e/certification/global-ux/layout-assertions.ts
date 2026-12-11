@@ -49,13 +49,19 @@ export async function assertNoDocumentHorizontalOverflow(
 export async function assertPrimaryActionsInViewport(
     page: Page,
     primaryAction: Locator,
+    options?: { require?: boolean },
 ): Promise<void> {
     const viewport = page.viewportSize();
     if (!viewport) {
         throw new Error('Missing viewport');
     }
 
-    if ((await primaryAction.count()) === 0) {
+    const count = await primaryAction.count();
+    if (count === 0) {
+        if (options?.require) {
+            throw new Error('Required primary action is missing on screen');
+        }
+
         return;
     }
 
@@ -207,8 +213,38 @@ export async function assertTablesScrollInContainers(
     }
 }
 
-export async function assertNavigationUsable(page: Page): Promise<void> {
+export async function assertMainContentLandmark(
+    page: Page,
+    options?: { require?: boolean },
+): Promise<void> {
+    const main = page.locator('main');
+    const count = await main.count();
+    if (count === 0) {
+        if (options?.require) {
+            throw new Error('Required <main> landmark is missing');
+        }
+
+        return;
+    }
+
+    await expect(main.first()).toBeVisible();
+    const box = await boundingBoxOf(main.first());
+    expect(box.height).toBeGreaterThan(32);
+}
+
+export async function assertNavigationUsable(
+    page: Page,
+    options?: { requireTopbar?: boolean },
+): Promise<void> {
     const topbar = page.getByTestId('app-topbar');
+    const topbarCount = await topbar.count();
+    if (topbarCount === 0) {
+        if (options?.requireTopbar) {
+            throw new Error('Required app topbar is missing');
+        }
+
+        return;
+    }
     await expect(topbar).toBeVisible();
     const viewport = page.viewportSize();
     if (!viewport) {
@@ -224,22 +260,36 @@ export async function assertNavigationUsable(page: Page): Promise<void> {
     }
 }
 
+export type LayoutAssertionOptions = {
+    primaryAction?: Locator;
+    quickAddFieldIds?: string[];
+    inputOverlapSelector?: string;
+    skipDocumentOverflow?: boolean;
+    requireTopbar?: boolean;
+    requireMainLandmark?: boolean;
+    requirePrimaryAction?: boolean;
+};
+
 export async function assertNoObviousLayoutFaults(
     page: Page,
-    options?: {
-        primaryAction?: Locator;
-        quickAddFieldIds?: string[];
-        inputOverlapSelector?: string;
-        skipDocumentOverflow?: boolean;
-    },
+    options?: LayoutAssertionOptions,
 ): Promise<void> {
     if (options?.skipDocumentOverflow !== true) {
         await assertNoDocumentHorizontalOverflow(page);
     }
+    await assertMainContentLandmark(page, {
+        require: options?.requireMainLandmark,
+    });
     if (options?.primaryAction) {
-        await assertPrimaryActionsInViewport(page, options.primaryAction);
+        await assertPrimaryActionsInViewport(page, options.primaryAction, {
+            require: options.requirePrimaryAction,
+        });
+    } else if (options?.requirePrimaryAction) {
+        throw new Error('Required primary action locator was not provided');
     }
-    await assertNavigationUsable(page);
+    await assertNavigationUsable(page, {
+        requireTopbar: options?.requireTopbar,
+    });
     await assertTablesScrollInContainers(page);
     if (options?.quickAddFieldIds) {
         for (const fieldId of options.quickAddFieldIds) {

@@ -20,6 +20,25 @@ export const FULL_VIEWPORT_MATRIX: readonly ViewportPreset[] = [
     { name: 'mobile-360x800', width: 360, height: 800 },
 ] as const;
 
+/** Alias used by specs that run the full PO viewport matrix. */
+export const CERTIFICATION_VIEWPORTS: readonly ViewportPreset[] =
+    FULL_VIEWPORT_MATRIX;
+
+export type RouteSweepViewportOptions = {
+    /** When true, route/panel sweeps use the full 10-viewport matrix. */
+    useFullCertificationViewports?: boolean;
+};
+
+export function resolveRouteSweepViewports(
+    options?: RouteSweepViewportOptions,
+): readonly ViewportPreset[] {
+    if (options?.useFullCertificationViewports) {
+        return CERTIFICATION_VIEWPORTS;
+    }
+
+    return ROUTE_SWEEP_VIEWPORTS;
+}
+
 /** Representative subset for broad static route sweeps (keeps CI time bounded). */
 export const ROUTE_SWEEP_VIEWPORTS: readonly ViewportPreset[] = [
     { name: 'mobile-390x844', width: 390, height: 844 },

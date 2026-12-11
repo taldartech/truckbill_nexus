@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loginAndEnterBrokerBranch } from '../../fixtures/broker-workflow';
 import { certifyRouteLayout } from './certify-route';
+import { isScreenSuiteFailure } from './certification-status';
 import { CertificationResultsWriter } from './results-writer';
 
 type RouteInventory = {
@@ -58,6 +59,8 @@ test.describe('Global UX certification — branch static route sweep', () => {
 
         await loginAndEnterBrokerBranch(page);
 
+        const useFullMatrix =
+            process.env.GLOBAL_UX_ROUTE_SWEEP_FULL_VIEWPORTS === '1';
         const failures: string[] = [];
         try {
             for (const route of routes) {
@@ -66,13 +69,18 @@ test.describe('Global UX certification — branch static route sweep', () => {
                     resultsWriter,
                     route.path,
                     route.module,
+                    {
+                        routeSweepViewports: {
+                            useFullCertificationViewports: useFullMatrix,
+                        },
+                    },
                 );
             }
         } finally {
             const summary = resultsWriter.finalize();
             for (const screen of summary.screens) {
-                if (screen.status === 'fail') {
-                    failures.push(screen.path);
+                if (isScreenSuiteFailure(screen.status)) {
+                    failures.push(`${screen.path} (${screen.status})`);
                 }
             }
         }

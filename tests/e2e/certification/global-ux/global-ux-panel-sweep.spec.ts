@@ -4,7 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loginAs } from '../../fixtures/auth';
 import { DEMO_OWNER_EMAIL } from '../../fixtures/demo-workspace';
+import {
+    companyContextUrl,
+    postWorkspaceContext,
+} from '../../fixtures/owner-global-panel';
+import { loadBrokerJourneyCompanyId } from './fixtures/load-broker-journey';
 import { certifyRouteLayout } from './certify-route';
+import { isScreenSuiteFailure } from './certification-status';
 import { CertificationResultsWriter } from './results-writer';
 
 type RouteInventory = {
@@ -20,15 +26,15 @@ const inventoryPath = path.resolve(
     'route-inventory.json',
 );
 
-/** Owner panel leaves (Inertia catch-all); not in Laravel static inventory. */
+/** Canonical /management owner panel leaves (legacy /owner/* URLs 301 away). */
 const OWNER_PANEL_PATHS: Array<{ path: string; module: string }> = [
-    { path: '/owner/companies', module: 'owner' },
-    { path: '/owner/branches', module: 'owner' },
-    { path: '/owner/users', module: 'owner' },
-    { path: '/owner/subscriptions', module: 'owner' },
-    { path: '/owner/support/tickets', module: 'owner' },
-    { path: '/owner/settings', module: 'owner' },
-    { path: '/owner/audit', module: 'owner' },
+    { path: '/management/companies', module: 'owner' },
+    { path: '/management/branches', module: 'owner' },
+    { path: '/management/users', module: 'owner' },
+    { path: '/management/subscriptions', module: 'owner' },
+    { path: '/management/support/tickets', module: 'owner' },
+    { path: '/management/company/settings', module: 'owner' },
+    { path: '/management/audit', module: 'owner' },
 ];
 
 const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
@@ -64,16 +70,23 @@ test.describe('Global UX certification — admin / owner panel sweep', () => {
         targets: Array<{ path: string; module: string }>,
     ): Promise<string[]> {
         const failures: string[] = [];
+        const useFullMatrix =
+            process.env.GLOBAL_UX_ROUTE_SWEEP_FULL_VIEWPORTS === '1';
         for (const target of targets) {
             const status = await certifyRouteLayout(
                 page,
                 resultsWriter,
                 target.path,
                 target.module,
-                { suite: 'panel-sweep' },
+                {
+                    suite: 'panel-sweep',
+                    routeSweepViewports: {
+                        useFullCertificationViewports: useFullMatrix,
+                    },
+                },
             );
-            if (status === 'fail') {
-                failures.push(target.path);
+            if (isScreenSuiteFailure(status)) {
+                failures.push(`${target.path} (${status})`);
             }
         }
 
@@ -108,6 +121,12 @@ test.describe('Global UX certification — admin / owner panel sweep', () => {
         test.setTimeout(420_000);
 
         await loginAs(page, DEMO_OWNER_EMAIL, demoPassword());
+        const companyId = loadBrokerJourneyCompanyId();
+        await postWorkspaceContext(
+            page,
+            companyContextUrl(companyId),
+            '/management',
+        );
 
         const failures = await runTargets(page, OWNER_PANEL_PATHS);
         resultsWriter.finalize();
