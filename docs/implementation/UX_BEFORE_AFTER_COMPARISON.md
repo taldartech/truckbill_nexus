@@ -1,53 +1,61 @@
 # UX Before / After Comparison
 
-**Baseline commit:** `0ac1262bdd6d71f65dda3b49eb8fdaa5a847a58a` (inspected in disposable worktree `/tmp/nexus-ux-baseline`; history not modified)  
+**Baseline commit:** `0ac1262bdd6d71f65dda3b49eb8fdaa5a847a58a` (worktree `/tmp/nexus-ux-baseline` **Unavailable** — registered but path missing; no DOM re-measure on baseline in this pass)  
 **After tree:** current `HEAD` (local)  
-**Captured:** **2026-12-11** Playwright re-run (rows 1, 4–6 measured); **2026-12-10** rows retained where not re-measured. Partload reconstruction estimates unchanged (not measured).
+**Captured:** **2026-12-11** Playwright re-run with repaired DOM instrumentation (`tests/e2e/fixtures/ux-journey-metrics.ts` v2).
 
 ## Method (honest)
 
 | Layer                     | What it measures                                                         | How                                                                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Measured (Playwright)** | Inertia visits, XHR/fetch/document requests, automated journey wall time | `tests/e2e/ux/workflow-interaction-measurement.spec.ts` + `tests/e2e/fixtures/ux-journey-metrics.ts` → `storage/app/e2e/ux-before-after/measurements-after.json` |
+| **Measured (Playwright)** | DOM clicks, field `input` events, keydown (excl. modifiers/Tab), Inertia visits, XHR/fetch/document requests, journey wall time | `tests/e2e/ux/workflow-interaction-measurement.spec.ts` + `ux-journey-metrics.ts` → per-scenario `storage/app/e2e/ux-before-after/after-*.json` merged to `measurements-after.json` |
 | **Estimated (baseline)**  | Action clicks & transitions on settlement / filter hunts                 | Worktree code inspection + `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md` → `storage/app/e2e/ux-before-after/baseline-action-estimates.json`       |
-| **Estimated (after)**     | Action clicks where UI changed but DOM click capture is unreliable       | Same register rules, applied to current React controllers/pages                                                                                                  |
-| **Unchanged**             | Full broker / ownfleet settle chains                                     | UX foundation did not remove confirmations or skip invoice/payment dialogs                                                                                       |
+| **Estimated (after)**     | Where UI differs but baseline DOM re-run was not executed                | Same register rules on current React controllers/pages                                                                                                           |
+| **Unchanged**             | Steps that foundation did not remove                                     | UX foundation did not remove confirmations or skip invoice/payment dialogs                                                                                       |
 | **N/A**                   | Human operator minutes                                                   | Only Playwright duration is recorded (includes `expect` waits; not comparable to trained operators)                                                              |
 
-**DOM click / keyboard / field counters:** Playwright-driven interaction did not populate browser `sessionStorage` counters consistently in this app (reported as `0` in the JSON artifact). **Do not use those fields for before/after claims.** Action-click columns below use the documented estimation rules unless noted.
+**DOM counters:** Reliable when `activateUxJourneyMeter(page)` is called immediately before the measured segment (excludes login / LR setup). A **deterministic self-test** (`assertUxJourneyMeterSelfTest`) runs in the spec before scenario tests and must pass.
 
-**E2E blockers on after tree (measurement attempts, not UX regressions):**
+**Harness fix (root cause):** `sessionStorage` listener flag prevented listener re-attachment on each Inertia document; `click` + `pointerup` double-counted; inactive meter counted setup traffic. Fixed: per-`document` listener flag, `click` only, active gate, `sessionStorage` hydrate on every navigation.
+
+**E2E blockers on after tree (measurement attempts, not instrumentation):**
 
 - OwnFleet settlement: `createTripInvoiceForLr` — bilty absent from unified FTL eligible list (`tests/e2e/ownfleet/complete-workflow.spec.ts` also fails).
-- Partload settlement: payment confirmation dialog stuck after successful POST (`tests/e2e/partload/complete-workflow.spec.ts` — see `docs/implementation/CI_230_RECOVERY_REGISTER.md`).
+- Partload settlement: `createDeliveryReceiptFromPending` — `lrIdentifier.match is not a function` when passing bilty number array (helper expects string); payment dialog issue may remain downstream.
+
+Parallel workers can race demo login; re-run flaky rows with `--workers=1` if needed.
 
 ---
 
 ## Summary table
 
-Action clicks = opens page / dialog / confirmation (not keystrokes in fields).  
-`Δ` only shown where both sides are comparable.
+Action clicks (baseline) = register estimate (opens page / dialog / confirmation, not keystrokes).  
+**Measured clicks** = Playwright DOM `click` events in the active meter segment.
 
-| #   | Scenario            | Action clicks (before → after) | Page transitions / Inertia (before → after) | Field entry                            | Repeated data | Network (after measured) | Journey duration | Before source | After source              |
-| --- | ------------------- | -----------------------------: | ------------------------------------------: | -------------------------------------- | ------------- | -----------------------: | ---------------- | ------------- | ------------------------- |
-| 1   | Broker settlement   |        18–20 → **18–20** (Δ 0) |             7 est. → **9 measured** Inertia | Unchanged (forms)                      | Unchanged     |                   **31** | **18.0 s** PW†   | Estimated     | Measured PW + est. clicks |
-| 2   | OwnFleet settlement |              17 → **17** (Δ 0) |               6 est. → **N/A** (e2e failed) | Unchanged                              | Unchanged     |                      N/A | N/A              | Estimated     | Unchanged / N/A measure   |
-| 3   | Partload settlement |       19–20 → **13–16 est.**\* |                    11 est. → **7–8 est.**\* | Unchanged                              | Unchanged     |  N/A (failed at payment) | N/A              | Estimated     | Estimated\*               |
-| 4   | Awaiting Lorry Hire |               3 → **1** (Δ −2) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**‡ | **2.8 s** PW‡    | Estimated     | Measured PW + est. clicks |
-| 5   | Open Lorry Hires    |               2 → **1** (Δ −1) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**‡ | **3.0 s** PW‡    | Estimated     | Measured PW + est. clicks |
-| 6   | Master Quick Add    |                2 → **2** (Δ 0) |                                       0 → 0 | Unchanged                              | Unchanged     |                    **6** | **2.4 s** PW     | Estimated     | Measured PW               |
-| 7   | Invoice creation    |                4 → **4** (Δ 0) |            3 est. → **8 measured** Inertia§ | Unchanged                              | Unchanged     |                   **27** | **15.9 s** PW§   | Estimated     | Measured PW + est. clicks |
-| 8   | Customer payment    |                3 → **3** (Δ 0) |                 0 → **8 measured** Inertia§ | `NumericInput` on amount (same fields) | Unchanged     |                   **28** | **16.8 s** PW§   | Estimated     | Measured PW + est. clicks |
+| #   | Scenario            | Action clicks (before → after) | Measured DOM clicks (after) | Page transitions / Inertia (before → after) | Field entry (after measured) | Network (after measured) | Journey duration | Before source | After source              |
+| --- | ------------------- | -----------------------------: | --------------------------: | ------------------------------------------: | ---------------------------- | -----------------------: | ---------------- | ------------- | ------------------------- |
+| 1   | Broker settlement   |        18–20 → **18–20 est.** (Δ 0) |                      **21** |             7 est. → **9 measured** Inertia | 23 inputs, 1 repeat          |                   **31** | **17.5 s** PW†   | Estimated     | **Measured**              |
+| 2   | OwnFleet settlement |              17 → **17 est.** (Δ 0) |                         N/A |               6 est. → **N/A** (e2e failed) | N/A                          |                      N/A | N/A              | Estimated     | N/A measure               |
+| 3   | Partload settlement |       19–20 → **13–16 est.**\* |                         N/A |                    11 est. → **7–8 est.**\* | N/A                          |  N/A (e2e failed)        | N/A              | Estimated     | Estimated\* / N/A measure |
+| 4   | Awaiting Lorry Hire |               3 → **1 est.** (Δ −2) |                       **1** |               1 est. → **2** Inertia‡       | 0                            |                   **6**‡ | **2.9 s** PW‡    | Estimated     | **Measured**              |
+| 5   | Open Lorry Hires    |               2 → **1 est.** (Δ −1) |                       **1** |               1 est. → **2** Inertia‡       | 0                            |                   **6**‡ | **7.8 s** PW‡    | Estimated     | **Measured**              |
+| 6   | Master Quick Add    |                2 → **2 est.** (Δ 0) |                       **1**§ |                                       0 → **1** Inertia | 0                            |                    **5** | **5.3 s** PW     | Estimated     | **Measured** (partial UI) |
+| 7   | Invoice creation    |                4 → **4 est.** (Δ 0) |                       **3**¶ |            3 est. → **9** Inertia¶          | 1 input                      |                   **30** | **23.5 s** PW¶   | Estimated     | **Measured** (invoice segment) |
+| 8   | Customer payment    |                3 → **3 est.** (Δ 0) |                       **3**¶ |                 0 → **8** Inertia¶          | 3 inputs                     |                   **28** | **21.1 s** PW¶   | Estimated     | **Measured** (payment segment) |
 
-\*Partload **after** estimate assumes operators follow `PartloadPrimaryOperationResolver` CTAs on **bilty show** and **challan show** (inward prefill, optional Main Challan open, invoice/payment deep links) instead of sidebar register hops. **Label-only — not measured.** E2E helpers still use sidebar paths.
+\*Partload **after** estimate assumes operators follow `PartloadPrimaryOperationResolver` CTAs on **bilty show** and **challan show** instead of sidebar register hops. **Label-only — not measured.** E2E helpers still use sidebar paths.
 
-†Broker settlement duration from 2026-12-11 run (`measurements-after.json` `journeyDurationMs`: 18006).
+†Broker settlement: `journeyDurationMs` **17471**; meter active for full settlement after branch login.
 
-‡Playwright segment includes login + branch entry before dashboard (3 Inertia visits in 2026-12-11 artifact). **Post-dashboard** attention path: **1** action click, **1** Inertia visit (deep link with `without_lorry_hire=1` / `status=open`). Durations: awaiting **2800** ms, open hires **3028** ms.
+‡Dashboard micro-journeys: meter active from operations dashboard — **1** measured click; **2** Inertia (card navigation + register). Durations: awaiting **2919** ms, open hires **7762** ms.
 
-§Invoice/payment rows from **2026-12-10** run only (not re-executed 2026-12-11 — serial spec stopped after OwnFleet failure). Include LR + hire + deliver setup; not isolated invoice-only timing.
+§Quick Add: only party trigger click recorded (`+ Add` not present or not clicked in this run).
 
-**No 25% full-path reduction claimed.** Filter-hunt micro-journeys (rows 4–5) drop **50–67%** of **action clicks** (3→1 and 2→1). Full broker settle (row 1) is **unchanged** on estimated action clicks.
+¶Invoice/payment: meter activated immediately before FTL invoice or receive-payment helper; Inertia/network totals still include background responses during that segment.
+
+**Baseline DOM clicks:** **Unavailable** (baseline worktree path missing; no `0ac1262` browser re-run).
+
+**No 25% full-path reduction claimed.** Filter-hunt micro-journeys (rows 4–5) show **1** measured click vs **3/2** baseline estimates. Full broker settle (row 1) measured **21** clicks vs **18–20** estimate (within automation noise, same step count).
 
 ---
 
@@ -56,31 +64,31 @@ Action clicks = opens page / dialog / confirmation (not keystrokes in fields).
 ### 1 — Broker settlement
 
 Happy path: LR → hire → voucher → deliver → FTL invoice → receive payment (no memo/POD detour).  
-**Unchanged** on confirmations and dialog count. `NumericInput` on voucher/combined payment amounts does not reduce steps.
+**Unchanged** on confirmations and dialog count. Measured **21** clicks / **23** field inputs for full automated path.
 
 ### 2 — OwnFleet settlement
 
-Dashboard OwnFleet metrics gained `href` deep links (same pattern as broker). Trip → invoice → payment sequence unchanged. Playwright measurement **not completed** (FTL eligibility).
+Dashboard OwnFleet metrics gained `href` deep links (same pattern as broker). Playwright measurement **not completed** (FTL eligibility).
 
 ### 3 — Partload settlement
 
-Baseline bilty show had static lifecycle text only (`/tmp/nexus-ux-baseline/.../partload/bilties/show.tsx`). After reconstruction: bilty + challan show `primaryOperation` (+ Main Challan branch on draft challan). Estimated savings when CTAs are used: **~4–6** action clicks and **~3–4** Inertia visits on the full TBB path (see `UX_WORKFLOW_SIMPLIFICATION_REGISTER.md` Partload reconstruction table), without removing confirmations.
+Baseline bilty show had static lifecycle text only (`0ac1262` tree). After reconstruction: bilty + challan show `primaryOperation`. Estimated savings when CTAs are used: **~4–6** action clicks — **not measured** (e2e failed at DR helper).
 
 ### 4 & 5 — Awaiting hire / Open hires
 
-| Step                    | Before (est.)                                                             | After (est.)                                                                                                      |
+| Step                    | Before (est.)                                                             | After (measured)                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Reach filtered register | Sidebar → Bilty → manual ownership / hire filters **or** unlinked metrics | Dashboard `MetricCard` `href` with `ownership=market&without_lorry_hire=1` or `status=open`                       |
-| Clicks                  | 3 / 2                                                                     | 1 / 1                                                                                                             |
-| Evidence                | Baseline dashboard metrics not links (`dashboard.tsx` worktree)           | `tests/e2e/branch/dashboard-attention-deep-links.spec.ts`, `tests/Feature/Ux/OperationalRegisterFilterUxTest.php` |
+| Reach filtered register | Sidebar → Bilty → manual filters **or** unlinked metrics                  | Dashboard `MetricCard` `href` — **1** click from operations dashboard                                             |
+| Clicks                  | 3 / 2                                                                     | **1** / **1**                                                                                                     |
+| Evidence                | Baseline dashboard metrics not links                                      | `tests/e2e/branch/dashboard-attention-deep-links.spec.ts`, measured JSON                                          |
 
 ### 6 — Master Quick Add
 
-Searchable select + `+ Add` sheet predates this UX delta. Layout/accessibility improvements (`aria-label`, `data-quick-add-control`) — **no** action-click reduction claimed.
+Searchable select + `+ Add` sheet predates this UX delta. This run recorded trigger open only (**1** click).
 
 ### 7 & 8 — Invoice / Customer payment
 
-Unified FTL invoice flow unchanged in step count. Amount fields on invoice show use `NumericInput` (`broker/invoices/show.tsx`) — fewer spinner keys, same required fields.
+Segment-isolated counters: **3** clicks each. Amount fields use `NumericInput` — measured as `input` events where filled.
 
 ---
 
@@ -88,22 +96,25 @@ Unified FTL invoice flow unchanged in step count. Amount fields on invoice show 
 
 | Artifact                                              | Path                                                             |
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
-| After Playwright metrics (Inertia, network, duration) | `storage/app/e2e/ux-before-after/measurements-after.json`        |
+| After Playwright metrics (merged)                     | `storage/app/e2e/ux-before-after/measurements-after.json`        |
+| Per-scenario rows                                       | `storage/app/e2e/ux-before-after/after-<scenario>.json`          |
 | Baseline action-click estimates                       | `storage/app/e2e/ux-before-after/baseline-action-estimates.json` |
 | Estimation rules & register baselines                 | `docs/implementation/UX_WORKFLOW_SIMPLIFICATION_REGISTER.md`     |
 | Measurement harness                                   | `tests/e2e/fixtures/ux-journey-metrics.ts`                       |
 | Measurement spec                                      | `tests/e2e/ux/workflow-interaction-measurement.spec.ts`          |
-| Dashboard deep links (screenshots)                    | `storage/app/e2e/global-ux-certification/dashboard/`             |
-| Baseline worktree (read-only)                         | `/tmp/nexus-ux-baseline` @ `0ac1262b`                            |
+| Baseline worktree (read-only)                         | **Unavailable** (`git worktree` entry stale)                     |
 
-### Commands used (after tree)
+### Commands used (after tree, 2026-12-11)
 
 ```bash
-git worktree add /tmp/nexus-ux-baseline 0ac1262bdd6d71f65dda3b49eb8fdaa5a847a58a
-npm run build
-E2E_REQUIRE_DEMO=1 PLAYWRIGHT_USE_SYSTEM_CHROME=1 \
+php artisan serve --port=8000   # when PLAYWRIGHT_SKIP_WEBSERVER=1
+E2E_REQUIRE_DEMO=1 PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_USE_SYSTEM_CHROME=1 \
+  npx playwright test tests/e2e/ux/workflow-interaction-measurement.spec.ts
+
+# Flaky demo login under parallel workers:
+E2E_REQUIRE_DEMO=1 PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_USE_SYSTEM_CHROME=1 \
   npx playwright test tests/e2e/ux/workflow-interaction-measurement.spec.ts \
-  -g 'Awaiting|Open Lorry|Quick Add|Broker settlement|Invoice creation|Customer payment'
+  -g 'Awaiting|Broker settlement' --workers=1
 ```
 
 ---
@@ -111,6 +122,6 @@ E2E_REQUIRE_DEMO=1 PLAYWRIGHT_USE_SYSTEM_CHROME=1 \
 ## Not claimed
 
 - Percent improvement on full broker / ownfleet / partload settlement wall-clock time.
-- Partload end-to-end measured clicks after primary CTA adoption (e2e blocked at payment dialog).
-- OwnFleet measured network/time on after tree until FTL eligibility e2e is green again.
+- Partload or OwnFleet end-to-end measured clicks until e2e helpers are green.
+- Baseline-tree DOM measurements (worktree unavailable).
 - Removal of financial confirmations to inflate click savings.
