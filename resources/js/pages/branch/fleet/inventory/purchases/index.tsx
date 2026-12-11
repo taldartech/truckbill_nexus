@@ -964,8 +964,14 @@ export default function InventoryPurchasesIndex() {
                                         </select>
                                     </div>
                                     <div className="col-span-2">
-                                        <Label className="text-xs">Qty</Label>
+                                        <Label
+                                            className="text-xs"
+                                            htmlFor={`purchase-qty-${idx}`}
+                                        >
+                                            Qty
+                                        </Label>
                                         <NumericInput
+                                            id={`purchase-qty-${idx}`}
                                             decimals={3}
                                             className="h-8 text-xs"
                                             value={item.quantity}
@@ -983,11 +989,23 @@ export default function InventoryPurchasesIndex() {
                                                 );
                                             }}
                                             required
+                                            data-testid={
+                                                idx === 0
+                                                    ? 'purchase-line-qty'
+                                                    : undefined
+                                            }
+                                            aria-label={`Purchase quantity line ${idx + 1}`}
                                         />
                                     </div>
                                     <div className="col-span-2">
-                                        <Label className="text-xs">Rate</Label>
+                                        <Label
+                                            className="text-xs"
+                                            htmlFor={`purchase-rate-${idx}`}
+                                        >
+                                            Rate
+                                        </Label>
                                         <NumericInput
+                                            id={`purchase-rate-${idx}`}
                                             decimals={2}
                                             className="h-8 text-xs"
                                             value={item.unit_rate}
@@ -1005,6 +1023,12 @@ export default function InventoryPurchasesIndex() {
                                                 );
                                             }}
                                             required
+                                            data-testid={
+                                                idx === 0
+                                                    ? 'purchase-line-rate'
+                                                    : undefined
+                                            }
+                                            aria-label={`Purchase rate line ${idx + 1}`}
                                         />
                                     </div>
                                     <div className="col-span-2">

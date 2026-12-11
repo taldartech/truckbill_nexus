@@ -1254,8 +1254,11 @@ export default function FleetTyresIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label htmlFor="tyre-install-odometer">
+                                    Odometer (km) *
+                                </Label>
                                 <NumericInput
+                                    id="tyre-install-odometer"
                                     decimals={1}
                                     value={installForm.data.odometer_km}
                                     onChange={(value) =>
@@ -1265,6 +1268,8 @@ export default function FleetTyresIndex({
                                         )
                                     }
                                     required
+                                    data-testid="tyre-install-odometer"
+                                    aria-label="Install odometer km"
                                 />
                                 <InputError
                                     message={installForm.errors.odometer_km}
@@ -1331,14 +1336,19 @@ export default function FleetTyresIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label htmlFor="tyre-remove-odometer">
+                                    Odometer (km) *
+                                </Label>
                                 <NumericInput
+                                    id="tyre-remove-odometer"
                                     decimals={1}
                                     value={removeForm.data.odometer_km}
                                     onChange={(value) =>
                                         removeForm.setData('odometer_km', value)
                                     }
                                     required
+                                    data-testid="tyre-remove-odometer"
+                                    aria-label="Remove odometer km"
                                 />
                             </div>
                         </div>

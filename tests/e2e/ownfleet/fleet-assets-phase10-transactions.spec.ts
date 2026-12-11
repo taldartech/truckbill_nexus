@@ -303,14 +303,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             page.getByTestId('job-card-part'),
             /FLT-OIL-01/i,
         );
-        const issuePartForm = page
-            .locator('form')
-            .filter({ has: page.getByTestId('job-card-part') });
-        await issuePartForm
-            .locator(
-                'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]',
-            )
-            .fill('1');
+        await page.getByTestId('job-card-part-qty').fill('1');
         await page.getByRole('button', { name: 'Issue Parts' }).click();
         await expect(page.getByText(/FLT-OIL-01/i).first()).toBeVisible({
             timeout: 20_000,
@@ -369,18 +362,8 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             firstLine.locator('select'),
             /ENG-OIL-15W40/i,
         );
-        await firstLine
-            .locator(
-                'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]',
-            )
-            .nth(0)
-            .fill('3');
-        await firstLine
-            .locator(
-                'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]',
-            )
-            .nth(1)
-            .fill('295');
+        await purchaseDialog.getByTestId('purchase-line-qty').fill('3');
+        await purchaseDialog.getByTestId('purchase-line-rate').fill('295');
 
         await purchaseDialog
             .getByRole('button', { name: 'Receive Into Stock' })
