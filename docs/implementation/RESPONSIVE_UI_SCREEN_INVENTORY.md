@@ -53,7 +53,17 @@ Notes:
 | LayoutSweepVerified† | **148** paths | Representative 3-viewport sweeps — deduped across panel + branch route suites |
 | **Total reviewed**   |       **215** | **Pending static review: 0**                                                  |
 
-†**LayoutSweepVerified** is route-level layout evidence (`ROUTE_SWEEP_VIEWPORTS`), not the product-ledger **ResponsiveCertified** full matrix. Five branch-static routes skipped (export/context/binary); one owner path skipped (`/owner/settings`). See `storage/app/e2e/global-ux-certification/sweep-execution-2026-12-11.json`.
+†**LayoutSweepVerified** is route-level layout evidence (`ROUTE_SWEEP_VIEWPORTS`), not the product-ledger **ResponsiveCertified** full matrix. Five branch-static routes skipped (export/context/binary). **Owner settings:** legacy `/owner/settings` only 301s to a non-existent `/management/settings`; panel sweeps must use **`/management/company/settings`** after `management.company` context (not the legacy URL). Dynamic `{id}` routes: **`storage/app/e2e/certification-route-fixtures.json`** (**89** resolved / **8** blocked / **5** N/A of **102** templates). See `sweep-execution-2026-12-11.json` and `sweep-execution-2026-12-11-dynamic.json`.
+
+### Machine counts (ledger — no estimates)
+
+| Metric                                                      |            Count | Source                                                                                                   |
+| ----------------------------------------------------------- | ---------------: | -------------------------------------------------------------------------------------------------------- |
+| Corrected                                                   |           **23** | `product-screen-inventory.json` rows with `review_status: Corrected`                                     |
+| Reviewed                                                    |          **186** | Same ledger                                                                                              |
+| BrowserVerified                                             |            **6** | Same ledger                                                                                              |
+| **ResponsiveCertified** (full PO matrix per product screen) |            **6** | **Not claimed globally** — only `BrowserVerified` rows; **209** ledger screens lack full-matrix evidence |
+| Dynamic route fixtures                                      | **89** / **102** | `e2e:export-certification-route-fixtures`                                                                |
 
 **Prior cumulative (before this completion batch):** **~42** screen groups (UX-R-00 … UX-R-18 in earlier reports).  
 **This batch reviewed:** **173** additional ledger rows (`215 − 42`).  

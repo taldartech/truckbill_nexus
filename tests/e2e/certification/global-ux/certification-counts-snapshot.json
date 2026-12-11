@@ -1,0 +1,24 @@
+{
+  "generatedAt": "2026-12-11T07:47:59.231Z",
+  "productScreenLedger": 215,
+  "reviewStatus": {
+    "Corrected": 23,
+    "Reviewed": 186,
+    "BrowserVerified": 6
+  },
+  "correctedExact": 23,
+  "reviewedExact": 186,
+  "browserVerifiedExact": 6,
+  "reviewSummaryDeclared": {
+    "Corrected": 23,
+    "Reviewed": 186,
+    "BrowserVerified": 6
+  },
+  "responsiveCertifiedPassedScreensInResults": 0,
+  "resultFiles": [],
+  "dynamicFixtureExport": {
+    "resolved": 90,
+    "blocked": 7,
+    "not-applicable": 5
+  }
+}

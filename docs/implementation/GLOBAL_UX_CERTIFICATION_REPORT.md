@@ -33,17 +33,17 @@
 
 ## Counts (exact — single ledger)
 
-| Inventory / Review                                 | Previous | This Batch |      Cumulative |  Pending |
-| -------------------------------------------------- | -------: | ---------: | --------------: | -------: |
-| Page files inventoried                             |      235 |          — |         **235** |        — |
-| Product screen ledger                              |      215 |          — |         **215** |        — |
-| Screens statically reviewed                        |  **~42** |    **173** |         **215** |    **0** |
-| Reviewed (no change required)                      |        — |          — |         **186** |        — |
-| Corrected                                          |  **~32** |    **+9**† |         **23**‡ |        — |
-| BrowserVerified (full matrix)                      |        1 |     **+5** |           **6** |        — |
-| LayoutSweepVerified (route GET, 3 vp)              |        — |  **+148**‡ |   **148** paths | **132**§ |
-| ResponsiveCertified (full matrix / product screen) |  Partial |          — | **Not claimed** | **209**¶ |
-| GET routes (e2e inventory)                         |  313/280 |          — |     **313/280** |          |
+| Inventory / Review                                 | Previous | This Batch |                   Cumulative |  Pending |
+| -------------------------------------------------- | -------: | ---------: | ---------------------------: | -------: |
+| Page files inventoried                             |      235 |          — |                      **235** |        — |
+| Product screen ledger                              |      215 |          — |                      **215** |        — |
+| Screens statically reviewed                        |  **~42** |    **173** |                      **215** |    **0** |
+| Reviewed (no change required)                      |        — |          — |                      **186** |        — |
+| Corrected                                          |  **~32** |    **+9**† |                       **23** |        — |
+| BrowserVerified (full matrix)                      |        1 |     **+5** |                        **6** |        — |
+| LayoutSweepVerified (route GET, 3 vp)              |        — |  **+148**‡ |                **148** paths | **132**§ |
+| ResponsiveCertified (full matrix / product screen) |  Partial |          — | **6** (BrowserVerified only) | **209**¶ |
+| GET routes (e2e inventory)                         |  313/280 |          — |                  **313/280** |          |
 
 † This batch landed billing register `AppIndexPage`, support shared index, LR/Partload Quick Add polish (see `corrections[]` in JSON).  
 ‡ **23** = rows with `review_status: Corrected` in `product-screen-inventory.json` (machine count, not additive to Reviewed).  
@@ -81,8 +81,10 @@ Env: `E2E_REQUIRE_DEMO=1`, `PLAYWRIGHT_SKIP_WEBSERVER=1`, `PLAYWRIGHT_USE_SYSTEM
 
 1. **209** product screens lack per-screen **full-matrix** **ResponsiveCertified** evidence (`215 − 6` BrowserVerified); **148** routes have representative layout sweeps only.
 2. Route groups **not executed** this session: **102** `dynamic`, **32** `authenticated-static`, **27** `download`, **6** `fragment`, **5** `public`, **1** `public-auth`.
-3. **Skipped** within executed sweeps: 5 branch-static (export/context/logo/signature/asset-history), 1 owner (`/owner/settings`).
-4. Admin communication / CRM leads / direct payments indexes still on `PageShell` — acceptable; migration is P2.
-5. Remote CI green requires PO push — **no push performed**.
+3. **Owner settings path:** `/owner/settings` is a **legacy 301** to `/management/settings` (no page). Canonical sweep target: **`/management/company/settings`** with `management.company` context — updated in `global-ux-panel-sweep.spec.ts`.
+4. **Dynamic routes:** fixture registry `tests/e2e/certification/global-ux/fixtures/` + `php artisan e2e:export-certification-route-fixtures` → **89** resolved, **8** blocked, **5** N/A (**102** templates). Opt-in sweep: `GLOBAL_UX_DYNAMIC_SWEEP=1` (`npm run test:e2e:global-ux:dynamic`); full 10-viewport: `GLOBAL_UX_ROUTE_SWEEP_FULL_VIEWPORTS=1`.
+5. **Skipped** within static sweeps: 5 branch-static (export/context/logo/signature/asset-history) — unchanged.
+6. Admin communication / CRM leads / direct payments indexes still on `PageShell` — acceptable; migration is P2.
+7. Remote CI green requires PO push — **no push performed**.
 
 **No push performed.**
