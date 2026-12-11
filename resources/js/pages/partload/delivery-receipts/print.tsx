@@ -45,6 +45,15 @@ type Props = {
         gst_pay_by: string;
         less_amount: string | null;
         final_amount: string | null;
+        status_label?: string;
+        collection_timing?: string | null;
+        consignee_address?: string | null;
+        consignee_city?: string | null;
+        private_marka?: string | null;
+        basis_of_booking?: string | null;
+        gr_date?: string | null;
+        received_date?: string | null;
+        bank_account_name?: string | null;
         lr: {
             lr_number: string;
             consignor_name: string | null;
@@ -53,6 +62,7 @@ type Props = {
             to_station_name: string | null;
             goods_name: string | null;
             packages: number | null;
+            weight_kg?: string | null;
         } | null;
     };
     permissions?: {
@@ -66,21 +76,11 @@ export default function PartloadDeliveryReceiptPrint({
     company,
     branch,
     deliveryReceipt,
-    permissions,
     urls,
     printTemplate,
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
     const isSignatureLayout = printTemplate?.layout_variant === 'signature';
-    const mayViewFreight =
-        permissions?.can_view_freight !== false &&
-        deliveryReceipt.final_amount !== null;
-    const ancillaryTotal = mayViewFreight
-        ? Number(deliveryReceipt.stationery_charge ?? 0) +
-          Number(deliveryReceipt.demurrage ?? 0) +
-          Number(deliveryReceipt.cartage_charge ?? 0) +
-          Number(deliveryReceipt.other_charge ?? 0)
-        : null;
     const amountWords = formatAmountInWords(deliveryReceipt.final_amount);
 
     return (
@@ -181,9 +181,29 @@ export default function PartloadDeliveryReceiptPrint({
                             </td>
                         </tr>
                         <tr>
-                            <td>Stationery / Demurrage / Cartage / Other</td>
+                            <td>Stationery</td>
                             <td className="text-right">
-                                {formatAmount(ancillaryTotal)}
+                                {formatAmount(
+                                    deliveryReceipt.stationery_charge,
+                                )}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Demurrage</td>
+                            <td className="text-right">
+                                {formatAmount(deliveryReceipt.demurrage)}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Carriage</td>
+                            <td className="text-right">
+                                {formatAmount(deliveryReceipt.cartage_charge)}
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Other Charge</td>
+                            <td className="text-right">
+                                {formatAmount(deliveryReceipt.other_charge)}
                             </td>
                         </tr>
                         <tr>
@@ -250,13 +270,16 @@ export default function PartloadDeliveryReceiptPrint({
                     </div>
                 ) : null}
 
-                <div className="mt-6 border-t-2 border-dashed border-slate-500 pt-4">
-                    <div className="mb-2 flex items-center justify-between">
-                        <span className="text-xs font-bold tracking-widest uppercase">
-                            GATE PASS (GODOWN COPY)
+                <div
+                    className="mt-6 border-t-2 border-dashed border-slate-500 pt-4"
+                    data-testid="delivery-receipt-gate-pass"
+                >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold tracking-widest uppercase">
+                            Gate Pass
                         </span>
                         <span className="text-xs font-semibold">
-                            DR No: {deliveryReceipt.dr_number} · Date:{' '}
+                            Gate Pass No. {deliveryReceipt.dr_number} · Date{' '}
                             {deliveryReceipt.dr_date ?? '—'}
                         </span>
                     </div>
@@ -269,29 +292,79 @@ export default function PartloadDeliveryReceiptPrint({
                     >
                         <tbody>
                             <tr>
-                                <td className="pl-lbl">Bilty No.</td>
-                                <td>{deliveryReceipt.lr?.lr_number ?? '—'}</td>
                                 <td className="pl-lbl">Consignee</td>
                                 <td>
                                     {deliveryReceipt.consignee_name ??
                                         deliveryReceipt.lr?.consignee_name ??
                                         '—'}
                                 </td>
+                                <td className="pl-lbl">Address</td>
+                                <td>
+                                    {deliveryReceipt.consignee_address ?? '—'}
+                                </td>
                             </tr>
                             <tr>
-                                <td className="pl-lbl">Goods / Pkgs</td>
+                                <td className="pl-lbl">City</td>
+                                <td>{deliveryReceipt.consignee_city ?? '—'}</td>
+                                <td className="pl-lbl">GR Date</td>
+                                <td>{deliveryReceipt.gr_date ?? '—'}</td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Haste</td>
+                                <td>{deliveryReceipt.haste ?? '—'}</td>
+                                <td className="pl-lbl">Nugs</td>
                                 <td>
-                                    {deliveryReceipt.lr?.goods_name ?? '—'} (
                                     {formatQuantity(
                                         deliveryReceipt.lr?.packages ?? 0,
-                                    )}{' '}
-                                    pkgs)
+                                    )}
                                 </td>
-                                <td className="pl-lbl">Amount / Mode</td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">G.R. No</td>
+                                <td>{deliveryReceipt.lr?.lr_number ?? '—'}</td>
+                                <td className="pl-lbl">Weight</td>
                                 <td>
-                                    {formatAmount(deliveryReceipt.final_amount)}{' '}
-                                    ({deliveryReceipt.payment_mode_label})
+                                    {formatQuantity(
+                                        deliveryReceipt.lr?.weight_kg ?? 0,
+                                    )}
                                 </td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">From</td>
+                                <td>
+                                    {deliveryReceipt.lr?.from_station_name ??
+                                        '—'}
+                                </td>
+                                <td className="pl-lbl">Goods</td>
+                                <td>{deliveryReceipt.lr?.goods_name ?? '—'}</td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Pvt. Mark</td>
+                                <td>{deliveryReceipt.private_marka ?? '—'}</td>
+                                <td className="pl-lbl">Basis</td>
+                                <td>
+                                    {deliveryReceipt.basis_of_booking ?? '—'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Freight Amount</td>
+                                <td className="text-right">
+                                    {formatAmount(deliveryReceipt.freight)}
+                                </td>
+                                <td className="pl-lbl">Carriage Charge</td>
+                                <td className="text-right">
+                                    {formatAmount(
+                                        deliveryReceipt.cartage_charge,
+                                    )}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="pl-lbl">Grand Total</td>
+                                <td className="text-right font-semibold">
+                                    {formatAmount(deliveryReceipt.final_amount)}
+                                </td>
+                                <td className="pl-lbl">Mode</td>
+                                <td>{deliveryReceipt.payment_mode_label}</td>
                             </tr>
                         </tbody>
                     </table>

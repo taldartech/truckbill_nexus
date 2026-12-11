@@ -6,7 +6,11 @@ import {
     QuickCreateBankCashSheet,
     type QuickCreatedBankCashAccount,
 } from '@/components/masters/quick-create-bank-cash-sheet';
-import { computeDeliveryCharges } from '@/components/partload/partload-delivery-charges';
+import {
+    computeDeliveryCharges,
+    GST_ON_LABEL,
+    GST_PAY_BY_OPTIONS,
+} from '@/components/partload/partload-delivery-charges';
 import {
     PartloadDeliveryReceiptBiltyContextPanel,
     type PartloadDeliveryReceiptBiltyContext,
@@ -56,7 +60,11 @@ type Props = {
     gst_rate?: number;
     gst_exemption_limit?: number;
     paymentModeOptions: Array<{ value: string; label: string }>;
-    bankCashAccounts: Array<{ id: string; name: string }>;
+    bankCashAccounts: Array<{
+        id: string;
+        name: string;
+        account_kind?: string;
+    }>;
     dueFromParties: PartyOption[];
     permissions?: {
         can_create_bank_cash?: boolean;
@@ -102,6 +110,8 @@ export default function PartloadDeliveryReceiptCreate({
     const [lessAmount, setLessAmount] = useState('0');
     const [drDate, setDrDate] = useState('');
     const [haste, setHaste] = useState('');
+    const [freightCollectable, setFreightCollectable] = useState(true);
+    const [collectionTiming, setCollectionTiming] = useState('');
     const [dueFromName, setDueFromName] = useState('');
 
     const formRef = useRef<FormComponentRef>(null);
@@ -142,13 +152,20 @@ export default function PartloadDeliveryReceiptCreate({
         Boolean(permissions?.can_create_bank_cash) &&
         Boolean(urls.bank_cash_store);
 
+    const accountKind = paymentMode === 'bank' ? 'bank' : 'cash';
     const accountOptions: ComboboxOption[] = useMemo(
         () =>
-            bankCashAccounts.map((account) => ({
-                id: account.id,
-                label: account.name,
-            })),
-        [bankCashAccounts],
+            bankCashAccounts
+                .filter(
+                    (account) =>
+                        !account.account_kind ||
+                        account.account_kind === accountKind,
+                )
+                .map((account) => ({
+                    id: account.id,
+                    label: account.name,
+                })),
+        [accountKind, bankCashAccounts],
     );
 
     const charges = {
@@ -220,18 +237,12 @@ export default function PartloadDeliveryReceiptCreate({
         if (matched) {
             setSelectedLrId(matched.lorry_receipt_id);
             setInwardLineId(matched.partload_inward_line_id ?? '');
-            setFreight(matched.freight ?? '0.00');
-            setBiltyContext({
-                lr_number: matched.lr_number,
-                consignor_name: matched.consignor_name,
-                consignee_name: matched.consignee_name,
-                from_station_name: matched.from_station_name,
-                to_station_name: matched.to_station_name,
-                packages: matched.packages,
-                weight_kg: matched.weight_kg,
-                inward_number: matched.inward_number,
-                freight_payment_term_label: matched.freight_payment_term_label,
-            });
+            const collects = matched.freight_collectable !== false;
+            setFreightCollectable(collects);
+            setCollectionTiming(matched.collection_timing ?? '');
+            setFreight(collects ? (matched.freight ?? '0.00') : '0.00');
+            setHaste(matched.private_marka ?? '');
+            setBiltyContext(matched);
         }
         if (urls.gr_lookup) {
             try {
@@ -246,7 +257,17 @@ export default function PartloadDeliveryReceiptCreate({
                         setInwardLineId(
                             body.data.partload_inward_line_id ?? '',
                         );
-                        setFreight(body.data.freight ?? '0.00');
+                        const collects =
+                            body.data.freight_collectable !== false;
+                        setFreightCollectable(collects);
+                        setCollectionTiming(body.data.collection_timing ?? '');
+                        setFreight(
+                            collects ? (body.data.freight ?? '0.00') : '0.00',
+                        );
+                        setDeliveryCharge(body.data.delivery_charge ?? '0');
+                        setHaste(
+                            body.data.haste ?? body.data.private_marka ?? '',
+                        );
                         setBiltyContext({
                             lr_number: body.data.lr_number ?? '—',
                             consignor_name: body.data.consignor_name,
@@ -258,6 +279,12 @@ export default function PartloadDeliveryReceiptCreate({
                             inward_number: body.data.inward_number,
                             freight_payment_term_label:
                                 body.data.freight_payment_term_label,
+                            goods_name: body.data.goods_name,
+                            private_marka: body.data.private_marka,
+                            basis_of_booking: body.data.basis_of_booking,
+                            gr_date: body.data.gr_date,
+                            freight_collectable: collects,
+                            collection_timing: body.data.collection_timing,
                         });
                     }
                 }
@@ -349,7 +376,7 @@ export default function PartloadDeliveryReceiptCreate({
                                         onValueChange={(key) =>
                                             void handleGrSelect(key)
                                         }
-                                        placeholder="Search pending inward or local bilty…"
+                                        placeholder="Search pending delivery GR…"
                                         emptyMessage="No pending delivery GR lines."
                                         required
                                     />
@@ -368,7 +395,33 @@ export default function PartloadDeliveryReceiptCreate({
                                     />
                                 ) : null}
 
+                                <p className="text-xs text-muted-foreground">
+                                    Receipt number is assigned when you save.
+                                    Consignee comes from the selected GR.
+                                </p>
+                                {collectionTiming ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        {collectionTiming}
+                                    </p>
+                                ) : null}
+
                                 <div className="grid gap-3 md:grid-cols-3">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="consignee_name">
+                                            Consignee
+                                        </Label>
+                                        <Input
+                                            id="consignee_name"
+                                            value={
+                                                biltyContext?.consignee_name ??
+                                                lorryReceipt?.consignee_name ??
+                                                ''
+                                            }
+                                            readOnly
+                                            tabIndex={-1}
+                                            className="bg-muted"
+                                        />
+                                    </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="dr_date">Date</Label>
                                         <Input
@@ -401,6 +454,12 @@ export default function PartloadDeliveryReceiptCreate({
                                             name="freight"
                                             value={freight}
                                             onChange={setFreight}
+                                            readOnly={!freightCollectable}
+                                            className={
+                                                freightCollectable
+                                                    ? undefined
+                                                    : 'bg-muted'
+                                            }
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -498,15 +557,16 @@ export default function PartloadDeliveryReceiptCreate({
                                             }
                                             className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                         >
-                                            <option value="total_charge">
-                                                Total Charge
-                                            </option>
-                                            <option value="freight_only">
-                                                Freight Only
-                                            </option>
-                                            <option value="other_charges">
-                                                Other Charges
-                                            </option>
+                                            {Object.entries(GST_ON_LABEL).map(
+                                                ([value, label]) => (
+                                                    <option
+                                                        key={value}
+                                                        value={value}
+                                                    >
+                                                        {label}
+                                                    </option>
+                                                ),
+                                            )}
                                         </select>
                                     </div>
                                     <div className="space-y-1">
@@ -522,16 +582,14 @@ export default function PartloadDeliveryReceiptCreate({
                                             }
                                             className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                         >
-                                            <option value="Consignee">
-                                                Consignee
-                                            </option>
-                                            <option value="Consignor">
-                                                Consignor
-                                            </option>
-                                            <option value="GTA">GTA</option>
-                                            <option value="Exempted">
-                                                Exempted
-                                            </option>
+                                            {GST_PAY_BY_OPTIONS.map((value) => (
+                                                <option
+                                                    key={value}
+                                                    value={value}
+                                                >
+                                                    {value}
+                                                </option>
+                                            ))}
                                         </select>
                                     </div>
                                     <div className="space-y-1">
@@ -576,6 +634,7 @@ export default function PartloadDeliveryReceiptCreate({
                                                     const next =
                                                         event.target.value;
                                                     setPaymentMode(next);
+                                                    setBankCashAccountId('');
                                                     if (next !== 'due') {
                                                         setDueFromPartyId('');
                                                     }
@@ -640,7 +699,11 @@ export default function PartloadDeliveryReceiptCreate({
                                                 <SearchableCombobox
                                                     id="bank_cash_account_id"
                                                     name="bank_cash_account_id"
-                                                    label="Cash / Bank account"
+                                                    label={
+                                                        paymentMode === 'bank'
+                                                            ? 'Bank account'
+                                                            : 'Cash account'
+                                                    }
                                                     options={accountOptions}
                                                     value={bankCashAccountId}
                                                     onValueChange={
@@ -725,6 +788,7 @@ export default function PartloadDeliveryReceiptCreate({
                                       {
                                           id: account.id,
                                           name: account.name,
+                                          account_kind: account.account_kind,
                                       },
                                   ],
                         );

@@ -1513,7 +1513,7 @@ test('LEG-PAR-01258 delivery receipt store persists gst config rate and clears d
         ->and($dr->gst_on)->toBe('total_charge')
         ->and((float) $dr->gst_rate)->toBe(12.0)
         ->and((string) $dr->gst_amount)->toBe('144.00')
-        ->and((string) $dr->final_amount)->toBe('1344.00')
+        ->and((string) $dr->final_amount)->toBe('1200.00')
         ->and($dr->payment_due_from_party_id)->toBeNull();
 });
 

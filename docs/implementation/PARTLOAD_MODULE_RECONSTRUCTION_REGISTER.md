@@ -8,14 +8,14 @@
 
 Do **not** treat existing Nexus Partload code or tests as source of truth.
 
-| Module           | Legacy Analysis | Workflow | UI      | Browser | Financial | Responsive | Print   | Commit     | Status      |
-| ---------------- | --------------- | -------- | ------- | ------- | --------- | ---------- | ------- | ---------- | ----------- |
-| Bilty            | Actual          | Actual   | Actual  | Actual  | Actual    | Actual     | Actual  | `a8b50f8f` | Complete    |
-| Loading Report   | Actual          | Actual   | Actual  | Actual  | N/A       | Actual     | Actual  | `65fe4632` | Complete    |
-| Challan          | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | Pending | —          | In progress |
-| Main Challan     | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | Actual  | —          | In progress |
-| Inward           | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | N/A     | —          | In progress |
-| Delivery Receipt | Pending         | Pending  | Pending | Pending | Pending   | Pending    | Pending | —          | Pending     |
+| Module           | Legacy Analysis | Workflow | UI     | Browser | Financial | Responsive | Print   | Commit     | Status      |
+| ---------------- | --------------- | -------- | ------ | ------- | --------- | ---------- | ------- | ---------- | ----------- |
+| Bilty            | Actual          | Actual   | Actual | Actual  | Actual    | Actual     | Actual  | `a8b50f8f` | Complete    |
+| Loading Report   | Actual          | Actual   | Actual | Actual  | N/A       | Actual     | Actual  | `65fe4632` | Complete    |
+| Challan          | Actual          | Actual   | Actual | Pending | Actual    | Pending    | Pending | —          | In progress |
+| Main Challan     | Actual          | Actual   | Actual | Pending | Actual    | Pending    | Actual  | —          | In progress |
+| Inward           | Actual          | Actual   | Actual | Pending | Actual    | Pending    | N/A     | —          | In progress |
+| Delivery Receipt | Actual          | Actual   | Actual | Pending | Actual    | Pending    | Actual  | —          | In progress |
 
 ## Draft Challan removal (Stage 3 gate)
 
@@ -51,6 +51,18 @@ A Forward line stays **Pending** until an onward Challan at that branch holds it
 Edit uses the inward create permission. A Challaned line, or a line that already has a Delivery Receipt, cannot change quantity, damage, or disposition.
 
 Browser and responsive checks remain Pending. Commit stays — until the parent commits. Inward has no legacy print document; print stays N/A.
+
+## Delivery Receipt (Stage 6)
+
+Register, create, edit, show, and print follow the legacy receipt: GR from a pending Delivery inward line, consignee taken from that GR, received packages and weight, haste, then charges and GST. The same print carries the Gate Pass (gate pass number is the receipt number).
+
+Eligible lines are inward disposition Delivery and status Pending, with no existing Delivery Receipt. Forward lines stay on the next Challan. Created, In Progress, Completed, and Cancelled describe Challans, not the receipt. A saved receipt is Posted. Saving does not mark the Bilty Delivered.
+
+Freight collection follows the bilty term. To Pay is collected here by Cash, Bank, or Due. Paid freight stays at booking. To Be Billed freight stays on the unified customer invoice. FOC freight is not collected. Delivery charges such as demurrage can still be collected. Cash requires a cash account and Bank requires a bank account.
+
+GST is calculated on the total charge or on charges excluding freight. It is added to the payable total only when GST Pay By is Transporter. The receipt number is company-allocated on save.
+
+Browser and responsive checks remain Pending. Commit stays — until the parent commits. Broker POD and Memo were not added.
 
 ## Commit sequence (planned)
 

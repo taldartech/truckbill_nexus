@@ -12,6 +12,12 @@ export type PartloadDeliveryReceiptBiltyContext = {
     weight_kg?: string | null;
     inward_number?: string | null;
     freight_payment_term_label?: string | null;
+    goods_name?: string | null;
+    private_marka?: string | null;
+    basis_of_booking?: string | null;
+    gr_date?: string | null;
+    freight_collectable?: boolean;
+    collection_timing?: string | null;
     bilty_show_url?: string | null;
 };
 
@@ -88,6 +94,22 @@ export function PartloadDeliveryReceiptBiltyContextPanel({
                         {cell(context.to_station_name)}
                     </dd>
                 </div>
+                <div>
+                    <dt className="text-muted-foreground">Goods</dt>
+                    <dd>{cell(context.goods_name)}</dd>
+                </div>
+                <div>
+                    <dt className="text-muted-foreground">Basis</dt>
+                    <dd>{cell(context.basis_of_booking)}</dd>
+                </div>
+                <div>
+                    <dt className="text-muted-foreground">Private mark</dt>
+                    <dd>{cell(context.private_marka)}</dd>
+                </div>
+                <div>
+                    <dt className="text-muted-foreground">GR date</dt>
+                    <dd>{cell(context.gr_date)}</dd>
+                </div>
                 <div className="sm:col-span-2">
                     <dt className="text-muted-foreground">Parties</dt>
                     <dd>
@@ -104,9 +126,8 @@ export function PartloadDeliveryReceiptBiltyContextPanel({
                 </div>
             </dl>
             <p className="mt-2 text-xs text-muted-foreground">
-                To Pay freight is collected here (cash, bank, or due). Paid and
-                To Be Billed terms follow Partload payment rules — not full
-                truckload booking flows.
+                {context.collection_timing ??
+                    'To Pay freight is collected on this receipt. Paid freight stays at booking, To Be Billed freight stays on the customer invoice, and FOC freight is not collected.'}
             </p>
         </fieldset>
     );

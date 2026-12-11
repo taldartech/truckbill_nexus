@@ -210,19 +210,23 @@ test('partload delivery receipt update and delete lock rows, guard active invoic
 
     // Unified FTL invoice eligibility requires To-Be-Billed Partload Bilties (not To Pay).
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToBeBilled);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     $drService = app(PartloadDeliveryReceiptService::class);
     $dr = $drService->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
-        'freight' => '1500.00',
+        'freight' => '0.00',
+        'demurrage' => '1500.00',
     ]);
 
     $updated = $drService->update($dr, $ctx['member'], [
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
-        'freight' => '1800.00',
-        'edit_remark' => 'Updated delivery freight',
+        'freight' => '0.00',
+        'demurrage' => '1800.00',
+        'edit_remark' => 'Updated delivery demurrage',
     ]);
 
     expect((string) $updated->final_amount)->toBe('1800.00')
@@ -251,7 +255,7 @@ test('partload delivery receipt update and delete lock rows, guard active invoic
     $drService->delete($updated->fresh(), $ctx['member'], 'Deleted after invoice cancellation');
 
     expect(PartloadDeliveryReceipt::query()->whereKey($updated->id)->exists())->toBeFalse()
-        ->and($lr->fresh()->status)->toBe(LrStatus::Pending)
+        ->and($lr->fresh()->status)->toBe(LrStatus::InProgress)
         ->and(AccountingPostingLink::query()
             ->where('company_id', $ctx['company']->id)
             ->where('source_type', PartloadDeliveryReceipt::class)

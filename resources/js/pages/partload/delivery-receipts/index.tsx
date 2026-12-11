@@ -159,7 +159,44 @@ export default function PartloadDeliveryReceiptsIndex({
                         </Button>
                     </AppIndexFilters>
 
-                    <div className="overflow-x-auto">
+                    <div className="divide-y md:hidden">
+                        {deliveryReceipts.data.length === 0 ? (
+                            <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+                                No Delivery Receipts match these filters.
+                            </p>
+                        ) : (
+                            deliveryReceipts.data.map((row) => (
+                                <div
+                                    key={row.id}
+                                    className="space-y-1 px-3 py-3"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <Link
+                                            href={row.urls.show}
+                                            className="font-medium text-primary hover:underline"
+                                        >
+                                            {row.dr_number}
+                                        </Link>
+                                        <span className="text-sm font-semibold tabular-nums">
+                                            {formatAmount(row.final_amount)}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        {row.dr_date ?? '—'} ·{' '}
+                                        {row.lr_number ?? '—'} ·{' '}
+                                        {row.consignee_name ?? '—'}
+                                    </p>
+                                    <p className="text-xs">
+                                        {row.payment_mode_label}
+                                        {row.freight_payment_term_label
+                                            ? ` · ${row.freight_payment_term_label}`
+                                            : ''}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                    <div className="hidden overflow-x-auto md:block">
                         <table className="w-full min-w-[1120px] text-left text-sm">
                             <thead className="border-b text-muted-foreground">
                                 <tr>

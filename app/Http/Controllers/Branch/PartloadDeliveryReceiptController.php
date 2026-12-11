@@ -8,6 +8,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
+use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -206,7 +207,7 @@ class PartloadDeliveryReceiptController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $validated = $request->validate([
             'lorry_receipt_id' => ['required', 'uuid'],
-            'partload_inward_line_id' => ['nullable', 'uuid'],
+            'partload_inward_line_id' => ['required', 'uuid'],
             'dr_date' => ['nullable', 'date'],
             'haste' => ['nullable', 'string', 'max:255'],
             'payment_mode' => ['required', Rule::enum(PartloadDeliveryPaymentMode::class)],
@@ -219,7 +220,7 @@ class PartloadDeliveryReceiptController extends Controller
             'demurrage' => ['nullable', 'numeric', 'min:0'],
             'cartage_charge' => ['nullable', 'numeric', 'min:0'],
             'other_charge' => ['nullable', 'numeric', 'min:0'],
-            'gst_on' => ['nullable', Rule::in(['total_charge', 'freight_only', 'other_charges'])],
+            'gst_on' => ['nullable', Rule::in(['total_charge', 'delivery_charge', 'freight_only', 'other_charges'])],
             'gst_pay_by' => ['nullable', 'string', 'max:32'],
             'less_amount' => ['nullable', 'numeric', 'min:0'],
             'remark' => ['nullable', 'string', 'max:2000'],
@@ -326,7 +327,7 @@ class PartloadDeliveryReceiptController extends Controller
             'demurrage' => ['nullable', 'numeric', 'min:0'],
             'cartage_charge' => ['nullable', 'numeric', 'min:0'],
             'other_charge' => ['nullable', 'numeric', 'min:0'],
-            'gst_on' => ['nullable', Rule::in(['total_charge', 'freight_only', 'other_charges'])],
+            'gst_on' => ['nullable', Rule::in(['total_charge', 'delivery_charge', 'freight_only', 'other_charges'])],
             'gst_pay_by' => ['nullable', 'string', 'max:32'],
             'less_amount' => ['nullable', 'numeric', 'min:0'],
             'remark' => ['nullable', 'string', 'max:2000'],
@@ -426,7 +427,7 @@ class PartloadDeliveryReceiptController extends Controller
     }
 
     /**
-     * @return list<array{id: string, name: string}>
+     * @return list<array{id: string, name: string, account_kind: string}>
      */
     private function bankCashAccountOptions(Company $company, Branch $branch): array
     {
@@ -436,10 +437,15 @@ class PartloadDeliveryReceiptController extends Controller
                 ->where(function ($query) use ($branch): void {
                     $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
                 })
+                ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->orderBy('name')
-                ->get(['id', 'name'])
-                ->map(fn (BankCashAccount $account): array => ['id' => $account->id, 'name' => $account->name])
+                ->get(['id', 'name', 'account_kind'])
+                ->map(fn (BankCashAccount $account): array => [
+                    'id' => $account->id,
+                    'name' => $account->name,
+                    'account_kind' => strtolower((string) $account->account_kind),
+                ])
                 ->all(),
         );
     }
@@ -594,6 +600,22 @@ class PartloadDeliveryReceiptController extends Controller
             'less_amount' => $this->freightPresentation->presentAmount($dr->less_amount, $maySeeFreight),
             'final_amount' => $this->freightPresentation->presentAmount($dr->final_amount, $maySeeFreight),
             'status' => $dr->status,
+            'status_label' => ucfirst((string) $dr->status),
+            'consignee_address' => $dr->consignee?->address,
+            'consignee_city' => $dr->consignee?->city,
+            'private_marka' => $dr->inwardLine?->private_marka ?? $dr->haste,
+            'basis_of_booking' => $dr->inwardLine?->basis_of_booking ?? $lr?->freight_payment_term?->label(),
+            'gr_date' => $lr?->lr_date?->toDateString(),
+            'received_date' => $dr->inwardLine?->inwardRegister?->inward_date?->toDateString(),
+            'collection_timing' => $lr === null
+                ? null
+                : match ($lr->freight_payment_term) {
+                    PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
+                    PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
+                    PartloadFreightPaymentTerm::Foc => 'FOC freight is not collected.',
+                    default => 'To Pay freight is collected on this Delivery Receipt.',
+                },
+            'bank_account_name' => $dr->bankCashAccount?->name,
             'remark' => $dr->remark,
             'edit_remark' => $dr->edit_remark,
             'freight_payment_term_label' => $lr?->freight_payment_term?->label(),

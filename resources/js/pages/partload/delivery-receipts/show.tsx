@@ -34,6 +34,12 @@ type Props = {
         gst_pay_by: string;
         less_amount: string | null;
         final_amount: string | null;
+        status_label?: string;
+        collection_timing?: string | null;
+        private_marka?: string | null;
+        basis_of_booking?: string | null;
+        consignee_address?: string | null;
+        consignee_city?: string | null;
         remark: string | null;
         edit_remark: string | null;
         lr: {
@@ -45,6 +51,7 @@ type Props = {
             to_station_name: string | null;
             goods_name: string | null;
             packages: number | null;
+            weight_kg?: string | null;
             show_url: string;
         } | null;
         accounting_voucher: {
@@ -116,8 +123,14 @@ export default function PartloadDeliveryReceiptShow({
                             </div>
                         </div>
                         <div>
+                            <div className="text-muted-foreground">Status</div>
+                            <div className="font-medium">
+                                {deliveryReceipt.status_label ?? 'Posted'}
+                            </div>
+                        </div>
+                        <div>
                             <div className="text-muted-foreground">
-                                To Pay collection
+                                Collection
                             </div>
                             <div className="font-medium">
                                 {deliveryReceipt.payment_mode_label}
@@ -125,11 +138,44 @@ export default function PartloadDeliveryReceiptShow({
                                     ? ` (${deliveryReceipt.due_from_name})`
                                     : ''}
                             </div>
+                            {deliveryReceipt.collection_timing ? (
+                                <p className="text-xs text-muted-foreground">
+                                    {deliveryReceipt.collection_timing}
+                                </p>
+                            ) : null}
                         </div>
                         <div>
                             <div className="text-muted-foreground">Haste</div>
                             <div className="font-medium">
                                 {deliveryReceipt.haste ?? '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-muted-foreground">
+                                Private mark
+                            </div>
+                            <div className="font-medium">
+                                {deliveryReceipt.private_marka ?? '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-muted-foreground">Basis</div>
+                            <div className="font-medium">
+                                {deliveryReceipt.basis_of_booking ?? '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-muted-foreground">
+                                Private mark
+                            </div>
+                            <div className="font-medium">
+                                {deliveryReceipt.private_marka ?? '—'}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="text-muted-foreground">Basis</div>
+                            <div className="font-medium">
+                                {deliveryReceipt.basis_of_booking ?? '—'}
                             </div>
                         </div>
                         {deliveryReceipt.lr ? (
@@ -171,7 +217,11 @@ export default function PartloadDeliveryReceiptShow({
                                         {formatQuantity(
                                             deliveryReceipt.lr.packages ?? 0,
                                         )}{' '}
-                                        pkgs)
+                                        pkgs
+                                        {deliveryReceipt.lr.weight_kg
+                                            ? `, ${deliveryReceipt.lr.weight_kg} kg`
+                                            : ''}
+                                        )
                                     </div>
                                 </div>
                             </>

@@ -116,11 +116,13 @@ test('FIN-001: business-date defaults resolve in company timezone across UTC mid
         'is_active' => true,
     ]);
 
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
-        'freight' => '800.00',
+        'freight' => '0.00',
     ]);
 
     expect($dr->dr_date?->toDateString())->toBe('2026-12-05');
@@ -218,19 +220,21 @@ test('FIN-002: DecimalMoney, Delivery Receipt GST, BiltyPrintConfig, LorryHireAm
         'is_active' => true,
     ]);
 
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $bank->id,
         'freight' => '750.30',
-        'handling_charge' => '0.20', // grossSum = 750.50 (> 750.00 exemption!) -> 5% = 37.525 -> 37.53!
+        'handling_charge' => '0.20', // grossSum = 750.50 (> 750.00 exemption!) -> 5% = 37.525 -> 37.53
         'less_amount' => '0.10',
         'gst_on' => 'total_charge',
         'gst_pay_by' => 'Consignee',
     ]);
 
     expect((string) $dr->gst_amount)->toBe('37.53')
-        ->and((string) $dr->final_amount)->toBe('787.93');
+        ->and((string) $dr->final_amount)->toBe('750.40');
 
     // LorryHireAmountVerifier exact decimal check (no float tolerance drift)
     LorryHireAmountVerifier::verify([
@@ -296,8 +300,10 @@ test('FIN-003: duplicate DR, LorryHire, Trip, Vehicle allocation, and Invoice ov
 
     // Duplicate-DR guard uses To Pay (settled at delivery). Invoice overpayment uses TBB.
     $lrPlDr = partloadCreateBilty($pl, PartloadFreightPaymentTerm::ToPay);
+    $inwardLine = partloadDeliveryInwardLine($pl, $lrPlDr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($pl['company'], $pl['branch'], $pl['member'], [
         'lorry_receipt_id' => $lrPlDr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $pl['customer']->id,
         'freight' => '1500.00',
@@ -305,6 +311,7 @@ test('FIN-003: duplicate DR, LorryHire, Trip, Vehicle allocation, and Invoice ov
 
     expect(fn () => app(PartloadDeliveryReceiptService::class)->create($pl['company'], $pl['branch'], $pl['member'], [
         'lorry_receipt_id' => $lrPlDr->id,
+        'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $pl['customer']->id,
         'freight' => '1500.00',

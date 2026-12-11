@@ -13,7 +13,9 @@ use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
+use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -26,6 +28,7 @@ use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\AccountingPostingLink;
+use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
@@ -138,6 +141,7 @@ final class PartloadDeliveryReceiptService
                 'inwardLine.inwardRegister',
                 'consignee',
                 'dueFromParty',
+                'bankCashAccount',
             ])
             ->find($drId);
 
@@ -163,25 +167,16 @@ final class PartloadDeliveryReceiptService
     {
         $this->ensureTenantMatches($company, $branch);
 
-        $inwardLines = PartloadInwardLine::query()
-            ->where('company_id', $company->id)
-            ->where('disposition', PartloadInwardDisposition::Delivery->value)
-            ->whereNull('deleted_at')
-            ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-            ->whereHas('lorryReceipt', function (Builder $q): void {
-                $q->whereNull('deleted_at')
-                    ->whereNull('cancelled_at')
-                    ->whereNotIn('status', [LrStatus::Delivered->value, LrStatus::Invoiced->value, LrStatus::Cancelled->value])
-                    ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $dr) => $dr->whereNull('deleted_at'));
-            })
+        $inwardLines = $this->pendingDeliveryLines($company, $branch)
             ->with([
                 'lorryReceipt.consignee',
                 'lorryReceipt.consignor',
                 'lorryReceipt.fromStation',
                 'lorryReceipt.toStation',
-                'lorryReceipt.goodsRows',
+                'lorryReceipt.goodsRows.goodsType',
                 'inwardRegister',
             ])
+            ->orderByDesc('created_at')
             ->get();
 
         // Legacy grSourceOptions: only inward lines with disposition delivery + pending (no origin-local skip).
@@ -192,12 +187,20 @@ final class PartloadDeliveryReceiptService
             if ($lr === null) {
                 continue;
             }
+            $context = $this->serializeBiltyOperationalContext($lr, $line, $maySeeFreight);
+            $collectsFreight = $this->collectsFreightAtDelivery($lr);
             $sources[] = [
                 'key' => 'inward:'.$line->id,
                 'label' => $this->grSourceLabel($lr, $line),
                 'lorry_receipt_id' => $lr->id,
                 'partload_inward_line_id' => $line->id,
-                ...$this->serializeBiltyOperationalContext($lr, $line, $maySeeFreight),
+                ...$context,
+                'freight' => $collectsFreight
+                    ? $context['freight']
+                    : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+                'freight_collectable' => $collectsFreight,
+                'collection_timing' => $this->collectionTiming($lr),
+                'haste' => $line->private_marka,
             ];
         }
 
@@ -212,76 +215,59 @@ final class PartloadDeliveryReceiptService
         $this->ensureTenantMatches($company, $branch);
 
         $rawKey = trim($key);
-        $inwardLine = null;
-        $lr = null;
+        $lineId = null;
+        $lorryReceiptId = null;
 
         if (str_starts_with($rawKey, 'inward:')) {
-            $id = substr($rawKey, 7);
-            $inwardLine = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->where('disposition', PartloadInwardDisposition::Delivery->value)
-                ->whereNull('deleted_at')
-                ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->with([
-                    'lorryReceipt.consignee',
-                    'lorryReceipt.consignor',
-                    'lorryReceipt.fromStation',
-                    'lorryReceipt.toStation',
-                    'lorryReceipt.goodsRows',
-                    'inwardRegister',
-                ])
-                ->find($id);
-            $lr = $inwardLine?->lorryReceipt;
+            $lineId = substr($rawKey, 7);
         } elseif (str_starts_with($rawKey, 'lr:')) {
-            $id = substr($rawKey, 3);
-            $lr = LorryReceipt::query()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->whereNull('deleted_at')
-                ->with(['consignee', 'consignor', 'fromStation', 'toStation', 'goodsRows'])
-                ->find($id);
-        } else {
-            $inwardLine = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->where('disposition', PartloadInwardDisposition::Delivery->value)
-                ->whereNull('deleted_at')
-                ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->with([
-                    'lorryReceipt.consignee',
-                    'lorryReceipt.consignor',
-                    'lorryReceipt.fromStation',
-                    'lorryReceipt.toStation',
-                    'lorryReceipt.goodsRows',
-                    'inwardRegister',
-                ])
-                ->find($rawKey);
-            $lr = $inwardLine?->lorryReceipt;
-
-            if ($lr === null) {
-                $lr = LorryReceipt::query()
-                    ->where('company_id', $company->id)
-                    ->where('branch_id', $branch->id)
-                    ->whereNull('deleted_at')
-                    ->with(['consignee', 'consignor', 'fromStation', 'toStation', 'goodsRows'])
-                    ->find($rawKey);
-            }
+            $lorryReceiptId = substr($rawKey, 3);
+        } elseif ($rawKey !== '') {
+            $lineId = $rawKey;
         }
 
-        if ($lr === null) {
-            throw ValidationException::withMessages(['key' => 'Selected GR source was not found in this branch.']);
+        $query = $this->pendingDeliveryLines($company, $branch)
+            ->with([
+                'lorryReceipt.consignee',
+                'lorryReceipt.consignor',
+                'lorryReceipt.fromStation',
+                'lorryReceipt.toStation',
+                'lorryReceipt.goodsRows.goodsType',
+                'inwardRegister',
+            ]);
+
+        if ($lineId !== null) {
+            $query->whereKey($lineId);
+        } elseif ($lorryReceiptId !== null) {
+            $query->where('lorry_receipt_id', $lorryReceiptId)->orderByDesc('created_at');
         }
 
-        if ($inwardLine !== null) {
-            $inwardLine->loadMissing('inwardRegister');
+        $inwardLine = $query->first();
+        $lr = $inwardLine?->lorryReceipt;
+
+        if ($lr === null || $inwardLine === null) {
+            throw ValidationException::withMessages([
+                'key' => 'Selected GR is not a pending delivery inward line in this branch.',
+            ]);
         }
+
+        $collectsFreight = $this->collectsFreightAtDelivery($lr);
+        $context = $this->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight);
+        $homeDelivery = DecimalMoney::normalize($inwardLine->home_delivery_charge, 2);
 
         return [
             'lorry_receipt_id' => $lr->id,
-            'partload_inward_line_id' => $inwardLine?->id,
+            'partload_inward_line_id' => $inwardLine->id,
             'consignee_party_id' => $lr->consignee_party_id,
-            ...$this->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight),
+            ...$context,
+            'freight' => $collectsFreight
+                ? $context['freight']
+                : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'freight_collectable' => $collectsFreight,
+            'collection_timing' => $this->collectionTiming($lr),
+            'haste' => $inwardLine->private_marka,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
-            'delivery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
+            'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'demurrage' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'cartage_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -342,6 +328,10 @@ final class PartloadDeliveryReceiptService
             throw new PartloadConflictException('Only Delivery-disposition Inward lines can create a DR.');
         }
 
+        if ($inwardLine->status !== PartloadInwardLineStatus::Pending) {
+            throw new PartloadConflictException('Only pending Inward goods receipts can create a Delivery Receipt.');
+        }
+
         if ($lr->status === LrStatus::Delivered || $lr->status === LrStatus::Invoiced) {
             throw new PartloadConflictException('Bilty is already delivered or invoiced.');
         }
@@ -361,7 +351,7 @@ final class PartloadDeliveryReceiptService
         }
 
         $mode = PartloadDeliveryPaymentMode::from((string) $payload['payment_mode']);
-        $this->validatePaymentParties($mode, $payload);
+        $this->validatePaymentParties($company, $branch, $mode, $payload);
 
         $charges = $this->normalizeChargesAndGst($company, $branch, $payload, $lr);
 
@@ -503,7 +493,7 @@ final class PartloadDeliveryReceiptService
         }
 
         $mode = PartloadDeliveryPaymentMode::from((string) ($payload['payment_mode'] ?? $dr->payment_mode->value));
-        $this->validatePaymentParties($mode, $payload);
+        $this->validatePaymentParties($company, $branch, $mode, $payload);
 
         $lr = LorryReceipt::query()->findOrFail($dr->lorry_receipt_id);
         $charges = $this->normalizeChargesAndGst($company, $branch, $payload, $lr);
@@ -696,7 +686,7 @@ final class PartloadDeliveryReceiptService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function validatePaymentParties(PartloadDeliveryPaymentMode $mode, array $payload): void
+    private function validatePaymentParties(Company $company, Branch $branch, PartloadDeliveryPaymentMode $mode, array $payload): void
     {
         if ($mode === PartloadDeliveryPaymentMode::Due && ! filled($payload['payment_due_from_party_id'] ?? null)) {
             throw ValidationException::withMessages([
@@ -704,10 +694,34 @@ final class PartloadDeliveryReceiptService
             ]);
         }
 
-        if (in_array($mode, [PartloadDeliveryPaymentMode::Cash, PartloadDeliveryPaymentMode::Bank], true)
-            && ! filled($payload['bank_cash_account_id'] ?? null)) {
+        if (! in_array($mode, [PartloadDeliveryPaymentMode::Cash, PartloadDeliveryPaymentMode::Bank], true)) {
+            return;
+        }
+
+        if (! filled($payload['bank_cash_account_id'] ?? null)) {
             throw ValidationException::withMessages([
-                'bank_cash_account_id' => 'Cash or Bank account is required for this payment mode.',
+                'bank_cash_account_id' => $mode === PartloadDeliveryPaymentMode::Cash
+                    ? 'Cash account is required for Cash collection.'
+                    : 'Bank account is required for Bank collection.',
+            ]);
+        }
+
+        $account = BankCashAccount::query()
+            ->where('company_id', $company->id)
+            ->where(function (Builder $query) use ($branch): void {
+                $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
+            })
+            ->whereKey((string) $payload['bank_cash_account_id'])
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->first();
+
+        $expectedKind = $mode === PartloadDeliveryPaymentMode::Cash ? 'cash' : 'bank';
+        if ($account === null || strtolower((string) $account->account_kind) !== $expectedKind) {
+            throw ValidationException::withMessages([
+                'bank_cash_account_id' => $mode === PartloadDeliveryPaymentMode::Cash
+                    ? 'Select an active cash account for Cash collection.'
+                    : 'Select an active bank account for Bank collection.',
             ]);
         }
     }
@@ -744,7 +758,7 @@ final class PartloadDeliveryReceiptService
      */
     private function normalizeChargesAndGst(Company $company, Branch $branch, array $payload, LorryReceipt $lr): array
     {
-        $freight = DecimalMoney::normalize($payload['freight'] ?? $lr->freight_total, 2);
+        $freight = $this->collectableFreight($lr, $payload);
         $handling = DecimalMoney::normalize($payload['handling_charge'] ?? 0, 2);
         $delivery = DecimalMoney::normalize($payload['delivery_charge'] ?? 0, 2);
         $stationery = DecimalMoney::normalize($payload['stationery_charge'] ?? 0, 2);
@@ -753,9 +767,7 @@ final class PartloadDeliveryReceiptService
         $other = DecimalMoney::normalize($payload['other_charge'] ?? 0, 2);
         $less = DecimalMoney::normalize($payload['less_amount'] ?? 0, 2);
 
-        $gstOn = in_array(($payload['gst_on'] ?? null), ['total_charge', 'freight_only', 'other_charges'], true)
-            ? (string) $payload['gst_on']
-            : 'total_charge';
+        $gstOn = $this->canonicalGstOn($payload['gst_on'] ?? null);
 
         $gstPayBy = filled($payload['gst_pay_by'] ?? null) ? trim((string) $payload['gst_pay_by']) : 'Consignee';
 
@@ -768,12 +780,12 @@ final class PartloadDeliveryReceiptService
 
         $taxableBase = match ($gstOn) {
             'freight_only' => $freight,
-            'other_charges' => $otherSum,
+            'delivery_charge' => $otherSum,
             default => $grossSum,
         };
 
         $isExempted = strcasecmp($gstPayBy, 'Exempted') === 0
-            || (bccomp($exemptionLimit, '0.00', 2) === 1 && bccomp($grossSum, $exemptionLimit, 2) <= 0)
+            || (bccomp($exemptionLimit, '0.00', 2) === 1 && bccomp($taxableBase, $exemptionLimit, 2) <= 0)
             || bccomp($configuredRate, '0.0000', 4) <= 0;
 
         $recomputeFromConfig = (bool) ($payload['recompute_gst_from_config'] ?? false)
@@ -783,7 +795,8 @@ final class PartloadDeliveryReceiptService
             ? ($isExempted ? '0.00' : DecimalMoney::percentage($taxableBase, $configuredRate, 2))
             : DecimalMoney::normalize($payload['gst_amount'], 2);
 
-        $subtotal = bcsub(bcadd($grossSum, $gst, 2), $less, 2);
+        $gstInTotal = strcasecmp($gstPayBy, 'Transporter') === 0 ? $gst : '0.00';
+        $subtotal = bcsub(bcadd($grossSum, $gstInTotal, 2), $less, 2);
 
         return [
             'freight' => $freight,
@@ -847,12 +860,93 @@ final class PartloadDeliveryReceiptService
     }
 
     /**
+     * Pending Delivery-disposition goods receipts at this branch that do not already have a Delivery Receipt.
+     *
+     * @return Builder<PartloadInwardLine>
+     */
+    private function pendingDeliveryLines(Company $company, Branch $branch): Builder
+    {
+        return PartloadInwardLine::query()
+            ->where('company_id', $company->id)
+            ->where('disposition', PartloadInwardDisposition::Delivery->value)
+            ->where('status', PartloadInwardLineStatus::Pending->value)
+            ->whereNull('deleted_at')
+            ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
+            ->whereHas('lorryReceipt', function (Builder $q): void {
+                $q->whereNull('deleted_at')
+                    ->whereNull('cancelled_at')
+                    ->whereNotIn('status', [LrStatus::Delivered->value, LrStatus::Invoiced->value, LrStatus::Cancelled->value])
+                    ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $dr) => $dr->whereNull('deleted_at'));
+            });
+    }
+
+    private function collectsFreightAtDelivery(LorryReceipt $lr): bool
+    {
+        return ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) === PartloadFreightPaymentTerm::ToPay;
+    }
+
+    private function collectionTiming(LorryReceipt $lr): string
+    {
+        return match ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) {
+            PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
+            PartloadFreightPaymentTerm::ToPay => 'To Pay freight is collected on this Delivery Receipt.',
+            PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
+            PartloadFreightPaymentTerm::Foc => 'FOC freight is not collected.',
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function collectableFreight(LorryReceipt $lr, array $payload): string
+    {
+        $term = $lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay;
+        $requested = array_key_exists('freight', $payload)
+            ? DecimalMoney::normalize($payload['freight'], 2)
+            : ($term === PartloadFreightPaymentTerm::ToPay
+                ? DecimalMoney::normalize($lr->freight_total, 2)
+                : '0.00');
+
+        if ($term === PartloadFreightPaymentTerm::ToPay) {
+            return $requested;
+        }
+
+        if (bccomp($requested, '0.00', 2) === 1) {
+            throw ValidationException::withMessages([
+                'freight' => match ($term) {
+                    PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking and cannot be collected again on the Delivery Receipt.',
+                    PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice, not on the Delivery Receipt.',
+                    PartloadFreightPaymentTerm::Foc => 'FOC freight is not collected on the Delivery Receipt.',
+                },
+            ]);
+        }
+
+        return '0.00';
+    }
+
+    private function canonicalGstOn(mixed $value): string
+    {
+        return match ((string) $value) {
+            'delivery_charge', 'other_charges' => 'delivery_charge',
+            'freight_only' => 'freight_only',
+            default => 'total_charge',
+        };
+    }
+
+    /**
      * @return array{
      *     lr_number: string,
      *     consignor_name: ?string,
      *     consignee_name: ?string,
+     *     consignee_address: ?string,
+     *     consignee_city: ?string,
      *     from_station_name: ?string,
      *     to_station_name: ?string,
+     *     goods_name: ?string,
+     *     private_marka: ?string,
+     *     basis_of_booking: ?string,
+     *     gr_date: ?string,
+     *     received_date: ?string,
      *     packages: string,
      *     weight_kg: string,
      *     inward_number: ?string,
@@ -866,13 +960,22 @@ final class PartloadDeliveryReceiptService
         bool $maySeeFreight,
     ): array {
         $quantities = $this->lineQuantities($lr, $inwardLine);
+        $lr->loadMissing(['consignee', 'goodsRows.goodsType']);
+        $goodsRow = $lr->goodsRows->first();
 
         return [
             'lr_number' => (string) $lr->lr_number,
             'consignor_name' => $lr->consignor?->name,
             'consignee_name' => $lr->consignee?->name,
+            'consignee_address' => $lr->consignee?->address,
+            'consignee_city' => $lr->consignee?->city,
             'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
             'to_station_name' => $lr->toStation->name ?? $lr->to_text,
+            'goods_name' => $goodsRow?->goodsType?->name ?? $goodsRow?->goods_description,
+            'private_marka' => $inwardLine?->private_marka,
+            'basis_of_booking' => $inwardLine?->basis_of_booking ?? $lr->freight_payment_term?->label(),
+            'gr_date' => $lr->lr_date?->toDateString(),
+            'received_date' => $inwardLine?->inwardRegister?->inward_date?->toDateString(),
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
             'inward_number' => $inwardLine?->inwardRegister?->inward_number,

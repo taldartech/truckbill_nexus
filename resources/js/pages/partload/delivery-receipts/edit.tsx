@@ -6,6 +6,7 @@ import { diffScalarFields } from '@/components/form-confirmation/diff';
 import {
     computeDeliveryCharges,
     GST_ON_LABEL,
+    GST_PAY_BY_OPTIONS,
 } from '@/components/partload/partload-delivery-charges';
 import {
     PartloadDeliveryReceiptBiltyContextPanel,
@@ -50,6 +51,7 @@ type Props = {
         remark: string | null;
         consignee_name: string | null;
         freight_payment_term_label?: string | null;
+        collection_timing?: string | null;
         inward: {
             inward_number: string | null;
             packages: string;
@@ -68,7 +70,11 @@ type Props = {
     gst_rate?: number;
     gst_exemption_limit?: number;
     paymentModeOptions: Array<{ value: string; label: string }>;
-    bankCashAccounts: Array<{ id: string; name: string }>;
+    bankCashAccounts: Array<{
+        id: string;
+        name: string;
+        account_kind?: string;
+    }>;
     dueFromParties: Array<{ id: string; name: string }>;
     urls: { index: string; show: string; update: string };
 };
@@ -144,7 +150,11 @@ export default function PartloadDeliveryReceiptEdit({
         other_charge: deliveryReceipt.other_charge ?? '0',
         less_amount: deliveryReceipt.less_amount ?? '0',
     });
-    const [gstOn, setGstOn] = useState(deliveryReceipt.gst_on);
+    const [gstOn, setGstOn] = useState(
+        deliveryReceipt.gst_on === 'other_charges'
+            ? 'delivery_charge'
+            : deliveryReceipt.gst_on,
+    );
     const [gstPayBy, setGstPayBy] = useState(deliveryReceipt.gst_pay_by);
     const [remark, setRemark] = useState(deliveryReceipt.remark ?? '');
     const [editRemark, setEditRemark] = useState('');
@@ -156,6 +166,14 @@ export default function PartloadDeliveryReceiptEdit({
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
+    const freightCollectable =
+        deliveryReceipt.freight_payment_term_label === 'To Pay' ||
+        deliveryReceipt.freight_payment_term_label == null;
+    const accountKind = paymentMode === 'bank' ? 'bank' : 'cash';
+    const accountOptions = bankCashAccounts.filter(
+        (account) =>
+            !account.account_kind || account.account_kind === accountKind,
+    );
     const needsBankCash = paymentMode === 'cash' || paymentMode === 'bank';
     const needsDueFrom = paymentMode === 'due';
 
@@ -357,12 +375,27 @@ export default function PartloadDeliveryReceiptEdit({
                                                 min={0}
                                                 id={field.key}
                                                 name={field.key}
-                                                value={amounts[field.key]}
+                                                value={
+                                                    field.key === 'freight' &&
+                                                    !freightCollectable
+                                                        ? '0.00'
+                                                        : amounts[field.key]
+                                                }
                                                 onChange={(value) =>
                                                     setAmounts((current) => ({
                                                         ...current,
                                                         [field.key]: value,
                                                     }))
+                                                }
+                                                readOnly={
+                                                    field.key === 'freight' &&
+                                                    !freightCollectable
+                                                }
+                                                className={
+                                                    field.key === 'freight' &&
+                                                    !freightCollectable
+                                                        ? 'bg-muted'
+                                                        : undefined
                                                 }
                                                 required={field.required}
                                             />
@@ -404,12 +437,15 @@ export default function PartloadDeliveryReceiptEdit({
                                             }
                                             className={SELECT_CLASS}
                                         >
-                                            {[
-                                                'Consignee',
-                                                'Consignor',
-                                                'GTA',
-                                                'Exempted',
-                                            ].map((value) => (
+                                            {((
+                                                GST_PAY_BY_OPTIONS as readonly string[]
+                                            ).includes(gstPayBy)
+                                                ? [...GST_PAY_BY_OPTIONS]
+                                                : [
+                                                      gstPayBy,
+                                                      ...GST_PAY_BY_OPTIONS,
+                                                  ]
+                                            ).map((value) => (
                                                 <option
                                                     key={value}
                                                     value={value}
@@ -441,8 +477,13 @@ export default function PartloadDeliveryReceiptEdit({
 
                                 <fieldset className="space-y-3 rounded-md border px-3 py-3">
                                     <legend className="px-1 text-sm font-medium">
-                                        To Pay collection
+                                        Collection
                                     </legend>
+                                    {deliveryReceipt.collection_timing ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            {deliveryReceipt.collection_timing}
+                                        </p>
+                                    ) : null}
                                     <div className="grid gap-3 md:grid-cols-3">
                                         <div className="space-y-1">
                                             <Label
@@ -455,11 +496,12 @@ export default function PartloadDeliveryReceiptEdit({
                                                 id="payment_mode"
                                                 name="payment_mode"
                                                 value={paymentMode}
-                                                onChange={(e) =>
+                                                onChange={(e) => {
                                                     setPaymentMode(
                                                         e.target.value,
-                                                    )
-                                                }
+                                                    );
+                                                    setBankCashAccountId('');
+                                                }}
                                                 className={SELECT_CLASS}
                                             >
                                                 {paymentModeOptions.map((o) => (
@@ -500,8 +542,12 @@ export default function PartloadDeliveryReceiptEdit({
                                                 <SearchableCombobox
                                                     id="bank_cash_account_id"
                                                     name="bank_cash_account_id"
-                                                    label="Cash / Bank account"
-                                                    options={bankCashAccounts.map(
+                                                    label={
+                                                        paymentMode === 'bank'
+                                                            ? 'Bank account'
+                                                            : 'Cash account'
+                                                    }
+                                                    options={accountOptions.map(
                                                         (a) => ({
                                                             id: a.id,
                                                             label: a.name,

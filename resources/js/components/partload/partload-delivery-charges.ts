@@ -15,13 +15,16 @@ export type DeliveryChargesResult = {
     gross: number;
     otherCharges: number;
     gstAmount: number;
+    gstInTotal: number;
     isExempt: boolean;
     finalAmount: number;
 };
 
 /**
- * Delivery Receipt totals, mirroring `PartloadDeliveryReceiptService::normalizeChargesAndGst`
- * (GST rounded to 2 decimals; Final = gross + GST − less).
+ * Delivery Receipt totals.
+ * GST base is the full charge total, freight only, or every charge except freight
+ * (`delivery_charge`, the legacy "GST on delivery charge" option).
+ * GST is added to the payable total only when the transporter is liable.
  */
 export function computeDeliveryCharges(
     input: DeliveryChargesInput,
@@ -39,28 +42,39 @@ export function computeDeliveryCharges(
     const taxableBase =
         input.gstOn === 'freight_only'
             ? input.freight
-            : input.gstOn === 'other_charges'
+            : input.gstOn === 'delivery_charge' ||
+                input.gstOn === 'other_charges'
               ? otherCharges
               : gross;
     const isExempt =
         input.gstPayBy.toLowerCase() === 'exempted' ||
-        (gstExemptionLimit > 0 && gross <= gstExemptionLimit) ||
+        (gstExemptionLimit > 0 && taxableBase <= gstExemptionLimit) ||
         gstRatePercent <= 0;
     const gstAmount = isExempt
         ? 0
         : Math.round(taxableBase * gstRatePercent) / 100;
+    const gstInTotal =
+        input.gstPayBy.toLowerCase() === 'transporter' ? gstAmount : 0;
 
     return {
         gross,
         otherCharges,
         gstAmount,
+        gstInTotal,
         isExempt,
-        finalAmount: gross + gstAmount - input.less,
+        finalAmount: gross + gstInTotal - input.less,
     };
 }
 
 export const GST_ON_LABEL: Record<string, string> = {
     total_charge: 'Total Charge',
+    delivery_charge: 'Delivery Charge (excluding freight)',
     freight_only: 'Freight Only',
-    other_charges: 'Other Charges',
 };
+
+export const GST_PAY_BY_OPTIONS = [
+    'Consignee',
+    'Consignor',
+    'Transporter',
+    'Exempted',
+] as const;

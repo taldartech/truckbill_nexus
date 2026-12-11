@@ -293,7 +293,7 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
         'dr_date' => tripCompanyToday($ctx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
-        'freight' => 1500,
+        'freight' => 0,
         'handling_charge' => 0,
         'gst_amount' => 0,
     ]);

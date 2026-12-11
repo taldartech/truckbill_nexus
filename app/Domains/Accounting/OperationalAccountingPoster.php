@@ -1058,8 +1058,10 @@ final class OperationalAccountingPoster
             return;
         }
 
-        $gst = $this->money($receipt->gst_amount);
-        $taxable = bccomp($final, $gst, 2) === 1 ? bcsub($final, $gst, 2) : $final;
+        $gstInTotal = strcasecmp((string) $receipt->gst_pay_by, 'Transporter') === 0
+            ? $this->money($receipt->gst_amount)
+            : $this->zeroAmount();
+        $taxable = bccomp($final, $gstInTotal, 2) === 1 ? bcsub($final, $gstInTotal, 2) : $final;
         $zero = $this->zeroAmount();
         $freightIncome = $this->ledgers->requireByName($company, 'Freight Income');
 
@@ -1082,7 +1084,7 @@ final class OperationalAccountingPoster
         $lines = [
             ['gl_ledger_id' => $debitLedger->id, 'debit_amount' => $final, 'credit_amount' => $zero, 'narration' => $debitNarration],
             ['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $zero, 'credit_amount' => $taxable, 'narration' => 'Partload freight income'],
-            ...$this->splitOutputGstCredits($company, $gst),
+            ...$this->splitOutputGstCredits($company, $gstInTotal),
         ];
 
         $this->postOperational(
