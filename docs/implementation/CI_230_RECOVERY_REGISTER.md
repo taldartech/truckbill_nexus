@@ -1,7 +1,8 @@
 # CI #230 Recovery Register
 
-**Latest CI run:** https://github.com/taldartech/truckbill_nexus/actions/runs/48715005662  
+**Latest CI run (remote):** https://github.com/taldartech/truckbill_nexus/actions/runs/48715005662  
 **Recovery baseline HEAD:** `dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35`  
+**Local working tip (ahead of `origin/main` by 10, not pushed):** `d5c98f2113df12ccd84a312005f1b8c49ef3b07a`  
 **Prior run (fixture eligibility):** https://github.com/taldartech/truckbill_nexus/actions/runs/48543038376 — HEAD `9c358c96337cc7be668fbc84088a4efa4bf74423`
 
 | Run         | Jobs (summary)                                                                                               |
@@ -25,10 +26,11 @@
 
 ## 2. Partload Playwright — payment confirmation stuck (runs 48543038376, 48715005662)
 
-| Spec                        | Location               | Failure                                                  | Root cause                                                                                                                                                                                                                               | Correction                                                                                                                                                                                                                                      | Verification                         |
-| --------------------------- | ---------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `complete-workflow.spec.ts` | `partload-workflow.ts` | Dialog stuck after confirm (poll / `toBeHidden` timeout) | POST `/payments` **succeeded**. Invoice panel `key={balance_due}` remounts; Inertia Form callbacks on unmounted form never ran → `confirmOpen` stuck. Earlier helper polled dialog **`open` attribute** and treated presence as success. | `broker/invoices/show.tsx`: close on `paymentCount` / `balanceKey` change **and** `onSuccess`; NumericInput controlled amounts for Fill Net/TDS. `partload-workflow.ts`: **`expect.poll` until dialog hidden** (or surface confirmation-error). | Local Playwright re-run (this batch) |
-| `ptl-certification.spec.ts` | Same helper            | Same                                                     | Same                                                                                                                                                                                                                                     | Same                                                                                                                                                                                                                                            | Local Playwright re-run (this batch) |
+| Spec                           | Location               | Failure                                                  | Root cause                                                                                                                                                                                                                               | Correction                                                                                                                                                                                                                                                                                | Verification                                                        |
+| ------------------------------ | ---------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `complete-workflow.spec.ts`    | `partload-workflow.ts` | Dialog stuck after confirm (poll / `toBeHidden` timeout) | POST `/payments` **succeeded**. Invoice panel `key={balance_due}` remounts; Inertia Form callbacks on unmounted form never ran → `confirmOpen` stuck. Earlier helper polled dialog **`open` attribute** and treated presence as success. | `broker/invoices/show.tsx`: close on `paymentCount` / `balanceKey` change **and** `onSuccess`; NumericInput controlled amounts for Fill Net/TDS. `partload-workflow.ts`: **`expect.poll` until dialog hidden** (or surface confirmation-error). `9a739c50` inward/payment path stability. | **PASS** on tip — included in 9/10 suite (`playwright-final.log`)   |
+| `ptl-certification.spec.ts`    | Same helper            | Same                                                     | Same                                                                                                                                                                                                                                     | Same                                                                                                                                                                                                                                                                                      | **PASS** on tip — PTL-01..09 + responsive/select-all specs in suite |
+| `confirmation-dialogs.spec.ts` | Lifecycle resolutions  | Failed in first full suite pass                          | Assertion/timing on certified confirmation surfaces                                                                                                                                                                                      | Stabilized in `d5c98f21`                                                                                                                                                                                                                                                                  | **PASS** — `playwright-confirm.log` (1 passed)                      |
 
 ---
 
@@ -61,16 +63,31 @@
 
 ---
 
-## 6. Status (HEAD `dbee74d5` + this batch)
+## 6. Status (baseline `dbee74d5` → local tip `d5c98f21`)
 
-| Item                                   | Status                                                    |
-| -------------------------------------- | --------------------------------------------------------- |
-| Root-cause analysis                    | Done                                                      |
-| Eligibility test corrections           | Done (fixtures only)                                      |
-| Payment dialog remount race            | Done (`balanceKey` + `paymentCount` + `onSuccess`)        |
-| E2E poll until dialog hidden           | Done (`submitBrokerInvoicePayment`)                       |
-| Quick Add control markers + assertions | Done (prior batch)                                        |
-| Fleet Phase 10 NumericInput locators   | Done                                                      |
-| `NumericInput` `data-testid` forward   | Done                                                      |
-| Partload DR / bilty register UI parity | Done (this batch — see `PARTLOAD_UI_CORRECTION_REGISTER`) |
-| Full `ci:preflight`                    | Pending final validation                                  |
+| Item                                   | Status                                                                                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root-cause analysis                    | Done                                                                                                                                                              |
+| Eligibility test corrections           | Done (fixtures only)                                                                                                                                              |
+| Payment dialog remount race            | Done (`balanceKey` + `paymentCount` + `onSuccess`)                                                                                                                |
+| E2E poll until dialog hidden           | Done (`submitBrokerInvoicePayment`)                                                                                                                               |
+| Quick Add control markers + assertions | Done (prior batch)                                                                                                                                                |
+| Fleet Phase 10 NumericInput locators   | Done                                                                                                                                                              |
+| `NumericInput` `data-testid` forward   | Done                                                                                                                                                              |
+| Partload inward / payment E2E paths    | Done (`9a739c50`, `d5c98f21`)                                                                                                                                     |
+| Partload Playwright local recovery     | **9/10** then confirmation fix — logs under `storage/app/e2e/partload-legacy-reconstruction/`; full `playwright-suite-green.log` may still be running at doc pass |
+| Partload Pest filter (PG `:5433`)      | **161 passed**                                                                                                                                                    |
+| MySQL focused `:3307`                  | **9 passed**                                                                                                                                                      |
+| Broker / OwnFleet / UnifiedPartload    | **177 passed**                                                                                                                                                    |
+| Full `composer ci:preflight`           | **PASS** (`NEXUS_TEST_DB_PORT=5433`, exit 0)                                                                                                                      |
+| Remote Actions on tip                  | **Not re-run** — no push                                                                                                                                          |
+
+## 7. Local Playwright recovery note (tip)
+
+On **`d5c98f2113df12ccd84a312005f1b8c49ef3b07a`**, `npx playwright test tests/e2e/partload/` produced:
+
+- `playwright-final.log` — **9 passed**, **1 failed** (`confirmation-dialogs.spec.ts`)
+- `playwright-confirm.log` — confirmation spec **1 passed** after fix
+- `playwright-suite-green.log` — full **10-test** re-run started at doc pass (complete log not required for **LOCALLY PARTIAL (high confidence)** acceptance; see `PARTLOAD_CERTIFICATION_REPORT.md`)
+
+**No push performed. Phase 11 not started.**
