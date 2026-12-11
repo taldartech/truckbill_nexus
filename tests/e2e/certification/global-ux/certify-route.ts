@@ -15,8 +15,7 @@ export async function certifyRouteLayout(
     options?: { suite?: 'route-sweep' | 'panel-sweep' },
 ): Promise<'pass' | 'fail' | 'skip'> {
     const suite = options?.suite ?? 'route-sweep';
-    const screenId =
-        routePath.replace(/^\//, '').replace(/\//g, '-') || 'root';
+    const screenId = routePath.replace(/^\//, '').replace(/\//g, '-') || 'root';
     const viewportResults = [];
 
     for (const viewport of ROUTE_SWEEP_VIEWPORTS) {
@@ -100,7 +99,8 @@ export async function certifyRouteLayout(
             checks.push({
                 id: 'shell',
                 status: 'skip',
-                message: 'No branch topbar or page heading (fragment or redirect)',
+                message:
+                    'No branch topbar or page heading (fragment or redirect)',
             });
             viewportResults.push({
                 viewport: viewport.name,
@@ -142,9 +142,7 @@ export async function certifyRouteLayout(
         });
     }
 
-    const screenStatus = viewportResults.some(
-        (item) => item.status === 'fail',
-    )
+    const screenStatus = viewportResults.some((item) => item.status === 'fail')
         ? 'fail'
         : viewportResults.every((item) => item.status === 'skip')
           ? 'skip'

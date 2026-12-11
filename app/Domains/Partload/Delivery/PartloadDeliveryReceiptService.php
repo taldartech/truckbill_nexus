@@ -878,7 +878,7 @@ final class PartloadDeliveryReceiptService
 
     private function grSourceLabel(LorryReceipt $lr, ?PartloadInwardLine $inwardLine): string
     {
-        $consigneeName = $lr->consignee?->name ?? 'Consignee';
+        $consigneeName = $lr->consignee->name ?? 'Consignee';
         $base = $lr->lr_number.' ('.$consigneeName.')';
         $inwardNumber = $inwardLine?->inwardRegister?->inward_number;
         if ($inwardNumber === null || trim($inwardNumber) === '') {
@@ -913,8 +913,8 @@ final class PartloadDeliveryReceiptService
             'lr_number' => (string) $lr->lr_number,
             'consignor_name' => $lr->consignor?->name,
             'consignee_name' => $lr->consignee?->name,
-            'from_station_name' => $lr->fromStation?->name ?? $lr->from_text,
-            'to_station_name' => $lr->toStation?->name ?? $lr->to_text,
+            'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
+            'to_station_name' => $lr->toStation->name ?? $lr->to_text,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
             'inward_number' => $inwardLine?->inwardRegister?->inward_number,

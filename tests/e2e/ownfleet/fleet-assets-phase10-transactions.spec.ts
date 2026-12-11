@@ -370,11 +370,15 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
             /ENG-OIL-15W40/i,
         );
         await firstLine
-            .locator('input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]')
+            .locator(
+                'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]',
+            )
             .nth(0)
             .fill('3');
         await firstLine
-            .locator('input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]')
+            .locator(
+                'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]',
+            )
             .nth(1)
             .fill('295');
 

@@ -123,7 +123,9 @@ export default function PartloadDeliveryReceiptCreate({
         useState(false);
     const [grSourceKey, setGrSourceKey] = useState('');
     const [biltyContext, setBiltyContext] =
-        useState<PartloadDeliveryReceiptBiltyContext | null>(initialBiltyContext);
+        useState<PartloadDeliveryReceiptBiltyContext | null>(
+            initialBiltyContext,
+        );
 
     const grOptions: ComboboxOption[] = useMemo(
         () =>
@@ -228,8 +230,7 @@ export default function PartloadDeliveryReceiptCreate({
                 packages: matched.packages,
                 weight_kg: matched.weight_kg,
                 inward_number: matched.inward_number,
-                freight_payment_term_label:
-                    matched.freight_payment_term_label,
+                freight_payment_term_label: matched.freight_payment_term_label,
             });
         }
         if (urls.gr_lookup) {
@@ -558,7 +559,7 @@ export default function PartloadDeliveryReceiptCreate({
                                         bilties should not be re-collected here.
                                     </p>
                                     <div className="grid gap-3 md:grid-cols-3">
-                                        <div className="space-y-1 md:col-span-3 sm:col-span-1">
+                                        <div className="space-y-1 sm:col-span-1 md:col-span-3">
                                             <Label
                                                 htmlFor="payment_mode"
                                                 required
@@ -597,72 +598,74 @@ export default function PartloadDeliveryReceiptCreate({
                                                 </p>
                                             ) : null}
                                         </div>
-                                    {needsDueFrom ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchablePartySelect
-                                                id="payment_due_from_party_id"
-                                                name="payment_due_from_party_id"
-                                                label="Due from (party)"
-                                                options={dueFromParties}
-                                                searchUrl={urls.parties_options}
-                                                roles={[
-                                                    'customer',
-                                                    'consignee',
-                                                ]}
-                                                value={dueFromPartyId}
-                                                onValueChange={
-                                                    setDueFromPartyId
-                                                }
-                                                onPartyChange={(party) =>
-                                                    setDueFromName(
-                                                        party?.name ?? '',
-                                                    )
-                                                }
-                                                required
-                                                createStoreUrl={
-                                                    permissions?.can_create_party
-                                                        ? urls.parties_store
-                                                        : undefined
-                                                }
-                                                createRole="customer"
-                                                emptyMessage="No customers or consignees found."
-                                                error={
-                                                    errors.payment_due_from_party_id
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
-                                    {needsBankCash ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchableCombobox
-                                                id="bank_cash_account_id"
-                                                name="bank_cash_account_id"
-                                                label="Cash / Bank account"
-                                                options={accountOptions}
-                                                value={bankCashAccountId}
-                                                onValueChange={
-                                                    setBankCashAccountId
-                                                }
-                                                required
-                                                placeholder="Search account…"
-                                                emptyMessage="No bank/cash accounts in this branch."
-                                                error={
-                                                    errors.bank_cash_account_id
-                                                }
-                                                addAction={
-                                                    canQuickCreateBankCash
-                                                        ? {
-                                                              label: 'Add',
-                                                              onClick: () =>
-                                                                  setBankCashQuickCreateOpen(
-                                                                      true,
-                                                                  ),
-                                                          }
-                                                        : undefined
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
+                                        {needsDueFrom ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="payment_due_from_party_id"
+                                                    name="payment_due_from_party_id"
+                                                    label="Due from (party)"
+                                                    options={dueFromParties}
+                                                    searchUrl={
+                                                        urls.parties_options
+                                                    }
+                                                    roles={[
+                                                        'customer',
+                                                        'consignee',
+                                                    ]}
+                                                    value={dueFromPartyId}
+                                                    onValueChange={
+                                                        setDueFromPartyId
+                                                    }
+                                                    onPartyChange={(party) =>
+                                                        setDueFromName(
+                                                            party?.name ?? '',
+                                                        )
+                                                    }
+                                                    required
+                                                    createStoreUrl={
+                                                        permissions?.can_create_party
+                                                            ? urls.parties_store
+                                                            : undefined
+                                                    }
+                                                    createRole="customer"
+                                                    emptyMessage="No customers or consignees found."
+                                                    error={
+                                                        errors.payment_due_from_party_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
+                                        {needsBankCash ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchableCombobox
+                                                    id="bank_cash_account_id"
+                                                    name="bank_cash_account_id"
+                                                    label="Cash / Bank account"
+                                                    options={accountOptions}
+                                                    value={bankCashAccountId}
+                                                    onValueChange={
+                                                        setBankCashAccountId
+                                                    }
+                                                    required
+                                                    placeholder="Search account…"
+                                                    emptyMessage="No bank/cash accounts in this branch."
+                                                    error={
+                                                        errors.bank_cash_account_id
+                                                    }
+                                                    addAction={
+                                                        canQuickCreateBankCash
+                                                            ? {
+                                                                  label: 'Add',
+                                                                  onClick: () =>
+                                                                      setBankCashQuickCreateOpen(
+                                                                          true,
+                                                                      ),
+                                                              }
+                                                            : undefined
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </fieldset>
 

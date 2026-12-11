@@ -987,7 +987,9 @@ export default function PartloadBiltyForm({
                                                 }
                                                 aria-label="Number mode"
                                             >
-                                                <option value="auto">Auto</option>
+                                                <option value="auto">
+                                                    Auto
+                                                </option>
                                                 <option value="manual">
                                                     Manual
                                                 </option>

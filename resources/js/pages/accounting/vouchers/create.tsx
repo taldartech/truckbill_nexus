@@ -538,7 +538,9 @@ export default function AccountingVoucherCreate({
                                                                 id={`voucher-line-ledger-${index}`}
                                                                 name={`lines[${index}][gl_ledger_id]`}
                                                                 label="Ledger"
-                                                                ledgers={ledgers}
+                                                                ledgers={
+                                                                    ledgers
+                                                                }
                                                                 value={
                                                                     line.gl_ledger_id
                                                                 }
@@ -570,10 +572,11 @@ export default function AccountingVoucherCreate({
                                                                 required
                                                                 addAction={{
                                                                     label: 'Add',
-                                                                    onClick: () =>
-                                                                        openQuickCreate(
-                                                                            index,
-                                                                        ),
+                                                                    onClick:
+                                                                        () =>
+                                                                            openQuickCreate(
+                                                                                index,
+                                                                            ),
                                                                 }}
                                                                 error={
                                                                     errors[

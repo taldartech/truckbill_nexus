@@ -27,7 +27,11 @@ import {
     PartloadBiltyFormActions,
     PartloadBiltyFormSection,
 } from '@/pages/partload/bilties/partload-bilty-form-sections';
-import { formatAmount, formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatQuantity,
+} from '@/lib/display-format';
 
 const LOAD_FILTER_ALL = '__all__';
 
@@ -584,128 +588,139 @@ export default function PartloadChallanForm({
                                     }
                                 >
                                     <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                                    <SearchableStationSelect
-                                        id="from_station_id"
-                                        name="from_station_id"
-                                        label="From Station"
-                                        options={stations}
-                                        value={fromStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setFromStationId(next);
-                                            reloadEligible(next, toStationId);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.from_station_id}
-                                    />
-                                    <SearchableStationSelect
-                                        id="to_station_id"
-                                        name="to_station_id"
-                                        label="To Station"
-                                        options={stations}
-                                        value={toStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setToStationId(next);
-                                            reloadEligible(fromStationId, next);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.to_station_id}
-                                    />
-                                    <div className="space-y-1 lg:col-span-2">
-                                        <SearchableVehicleSelect
-                                            id="vehicle_id"
-                                            name="vehicle_id"
-                                            label="Vehicle"
-                                            options={vehicleOptions}
-                                            searchUrl={urls.vehicles_options}
-                                            value={vehicleId}
+                                        <SearchableStationSelect
+                                            id="from_station_id"
+                                            name="from_station_id"
+                                            label="From Station"
+                                            options={stations}
+                                            value={fromStationId}
                                             onValueChange={(next, option) => {
-                                                setVehicleId(next);
-                                                setVehicleLabel(
-                                                    option?.registration_number ??
-                                                        '',
+                                                rememberStation(option);
+                                                setFromStationId(next);
+                                                reloadEligible(
+                                                    next,
+                                                    toStationId,
                                                 );
-                                                if (
-                                                    option?.primary_driver_party_id &&
-                                                    driverPartyId === ''
-                                                ) {
-                                                    setDriverPartyId(
-                                                        option.primary_driver_party_id,
-                                                    );
-                                                    setDriverLabel(
-                                                        option.primary_driver_name ??
-                                                            '',
-                                                    );
-                                                }
                                             }}
                                             required
                                             createStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.vehicles_store
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
                                                     : undefined
                                             }
-                                            partiesOptionsUrl={
-                                                urls.parties_options
-                                            }
-                                            partiesStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.parties_store
-                                                    : undefined
-                                            }
-                                            allowOwnQuickCreate={
-                                                canCreateMasters &&
-                                                (permissions?.allowed_vehicle_ownerships?.includes(
-                                                    'own',
-                                                ) ??
-                                                    false)
-                                            }
-                                            allowMarketQuickCreate={
-                                                canCreateMasters &&
-                                                (permissions?.allowed_vehicle_ownerships?.includes(
-                                                    'market',
-                                                ) ??
-                                                    true)
-                                            }
-                                            emptyMessage="No vehicles in this branch."
-                                            error={errors.vehicle_id}
+                                            error={errors.from_station_id}
                                         />
-                                    </div>
-                                    <div className="space-y-1 lg:col-span-2">
-                                        <SearchablePartySelect
-                                            id="driver_party_id"
-                                            name="driver_party_id"
-                                            label="Driver"
-                                            options={driverOptions}
-                                            searchUrl={urls.parties_options}
-                                            role="driver"
-                                            value={driverPartyId}
-                                            onValueChange={setDriverPartyId}
-                                            onPartyChange={(party) =>
-                                                setDriverLabel(
-                                                    party?.name ?? '',
-                                                )
-                                            }
+                                        <SearchableStationSelect
+                                            id="to_station_id"
+                                            name="to_station_id"
+                                            label="To Station"
+                                            options={stations}
+                                            value={toStationId}
+                                            onValueChange={(next, option) => {
+                                                rememberStation(option);
+                                                setToStationId(next);
+                                                reloadEligible(
+                                                    fromStationId,
+                                                    next,
+                                                );
+                                            }}
+                                            required
                                             createStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.parties_store
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
                                                     : undefined
                                             }
-                                            createRole="driver"
-                                            emptyMessage="No drivers found."
-                                            error={errors.driver_party_id}
+                                            error={errors.to_station_id}
                                         />
-                                    </div>
+                                        <div className="space-y-1 lg:col-span-2">
+                                            <SearchableVehicleSelect
+                                                id="vehicle_id"
+                                                name="vehicle_id"
+                                                label="Vehicle"
+                                                options={vehicleOptions}
+                                                searchUrl={
+                                                    urls.vehicles_options
+                                                }
+                                                value={vehicleId}
+                                                onValueChange={(
+                                                    next,
+                                                    option,
+                                                ) => {
+                                                    setVehicleId(next);
+                                                    setVehicleLabel(
+                                                        option?.registration_number ??
+                                                            '',
+                                                    );
+                                                    if (
+                                                        option?.primary_driver_party_id &&
+                                                        driverPartyId === ''
+                                                    ) {
+                                                        setDriverPartyId(
+                                                            option.primary_driver_party_id,
+                                                        );
+                                                        setDriverLabel(
+                                                            option.primary_driver_name ??
+                                                                '',
+                                                        );
+                                                    }
+                                                }}
+                                                required
+                                                createStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.vehicles_store
+                                                        : undefined
+                                                }
+                                                partiesOptionsUrl={
+                                                    urls.parties_options
+                                                }
+                                                partiesStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.parties_store
+                                                        : undefined
+                                                }
+                                                allowOwnQuickCreate={
+                                                    canCreateMasters &&
+                                                    (permissions?.allowed_vehicle_ownerships?.includes(
+                                                        'own',
+                                                    ) ??
+                                                        false)
+                                                }
+                                                allowMarketQuickCreate={
+                                                    canCreateMasters &&
+                                                    (permissions?.allowed_vehicle_ownerships?.includes(
+                                                        'market',
+                                                    ) ??
+                                                        true)
+                                                }
+                                                emptyMessage="No vehicles in this branch."
+                                                error={errors.vehicle_id}
+                                            />
+                                        </div>
+                                        <div className="space-y-1 lg:col-span-2">
+                                            <SearchablePartySelect
+                                                id="driver_party_id"
+                                                name="driver_party_id"
+                                                label="Driver"
+                                                options={driverOptions}
+                                                searchUrl={urls.parties_options}
+                                                role="driver"
+                                                value={driverPartyId}
+                                                onValueChange={setDriverPartyId}
+                                                onPartyChange={(party) =>
+                                                    setDriverLabel(
+                                                        party?.name ?? '',
+                                                    )
+                                                }
+                                                createStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.parties_store
+                                                        : undefined
+                                                }
+                                                createRole="driver"
+                                                emptyMessage="No drivers found."
+                                                error={errors.driver_party_id}
+                                            />
+                                        </div>
                                     </div>
                                 </PartloadBiltyFormSection>
 
@@ -1088,7 +1103,9 @@ export default function PartloadChallanForm({
                                                     name="crossing_freight"
                                                     decimals={2}
                                                     value={crossingFreight}
-                                                    onChange={setCrossingFreight}
+                                                    onChange={
+                                                        setCrossingFreight
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-1">
@@ -1100,7 +1117,9 @@ export default function PartloadChallanForm({
                                                     name="cartage_dalali_pf"
                                                     decimals={2}
                                                     value={cartageDalaliPf}
-                                                    onChange={setCartageDalaliPf}
+                                                    onChange={
+                                                        setCartageDalaliPf
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-1">

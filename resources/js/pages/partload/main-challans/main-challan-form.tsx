@@ -791,7 +791,7 @@ export default function PartloadMainChallanForm({
                                 </div>
 
                                 <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-3">
-                                    <div className="sm:col-span-3 text-xs text-muted-foreground">
+                                    <div className="text-xs text-muted-foreground sm:col-span-3">
                                         Consolidated loading:{' '}
                                         <span className="font-medium text-foreground">
                                             {formatQuantity(

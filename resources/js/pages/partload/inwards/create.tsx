@@ -507,6 +507,7 @@ export default function PartloadInwardsCreate({
                                                                         <select
                                                                             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                                             required
+                                                                            aria-label={`Disposition ${line.lr_number ?? line.lorry_receipt_id}`}
                                                                             value={
                                                                                 st?.disposition ??
                                                                                 line.default_disposition
@@ -529,7 +530,8 @@ export default function PartloadInwardsCreate({
                                                                         >
                                                                             <option value="delivery">
                                                                                 Delivery
-                                                                                (receive locally)
+                                                                                (receive
+                                                                                locally)
                                                                             </option>
                                                                             <option value="forward">
                                                                                 Forward

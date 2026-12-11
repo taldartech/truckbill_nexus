@@ -209,12 +209,16 @@ export default function PartloadChallanShow({
                                 </Button>
                             ) : null}
                             {permissions.can_create_inward &&
-                            urls.create_inward &&
-                            primaryOperation?.kind !== 'create_inward' ? (
+                            urls.create_inward ? (
                                 <Button
                                     type="button"
                                     size="sm"
-                                    variant="secondary"
+                                    variant={
+                                        primaryOperation?.kind ===
+                                        'create_inward'
+                                            ? 'outline'
+                                            : 'secondary'
+                                    }
                                     onClick={() => show('inward')}
                                 >
                                     Create Inward

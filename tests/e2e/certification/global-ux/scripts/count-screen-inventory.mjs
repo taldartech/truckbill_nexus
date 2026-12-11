@@ -32,26 +32,14 @@ const pageFiles = walkTsx(pagesDir).sort();
 
 const inertiaPhp = execFileSync(
     'rg',
-    [
-        '-o',
-        "Inertia::render\\(\\s*'([^']+)'",
-        'app',
-        '-g',
-        '*.php',
-    ],
+    ['-o', "Inertia::render\\(\\s*'([^']+)'", 'app', '-g', '*.php'],
     { cwd: root, encoding: 'utf8' },
 );
 let inertiaPhp2 = '';
 try {
     inertiaPhp2 = execFileSync(
         'rg',
-        [
-            '-o',
-            'Inertia::render\\(\\s*"([^"]+)"',
-            'app',
-            '-g',
-            '*.php',
-        ],
+        ['-o', 'Inertia::render\\(\\s*"([^"]+)"', 'app', '-g', '*.php'],
         { cwd: root, encoding: 'utf8' },
     );
 } catch {
@@ -88,9 +76,7 @@ if (uniqueInertia.size < 50) {
 }
 
 const inertiaAsFiles = [...uniqueInertia].map((p) => `${p}.tsx`);
-const routedWithoutFile = inertiaAsFiles.filter(
-    (f) => !pageFiles.includes(f),
-);
+const routedWithoutFile = inertiaAsFiles.filter((f) => !pageFiles.includes(f));
 const pageFilesNotInertia = pageFiles.filter((f) => {
     const base = f.replace(/\.tsx$/, '');
     return !uniqueInertia.has(base);

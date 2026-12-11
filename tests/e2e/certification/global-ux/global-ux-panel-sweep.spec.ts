@@ -34,9 +34,7 @@ const OWNER_PANEL_PATHS: Array<{ path: string; module: string }> = [
 const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
 
 function loadInventory(): RouteInventory {
-    return JSON.parse(
-        fs.readFileSync(inventoryPath, 'utf8'),
-    ) as RouteInventory;
+    return JSON.parse(fs.readFileSync(inventoryPath, 'utf8')) as RouteInventory;
 }
 
 function demoPassword(): string {

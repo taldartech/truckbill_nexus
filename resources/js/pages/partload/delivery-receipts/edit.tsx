@@ -208,28 +208,29 @@ export default function PartloadDeliveryReceiptEdit({
     });
     const [originalComparable] = useState(comparableValues);
 
-    const biltyContext = useMemo((): PartloadDeliveryReceiptBiltyContext | null => {
-        if (!deliveryReceipt.lr) {
-            return null;
-        }
-        return {
-            lr_number: deliveryReceipt.lr.lr_number ?? '—',
-            consignor_name: deliveryReceipt.lr.consignor_name,
-            consignee_name:
-                deliveryReceipt.consignee_name ??
-                deliveryReceipt.lr.consignee_name,
-            from_station_name: deliveryReceipt.lr.from_station_name,
-            to_station_name: deliveryReceipt.lr.to_station_name,
-            packages: deliveryReceipt.inward
-                ? deliveryReceipt.inward.packages
-                : String(deliveryReceipt.lr.packages ?? 0),
-            weight_kg: deliveryReceipt.inward?.weight_kg ?? null,
-            inward_number: deliveryReceipt.inward?.inward_number ?? null,
-            freight_payment_term_label:
-                deliveryReceipt.freight_payment_term_label ?? null,
-            bilty_show_url: deliveryReceipt.lr.show_url,
-        };
-    }, [deliveryReceipt]);
+    const biltyContext =
+        useMemo((): PartloadDeliveryReceiptBiltyContext | null => {
+            if (!deliveryReceipt.lr) {
+                return null;
+            }
+            return {
+                lr_number: deliveryReceipt.lr.lr_number ?? '—',
+                consignor_name: deliveryReceipt.lr.consignor_name,
+                consignee_name:
+                    deliveryReceipt.consignee_name ??
+                    deliveryReceipt.lr.consignee_name,
+                from_station_name: deliveryReceipt.lr.from_station_name,
+                to_station_name: deliveryReceipt.lr.to_station_name,
+                packages: deliveryReceipt.inward
+                    ? deliveryReceipt.inward.packages
+                    : String(deliveryReceipt.lr.packages ?? 0),
+                weight_kg: deliveryReceipt.inward?.weight_kg ?? null,
+                inward_number: deliveryReceipt.inward?.inward_number ?? null,
+                freight_payment_term_label:
+                    deliveryReceipt.freight_payment_term_label ?? null,
+                bilty_show_url: deliveryReceipt.lr.show_url,
+            };
+        }, [deliveryReceipt]);
 
     const openReview = () => {
         const formElement = document.getElementById(
@@ -436,7 +437,6 @@ export default function PartloadDeliveryReceiptEdit({
                                             }
                                         />
                                     </div>
-
                                 </div>
 
                                 <fieldset className="space-y-3 rounded-md border px-3 py-3">
@@ -472,52 +472,52 @@ export default function PartloadDeliveryReceiptEdit({
                                                 ))}
                                             </select>
                                         </div>
-                                    {needsDueFrom ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchablePartySelect
-                                                id="payment_due_from_party_id"
-                                                name="payment_due_from_party_id"
-                                                label="Due from (party)"
-                                                options={dueFromParties}
-                                                roles={[
-                                                    'customer',
-                                                    'consignee',
-                                                ]}
-                                                value={dueFromPartyId}
-                                                onValueChange={
-                                                    setDueFromPartyId
-                                                }
-                                                required
-                                                error={
-                                                    errors.payment_due_from_party_id
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
+                                        {needsDueFrom ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="payment_due_from_party_id"
+                                                    name="payment_due_from_party_id"
+                                                    label="Due from (party)"
+                                                    options={dueFromParties}
+                                                    roles={[
+                                                        'customer',
+                                                        'consignee',
+                                                    ]}
+                                                    value={dueFromPartyId}
+                                                    onValueChange={
+                                                        setDueFromPartyId
+                                                    }
+                                                    required
+                                                    error={
+                                                        errors.payment_due_from_party_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
 
-                                    {needsBankCash ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchableCombobox
-                                                id="bank_cash_account_id"
-                                                name="bank_cash_account_id"
-                                                label="Cash / Bank account"
-                                                options={bankCashAccounts.map(
-                                                    (a) => ({
-                                                        id: a.id,
-                                                        label: a.name,
-                                                    }),
-                                                )}
-                                                value={bankCashAccountId}
-                                                onValueChange={
-                                                    setBankCashAccountId
-                                                }
-                                                required
-                                                error={
-                                                    errors.bank_cash_account_id
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
+                                        {needsBankCash ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchableCombobox
+                                                    id="bank_cash_account_id"
+                                                    name="bank_cash_account_id"
+                                                    label="Cash / Bank account"
+                                                    options={bankCashAccounts.map(
+                                                        (a) => ({
+                                                            id: a.id,
+                                                            label: a.name,
+                                                        }),
+                                                    )}
+                                                    value={bankCashAccountId}
+                                                    onValueChange={
+                                                        setBankCashAccountId
+                                                    }
+                                                    required
+                                                    error={
+                                                        errors.bank_cash_account_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </fieldset>
 
