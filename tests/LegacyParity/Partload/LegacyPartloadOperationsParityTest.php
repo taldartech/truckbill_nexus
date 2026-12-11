@@ -1660,7 +1660,8 @@ test('LEG-PAR-01261 delivery receipt create page lists gr sources with consignee
         ->assertInertia(fn (Assert $page) => $page
             ->component('partload/delivery-receipts/create')
             ->has('gr_sources', 1)
-            ->where('gr_sources.0.label', $lr->lr_number.' ('.$ctx['customer']->name.')')
+            ->where('gr_sources.0.lr_number', $lr->lr_number)
+            ->where('gr_sources.0.consignee_name', $ctx['customer']->name)
             ->where('gst_rate', 12)
         );
 });

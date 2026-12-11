@@ -117,7 +117,7 @@ export default function PartloadDeliveryReceiptShow({
                         </div>
                         <div>
                             <div className="text-muted-foreground">
-                                Payment Mode
+                                To Pay collection
                             </div>
                             <div className="font-medium">
                                 {deliveryReceipt.payment_mode_label}

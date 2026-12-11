@@ -25,6 +25,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadDeliveryReceipt;
+use App\Models\PartloadInwardLine;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\JsonResponse;
@@ -93,6 +94,7 @@ class PartloadDeliveryReceiptController extends Controller
             'urls' => [
                 'index' => route('branch.partload.delivery-receipts.index', absolute: false),
                 'create' => route('branch.partload.delivery-receipts.create', absolute: false),
+                'pending_delivery' => route('branch.partload.pending-delivery.index', absolute: false),
             ],
         ]);
     }
@@ -120,15 +122,34 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $lrId = $request->string('lorry_receipt_id')->toString();
+        $inwardLineId = $request->string('partload_inward_line_id')->toString();
         $lr = null;
+        $inwardLine = null;
         if ($lrId !== '') {
             $lr = LorryReceipt::query()
-                ->with(['consignee:id,name', 'billingCustomer:id,name'])
+                ->with([
+                    'consignee:id,name',
+                    'consignor:id,name',
+                    'billingCustomer:id,name',
+                    'fromStation:id,name',
+                    'toStation:id,name',
+                    'goodsRows',
+                ])
                 ->where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
                 ->whereKey($lrId)
                 ->whereNull('deleted_at')
                 ->firstOrFail();
+
+            if ($inwardLineId !== '') {
+                $inwardLine = PartloadInwardLine::query()
+                    ->where('company_id', $company->id)
+                    ->where('lorry_receipt_id', $lr->id)
+                    ->whereKey($inwardLineId)
+                    ->whereNull('deleted_at')
+                    ->with('inwardRegister:id,inward_number')
+                    ->first();
+            }
         }
 
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
@@ -143,7 +164,14 @@ class PartloadDeliveryReceiptController extends Controller
                 'consignee_name' => $lr->consignee?->name,
                 'billing_customer_name' => $lr->billingCustomer?->name,
             ],
-            'partload_inward_line_id' => $request->string('partload_inward_line_id')->toString() ?: null,
+            'biltyContext' => $lr === null
+                ? null
+                : [
+                    ...$this->deliveryReceipts->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight),
+                    'billing_customer_name' => $lr->billingCustomer?->name,
+                    'bilty_show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
+                ],
+            'partload_inward_line_id' => $inwardLineId !== '' ? $inwardLineId : null,
             'gr_sources' => $this->deliveryReceipts->grSources($company, $branch, $maySeeFreight),
             'gst_rate' => $gstRate,
             'gst_exemption_limit' => (float) $effectiveGst->gstExemptionLimit,
@@ -220,7 +248,7 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
-        $dr->loadMissing(['consignee', 'dueFromParty']);
+        $dr->loadMissing(['consignee', 'dueFromParty', 'inwardLine.inwardRegister']);
 
         return Inertia::render('partload/delivery-receipts/show', [
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
@@ -254,6 +282,7 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
+        $dr->loadMissing(['inwardLine.inwardRegister']);
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
 
         return Inertia::render('partload/delivery-receipts/edit', [
@@ -530,7 +559,12 @@ class PartloadDeliveryReceiptController extends Controller
         $goodsName = $lr?->goodsRows?->first()?->goodsType->name
             ?? $lr?->goodsRows?->first()->goods_description
             ?? null;
-        $packages = $lr?->goodsRows?->sum('package_count');
+        $packages = $dr->inwardLine !== null
+            ? (string) $dr->inwardLine->packages
+            : (string) ($lr?->goodsRows?->sum('package_count') ?? 0);
+        $weightKg = $dr->inwardLine !== null
+            ? (string) $dr->inwardLine->weight_kg
+            : null;
 
         return [
             'id' => $dr->id,
@@ -562,6 +596,12 @@ class PartloadDeliveryReceiptController extends Controller
             'status' => $dr->status,
             'remark' => $dr->remark,
             'edit_remark' => $dr->edit_remark,
+            'freight_payment_term_label' => $lr?->freight_payment_term?->label(),
+            'inward' => $dr->inwardLine === null ? null : [
+                'inward_number' => $dr->inwardLine->inwardRegister?->inward_number,
+                'packages' => (string) $dr->inwardLine->packages,
+                'weight_kg' => (string) $dr->inwardLine->weight_kg,
+            ],
             'lr' => $lr === null ? null : [
                 'id' => $lr->id,
                 'lr_number' => $lr->lr_number,
@@ -571,7 +611,8 @@ class PartloadDeliveryReceiptController extends Controller
                 'from_station_name' => $lr->fromStation?->name,
                 'to_station_name' => $lr->toStation?->name,
                 'goods_name' => $goodsName,
-                'packages' => $packages,
+                'packages' => (int) $packages,
+                'weight_kg' => $weightKg,
                 'show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
             ],
             'accounting_voucher' => $voucher,
