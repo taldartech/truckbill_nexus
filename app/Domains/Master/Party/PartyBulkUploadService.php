@@ -211,7 +211,6 @@ final class PartyBulkUploadService
             $company,
             $scopeBranch,
             $branch,
-            $rowNumber,
         ): void {
             $attributes = [
                 'name' => $data['name'],
