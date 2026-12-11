@@ -115,6 +115,17 @@ Dashboard → click “Bilty awaiting Hire” → filtered market Pending regist
 | Reach open hire register     |             2 |            1 | Was: sidebar → Hires → status. Now: card with `status=open`.         |
 | Create Hire CTA prominence   |             — |            — | Primary button styling only; same confirm dialog retained.           |
 
+**Measured (Playwright, 2026-12-11)** — `storage/app/e2e/ux-before-after/measurements-after.json`; action-click columns still **estimated** (DOM counters not populated):
+
+| Scenario            | PW duration |             Inertia visits | Network requests |
+| ------------------- | ----------: | -------------------------: | ---------------: |
+| Awaiting Lorry Hire |   **2.8 s** | **3** (incl. login/branch) |            **7** |
+| Open Lorry Hires    |   **3.0 s** |                      **3** |            **7** |
+| Master Quick Add    |   **2.4 s** |                      **2** |            **6** |
+| Broker settlement   |  **18.0 s** |                      **9** |           **31** |
+
+OwnFleet settlement measurement **failed** (FTL eligible list); Partload / isolated invoice-payment rows **not run** (serial spec stopped after failure).
+
 Do not treat the full Broker settle path as 25% shorter until voucher/invoice/payment dialogs are remeasured in browser certification.
 
 ## After — Partload reconstruction (`primaryOperation` + challan workspace)

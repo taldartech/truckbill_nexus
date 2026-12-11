@@ -1,5 +1,19 @@
 # Global UX Certification Report (Cumulative)
 
+## Final Gap Closure Batch (11 December 2026)
+
+**Baseline:** `1e474806` (= `origin/main`). **Open PRs:** 0.
+
+| Deliverable                  | Result                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| Product screen static review | **215/215** (`product-screen-inventory.json`)                                                    |
+| Fleet Phase 10 Playwright    | **5/5** local (with NumericInput testids)                                                        |
+| Partload Playwright          | **10/10** local (reconfirmed with Fleet in same run: 15/15)                                      |
+| Global UX sweeps             | High-frequency 6/6; panel 40/41; branch-static 101/106; **148** unique layout paths              |
+| Partload print formats       | **7/7** populated Nexus PDFs mapped; visual PO sign-off Partial                                  |
+| Workflow measurements        | **4 measured** journeys; OwnFleet settlement measurement blocked (FTL eligibility)               |
+| Remote CI #232               | Partload job **pass**; Fleet job **fail** on tip before locator fix — re-verify after push by PO |
+
 **Initial HEAD (prior assignment):** `9c358c96337cc7be668fbc84088a4efa4bf74423`  
 **Inventory HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13`  
 **Assignment:** Final Global UX screen inventory completion (215 product ledger)  

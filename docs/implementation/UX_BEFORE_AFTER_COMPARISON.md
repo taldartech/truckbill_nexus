@@ -2,7 +2,7 @@
 
 **Baseline commit:** `0ac1262bdd6d71f65dda3b49eb8fdaa5a847a58a` (inspected in disposable worktree `/tmp/nexus-ux-baseline`; history not modified)  
 **After tree:** current `HEAD` (local)  
-**Captured:** 2026-12-10 (Playwright rows); **2026-12-11** Partload reconstruction estimates appended below.
+**Captured:** **2026-12-11** Playwright re-run (rows 1, 4–6 measured); **2026-12-10** rows retained where not re-measured. Partload reconstruction estimates unchanged (not measured).
 
 ## Method (honest)
 
@@ -30,20 +30,22 @@ Action clicks = opens page / dialog / confirmation (not keystrokes in fields).
 
 | #   | Scenario            | Action clicks (before → after) | Page transitions / Inertia (before → after) | Field entry                            | Repeated data | Network (after measured) | Journey duration | Before source | After source              |
 | --- | ------------------- | -----------------------------: | ------------------------------------------: | -------------------------------------- | ------------- | -----------------------: | ---------------- | ------------- | ------------------------- |
-| 1   | Broker settlement   |        18–20 → **18–20** (Δ 0) |             7 est. → **9 measured** Inertia | Unchanged (forms)                      | Unchanged     |                   **31** | **17.5 s** PW    | Estimated     | Measured PW + est. clicks |
+| 1   | Broker settlement   |        18–20 → **18–20** (Δ 0) |             7 est. → **9 measured** Inertia | Unchanged (forms)                      | Unchanged     |                   **31** | **18.0 s** PW†   | Estimated     | Measured PW + est. clicks |
 | 2   | OwnFleet settlement |              17 → **17** (Δ 0) |               6 est. → **N/A** (e2e failed) | Unchanged                              | Unchanged     |                      N/A | N/A              | Estimated     | Unchanged / N/A measure   |
 | 3   | Partload settlement |       19–20 → **13–16 est.**\* |                    11 est. → **7–8 est.**\* | Unchanged                              | Unchanged     |  N/A (failed at payment) | N/A              | Estimated     | Estimated\*               |
-| 4   | Awaiting Lorry Hire |               3 → **1** (Δ −2) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**† | **4.8 s** PW†    | Estimated     | Measured PW + est. clicks |
-| 5   | Open Lorry Hires    |               2 → **1** (Δ −1) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**† | **5.4 s** PW†    | Estimated     | Measured PW + est. clicks |
-| 6   | Master Quick Add    |                2 → **2** (Δ 0) |                                       0 → 0 | Unchanged                              | Unchanged     |                    **8** | **3.8 s** PW     | Estimated     | Measured PW               |
-| 7   | Invoice creation    |                4 → **4** (Δ 0) |            3 est. → **8 measured** Inertia‡ | Unchanged                              | Unchanged     |                   **27** | **15.9 s** PW‡   | Estimated     | Measured PW + est. clicks |
-| 8   | Customer payment    |                3 → **3** (Δ 0) |                 0 → **8 measured** Inertia‡ | `NumericInput` on amount (same fields) | Unchanged     |                   **28** | **16.8 s** PW‡   | Estimated     | Measured PW + est. clicks |
+| 4   | Awaiting Lorry Hire |               3 → **1** (Δ −2) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**‡ | **2.8 s** PW‡    | Estimated     | Measured PW + est. clicks |
+| 5   | Open Lorry Hires    |               2 → **1** (Δ −1) |               1 est. → **1** post-dashboard | 0 → 0                                  | 0             |                   **7**‡ | **3.0 s** PW‡    | Estimated     | Measured PW + est. clicks |
+| 6   | Master Quick Add    |                2 → **2** (Δ 0) |                                       0 → 0 | Unchanged                              | Unchanged     |                    **6** | **2.4 s** PW     | Estimated     | Measured PW               |
+| 7   | Invoice creation    |                4 → **4** (Δ 0) |            3 est. → **8 measured** Inertia§ | Unchanged                              | Unchanged     |                   **27** | **15.9 s** PW§   | Estimated     | Measured PW + est. clicks |
+| 8   | Customer payment    |                3 → **3** (Δ 0) |                 0 → **8 measured** Inertia§ | `NumericInput` on amount (same fields) | Unchanged     |                   **28** | **16.8 s** PW§   | Estimated     | Measured PW + est. clicks |
 
 \*Partload **after** estimate assumes operators follow `PartloadPrimaryOperationResolver` CTAs on **bilty show** and **challan show** (inward prefill, optional Main Challan open, invoice/payment deep links) instead of sidebar register hops. **Label-only — not measured.** E2E helpers still use sidebar paths.
 
-†Playwright segment includes login + branch entry before dashboard (3 Inertia visits in artifact). **Post-dashboard** attention path: **1** action click, **1** Inertia visit (deep link with `without_lorry_hire=1` / `status=open`).
+†Broker settlement duration from 2026-12-11 run (`measurements-after.json` `journeyDurationMs`: 18006).
 
-‡Invoice/payment rows include LR + hire + deliver setup in the Playwright spec (not isolated invoice-only timing). Action-click estimate remains the **invoice/payment slice** from the register.
+‡Playwright segment includes login + branch entry before dashboard (3 Inertia visits in 2026-12-11 artifact). **Post-dashboard** attention path: **1** action click, **1** Inertia visit (deep link with `without_lorry_hire=1` / `status=open`). Durations: awaiting **2800** ms, open hires **3028** ms.
+
+§Invoice/payment rows from **2026-12-10** run only (not re-executed 2026-12-11 — serial spec stopped after OwnFleet failure). Include LR + hire + deliver setup; not isolated invoice-only timing.
 
 **No 25% full-path reduction claimed.** Filter-hunt micro-journeys (rows 4–5) drop **50–67%** of **action clicks** (3→1 and 2→1). Full broker settle (row 1) is **unchanged** on estimated action clicks.
 
