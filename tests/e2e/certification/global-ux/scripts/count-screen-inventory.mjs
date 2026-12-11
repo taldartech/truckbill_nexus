@@ -94,6 +94,17 @@ const routedCandidate = inventory.routes.filter(
     (route) => !USER_FACING_EXCLUDE_TIERS.has(route.sweepTier),
 );
 
+const productInventoryPath = path.join(
+    root,
+    'tests/e2e/certification/global-ux/product-screen-inventory.json',
+);
+let productReviewSummary = null;
+if (fs.existsSync(productInventoryPath)) {
+    productReviewSummary = JSON.parse(
+        fs.readFileSync(productInventoryPath, 'utf8'),
+    ).reviewSummary;
+}
+
 const summary = {
     generatedAt: new Date().toISOString(),
     head: execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -106,6 +117,7 @@ const summary = {
     routeInventoryTotalGet: inventory.total,
     e2ePageCapableGetRoutes: routedCandidate.length,
     productScreenLedger: 215,
+    productReviewSummary,
     bySweepTier: inventory.byTier,
     moduleBreakdownRouted: routedCandidate.reduce((acc, route) => {
         acc[route.module] = (acc[route.module] ?? 0) + 1;

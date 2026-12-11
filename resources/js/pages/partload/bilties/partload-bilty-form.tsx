@@ -1826,10 +1826,9 @@ export default function PartloadBiltyForm({
                                     title="Addon Charges"
                                     description="Optional — add particulars and amount"
                                     action={
-                                        <Button
+                                        <button
                                             type="button"
-                                            size="sm"
-                                            variant="outline"
+                                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
                                             onClick={() =>
                                                 setAddonCharges((curr) => [
                                                     ...curr,
@@ -1841,7 +1840,7 @@ export default function PartloadBiltyForm({
                                             }
                                         >
                                             + Add
-                                        </Button>
+                                        </button>
                                     }
                                 >
                                     {addonCharges.length === 0 ? (

@@ -1,15 +1,17 @@
 # Global Searchable Select — Exception Audit
 
-**HEAD:** `dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35` (re-audited 2026-12-11)  
-**Standard:** `docs/implementation/GLOBAL_SEARCHABLE_SELECT_STANDARD.md`
+**HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13` (re-audited 2026-12-11)  
+**Standard:** `docs/implementation/GLOBAL_SEARCHABLE_SELECT_STANDARD.md`  
+**Cross-ref:** Per-screen static review — `tests/e2e/certification/global-ux/product-screen-inventory.json`
 
 ## Summary
 
-| Metric                                                   |    Count | Notes                                                                        |
-| -------------------------------------------------------- | -------: | ---------------------------------------------------------------------------- |
-| Page modules using shared searchable wrappers            |   **17** | `SearchableCombobox` / Party / Vehicle / Station                             |
-| Native `<select>` occurrences under `resources/js/pages` | **~369** | Mostly justified exceptions (see below)                                      |
-| Operational master selectors converted this batch        |    **2** | Accounting voucher + opening balance ledger lines → `SearchableLedgerSelect` |
+| Metric                                                   |    Count | Notes                                                                         |
+| -------------------------------------------------------- | -------: | ----------------------------------------------------------------------------- |
+| Page modules using shared searchable wrappers            |   **17** | `SearchableCombobox` / Party / Vehicle / Station                              |
+| Native `<select>` occurrences under `resources/js/pages` | **~369** | Mostly justified exceptions (see below)                                       |
+| Operational master selectors converted (cumulative)      |    **2** | Accounting voucher + opening balance ledger lines → `SearchableLedgerSelect`  |
+| Product screens statically reviewed                      |  **215** | Full ledger — searchable paths verified on high-frequency + form rows in JSON |
 
 ## Legitimate native `<select>` categories
 
@@ -36,12 +38,14 @@
 
 ## Documented deferrals (not exceptions — backlog)
 
-| Surface                             | Issue                                   | Priority                                                |
-| ----------------------------------- | --------------------------------------- | ------------------------------------------------------- |
-| `accounting/vouchers/index` filters | Ledger group / type filters             | P2 — filter strip                                       |
-| `branch/trips/expenses`             | Category enums in table                 | P2 — enum cells                                         |
-| Fleet inventory purchase lines      | Part / store pickers on wide tables     | P2 — PO to prioritize                                   |
-| `branch/lorry-receipts/lr-form`     | Residual native strips inside mega-form | P1 — audit per section; most parties already searchable |
+| Surface                                | Issue                                             | Priority                                                                               |
+| -------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `accounting/vouchers/index` filters    | Ledger group / type filters                       | P2 — filter strip                                                                      |
+| `branch/trips/expenses`                | Category enums in table                           | P2 — enum cells                                                                        |
+| Fleet inventory purchase lines         | Part / store pickers on wide tables               | P2 — PO to prioritize                                                                  |
+| `branch/lorry-receipts/lr-form`        | Residual native catalogue strips inside mega-form | **Reviewed** — parties/stations searchable; truck/catalogue enums native (short lists) |
+| `branch/masters/vehicles/form`         | Truck type / tyre layout native `<select>`        | **Exception** — branch catalogue lists with inline text-link Quick Add                 |
+| `partload/bilties/partload-bilty-form` | Goods/package type per row native select          | **Exception** — catalogue quick-add uses `data-quick-add-action` text link             |
 
 ## Accounting ledger correction (this batch)
 

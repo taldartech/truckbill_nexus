@@ -14,9 +14,13 @@ import {
     ConfirmationNotice,
     ConfirmationSection,
 } from '@/components/form-confirmation/confirmation-layout';
-import { FormSection } from '@/components/form-section';
-import { PageShell } from '@/components/page-shell';
+import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
+import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -97,6 +101,21 @@ export default function CustomerInvoicesIndex({
         permissions.can_create_broker ||
         Boolean(permissions.can_create_partload);
 
+    const applyFilters = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        router.get(
+            urls.index,
+            {
+                q: q || undefined,
+                customer_id: customerId || undefined,
+                source: source || undefined,
+                payment_status: paymentStatus || undefined,
+                invoice_status: invoiceStatus || undefined,
+            },
+            { preserveState: true, replace: true },
+        );
+    };
+
     const columns = useMemo<DataTableColumn<InvoiceRow>[]>(
         () => [
             {
@@ -174,68 +193,51 @@ export default function CustomerInvoicesIndex({
     return (
         <>
             <Head title="Customer Invoices" />
-            <PageShell
-                title="Invoices"
-                description="Customer billing across Own Fleet, Broker, and Partload lorry receipts."
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        {urls.archived ? (
-                            <Button asChild variant="outline" className="gap-2">
-                                <Link
-                                    href={urls.archived}
-                                    data-testid="archived-invoices-link"
-                                >
-                                    <Archive className="size-4" />
-                                    Archived
-                                </Link>
-                            </Button>
-                        ) : null}
-                        {canCreate &&
-                        permissions.can_create_broker &&
-                        urls.create_custom ? (
-                            <Button asChild variant="outline" className="gap-2">
-                                <Link href={urls.create_custom}>
-                                    <Plus className="size-4" />
-                                    Create custom invoice
-                                </Link>
-                            </Button>
-                        ) : null}
-                        {canCreate && urls.create ? (
-                            <Button asChild variant="primary" className="gap-2">
-                                <Link href={urls.create}>
-                                    <Plus className="size-4" />
-                                    Create invoice
-                                </Link>
-                            </Button>
-                        ) : null}
-                    </div>
-                }
-            >
+            <AppIndexPage>
                 {sampleBanner ? (
-                    <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                         {sampleBanner}
                     </p>
                 ) : null}
-
-                <FormSection title="Filters">
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            router.get(
-                                urls.index,
-                                {
-                                    q: q || undefined,
-                                    customer_id: customerId || undefined,
-                                    source: source || undefined,
-                                    payment_status: paymentStatus || undefined,
-                                    invoice_status: invoiceStatus || undefined,
-                                },
-                                { preserveState: true, replace: true },
-                            );
-                        }}
-                        className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
-                    >
-                        <div className="space-y-2">
+                <AppIndexListCard
+                    title="Invoices"
+                    toolbar={
+                        <>
+                            {urls.archived ? (
+                                <Link
+                                    href={urls.archived}
+                                    className="app-index-header-btn gap-1"
+                                    data-testid="archived-invoices-link"
+                                >
+                                    <Archive className="size-3.5" aria-hidden />
+                                    Archived
+                                </Link>
+                            ) : null}
+                            {canCreate &&
+                            permissions.can_create_broker &&
+                            urls.create_custom ? (
+                                <Link
+                                    href={urls.create_custom}
+                                    className="app-index-header-btn gap-1"
+                                >
+                                    <Plus className="size-3.5" aria-hidden />
+                                    Custom invoice
+                                </Link>
+                            ) : null}
+                            {canCreate && urls.create ? (
+                                <Link
+                                    href={urls.create}
+                                    className="app-index-header-btn gap-1"
+                                >
+                                    <Plus className="size-3.5" aria-hidden />
+                                    Create invoice
+                                </Link>
+                            ) : null}
+                        </>
+                    }
+                >
+                    <AppIndexFilters onSubmit={applyFilters}>
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="q">Search invoice no.</Label>
                             <Input
                                 id="q"
@@ -243,7 +245,7 @@ export default function CustomerInvoicesIndex({
                                 onChange={(e) => setQ(e.target.value)}
                             />
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full min-w-[12rem] space-y-1 sm:w-52">
                             <SearchablePartySelect
                                 id="customer_id"
                                 name="customer_id"
@@ -256,7 +258,7 @@ export default function CustomerInvoicesIndex({
                                 emptyMessage="No eligible Customers in this branch."
                             />
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="source">Source</Label>
                             <select
                                 id="source"
@@ -272,7 +274,7 @@ export default function CustomerInvoicesIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="payment_status">
                                 Payment status
                             </Label>
@@ -285,7 +287,7 @@ export default function CustomerInvoicesIndex({
                                 placeholder="pending, partial, paid…"
                             />
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="invoice_status">
                                 Invoice status
                             </Label>
@@ -300,45 +302,44 @@ export default function CustomerInvoicesIndex({
                         <div className="flex items-end">
                             <Button
                                 type="submit"
-                                variant="secondary"
-                                className="gap-2"
+                                size="sm"
+                                className="h-9 gap-2"
                             >
                                 <Filter className="size-4" />
                                 Apply
                             </Button>
                         </div>
-                    </form>
-                </FormSection>
-
-                <ResponsiveDataTable
-                    caption="Customer invoices"
-                    columns={columns}
-                    rows={invoices.data}
-                    rowKey={(row) => `${row.source}:${row.id}`}
-                    emptyTitle="No customer invoices"
-                    emptyDescription="Create an invoice from eligible lorry receipts."
-                    actions={(row) => (
-                        <div className="flex items-center justify-end gap-1.5">
-                            <AppIconAction
-                                icon={Eye}
-                                label="View invoice"
-                                href={row.urls.show}
-                                variant="info"
-                            />
-                            {row.can_delete && row.urls.destroy ? (
+                    </AppIndexFilters>
+                    <ResponsiveDataTable
+                        caption="Customer invoices"
+                        columns={columns}
+                        rows={invoices.data}
+                        rowKey={(row) => `${row.source}:${row.id}`}
+                        emptyTitle="No customer invoices"
+                        emptyDescription="Create an invoice from eligible lorry receipts."
+                        actions={(row) => (
+                            <div className="flex items-center justify-end gap-1.5">
                                 <AppIconAction
-                                    icon={Trash2}
-                                    label={`Delete invoice ${row.invoice_number}`}
-                                    tooltip="Delete invoice"
-                                    onClick={() => setDeleteTarget(row)}
-                                    variant="destructive"
-                                    data-testid={`delete-invoice-${row.source}-${row.id}`}
+                                    icon={Eye}
+                                    label="View invoice"
+                                    href={row.urls.show}
+                                    variant="info"
                                 />
-                            ) : null}
-                        </div>
-                    )}
-                />
-            </PageShell>
+                                {row.can_delete && row.urls.destroy ? (
+                                    <AppIconAction
+                                        icon={Trash2}
+                                        label={`Delete invoice ${row.invoice_number}`}
+                                        tooltip="Delete invoice"
+                                        onClick={() => setDeleteTarget(row)}
+                                        variant="destructive"
+                                        data-testid={`delete-invoice-${row.source}-${row.id}`}
+                                    />
+                                ) : null}
+                            </div>
+                        )}
+                    />
+                </AppIndexListCard>
+            </AppIndexPage>
             {deleteTarget && deleteTarget.urls.destroy ? (
                 <InvoiceDeleteDialog
                     invoice={deleteTarget}

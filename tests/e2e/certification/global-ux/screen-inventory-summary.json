@@ -1,12 +1,17 @@
 {
-    "generatedAt": "2026-12-11T05:30:49.078Z",
-    "head": "dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35",
+    "generatedAt": "2026-12-11T06:31:01.787Z",
+    "head": "1e474806ba77e50058d829bc0f1d2c658d00ac13",
     "pageFiles": 235,
     "uniqueInertiaComponents": 204,
     "nonRoutedPageModules": 31,
     "routeInventoryTotalGet": 313,
     "e2ePageCapableGetRoutes": 280,
     "productScreenLedger": 215,
+    "productReviewSummary": {
+        "Corrected": 23,
+        "Reviewed": 186,
+        "BrowserVerified": 6
+    },
     "bySweepTier": {
         "public": 5,
         "branch-static": 106,

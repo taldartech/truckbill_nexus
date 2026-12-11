@@ -74,6 +74,18 @@ Standard for amount and count entry across monetary, weight, rate, and count fie
 
 **Adopted:** Broker/OwnFleet/Partload/Accounting/Fleet/Admin/Owner applicable fields (CI #230 / Global UX batch), including invoice payment amounts with Fill Net / TDS wired through controlled state.
 
+### NumericInput audit (2026-12-11)
+
+Authoritative per-screen rows: `tests/e2e/certification/global-ux/product-screen-inventory.json` (`issues: native_number_input`).
+
+| Finding                                                                |    Count | Disposition                                                                                                                        |
+| ---------------------------------------------------------------------- | -------: | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Raw `<input type="number">` under `resources/js/pages`                 |    **0** | —                                                                                                                                  |
+| `Field` helper with `type="number"` (`owner/companies/create` TDS day) |    **1** | **OK** — wraps `NumericInput` with `integer` + min/max                                                                             |
+| Uncontrolled trip / main-challan POST amounts                          | residual | **Deferred** — documented in searchable-select audit; use `NumericInput` `name` + `defaultValue` when those forms are next touched |
+
+No new native number inputs without PO approval.
+
 ## NavCommandPalette
 
 `resources/js/components/nav-command-palette.tsx`

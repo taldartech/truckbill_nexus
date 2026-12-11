@@ -3183,11 +3183,9 @@ export default function LrForm({
                 backHref={urls.show ?? urls.index}
                 actions={
                     urls.parties_store || urls.parties_create ? (
-                        <Button
+                        <button
                             type="button"
-                            variant="outline"
-                            size="sm"
-                            className="lrf-btn lrf-btn--outline"
+                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
                             onClick={() => {
                                 if (urls.parties_store) {
                                     setHeaderQuickCreate('customer');
@@ -3203,7 +3201,7 @@ export default function LrForm({
                             }}
                         >
                             + Add Customer
-                        </Button>
+                        </button>
                     ) : undefined
                 }
             >
