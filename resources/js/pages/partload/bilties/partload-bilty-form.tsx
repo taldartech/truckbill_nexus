@@ -446,20 +446,22 @@ export default function PartloadBiltyForm({
         rowIndex: number;
     } | null>(null);
 
-    // Auto-sync Billing Customer from Consignor (Paid) or Consignee (To Pay / FOC) unless manually chosen.
+    // Legacy payerPartyId: consignee for To Pay; otherwise consignor (Paid / TBB / FOC).
     useEffect(() => {
         if (billingManuallyEdited) {
             return;
         }
-        if (paymentTerm === 'paid' && consignorPartyId) {
-            setBillingCustomerId(consignorPartyId);
-            setBillingParty(consignorParty);
-        } else if (
-            (paymentTerm === 'to_pay' || paymentTerm === 'foc') &&
-            consigneePartyId
-        ) {
+        if (paymentTerm === 'to_pay' && consigneePartyId) {
             setBillingCustomerId(consigneePartyId);
             setBillingParty(consigneeParty);
+        } else if (
+            (paymentTerm === 'paid' ||
+                paymentTerm === 'to_be_billed' ||
+                paymentTerm === 'foc') &&
+            consignorPartyId
+        ) {
+            setBillingCustomerId(consignorPartyId);
+            setBillingParty(consignorParty);
         }
     }, [
         billingManuallyEdited,

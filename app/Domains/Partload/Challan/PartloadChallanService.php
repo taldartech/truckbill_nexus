@@ -571,7 +571,11 @@ final class PartloadChallanService
         }
 
         $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds);
-        $dispatch = (bool) ($payload['dispatch'] ?? false);
+        // Legacy Challan save moves consignments In Transit immediately. Default dispatch=true
+        // so create matches that behaviour; callers may still pass dispatch=false for Draft+MC.
+        $dispatch = array_key_exists('dispatch', $payload)
+            ? (bool) $payload['dispatch']
+            : true;
 
         try {
             return $this->auditedTransaction->run(function () use (

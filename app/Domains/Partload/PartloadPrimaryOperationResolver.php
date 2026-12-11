@@ -66,23 +66,6 @@ class PartloadPrimaryOperationResolver
         }
 
         if (
-            $invoice === null
-            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
-            && $lr->delivered_at !== null
-            && $lr->billing_customer_party_id !== null
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
-        ) {
-            return [
-                'kind' => 'create_invoice',
-                'label' => 'Create Invoice',
-                'url' => route('branch.ftl-invoices.create', [
-                    'billing_customer_party_id' => $lr->billing_customer_party_id,
-                ], absolute: false),
-            ];
-        }
-
-        if (
             ! $hasDeliveryReceipt
             && $hasInward
             && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS)
@@ -146,6 +129,24 @@ class PartloadPrimaryOperationResolver
                     'from_station_id' => $lr->from_station_id,
                     'to_station_id' => $lr->to_station_id,
                 ]), absolute: false),
+            ];
+        }
+
+        // Legacy: TBB may be invoiced without a Delivered status write; prefer ops CTAs above when pending.
+        $invoicePartyId = $lr->billing_customer_party_id ?? $lr->consignor_party_id;
+        if (
+            $invoice === null
+            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
+            && $invoicePartyId !== null
+            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
+            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
+        ) {
+            return [
+                'kind' => 'create_invoice',
+                'label' => 'Create Invoice',
+                'url' => route('branch.ftl-invoices.create', [
+                    'billing_customer_party_id' => $invoicePartyId,
+                ], absolute: false),
             ];
         }
 

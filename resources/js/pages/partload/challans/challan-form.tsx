@@ -255,7 +255,8 @@ export default function PartloadChallanForm({
         null,
     );
     const [confirmOpen, setConfirmOpen] = useState(false);
-    const [dispatchOnSave, setDispatchOnSave] = useState(false);
+    // Legacy: saving a Challan places selected Bilties In Transit (Nexus: Dispatched).
+    const [dispatchOnSave, setDispatchOnSave] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 

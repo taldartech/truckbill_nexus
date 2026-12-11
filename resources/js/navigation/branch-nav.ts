@@ -117,19 +117,18 @@ export function buildBranchNavigation(
             }),
     ]);
 
+    // Legacy Partload OPERATIONS grouping (Sidebar.vue): Bilty, Loading Report, Challans, Main Challans.
     const partloadOps = filterItems([
         nav.partload_bilties &&
             item('Bilty', '/partload/bilties', Receipt, {
                 match: ['/partload/bilties', '/partload/bilties/create'],
             }),
-        nav.partload_pending_loading &&
+        nav.partload_loading_reports &&
             item(
-                'Pending Loading',
-                '/partload/pending-loading',
-                ClipboardList,
-                {
-                    match: ['/partload/pending-loading'],
-                },
+                'Loading Report',
+                '/partload/loading-reports/create',
+                FileSearch,
+                { match: ['/partload/loading-reports'] },
             ),
         nav.partload_challans &&
             item('Challan', '/partload/challans', Truck, {
@@ -142,30 +141,18 @@ export function buildBranchNavigation(
                     '/partload/main-challans/create',
                 ],
             }),
+        nav.partload_pending_loading &&
+            item(
+                'Pending Loading',
+                '/partload/pending-loading',
+                ClipboardList,
+                {
+                    match: ['/partload/pending-loading'],
+                },
+            ),
         nav.partload_in_transit &&
             item('In Transit', '/partload/in-transit', Truck, {
                 match: ['/partload/in-transit'],
-            }),
-        nav.partload_inwards &&
-            item('Inward', '/partload/inwards', ClipboardList, {
-                match: ['/partload/inwards', '/partload/inwards/create'],
-            }),
-        nav.partload_pending_delivery &&
-            item(
-                'Pending Delivery',
-                '/partload/pending-delivery',
-                ClipboardList,
-                {
-                    match: ['/partload/pending-delivery'],
-                },
-            ),
-        nav.partload_delivery_receipts &&
-            item('Delivery Receipt', '/partload/delivery-receipts', Receipt, {
-                match: [
-                    '/partload/delivery-receipts',
-                    '/partload/delivery-receipts/create',
-                    '/partload/delivery-receipts/gr-lookup',
-                ],
             }),
         (nav.archived_trips ?? nav.partload_bilties) &&
             nav.partload_bilties &&
@@ -178,6 +165,36 @@ export function buildBranchNavigation(
                     matchQuery: { workflow: 'partload' },
                 },
             ),
+    ]);
+
+    // Legacy Partload TRANSACTIONS grouping: Inward, Delivery Receipts, Invoices (+ Nexus pools).
+    const partloadTransactions = filterItems([
+        nav.partload_inwards &&
+            item('Inward Registers', '/partload/inwards', ClipboardList, {
+                match: ['/partload/inwards', '/partload/inwards/create'],
+            }),
+        nav.partload_pending_delivery &&
+            item(
+                'Pending Delivery',
+                '/partload/pending-delivery',
+                ClipboardList,
+                {
+                    match: ['/partload/pending-delivery'],
+                },
+            ),
+        nav.partload_delivery_receipts &&
+            item('Delivery Receipts', '/partload/delivery-receipts', Receipt, {
+                match: [
+                    '/partload/delivery-receipts',
+                    '/partload/delivery-receipts/create',
+                    '/partload/delivery-receipts/gr-lookup',
+                ],
+            }),
+        nav.customer_invoices &&
+            nav.partload_bilties &&
+            item('Invoices', '/invoices/ftl', FileText, {
+                match: ['/invoices/ftl'],
+            }),
     ]);
 
     const billing = filterItems([
@@ -462,13 +479,6 @@ export function buildBranchNavigation(
             item('Partload Reports', '/partload/reports', FileSearch, {
                 match: ['/partload/reports'],
             }),
-        nav.partload_loading_reports &&
-            item(
-                'Loading Report',
-                '/partload/loading-reports/create',
-                FileSearch,
-                { match: ['/partload/loading-reports'] },
-            ),
     ]);
 
     const categories: NavCategory[] = [
@@ -499,6 +509,15 @@ export function buildBranchNavigation(
             label: 'Operations — Partload',
             icon: Package,
             items: partloadOps,
+        });
+    }
+
+    if (partloadTransactions.length > 0) {
+        categories.push({
+            id: 'transactions-partload',
+            label: 'Transactions — Partload',
+            icon: Receipt,
+            items: partloadTransactions,
         });
     }
 
