@@ -9,6 +9,7 @@ import type {
     FtlBiltyGroup,
     FtlCharge,
     FtlCustomer,
+    FtlDeduction,
     FtlInvoiceDetails,
     FtlPreviousState,
 } from '@/components/invoices/ftl/types';
@@ -50,6 +51,7 @@ type Props = {
     particularsOptions: Array<{ value: string; label: string }>;
     chargeTypeOptions: Array<{ value: string; label: string }>;
     chargeDefaults: FtlCharge[];
+    deductionDefaults?: FtlDeduction[];
     urls: {
         index: string;
         create: string;
@@ -182,6 +184,7 @@ function InvoiceWorkspace({
     particularsOptions,
     chargeTypeOptions,
     chargeDefaults,
+    deductionDefaults = [],
     urls,
     entryCopy = 'ftl',
 }: Props & { customer: FtlCustomer }) {
@@ -204,6 +207,9 @@ function InvoiceWorkspace({
     const [charges, setCharges] = useState<FtlCharge[]>(() =>
         chargeDefaults.map((charge) => ({ ...charge })),
     );
+    const [deductions, setDeductions] = useState<FtlDeduction[]>(() =>
+        deductionDefaults.map((deduction) => ({ ...deduction })),
+    );
     const [clientErrors, setClientErrors] = useState<Record<string, string>>(
         {},
     );
@@ -221,12 +227,22 @@ function InvoiceWorkspace({
             ),
         [charges],
     );
+    const deductionRows = useMemo(
+        () =>
+            deductions.filter(
+                (deduction) =>
+                    deduction.description.trim() !== '' &&
+                    deduction.amount !== '',
+            ),
+        [deductions],
+    );
     const preview = useFtlInvoicePreview({
         url: urls.preview,
         customerId: customer.id,
         lorryReceiptIds: selectedIds,
         invoiceId: invoice?.id ?? null,
         charges: chargeRows,
+        deductions: deductionRows,
     });
 
     const toggle = (id: string) => {
@@ -259,8 +275,14 @@ function InvoiceWorkspace({
         (count, group) => count + group.bilties.length,
         0,
     );
+    const deductionsExceedTotal = Boolean(
+        preview.totals?.deductions_exceed_total,
+    );
     const reviewReady =
-        selected.size > 0 && preview.totals !== null && !preview.loading;
+        selected.size > 0 &&
+        preview.totals !== null &&
+        !preview.loading &&
+        !deductionsExceedTotal;
 
     const review = () => {
         const missing: Record<string, string> = {};
@@ -286,6 +308,7 @@ function InvoiceWorkspace({
             remark: details.remark.trim() || null,
             particulars_mode: details.particulars_mode,
             charges: chargeRows,
+            deductions: deductionRows,
         };
         const close = { onSuccess: () => setConfirmOpen(false) };
 
@@ -512,6 +535,7 @@ function InvoiceWorkspace({
                                                             ?.value ?? 'other',
                                                     description: '',
                                                     amount: '',
+                                                    tax_treatment: 'taxable',
                                                 },
                                             ])
                                         }
@@ -528,7 +552,7 @@ function InvoiceWorkspace({
                                     <div
                                         key={index}
                                         data-testid="ftl-invoice-charge-row"
-                                        className="mt-2 grid gap-2 md:grid-cols-[1fr_1.5fr_1fr_auto]"
+                                        className="mt-2 grid gap-2 md:grid-cols-[1fr_1.5fr_1fr_1fr_auto]"
                                     >
                                         <select
                                             data-testid="ftl-invoice-charge-type"
@@ -598,6 +622,39 @@ function InvoiceWorkspace({
                                                 )
                                             }
                                         />
+                                        <select
+                                            data-testid="ftl-invoice-charge-tax-treatment"
+                                            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                                            value={
+                                                charge.tax_treatment ??
+                                                'taxable'
+                                            }
+                                            onChange={(event) =>
+                                                setCharges((prev) =>
+                                                    prev.map((row, idx) =>
+                                                        idx === index
+                                                            ? {
+                                                                  ...row,
+                                                                  tax_treatment:
+                                                                      event
+                                                                          .target
+                                                                          .value ===
+                                                                      'non_taxable'
+                                                                          ? 'non_taxable'
+                                                                          : 'taxable',
+                                                              }
+                                                            : row,
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            <option value="taxable">
+                                                Taxable (Before GST)
+                                            </option>
+                                            <option value="non_taxable">
+                                                Non-taxable (After GST)
+                                            </option>
+                                        </select>
                                         <Button
                                             type="button"
                                             variant="ghost"
@@ -615,6 +672,130 @@ function InvoiceWorkspace({
                                         </Button>
                                     </div>
                                 ))}
+                            </div>
+                            <div className="space-y-1.5 md:col-span-2 xl:col-span-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label>Deductions / Discounts</Label>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        data-testid="ftl-add-deduction"
+                                        onClick={() =>
+                                            setDeductions((prev) => [
+                                                ...prev,
+                                                {
+                                                    description: '',
+                                                    amount: '',
+                                                    tax_treatment: 'taxable',
+                                                },
+                                            ])
+                                        }
+                                    >
+                                        Add deduction
+                                    </Button>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Invoice-level discounts, rebates or
+                                    deductions. Taxable deductions reduce the
+                                    taxable value before GST; non-taxable
+                                    deductions reduce the final amount after
+                                    GST.
+                                </p>
+                                {deductions.map((deduction, index) => (
+                                    <div
+                                        key={index}
+                                        data-testid="ftl-invoice-deduction-row"
+                                        className="mt-2 grid gap-2 md:grid-cols-[1.5fr_1fr_1fr_auto]"
+                                    >
+                                        <Input
+                                            data-testid="ftl-invoice-deduction-description"
+                                            placeholder="Description"
+                                            value={deduction.description}
+                                            onChange={(event) =>
+                                                setDeductions((prev) =>
+                                                    prev.map((row, idx) =>
+                                                        idx === index
+                                                            ? {
+                                                                  ...row,
+                                                                  description:
+                                                                      event
+                                                                          .target
+                                                                          .value,
+                                                              }
+                                                            : row,
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                        <NumericInput
+                                            decimals={2}
+                                            min={0.01}
+                                            data-testid="ftl-invoice-deduction-amount"
+                                            placeholder="Amount"
+                                            value={deduction.amount}
+                                            onChange={(value) =>
+                                                setDeductions((prev) =>
+                                                    prev.map((row, idx) =>
+                                                        idx === index
+                                                            ? {
+                                                                  ...row,
+                                                                  amount: value,
+                                                              }
+                                                            : row,
+                                                    ),
+                                                )
+                                            }
+                                        />
+                                        <select
+                                            data-testid="ftl-invoice-deduction-tax-treatment"
+                                            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                                            value={deduction.tax_treatment}
+                                            onChange={(event) =>
+                                                setDeductions((prev) =>
+                                                    prev.map((row, idx) =>
+                                                        idx === index
+                                                            ? {
+                                                                  ...row,
+                                                                  tax_treatment:
+                                                                      event
+                                                                          .target
+                                                                          .value ===
+                                                                      'non_taxable'
+                                                                          ? 'non_taxable'
+                                                                          : 'taxable',
+                                                              }
+                                                            : row,
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            <option value="taxable">
+                                                Taxable (Before GST)
+                                            </option>
+                                            <option value="non_taxable">
+                                                Non-taxable (After GST)
+                                            </option>
+                                        </select>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            data-testid="ftl-remove-deduction"
+                                            onClick={() =>
+                                                setDeductions((prev) =>
+                                                    prev.filter(
+                                                        (_, idx) =>
+                                                            idx !== index,
+                                                    ),
+                                                )
+                                            }
+                                        >
+                                            Remove
+                                        </Button>
+                                    </div>
+                                ))}
+                                <InputError message={errors.deductions} />
                             </div>
                             <div className="space-y-1.5 md:col-span-2">
                                 <Label htmlFor="remark">Remarks</Label>
@@ -681,6 +862,7 @@ function InvoiceWorkspace({
                     previous={previous}
                     charges={chargeRows}
                     chargeTypeOptions={chargeTypeOptions}
+                    deductions={deductionRows}
                     particularsLabel={
                         particularsOptions.find(
                             (option) =>

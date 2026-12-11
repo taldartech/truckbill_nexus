@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
 /**
  * Invoice-level custom charge on a unified FTL / Broker customer invoice (PO-FTL-OWNFLEET-EXTRAS).
  *
+ * @property string $entry_kind
+ * @property string $tax_treatment
  * @property TripInvoiceChargeType $charge_type
  */
 class BrokerInvoiceCharge extends Model
@@ -27,6 +29,8 @@ class BrokerInvoiceCharge extends Model
         'id',
         'company_id',
         'broker_invoice_id',
+        'entry_kind',
+        'tax_treatment',
         'charge_type',
         'description',
         'amount',
