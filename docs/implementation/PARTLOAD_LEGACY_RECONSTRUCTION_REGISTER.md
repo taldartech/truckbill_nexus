@@ -4,7 +4,7 @@
 **Working code tip (local, ahead of `origin/main` by 10):** `d5c98f2113df12ccd84a312005f1b8c49ef3b07a`  
 **Legacy (read-only):** `/Users/ttc/Sites/truckbill/_legacy_refs/truckbill_partload`  
 **CI at start:** Pest/MySQL green on baseline; Playwright Partload + Fleet Phase 10 failing  
-**Status:** Reconstruction **corrected in code**; local Pest/Playwright recovery verified on tip — print populated evidence, bilty register polish, and legacy side-by-side screenshots **Pending** (`PARTLOAD_CERTIFICATION_REPORT.md`)
+**Status:** Reconstruction **corrected in code**; local Pest/Playwright recovery verified on tip — **7/7** Partload print formats have populated Nexus PDFs under `storage/app/e2e/partload-legacy-reconstruction/print/` (6 with legacy side-by-side); bilty register polish and PO visual sign-off **Pending** (`PARTLOAD_PRINT_FORMAT_MAPPING.md`)
 
 ## Authority hierarchy
 
@@ -42,9 +42,9 @@ Shortcuts: F9 Bilty, F7 Challan, F8 Main, F5 Inward, F6 DR
 | Bilty Register columns                            | Partial column/action polish                               | Partial parity                                      | Pending                                                                                                                                                                       |
 | Challan Create (Bilty + Inward rows, Select All)  | Combined selection present; UX polish gaps                 | Incorrect UI / partial                              | **Corrected** — numbered sections (route → loading → charges → remark); station filter + Select All on visible rows; Booking/Crossing type column; To Account in charges only |
 | Main Challan (optional)                           | Forced via primary CTA earlier; To Account removed from MC | Partial / intentional                               | **Corrected** — draft challan primary no longer forces MC; secondary Create Main Challan link; consolidated pkgs/weight                                                       |
-| Loading Report                                    | Exists (stateless print)                                   | Partial parity                                      | Pending print evidence                                                                                                                                                        |
+| Loading Report                                    | Exists (stateless print)                                   | Partial parity                                      | Populated legacy+Nexus PDFs — `storage/app/e2e/partload-legacy-reconstruction/print/15-*`; visual PO sign-off **Pending**                                                     |
 | Inward (disposition delivery/forward)             | Create/show only; bilty CTA omitted challan_id             | Incorrect workflow                                  | **Corrected** — `challan_id` prefill sync; delivery vs forward labels clarified                                                                                               |
-| Delivery Receipt                                  | Present                                                    | Partial parity                                      | **Corrected** — create/show aligned with inward delivery lines + To Pay collection; populated print evidence **Pending**                                                      |
+| Delivery Receipt                                  | Present                                                    | Partial parity                                      | **Corrected** — create/show aligned with inward delivery lines + To Pay collection; print `13-*` populated; visual PO **Pending**                                             |
 | Partload Invoice UI                               | Folded into unified FTL Customer Invoice (“Memo/POD”)      | Approved intentional backend; Incorrect UI language | **Corrected** — Partload-only copy on FTL create/edit; invoice show “Reference” column when all lines Partload                                                                |
 | Customer Payment                                  | Unified broker invoice payments                            | Approved intentional                                | **Corrected** — payment confirm remount + poll fix; local Playwright recovery on tip (`CI_230_RECOVERY_REGISTER.md`)                                                          |
 | Reports / ledgers                                 | 3 report types vs legacy ledgers                           | Missing / Deferred                                  | Partial reports; Phase 11 analytics deferred                                                                                                                                  |
@@ -78,4 +78,17 @@ Shortcuts: F9 Bilty, F7 Challan, F8 Main, F5 Inward, F6 DR
 ## Evidence roots
 
 - `storage/app/e2e/partload-legacy-reconstruction/`
+- `storage/app/e2e/partload-legacy-reconstruction/print/` — Partload print mapping evidence (`PRINT_EVIDENCE_MANIFEST.md`)
 - `storage/app/e2e/global-ux-certification/`
+
+## Print format reconstruction (2026-12-11)
+
+| Format           | Legacy                                     | Nexus route                                          | Evidence prefix                         | Certification            |
+| ---------------- | ------------------------------------------ | ---------------------------------------------------- | --------------------------------------- | ------------------------ |
+| Bilty            | `bilties.print` / `prints/bilty.blade.php` | `branch.partload.bilties.print`                      | `10-partload-bilty-*`                   | Populated legacy + Nexus |
+| Challan          | `challans.print`                           | `branch.partload.challans.print`                     | `11-partload-challan-*`                 | Populated legacy + Nexus |
+| Main challan     | `main-challans.print`                      | `branch.partload.main-challans.print`                | `12-partload-main-challan-*`            | Populated legacy + Nexus |
+| Delivery receipt | `delivery-receipts.print`                  | `branch.partload.delivery-receipts.print`            | `13-partload-delivery-receipt-*`        | Populated legacy + Nexus |
+| Customer invoice | `invoices.print`                           | `branch.broker.invoices.print` (`partload` template) | `14-partload-invoice-*`                 | Populated legacy + Nexus |
+| Loading report   | `loading-reports.print` (POST)             | `branch.partload.loading-reports.print`              | `15-partload-loading-report-*`          | Populated legacy + Nexus |
+| Payment receipt  | _(none)_                                   | `branch.broker.invoices.payments.print`              | `16-partload-payment-receipt-nexus.pdf` | Nexus PDF only           |
