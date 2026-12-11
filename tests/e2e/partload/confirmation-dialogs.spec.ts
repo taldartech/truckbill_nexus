@@ -37,7 +37,27 @@ async function confirm(page: Page, remark?: string): Promise<void> {
         await dialog.locator('#confirmation-reason').fill(remark);
     }
     await dialog.getByTestId('confirmation-confirm').click();
-    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
+    const confirmError = dialog.getByTestId('confirmation-error');
+    await expect
+        .poll(
+            async () => {
+                if ((await dialog.count()) === 0 || (await dialog.isHidden())) {
+                    return 'hidden';
+                }
+                if (
+                    (await confirmError.count()) > 0 &&
+                    (await confirmError.isVisible())
+                ) {
+                    const message = (await confirmError.innerText()).trim();
+                    throw new Error(
+                        `Confirmation failed: ${message || 'unknown validation error'}`,
+                    );
+                }
+                return 'pending';
+            },
+            { timeout: 30_000 },
+        )
+        .toBe('hidden');
 }
 
 async function waitForToastsToClear(page: Page): Promise<void> {
