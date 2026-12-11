@@ -543,14 +543,18 @@ async function submitBrokerInvoicePayment(page: Page): Promise<void> {
                     (await confirmError.count()) > 0 &&
                     (await confirmError.isVisible())
                 ) {
-                    return `error:${(await confirmError.innerText()).trim()}`;
+                    const message = (
+                        await confirmError.innerText()
+                    ).trim();
+                    throw new Error(
+                        `Payment confirmation failed: ${message || 'unknown validation error'}`,
+                    );
                 }
-                return 'open';
+                return 'pending';
             },
             { timeout: 30_000 },
         )
-        .not.toMatch(/^error:/);
-    await expect(dialog).toBeHidden({ timeout: 5_000 });
+        .toBe('hidden');
 }
 
 export async function recordPartloadInvoicePayments(

@@ -26,6 +26,8 @@ type NumericInputCommonProps = {
     className?: string;
     placeholder?: string;
     autoComplete?: string;
+    /** Forwarded for Playwright / accessibility hooks. */
+    'data-testid'?: string;
     onFocus?: FocusEventHandler<HTMLInputElement>;
     onBlur?: FocusEventHandler<HTMLInputElement>;
 } & Pick<
@@ -260,6 +262,7 @@ export function NumericInput(props: NumericInputProps) {
         autoComplete,
         onFocus,
         onBlur,
+        'data-testid': dataTestId,
         'aria-label': ariaLabel,
         'aria-labelledby': ariaLabelledBy,
         'aria-describedby': ariaDescribedBy,
@@ -349,6 +352,7 @@ export function NumericInput(props: NumericInputProps) {
             required={required}
             placeholder={placeholder}
             autoComplete={autoComplete}
+            data-testid={dataTestId}
             value={value}
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
