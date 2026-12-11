@@ -87,6 +87,7 @@ Self-service email change and self-service account deletion must not appear in p
 - **Global numeric precision:** Editable inputs and read-only displays enforce max 2 decimals for Amount/Rate/Percentage, max 3 decimals for Weight/Weight per Unit, and integer Units (no raw 4-decimal rate strings).
 
 Context-aware Bilty form with common goods grid (`Per Charged Weight` default → `Per Actual Weight` → `Fixed` → `Per Unit`), EWB, numbering and workflow panels. Show Loading/Unloading Station and party requirements by workflow. OwnFleet Trip detail (opened from Bilty): vehicle/driver, multi-point route/allocation, dispatch/completion odometer, expenses, POD/docs, invoice, financial summary and history. Broker Lorry Hire detail (opened from Bilty): transporter freight, TDS basis, vouchers, outstanding, adjustments, POD/Memo and invoice. Partload screens: Bilty, Loading Report, Challan, Main Challan, Inward Register, DR, Invoices, Reports. Print-friendly operational documents. Challan computed fields and manual overrides visibly differentiated. QR/Exchange Code data preview before inward creation.  
+**Partload legacy reconstruction (Dec 2026, factual — not a new design approval):** hub-and-spoke station workflow, optional Main Challan, and legacy-numbered bilty section layout are tracked in `docs/implementation/PARTLOAD_LEGACY_RECONSTRUCTION_REGISTER.md` with certification status in `PARTLOAD_CERTIFICATION_REPORT.md`.  
 Partload Expense Management UI is out of scope (DEC-005).
 
 ## 7. Accounting UI

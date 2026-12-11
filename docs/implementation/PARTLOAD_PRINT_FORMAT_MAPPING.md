@@ -1,7 +1,7 @@
 # Partload Print Format Mapping
 
-**Baseline HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
-**Final UI correction note (Dec 2026):** Print routes/templates unchanged by the visual layout pass. Side-by-side populated PDF parity remains **Open** (see `PARTLOAD_CERTIFICATION_REPORT.md`).
+**Reconstruction baseline HEAD:** `dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35`  
+**Status (reconstruction batch, Dec 2026):** Legacy→Nexus **template and route mapping** below may already be implemented via the Print Template system and Inertia print pages; this batch did **not** produce **populated** print PDFs or side-by-side legacy comparisons. **Populated print evidence: Pending** (`storage/app/e2e/partload-legacy-reconstruction/` empty at doc pass). Verdict: `PARTLOAD_CERTIFICATION_REPORT.md` (**LOCALLY PARTIAL**).
 
 | Legacy Blade                                               | Nexus route / page                                             | Configurable template       | Status                             | Evidence              |
 | ---------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- | ---------------------------------- | --------------------- |
