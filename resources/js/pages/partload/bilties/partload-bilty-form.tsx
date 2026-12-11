@@ -53,14 +53,12 @@ import {
     parseNumeric,
 } from '@/lib/operational-weight';
 import {
-    LrfActions,
-    LrfInnerPanel,
-    LrfPage,
-    LrfPartyCard,
-    LrfPartyMetaGrid,
-    LrfRouteConnector,
-    LrfSection,
-} from '@/pages/branch/lorry-receipts/lr-form-sections';
+    PartloadBiltyFormActions,
+    PartloadBiltyFormPage,
+    PartloadBiltyFormSection,
+    PartloadBiltySubPanel,
+    PartloadPartyMeta,
+} from '@/pages/partload/bilties/partload-bilty-form-sections';
 
 type Option = { value: string; label: string };
 type NamedOption = {
@@ -937,7 +935,7 @@ export default function PartloadBiltyForm({
                         : `Edit Partload Bilty ${bilty?.lr_number ?? ''}`
                 }
             />
-            <LrfPage
+            <PartloadBiltyFormPage
                 title={
                     mode === 'create'
                         ? 'Add Partload Bilty'
@@ -957,16 +955,100 @@ export default function PartloadBiltyForm({
             >
                 <form onSubmit={handleOpenConfirm} className="w-full space-y-3">
                     {/* 1. Booking */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={1}
                         title="Booking"
-                        description="Payment, route, bilty number & date"
-                        tone="receipt"
+                        description="Payment type, stations and bilty identity"
+                        accent="booking"
+                        headRight={
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div className="min-w-[10rem] space-y-1">
+                                    <Label
+                                        htmlFor="lr_number"
+                                        className="text-xs"
+                                        required={
+                                            mode === 'create' &&
+                                            numberMode === 'manual'
+                                        }
+                                    >
+                                        Bilty Number
+                                    </Label>
+                                    {mode === 'create' ? (
+                                        <div className="flex gap-1.5">
+                                            <select
+                                                className="h-9 w-[6.5rem] shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+                                                value={numberMode}
+                                                onChange={(e) =>
+                                                    setNumberMode(
+                                                        e.target.value as
+                                                            | 'auto'
+                                                            | 'manual',
+                                                    )
+                                                }
+                                                aria-label="Number mode"
+                                            >
+                                                <option value="auto">Auto</option>
+                                                <option value="manual">
+                                                    Manual
+                                                </option>
+                                            </select>
+                                            {numberMode === 'manual' ? (
+                                                <Input
+                                                    id="lr_number"
+                                                    value={lrNumber}
+                                                    onChange={(e) =>
+                                                        setLrNumber(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Enter Bilty#"
+                                                    required
+                                                    className="h-9"
+                                                />
+                                            ) : (
+                                                <Input
+                                                    value="Auto"
+                                                    readOnly
+                                                    disabled
+                                                    className="h-9"
+                                                />
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <Input
+                                            value={bilty?.lr_number ?? ''}
+                                            readOnly
+                                            disabled
+                                            className="h-9"
+                                        />
+                                    )}
+                                    <InputError message={errors.lr_number} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label
+                                        htmlFor="lr_date"
+                                        className="text-xs"
+                                    >
+                                        Date
+                                    </Label>
+                                    <Input
+                                        id="lr_date"
+                                        type="date"
+                                        className="h-9"
+                                        value={lrDate}
+                                        onChange={(e) =>
+                                            setLrDate(e.target.value)
+                                        }
+                                    />
+                                    <InputError message={errors.lr_date} />
+                                </div>
+                            </div>
+                        }
                     >
-                        <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
+                        <div className="grid gap-3 md:grid-cols-3">
                             <div className="space-y-1">
                                 <Label htmlFor="freight_payment_term">
-                                    Payment Term
+                                    Payment
                                 </Label>
                                 <select
                                     id="freight_payment_term"
@@ -1024,95 +1106,18 @@ export default function PartloadBiltyForm({
                                 }
                                 error={errors.to_station_id}
                             />
-
-                            <div className="space-y-1">
-                                <Label
-                                    htmlFor="lr_number"
-                                    required={
-                                        mode === 'create' &&
-                                        numberMode === 'manual'
-                                    }
-                                >
-                                    Bilty Number
-                                </Label>
-                                {mode === 'create' ? (
-                                    <div className="flex gap-1.5">
-                                        <select
-                                            className="h-9 w-[6.5rem] shrink-0 rounded-md border border-input bg-background px-2 text-sm"
-                                            value={numberMode}
-                                            onChange={(e) =>
-                                                setNumberMode(
-                                                    e.target.value as
-                                                        | 'auto'
-                                                        | 'manual',
-                                                )
-                                            }
-                                            aria-label="Number mode"
-                                        >
-                                            <option value="auto">Auto</option>
-                                            <option value="manual">
-                                                Manual
-                                            </option>
-                                        </select>
-                                        {numberMode === 'manual' ? (
-                                            <Input
-                                                id="lr_number"
-                                                value={lrNumber}
-                                                onChange={(e) =>
-                                                    setLrNumber(e.target.value)
-                                                }
-                                                placeholder="Enter Bilty#"
-                                                required
-                                            />
-                                        ) : (
-                                            <Input
-                                                value="Auto"
-                                                readOnly
-                                                disabled
-                                            />
-                                        )}
-                                    </div>
-                                ) : (
-                                    <Input
-                                        value={bilty?.lr_number ?? ''}
-                                        readOnly
-                                        disabled
-                                    />
-                                )}
-                                <InputError message={errors.lr_number} />
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="lr_date">Bilty Date</Label>
-                                <Input
-                                    id="lr_date"
-                                    type="date"
-                                    value={lrDate}
-                                    onChange={(e) => setLrDate(e.target.value)}
-                                />
-                                <InputError message={errors.lr_date} />
-                            </div>
                         </div>
-
-                        {fromStationId && toStationId ? (
-                            <div className="mt-3">
-                                <LrfRouteConnector
-                                    routeHint={`${fromStationName} → ${toStationName}`}
-                                    ready
-                                />
-                            </div>
-                        ) : null}
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 2. Parties */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={2}
                         title="Parties"
-                        description="Consignor, consignee & billing customer"
-                        tone="route"
+                        description="Consignor, consignee and billing customer"
+                        accent="parties"
                     >
-                        <div className="grid items-stretch gap-3 md:grid-cols-3">
-                            <LrfPartyCard badgeTone="from">
+                        <div className="grid items-start gap-4 md:grid-cols-2">
+                            <div className="space-y-1">
                                 <SearchablePartySelect
                                     id="consignor_party_id"
                                     name="consignor_party_id"
@@ -1137,8 +1142,7 @@ export default function PartloadBiltyForm({
                                 <InputError
                                     message={errors.consignor_party_id}
                                 />
-                                <LrfPartyMetaGrid
-                                    columns={2}
+                                <PartloadPartyMeta
                                     items={[
                                         {
                                             label: 'State',
@@ -1160,9 +1164,9 @@ export default function PartloadBiltyForm({
                                         },
                                     ]}
                                 />
-                            </LrfPartyCard>
+                            </div>
 
-                            <LrfPartyCard badgeTone="to">
+                            <div className="space-y-1">
                                 <SearchablePartySelect
                                     id="consignee_party_id"
                                     name="consignee_party_id"
@@ -1187,8 +1191,7 @@ export default function PartloadBiltyForm({
                                 <InputError
                                     message={errors.consignee_party_id}
                                 />
-                                <LrfPartyMetaGrid
-                                    columns={2}
+                                <PartloadPartyMeta
                                     items={[
                                         {
                                             label: 'State',
@@ -1210,9 +1213,9 @@ export default function PartloadBiltyForm({
                                         },
                                     ]}
                                 />
-                            </LrfPartyCard>
+                            </div>
 
-                            <LrfPartyCard badgeTone="to">
+                            <div className="space-y-1 md:col-span-2">
                                 <SearchablePartySelect
                                     id="billing_customer_party_id"
                                     name="billing_customer_party_id"
@@ -1238,8 +1241,7 @@ export default function PartloadBiltyForm({
                                 <InputError
                                     message={errors.billing_customer_party_id}
                                 />
-                                <LrfPartyMetaGrid
-                                    columns={2}
+                                <PartloadPartyMeta
                                     items={[
                                         {
                                             label: 'State',
@@ -1261,16 +1263,16 @@ export default function PartloadBiltyForm({
                                         },
                                     ]}
                                 />
-                            </LrfPartyCard>
+                            </div>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 3. Goods */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={3}
                         title="Goods"
                         description="Line items, packing, weight and freight"
-                        tone="goods"
+                        accent="goods"
                     >
                         <div className="space-y-3">
                             {goods.map((row, index) => {
@@ -1731,14 +1733,14 @@ export default function PartloadBiltyForm({
                                 + Add Goods Row
                             </Button>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 4. Charges & Total */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={4}
                         title="Charges & Total"
-                        description="Freight, extra charges, GST, advance and net amount"
-                        tone="goods"
+                        description="Freight, extras and payable amount"
+                        accent="charges"
                     >
                         <div className="grid gap-4 lg:grid-cols-12">
                             <div className="space-y-2 lg:col-span-7">
@@ -1818,8 +1820,9 @@ export default function PartloadBiltyForm({
                                     </div>
                                 </div>
 
-                                <LrfInnerPanel
+                                <PartloadBiltySubPanel
                                     title="Addon Charges"
+                                    description="Optional — add particulars and amount"
                                     action={
                                         <Button
                                             type="button"
@@ -1922,7 +1925,7 @@ export default function PartloadBiltyForm({
                                             ))}
                                         </div>
                                     )}
-                                </LrfInnerPanel>
+                                </PartloadBiltySubPanel>
                             </div>
 
                             <div className="space-y-3 rounded-lg border bg-muted/20 p-4 lg:col-span-5">
@@ -2034,14 +2037,14 @@ export default function PartloadBiltyForm({
                                 </div>
                             </div>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 5. Shipment Details */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={5}
                         title="Shipment Details"
-                        description="Marka, invoice, declared value, reference by and e-way bills"
-                        tone="optional"
+                        description="Marka, delivery, weight, invoice and e-way bills"
+                        accent="shipment"
                     >
                         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                             <div className="space-y-1">
@@ -2121,7 +2124,7 @@ export default function PartloadBiltyForm({
                             </div>
                         </div>
 
-                        <LrfInnerPanel
+                        <PartloadBiltySubPanel
                             title="E-Way Bills"
                             action={
                                 <Button
@@ -2229,10 +2232,10 @@ export default function PartloadBiltyForm({
                                     ))}
                                 </div>
                             )}
-                        </LrfInnerPanel>
-                    </LrfSection>
+                        </PartloadBiltySubPanel>
+                    </PartloadBiltyFormSection>
 
-                    <LrfActions>
+                    <PartloadBiltyFormActions>
                         <Button variant="outline" asChild>
                             <Link href={urls.index}>Cancel</Link>
                         </Button>
@@ -2245,9 +2248,9 @@ export default function PartloadBiltyForm({
                                 ? 'Review & Save Bilty'
                                 : 'Review & Update Bilty'}
                         </Button>
-                    </LrfActions>
+                    </PartloadBiltyFormActions>
                 </form>
-            </LrfPage>
+            </PartloadBiltyFormPage>
 
             <PartloadBiltyConfirmationDialog
                 open={confirmOpen}

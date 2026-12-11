@@ -81,6 +81,7 @@ type Props = {
         cancel: string | null;
         create_inward: string | null;
         create_inward_form?: string | null;
+        create_main_challan?: string | null;
     };
     primaryOperation?: {
         kind: string;
@@ -191,6 +192,13 @@ export default function PartloadChallanShow({
                                     Dispatch
                                 </Button>
                             ) : null}
+                            {urls.create_main_challan ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={urls.create_main_challan}>
+                                        Create Main Challan
+                                    </Link>
+                                </Button>
+                            ) : null}
                             {permissions.can_create_inward &&
                             urls.create_inward_form &&
                             primaryOperation?.kind !== 'create_inward' ? (
@@ -242,6 +250,16 @@ export default function PartloadChallanShow({
                                 {challan.driver_name}
                             </div>
                         </div>
+                        {challan.to_account_party_name ? (
+                            <div>
+                                <div className="text-xs text-muted-foreground">
+                                    To Account
+                                </div>
+                                <div className="font-medium">
+                                    {challan.to_account_party_name}
+                                </div>
+                            </div>
+                        ) : null}
                         <div>
                             <div className="text-xs text-muted-foreground">
                                 Packages / Weight

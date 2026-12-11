@@ -341,7 +341,7 @@ export default function PartloadBiltiesIndex({
                                         </th>
                                     ) : null}
                                     <th className="px-3 py-2 font-medium">
-                                        Payment
+                                        Freight term
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Status

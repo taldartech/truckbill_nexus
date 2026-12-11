@@ -67,6 +67,15 @@ export default function PartloadInwardsCreate({
             : (eligibleChallans[0]?.id ?? '');
 
     const [challanId, setChallanId] = useState(initialChallanId);
+
+    useEffect(() => {
+        if (
+            preselectedChallanId &&
+            eligibleChallans.some((c) => c.id === preselectedChallanId)
+        ) {
+            setChallanId(preselectedChallanId);
+        }
+    }, [preselectedChallanId, eligibleChallans]);
     const [inwardDate, setInwardDate] = useState(
         new Date().toISOString().slice(0, 10),
     );
@@ -519,11 +528,12 @@ export default function PartloadInwardsCreate({
                                                                             }
                                                                         >
                                                                             <option value="delivery">
-                                                                                Pending
                                                                                 Delivery
+                                                                                (receive locally)
                                                                             </option>
                                                                             <option value="forward">
-                                                                                Forwarding
+                                                                                Forward
+                                                                                (transship)
                                                                             </option>
                                                                         </select>
                                                                     </td>

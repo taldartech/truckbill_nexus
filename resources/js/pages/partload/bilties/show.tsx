@@ -77,6 +77,7 @@ type Props = {
     };
     operationalLinks: {
         challan: { number: string; status: string; url: string } | null;
+        main_challan: { number: string; status: string; url: string } | null;
         inward: { number: string; url: string } | null;
         delivery_receipt: {
             number: string;
@@ -493,6 +494,33 @@ export default function PartloadBiltyShow({
                                         </Link>
                                     ) : (
                                         <span>Not loaded</span>
+                                    )}
+                                </div>
+                                <div className="flex justify-between text-xs">
+                                    <span className="text-muted-foreground">
+                                        Main Challan
+                                    </span>
+                                    {operationalLinks.main_challan ? (
+                                        <Link
+                                            href={
+                                                operationalLinks.main_challan
+                                                    .url
+                                            }
+                                            className="text-primary hover:underline"
+                                        >
+                                            {
+                                                operationalLinks.main_challan
+                                                    .number
+                                            }{' '}
+                                            (
+                                            {
+                                                operationalLinks.main_challan
+                                                    .status
+                                            }
+                                            )
+                                        </Link>
+                                    ) : (
+                                        <span>—</span>
                                     )}
                                 </div>
                                 <div className="flex justify-between text-xs">

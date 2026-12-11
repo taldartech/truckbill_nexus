@@ -269,6 +269,20 @@ export default function PartloadMainChallanForm({
         [eligibleChallans, selected],
     );
 
+    const consolidatedLoading = useMemo(
+        () => ({
+            packages: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.total_packages),
+                0,
+            ),
+            weight: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.total_weight_kg),
+                0,
+            ),
+        }),
+        [selectedRows],
+    );
+
     const totalsPreview = useMemo(() => {
         const toPay = selectedRows.reduce(
             (sum, row) => sum + numVal(row.to_pay_amount),
@@ -777,6 +791,25 @@ export default function PartloadMainChallanForm({
                                 </div>
 
                                 <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-3">
+                                    <div className="sm:col-span-3 text-xs text-muted-foreground">
+                                        Consolidated loading:{' '}
+                                        <span className="font-medium text-foreground">
+                                            {formatQuantity(
+                                                String(
+                                                    consolidatedLoading.packages,
+                                                ),
+                                            )}{' '}
+                                            pkgs ·{' '}
+                                            {formatKgAsMt(
+                                                String(
+                                                    consolidatedLoading.weight,
+                                                ),
+                                            )}
+                                        </span>
+                                        {selectedRows.length > 0
+                                            ? ` from ${selectedRows.length} challan(s)`
+                                            : ''}
+                                    </div>
                                     <div>
                                         <div className="text-xs text-muted-foreground">
                                             To Pay Total
