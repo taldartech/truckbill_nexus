@@ -10,6 +10,7 @@ use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
@@ -695,8 +696,14 @@ class BrokerInvoiceController extends Controller
             2,
         );
 
+        $activeLines = $invoice->lines->whereNull('deleted_at');
+        $partloadInvoiceOnly = $activeLines->isNotEmpty() && $activeLines->every(
+            static fn ($line): bool => $line->lorryReceipt?->workflow_context === LrWorkflowContext::Partload,
+        );
+
         return [
             'id' => $invoice->id,
+            'partload_invoice_only' => $partloadInvoiceOnly,
             'invoice_number' => $invoice->invoice_number,
             'manual_invoice_number' => $invoice->manual_invoice_number,
             'status' => $invoice->status->value,

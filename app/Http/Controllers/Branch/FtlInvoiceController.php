@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
@@ -61,6 +62,15 @@ class FtlInvoiceController extends Controller
 
         $maySeeFreight = $this->freight->viewerMaySeeFreight($actor, $company, $branch);
         $customer = $this->selectedCustomer($request, $company, $branch);
+        $eligibleReceipts = $customer === null
+            ? collect()
+            : $this->invoices->eligibleReceipts($actor, $company, $branch, $customer);
+        $entryCopy = 'ftl';
+        if ($eligibleReceipts->isNotEmpty() && $eligibleReceipts->every(
+            static fn ($receipt): bool => $receipt->workflow_context === LrWorkflowContext::Partload,
+        )) {
+            $entryCopy = 'partload';
+        }
 
         return Inertia::render('branch/invoices/ftl/form', [
             'mode' => 'create',
@@ -69,7 +79,8 @@ class FtlInvoiceController extends Controller
             'customerOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 50, selectedId: $customer?->id),
             'groups' => $customer === null
                 ? []
-                : $this->presentation->groups($this->invoices->eligibleReceipts($actor, $company, $branch, $customer), $maySeeFreight),
+                : $this->presentation->groups($eligibleReceipts, $maySeeFreight),
+            'entryCopy' => $entryCopy,
             'selectedLorryReceiptIds' => [],
             'previous' => null,
             'defaults' => [
@@ -158,6 +169,15 @@ class FtlInvoiceController extends Controller
         $customer = $this->invoices->resolveCustomer($company, $branch, (string) $brokerInvoice->billing_customer_party_id);
         $brokerInvoice->load(['lines.lorryReceipt', 'charges']);
         $selectedIds = $brokerInvoice->lines->pluck('lorry_receipt_id')->filter()->values()->all();
+        $invoiceReceipts = $brokerInvoice->lines
+            ->map(fn ($line) => $line->lorryReceipt)
+            ->filter();
+        $entryCopy = 'ftl';
+        if ($invoiceReceipts->isNotEmpty() && $invoiceReceipts->every(
+            static fn ($receipt): bool => $receipt->workflow_context === LrWorkflowContext::Partload,
+        )) {
+            $entryCopy = 'partload';
+        }
 
         return Inertia::render('branch/invoices/ftl/form', [
             'mode' => 'edit',
@@ -175,6 +195,7 @@ class FtlInvoiceController extends Controller
                 $this->invoices->eligibleReceipts($actor, $company, $branch, $customer, $brokerInvoice),
                 $maySeeFreight,
             ),
+            'entryCopy' => $entryCopy,
             'selectedLorryReceiptIds' => $selectedIds,
             'previous' => $this->previousState($brokerInvoice, $maySeeFreight),
             'defaults' => [
