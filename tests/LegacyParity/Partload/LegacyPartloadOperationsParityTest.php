@@ -516,6 +516,7 @@ test('LEG-PAR-01109 and LEG-PAR-01110 main challan show enforces view permission
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
     $mainChallan = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -723,6 +724,7 @@ test('LEG-PAR-01158 challans index filters by search vehicle and status', functi
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr1->id],
+        'dispatch' => false,
     ]);
     $other = $svc->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'challan_date' => now()->subMonths(2)->toDateString(),
@@ -732,7 +734,6 @@ test('LEG-PAR-01158 challans index filters by search vehicle and status', functi
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr2->id],
     ]);
-    $svc->dispatch($other, $ctx['member']);
 
     parOpsActAsBranch($ctx, $ctx['member']);
     $this->get(route('branch.partload.challans.index', [
@@ -1773,6 +1774,7 @@ test('STAGE6-PARTLOAD-003 draft challan and main challan support editing with li
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr1->id],
         'truck_freight' => 1000,
+        'dispatch' => false,
     ]);
     $challanB = $challanSvc->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -1780,6 +1782,7 @@ test('STAGE6-PARTLOAD-003 draft challan and main challan support editing with li
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr3->id],
+        'dispatch' => false,
     ]);
 
     $mainSvc = app(PartloadMainChallanService::class);
