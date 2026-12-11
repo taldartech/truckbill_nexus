@@ -180,7 +180,7 @@ return [
                     'key' => 'partload',
                     'name' => 'Partload invoice',
                     'description' => 'Partload customer invoice layout.',
-                    'inertia_page' => 'branch/partload/invoices/print',
+                    'inertia_page' => 'broker/invoices/print',
                     'layout_variant' => 'legacy_partload',
                     'preview_tone' => 'green',
                 ],
