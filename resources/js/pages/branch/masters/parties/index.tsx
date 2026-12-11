@@ -110,6 +110,9 @@ export default function PartiesIndex({
         null,
     );
     const showBookBalanceCol = bookBalance?.can_view === true;
+    const perPage = parties.meta.per_page ?? parties.data.length;
+    const serialFrom =
+        (Math.max(parties.meta.current_page, 1) - 1) * Math.max(perPage, 1) + 1;
 
     const roleLabel = (role: string) =>
         roleOptions.find((option) => option.value === role)?.label ?? role;
@@ -125,7 +128,14 @@ export default function PartiesIndex({
             <Head title="Parties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Parties"
+                    title={
+                        <span className="flex flex-col gap-0.5">
+                            <span>Manage Parties</span>
+                            <span className="text-xs font-normal text-white/85">
+                                Consignees / Customers
+                            </span>
+                        </span>
+                    }
                     toolbar={
                         permissions.can_create ? (
                             <Link
@@ -255,11 +265,12 @@ export default function PartiesIndex({
                         <table className="app-index-table min-w-full">
                             <thead>
                                 <tr>
-                                    <th>Party Name</th>
+                                    <th className="w-16">Sr No.</th>
+                                    <th>Name</th>
                                     <th>Roles</th>
-                                    <th>Contact Number</th>
+                                    <th>Mobile</th>
                                     <th>Location</th>
-                                    <th>GSTIN</th>
+                                    <th>GST Number</th>
                                     {showBookBalanceCol ? (
                                         <th className="text-end">
                                             Book Balance
@@ -273,21 +284,27 @@ export default function PartiesIndex({
                                 {parties.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={showBookBalanceCol ? 8 : 7}
+                                            colSpan={showBookBalanceCol ? 9 : 8}
                                         >
                                             <p className="app-index-empty">
-                                                No parties found. Create a party
-                                                or adjust filters.
+                                                No parties found for selected
+                                                filters.
                                             </p>
                                         </td>
                                     </tr>
                                 ) : (
-                                    parties.data.map((row) => (
+                                    parties.data.map((row, index) => (
                                         <tr key={row.id}>
+                                            <td className="text-slate-600 tabular-nums">
+                                                {serialFrom + index}
+                                            </td>
                                             <td>
-                                                <div className="font-medium">
+                                                <Link
+                                                    href={`/parties/${row.id}`}
+                                                    className="font-semibold text-[#0f766e] hover:underline"
+                                                >
                                                     {row.name}
-                                                </div>
+                                                </Link>
                                                 {row.contact_person ? (
                                                     <div className="text-xs text-slate-500">
                                                         {row.contact_person}
@@ -302,7 +319,7 @@ export default function PartiesIndex({
                                                 />
                                             </td>
                                             <td className="text-slate-600">
-                                                {row.contact_number || '—'}
+                                                {row.contact_number || 'N/A'}
                                             </td>
                                             <td className="text-slate-600">
                                                 {[row.city, row.state]
@@ -310,7 +327,7 @@ export default function PartiesIndex({
                                                     .join(', ') || '—'}
                                             </td>
                                             <td className="font-mono text-xs text-slate-600">
-                                                {row.gstin || '—'}
+                                                {row.gstin || 'N/A'}
                                             </td>
                                             {showBookBalanceCol ? (
                                                 <td className="text-end font-medium tabular-nums">
