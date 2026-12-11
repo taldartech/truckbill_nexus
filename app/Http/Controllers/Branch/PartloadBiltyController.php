@@ -125,7 +125,7 @@ class PartloadBiltyController extends Controller
                 ->reject(fn (LrStatus $status): bool => $status === LrStatus::Cancelled)
                 ->map(fn (LrStatus $status): array => [
                     'value' => $status->value,
-                    'label' => $status->label(),
+                    'label' => $status->partloadLabel(),
                 ])->values()->all(),
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
             'bilties' => [
@@ -267,7 +267,7 @@ class PartloadBiltyController extends Controller
         );
 
         return Inertia::render('partload/bilties/show', [
-            'bilty' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),
+            'bilty' => $this->presentPartloadBiltyDetail($lorryReceipt, $maySeeFreight),
             'operationalLinks' => [
                 'challan' => $challan !== null ? [
                     'number' => $challan->challan_number,
@@ -386,7 +386,7 @@ class PartloadBiltyController extends Controller
                 'deleted_by_name' => $audit['deleted_by_name'] ?? null,
                 'remark' => $audit['remark'] ?? null,
             ],
-            'bilty' => $this->serializeBiltyDetail($lrModel, $this->freightPresentation, $maySeeFreight),
+            'bilty' => $this->presentPartloadBiltyDetail($lrModel, $maySeeFreight),
             'operationalLinks' => [
                 'challan' => null,
                 'main_challan' => null,
@@ -442,7 +442,7 @@ class PartloadBiltyController extends Controller
 
         return Inertia::render('partload/bilties/edit', [
             'mode' => 'edit',
-            'bilty' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),
+            'bilty' => $this->presentPartloadBiltyDetail($lorryReceipt, $maySeeFreight),
             'formOptions' => $this->biltyFormOptions(
                 $company,
                 $branch,
@@ -575,7 +575,7 @@ class PartloadBiltyController extends Controller
             PrintDocumentType::Bilty,
             [
                 ...$shell,
-                'lorryReceipt' => $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight),
+                'lorryReceipt' => $this->presentPartloadBiltyDetail($lorryReceipt, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.partload.bilties.show', [$lorryReceipt], absolute: false),
                     'pdf' => route('branch.documents.pdf', ['partload_bilty', $lorryReceipt->id], absolute: false),
@@ -592,7 +592,7 @@ class PartloadBiltyController extends Controller
     private function validatedPartloadPayload(Request $request, bool $forUpdate): array
     {
         $rules = [
-            ...$this->biltyCorePayloadRules($forUpdate),
+            ...$this->partloadBiltyCorePayloadRules($forUpdate),
             'from_station_id' => ['required', 'uuid'],
             'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
             'consignor_party_id' => ['required', 'uuid'],
@@ -604,7 +604,47 @@ class PartloadBiltyController extends Controller
             'advance_payment_mode' => ['nullable', 'string', 'max:16'],
         ];
 
-        return $request->validate($rules, $this->biltyValidationMessages());
+        $payload = $request->validate($rules, $this->biltyValidationMessages());
+        $payload['billing_customer_party_id'] = $this->resolvePartloadBillingCustomerPartyId(
+            freightPaymentTerm: $payload['freight_payment_term'] ?? null,
+            consignorPartyId: (string) $payload['consignor_party_id'],
+            consigneePartyId: (string) $payload['consignee_party_id'],
+            providedBillingCustomerPartyId: $payload['billing_customer_party_id'] ?? null,
+        );
+
+        return $payload;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentPartloadBiltyDetail(LorryReceipt $lorryReceipt, bool $maySeeFreight): array
+    {
+        $detail = $this->serializeBiltyDetail($lorryReceipt, $this->freightPresentation, $maySeeFreight);
+        $detail['status_label'] = $lorryReceipt->status->partloadLabel();
+
+        return $detail;
+    }
+
+    private function resolvePartloadBillingCustomerPartyId(
+        ?string $freightPaymentTerm,
+        string $consignorPartyId,
+        string $consigneePartyId,
+        ?string $providedBillingCustomerPartyId,
+    ): string {
+        $provided = is_string($providedBillingCustomerPartyId)
+            ? trim($providedBillingCustomerPartyId)
+            : '';
+        if ($provided !== '') {
+            return $provided;
+        }
+
+        $term = PartloadFreightPaymentTerm::tryFrom((string) $freightPaymentTerm)
+            ?? PartloadFreightPaymentTerm::ToPay;
+
+        return $term === PartloadFreightPaymentTerm::ToPay
+            ? $consigneePartyId
+            : $consignorPartyId;
     }
 
     /**
@@ -642,7 +682,7 @@ class PartloadBiltyController extends Controller
             'lr_number' => $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString(),
             'status' => $lr->status->value,
-            'status_label' => $lr->status->label(),
+            'status_label' => $lr->status->partloadLabel(),
             'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
             'to_station_name' => $lr->toStation->name ?? $lr->to_text,
             'consignor_name' => $lr->consignor?->name,

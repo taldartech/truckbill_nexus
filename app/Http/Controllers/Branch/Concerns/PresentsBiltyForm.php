@@ -258,6 +258,19 @@ trait PresentsBiltyForm
     }
 
     /**
+     * Partload Bilty: billing customer is derived server-side when omitted.
+     *
+     * @return array<string, mixed>
+     */
+    protected function partloadBiltyCorePayloadRules(bool $forUpdate = false): array
+    {
+        $rules = $this->biltyCorePayloadRules($forUpdate);
+        $rules['billing_customer_party_id'] = ['nullable', 'uuid'];
+
+        return $rules;
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function biltyValidationMessages(): array

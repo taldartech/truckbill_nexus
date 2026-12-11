@@ -21,6 +21,14 @@ enum LrStatus: string
         };
     }
 
+    public function partloadLabel(): string
+    {
+        return match ($this) {
+            self::InProgress => 'In Transit',
+            default => $this->label(),
+        };
+    }
+
     /**
      * Statuses that still allow operational movement / hire / trip work.
      *
