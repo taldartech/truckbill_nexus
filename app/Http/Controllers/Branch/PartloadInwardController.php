@@ -8,6 +8,7 @@ use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
+use App\Domains\Partload\Exceptions\PartloadDomainException;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -98,11 +99,17 @@ class PartloadInwardController extends Controller
                     'challan_number' => $inward->challan?->challan_number,
                     'from_station_name' => $inward->fromStation?->name,
                     'to_station_name' => $inward->toStation?->name,
+                    'challan_date' => $inward->challan_date?->toDateString()
+                        ?? $inward->challan?->challan_date?->toDateString(),
                     'vehicle_registration' => $inward->vehicle->registration_number ?? $inward->challan?->vehicle?->registration_number,
-                    'driver_name' => $inward->driver->name ?? $inward->challan?->driver?->name,
+                    'driver_name' => $inward->driver?->name ?? $inward->driver_name ?? $inward->challan?->driver?->name,
+                    'total_packages' => (string) ($inward->total_packages ?? '0.000'),
+                    'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
+                    'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
                     'line_count' => $inward->lines->count(),
                     'urls' => [
                         'show' => route('branch.partload.inwards.show', $inward, absolute: false),
+                        'edit' => route('branch.partload.inwards.edit', $inward, absolute: false),
                     ],
                 ])->values()->all(),
                 'meta' => [
@@ -113,8 +120,7 @@ class PartloadInwardController extends Controller
                 ],
             ],
             'permissions' => [
-                'can_create' => (int) $actor->id === (int) $company->owner_user_id
-                    || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_INWARD_CREATE, $company, $branch),
+                'can_create' => $this->canCreate($actor, $company, $branch),
             ],
             'urls' => [
                 'index' => route('branch.partload.inwards.index', absolute: false),
@@ -142,7 +148,7 @@ class PartloadInwardController extends Controller
             ->whereNull('cancelled_at')
             ->whereDoesntHave('partloadInwardLines', fn ($q) => $q->whereNull('deleted_at'))
             ->whereDoesntHave('partloadDeliveryReceipt', fn ($q) => $q->whereNull('deleted_at'))
-            ->with(['consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows'])
+            ->with(['consignor', 'consignee', 'billingCustomer', 'fromStation', 'toStation', 'goodsRows.goodsType'])
             ->orderByDesc('lr_date')
             ->limit(100)
             ->get();
@@ -162,8 +168,7 @@ class PartloadInwardController extends Controller
                 'lines' => $challan->lines->map(fn ($line): array => [
                     'lorry_receipt_id' => $line->lorry_receipt_id,
                     'lr_number' => $line->lorryReceipt?->lr_number,
-                    'consignor_name' => $line->lorryReceipt?->consignor?->name,
-                    'consignee_name' => $line->lorryReceipt?->consignee?->name,
+                    ...$this->goodsReceiptFields($line->lorryReceipt),
                     'to_station_id' => $line->to_station_id,
                     'to_station_name' => $line->toStation->name ?? $line->lorryReceipt?->toStation?->name,
                     'packages' => (string) $line->packages,
@@ -197,6 +202,7 @@ class PartloadInwardController extends Controller
                     'lr_number' => $lr->lr_number,
                     'consignor_name' => $lr->consignor?->name,
                     'consignee_name' => $lr->consignee?->name,
+                    ...$this->goodsReceiptFields($lr),
                     'from_station_name' => $lr->fromStation?->name,
                     'to_station_id' => $lr->to_station_id,
                     'to_station_name' => $lr->toStation?->name,
@@ -249,7 +255,7 @@ class PartloadInwardController extends Controller
                     'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
                     'vehicle_id' => ['nullable', 'uuid'],
                     'driver_party_id' => ['nullable', 'uuid'],
-                    'driver_name' => ['nullable', 'string', 'max:120'],
+                    'driver_name' => ['required', 'string', 'max:120'],
                     'inward_date' => ['nullable', 'date'],
                     'remark' => ['nullable', 'string', 'max:2000'],
                     'lines' => ['required', 'array', 'min:1'],
@@ -286,22 +292,114 @@ class PartloadInwardController extends Controller
         $inward = $this->inwards->findForBranch($company, $branch, $partloadInward->id);
 
         return Inertia::render('partload/inwards/show', [
-            'inward' => [
-                'id' => $inward->id,
-                'inward_number' => $inward->inward_number,
-                'inward_date' => $inward->inward_date?->toDateString(),
-                'challan_number' => $inward->challan?->challan_number,
-                'vehicle_registration' => $inward->challan?->vehicle?->registration_number,
-                'from_station_name' => $inward->fromStation?->name,
-                'to_station_name' => $inward->toStation?->name,
-                'lines' => $inward->lines->map(fn ($line): array => [
+            'inward' => $this->presentInward($inward, $this->canCreate($actor, $company, $branch)),
+            'urls' => [
+                'index' => route('branch.partload.inwards.index', absolute: false),
+                'create' => route('branch.partload.inwards.create', absolute: false),
+                'edit' => route('branch.partload.inwards.edit', $inward, absolute: false),
+                'challan' => $inward->challan
+                    ? route('branch.partload.challans.show', $inward->challan, absolute: false)
+                    : null,
+            ],
+        ]);
+    }
+
+    public function edit(Request $request, PartloadInwardRegister $partloadInward, Company $company, Branch $branch): Response
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE);
+
+        $inward = $this->inwards->findForBranch($company, $branch, $partloadInward->id);
+
+        return Inertia::render('partload/inwards/edit', [
+            'inward' => $this->presentInward($inward, true),
+            'urls' => [
+                'index' => route('branch.partload.inwards.index', absolute: false),
+                'show' => route('branch.partload.inwards.show', $inward, absolute: false),
+                'update' => route('branch.partload.inwards.update', $inward, absolute: false),
+            ],
+        ]);
+    }
+
+    public function update(Request $request, PartloadInwardRegister $partloadInward, Company $company, Branch $branch): RedirectResponse
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+
+        $validated = $request->validate([
+            'inward_date' => ['required', 'date'],
+            'remark' => ['nullable', 'string', 'max:2000'],
+            'challan_number' => ['nullable', 'string', 'max:64'],
+            'challan_date' => ['nullable', 'date'],
+            'driver_name' => ['nullable', 'string', 'max:120'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.id' => ['required', 'uuid'],
+            'lines.*.disposition' => ['required', 'in:delivery,forward'],
+            'lines.*.packages' => ['required', 'numeric', 'min:0'],
+            'lines.*.weight_kg' => ['required', 'numeric', 'min:0'],
+            'lines.*.is_damaged' => ['nullable', 'boolean'],
+            'lines.*.remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $inward = $this->inwards->update($company, $branch, $actor, $partloadInward, $validated);
+        } catch (PartloadAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (PartloadDomainException $e) {
+            abort(404, $e->getMessage());
+        } catch (PartloadConflictException $e) {
+            throw ValidationException::withMessages([
+                'lines' => $e->getMessage(),
+            ]);
+        }
+
+        return redirect()
+            ->route('branch.partload.inwards.show', $inward)
+            ->with('success', 'Inward Register '.$inward->inward_number.' updated.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentInward(PartloadInwardRegister $inward, bool $canEdit): array
+    {
+        return [
+            'id' => $inward->id,
+            'inward_number' => $inward->inward_number,
+            'inward_date' => $inward->inward_date?->toDateString(),
+            'challan_number' => $inward->challan_number ?: $inward->challan?->challan_number,
+            'challan_date' => $inward->challan_date?->toDateString()
+                ?? $inward->challan?->challan_date?->toDateString(),
+            'from_station_name' => $inward->fromStation?->name,
+            'to_station_name' => $inward->toStation?->name,
+            'vehicle_registration' => $inward->vehicle?->registration_number
+                ?? $inward->challan?->vehicle?->registration_number,
+            'driver_name' => $inward->driver?->name ?? $inward->driver_name ?? $inward->challan?->driver?->name,
+            'remark' => $inward->remark,
+            'manual' => $inward->partload_challan_id === null,
+            'total_packages' => (string) ($inward->total_packages ?? '0.000'),
+            'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
+            'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
+            'can_edit' => $canEdit,
+            'lines' => $inward->lines->map(function ($line): array {
+                $receipt = $this->goodsReceiptFields($line->lorryReceipt);
+                $hasDeliveryReceipt = $line->deliveryReceipt !== null && $line->deliveryReceipt->deleted_at === null;
+                $locked = $line->status->value === 'challaned' || $hasDeliveryReceipt;
+
+                return [
                     'id' => $line->id,
                     'lorry_receipt_id' => $line->lorry_receipt_id,
                     'lr_number' => $line->lorryReceipt?->lr_number,
                     'consignor_name' => $line->lorryReceipt?->consignor?->name,
                     'consignee_name' => $line->lorryReceipt?->consignee?->name,
+                    'goods_name' => $line->lorryReceipt ? ($receipt['goods_name'] ?? null) : null,
                     'goods_type_name' => $line->lorryReceipt?->goodsRows->first()?->goodsType->name
                         ?? $line->lorryReceipt?->goodsRows->first()?->goods_description,
+                    'gr_date' => $receipt['gr_date'] ?? null,
+                    'basis_of_booking' => $line->basis_of_booking ?: ($receipt['basis_of_booking'] ?? null),
+                    'freight' => (string) ($line->freight ?? '0.00'),
+                    'home_delivery_charge' => (string) ($line->home_delivery_charge ?? '0.00'),
+                    'private_marka' => $line->private_marka,
+                    'agent_name' => $line->agent_name ?: ($receipt['agent_name'] ?? null),
                     'dispatched_packages' => bcadd(
                         $this->decimalString($line->packages, 3),
                         $this->decimalString($line->shortage_packages ?? 0, 3),
@@ -319,23 +417,58 @@ class PartloadInwardController extends Controller
                     'is_damaged' => (bool) $line->is_damaged,
                     'disposition' => $line->disposition->value,
                     'disposition_label' => $line->disposition->label(),
+                    'status' => $line->status->value,
+                    'status_label' => $line->status->label(),
+                    'locked' => $locked,
                     'remark' => $line->remark,
-                    'create_dr_url' => $line->disposition->value === 'delivery'
+                    'create_dr_url' => $line->disposition->value === 'delivery' && $line->status->value === 'pending' && ! $hasDeliveryReceipt
                         ? route('branch.partload.delivery-receipts.create', [
                             'lorry_receipt_id' => $line->lorry_receipt_id,
                             'partload_inward_line_id' => $line->id,
                         ], absolute: false)
                         : null,
-                ])->values()->all(),
-            ],
-            'urls' => [
-                'index' => route('branch.partload.inwards.index', absolute: false),
-                'create' => route('branch.partload.inwards.create', absolute: false),
-                'challan' => $inward->challan
-                    ? route('branch.partload.challans.show', $inward->challan, absolute: false)
-                    : null,
-            ],
-        ]);
+                ];
+            })->values()->all(),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     gr_date: ?string,
+     *     from_station_name: ?string,
+     *     consignor_name: ?string,
+     *     consignee_name: ?string,
+     *     goods_name: ?string,
+     *     basis_of_booking: ?string,
+     *     freight: ?string,
+     *     private_marka: ?string,
+     *     agent_name: ?string
+     * }
+     */
+    private function goodsReceiptFields(?LorryReceipt $lr): array
+    {
+        $goods = $lr === null
+            ? null
+            : $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->first();
+        $goodsName = $goods?->goodsType?->name ?: $goods?->goods_description;
+
+        return [
+            'gr_date' => $lr?->lr_date?->toDateString(),
+            'from_station_name' => $lr?->fromStation?->name,
+            'consignor_name' => $lr?->consignor?->name,
+            'consignee_name' => $lr?->consignee?->name,
+            'goods_name' => filled($goodsName) ? trim((string) $goodsName) : null,
+            'basis_of_booking' => $lr?->freight_payment_term?->label(),
+            'freight' => $lr?->freight_total !== null ? (string) $lr->freight_total : null,
+            'private_marka' => filled($lr?->reference_by) ? trim((string) $lr->reference_by) : null,
+            'agent_name' => $lr?->billingCustomer?->name,
+        ];
+    }
+
+    private function canCreate(User $actor, Company $company, Branch $branch): bool
+    {
+        return (int) $actor->id === (int) $company->owner_user_id
+            || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_INWARD_CREATE, $company, $branch);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Domains\Partload\Reports;
 
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -43,6 +44,7 @@ final class PartloadPendingDeliveryService
                 ->where('company_id', $company->id)
                 ->whereNull('deleted_at')
                 ->where('disposition', PartloadInwardDisposition::Delivery->value)
+                ->where('status', PartloadInwardLineStatus::Pending->value)
                 ->whereDoesntHave('deliveryReceipt')
                 ->whereHas('inwardRegister', function ($query) use ($company, $branch): void {
                     $query->where('company_id', $company->id)

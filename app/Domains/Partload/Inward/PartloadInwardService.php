@@ -10,6 +10,7 @@ use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -32,6 +33,7 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -97,6 +99,8 @@ final class PartloadInwardService
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $query->where(function ($inner) use ($like): void {
                     $inner->where('inward_number', 'like', $like)
+                        ->orWhere('challan_number', 'like', $like)
+                        ->orWhere('driver_name', 'like', $like)
                         ->orWhereHas('challan', fn ($c) => $c->where('challan_number', 'like', $like))
                         ->orWhereHas('vehicle', fn ($v) => $v->where('registration_number', 'like', $like))
                         ->orWhereHas('driver', fn ($d) => $d->where('name', 'like', $like));
@@ -156,7 +160,10 @@ final class PartloadInwardService
                         'toStation',
                         'lorryReceipt.consignor',
                         'lorryReceipt.consignee',
+                        'lorryReceipt.billingCustomer',
+                        'lorryReceipt.fromStation',
                         'lorryReceipt.toStation',
+                        'lorryReceipt.goodsRows.goodsType',
                     ]),
                 ])
                 ->orderByDesc('dispatched_at')
@@ -176,11 +183,18 @@ final class PartloadInwardService
             ->whereNull('deleted_at')
             ->with([
                 'challan.vehicle',
+                'challan.driver',
                 'fromStation',
                 'toStation',
+                'vehicle',
+                'driver',
                 'lines.lorryReceipt.consignor',
                 'lines.lorryReceipt.consignee',
+                'lines.lorryReceipt.billingCustomer',
+                'lines.lorryReceipt.fromStation',
+                'lines.lorryReceipt.toStation',
                 'lines.lorryReceipt.goodsRows.goodsType',
+                'lines.deliveryReceipt',
             ])
             ->find($inwardId);
 
@@ -211,7 +225,10 @@ final class PartloadInwardService
             ->whereNull('deleted_at')
             ->with([
                 'driver',
-                'lines' => fn ($q) => $q->whereNull('deleted_at'),
+                'lines' => fn ($q) => $q->whereNull('deleted_at')->with([
+                    'lorryReceipt.billingCustomer',
+                    'lorryReceipt.goodsRows.goodsType',
+                ]),
             ])
             ->first();
 
@@ -238,7 +255,7 @@ final class PartloadInwardService
 
         $lineOverrides = collect($payload['lines'] ?? [])->keyBy('lorry_receipt_id');
 
-        /** @var list<array{challan_line: PartloadChallanLine, packages: numeric-string, weight_kg: numeric-string, shortage_packages: numeric-string, shortage_weight_kg: numeric-string, is_damaged: bool, disposition: PartloadInwardDisposition, remark: string|null}> $preparedLines */
+        /** @var list<array{challan_line: PartloadChallanLine, packages: numeric-string, weight_kg: numeric-string, shortage_packages: numeric-string, shortage_weight_kg: numeric-string, is_damaged: bool, disposition: PartloadInwardDisposition, remark: string|null, freight: numeric-string, basis_of_booking: string, home_delivery_charge: numeric-string, private_marka: string|null, agent_name: string|null}> $preparedLines */
         $preparedLines = [];
         /** @var PartloadChallanLine $challanLine */
         foreach ($challan->lines as $challanLine) {
@@ -276,6 +293,14 @@ final class PartloadInwardService
                 ]);
             }
 
+            $lorryReceipt = $challanLine->lorryReceipt;
+            if ($lorryReceipt === null) {
+                throw ValidationException::withMessages([
+                    'lines' => 'A Challan line is missing its Bilty.',
+                ]);
+            }
+            $receipt = $this->goodsReceiptSnapshot($lorryReceipt);
+
             $preparedLines[] = [
                 'challan_line' => $challanLine,
                 'packages' => $receivedPackages,
@@ -287,6 +312,7 @@ final class PartloadInwardService
                 'remark' => is_array($override) && filled($override['remark'] ?? null)
                     ? trim((string) $override['remark'])
                     : null,
+                ...$receipt,
             ];
         }
 
@@ -350,10 +376,18 @@ final class PartloadInwardService
                             'shortage_packages' => $lineData['shortage_packages'],
                             'shortage_weight_kg' => $lineData['shortage_weight_kg'],
                             'is_damaged' => $lineData['is_damaged'],
+                            'freight' => $lineData['freight'],
+                            'basis_of_booking' => $lineData['basis_of_booking'],
+                            'home_delivery_charge' => $lineData['home_delivery_charge'],
+                            'private_marka' => $lineData['private_marka'],
+                            'agent_name' => $lineData['agent_name'],
                             'disposition' => $lineData['disposition'],
+                            'status' => PartloadInwardLineStatus::Pending,
                             'remark' => $lineData['remark'],
                         ]);
                     }
+
+                    $this->applyRegisterTotals($inward);
 
                     $challan->forceFill([
                         'status' => PartloadChallanStatus::Completed,
@@ -438,6 +472,7 @@ final class PartloadInwardService
                 ->whereKey($lrId)
                 ->where('workflow_context', LrWorkflowContext::Partload->value)
                 ->whereNull('deleted_at')
+                ->with(['billingCustomer', 'goodsRows.goodsType'])
                 ->first();
 
             if ($lr === null) {
@@ -469,6 +504,7 @@ final class PartloadInwardService
             $disposition = isset($row['disposition']) && filled($row['disposition'])
                 ? PartloadInwardDisposition::from((string) $row['disposition'])
                 : $this->resolveDisposition($lr->to_station_id, $receivingStationIds, $toStationId);
+            $receipt = $this->goodsReceiptSnapshot($lr);
 
             $preparedLines[] = [
                 'lorry_receipt_id' => $lr->id,
@@ -479,6 +515,7 @@ final class PartloadInwardService
                 'is_damaged' => (bool) ($row['is_damaged'] ?? false),
                 'disposition' => $disposition,
                 'remark' => filled($row['remark'] ?? null) ? trim((string) $row['remark']) : null,
+                ...$receipt,
             ];
         }
 
@@ -544,10 +581,18 @@ final class PartloadInwardService
                         'shortage_packages' => $lineData['shortage_packages'],
                         'shortage_weight_kg' => $lineData['shortage_weight_kg'],
                         'is_damaged' => $lineData['is_damaged'],
+                        'freight' => $lineData['freight'],
+                        'basis_of_booking' => $lineData['basis_of_booking'],
+                        'home_delivery_charge' => $lineData['home_delivery_charge'],
+                        'private_marka' => $lineData['private_marka'],
+                        'agent_name' => $lineData['agent_name'],
                         'disposition' => $lineData['disposition'],
+                        'status' => PartloadInwardLineStatus::Pending,
                         'remark' => $lineData['remark'],
                     ]);
                 }
+
+                $this->applyRegisterTotals($inward);
 
                 $this->audit->write(
                     AuditAction::Created,
@@ -567,6 +612,279 @@ final class PartloadInwardService
                 return $fresh;
             });
         });
+    }
+
+    /**
+     * Edit received quantities, discrepancies, disposition, and remark.
+     * A line already placed on an onward Challan, or already used by a Delivery Receipt, keeps its quantities and disposition.
+     *
+     * @param  array{
+     *     inward_date?: string|null,
+     *     remark?: string|null,
+     *     challan_number?: string|null,
+     *     challan_date?: string|null,
+     *     driver_name?: string|null,
+     *     lines?: list<array{id: string, disposition?: string, packages?: numeric-string|float|int|null, weight_kg?: numeric-string|float|int|null, is_damaged?: bool, remark?: string|null}>
+     * }  $payload
+     */
+    public function update(Company $company, Branch $branch, User $actor, PartloadInwardRegister $inward, array $payload): PartloadInwardRegister
+    {
+        $this->assertEntitled($company);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE);
+        $this->ensureTenantMatches($company, $branch);
+
+        if ($inward->company_id !== $company->id || $inward->branch_id !== $branch->id || $inward->deleted_at !== null) {
+            throw new PartloadDomainException('Inward Register was not found in this branch.');
+        }
+
+        return $this->auditedTransaction->run(function () use ($company, $branch, $inward, $payload): PartloadInwardRegister {
+            return $this->withTenant($company, $branch, function () use ($company, $branch, $inward, $payload): PartloadInwardRegister {
+                $locked = PartloadInwardRegister::query()
+                    ->whereKey($inward->id)
+                    ->where('company_id', $company->id)
+                    ->where('branch_id', $branch->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($locked === null) {
+                    throw new PartloadDomainException('Inward Register was not found in this branch.');
+                }
+
+                $lines = PartloadInwardLine::query()
+                    ->where('partload_inward_register_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->with(['challanLine', 'deliveryReceipt'])
+                    ->get()
+                    ->keyBy('id');
+
+                foreach ($payload['lines'] ?? [] as $index => $row) {
+                    $line = $lines->get((string) ($row['id'] ?? ''));
+                    if ($line === null) {
+                        throw ValidationException::withMessages([
+                            "lines.{$index}.id" => 'Inward line was not found on this register.',
+                        ]);
+                    }
+
+                    $this->applyLineEdit($line, $row, $index);
+                }
+
+                $header = [
+                    'inward_date' => filled($payload['inward_date'] ?? null)
+                        ? CarbonImmutable::parse((string) $payload['inward_date'])->toDateString()
+                        : $locked->inward_date?->toDateString(),
+                    'remark' => array_key_exists('remark', $payload)
+                        ? (filled($payload['remark']) ? trim((string) $payload['remark']) : null)
+                        : $locked->remark,
+                ];
+
+                if ($locked->partload_challan_id === null) {
+                    if (filled($payload['challan_number'] ?? null)) {
+                        $header['challan_number'] = trim((string) $payload['challan_number']);
+                    }
+                    if (filled($payload['challan_date'] ?? null)) {
+                        $header['challan_date'] = CarbonImmutable::parse((string) $payload['challan_date'])->toDateString();
+                    }
+                    if (array_key_exists('driver_name', $payload)) {
+                        $header['driver_name'] = filled($payload['driver_name'])
+                            ? trim((string) $payload['driver_name'])
+                            : null;
+                    }
+                }
+
+                $locked->forceFill($header)->save();
+                $this->applyRegisterTotals($locked);
+
+                $this->audit->write(
+                    AuditAction::Updated,
+                    PartloadInwardRegister::class,
+                    $locked->id,
+                    remark: 'Partload Inward Register updated',
+                    before: null,
+                    after: [
+                        'inward_number' => $locked->inward_number,
+                        'total_packages' => $locked->total_packages,
+                        'total_delivery_freight' => $locked->total_delivery_freight,
+                        'total_crossing_freight' => $locked->total_crossing_freight,
+                    ],
+                );
+
+                return $locked->fresh(['lines', 'challan']) ?? $locked;
+            });
+        });
+    }
+
+    /**
+     * @param  array{id?: string, disposition?: string, packages?: numeric-string|float|int|null, weight_kg?: numeric-string|float|int|null, is_damaged?: bool, remark?: string|null}  $row
+     */
+    private function applyLineEdit(PartloadInwardLine $line, array $row, int $index): void
+    {
+        $hasDeliveryReceipt = $line->deliveryReceipt !== null && $line->deliveryReceipt->deleted_at === null;
+        $allocated = $line->status === PartloadInwardLineStatus::Challaned || $hasDeliveryReceipt;
+
+        $nextDisposition = filled($row['disposition'] ?? null)
+            ? PartloadInwardDisposition::from((string) $row['disposition'])
+            : $line->disposition;
+        $nextDamaged = array_key_exists('is_damaged', $row) ? (bool) $row['is_damaged'] : (bool) $line->is_damaged;
+        $nextRemark = array_key_exists('remark', $row)
+            ? (filled($row['remark']) ? trim((string) $row['remark']) : null)
+            : $line->remark;
+
+        $tiedToChallan = filled($line->partload_challan_line_id);
+        $dispatchedPackages = bcadd(
+            DecimalMoney::normalize($line->packages, 3),
+            DecimalMoney::normalize($line->shortage_packages, 3),
+            3,
+        );
+        $dispatchedWeight = bcadd(
+            DecimalMoney::normalize($line->weight_kg, 3),
+            DecimalMoney::normalize($line->shortage_weight_kg, 3),
+            3,
+        );
+        $nextPackages = array_key_exists('packages', $row) && $row['packages'] !== null
+            ? DecimalMoney::normalize($row['packages'], 3)
+            : DecimalMoney::normalize($line->packages, 3);
+        $nextWeight = array_key_exists('weight_kg', $row) && $row['weight_kg'] !== null
+            ? DecimalMoney::normalize($row['weight_kg'], 3)
+            : DecimalMoney::normalize($line->weight_kg, 3);
+
+        if ($allocated && (
+            $nextDisposition !== $line->disposition
+            || bccomp($nextPackages, DecimalMoney::normalize($line->packages, 3), 3) !== 0
+            || bccomp($nextWeight, DecimalMoney::normalize($line->weight_kg, 3), 3) !== 0
+            || $nextDamaged !== (bool) $line->is_damaged
+        )) {
+            throw ValidationException::withMessages([
+                "lines.{$index}.id" => 'This Goods Receipt line is already forwarded or delivered and cannot change quantity or disposition.',
+            ]);
+        }
+
+        if ($tiedToChallan) {
+            if (bccomp($nextPackages, '0.000', 3) === -1 || bccomp($nextPackages, $dispatchedPackages, 3) === 1) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.packages" => "Received packages ({$nextPackages}) must be between 0 and dispatched packages ({$dispatchedPackages}).",
+                ]);
+            }
+            if (bccomp($nextWeight, '0.000', 3) === -1 || bccomp($nextWeight, $dispatchedWeight, 3) === 1) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.weight_kg" => "Received weight ({$nextWeight} kg) must be between 0 and dispatched weight ({$dispatchedWeight} kg).",
+                ]);
+            }
+        } elseif (bccomp($nextPackages, '0.000', 3) !== 1 || bccomp($nextWeight, '0.000', 3) !== 1) {
+            throw ValidationException::withMessages([
+                "lines.{$index}.packages" => 'Received packages and weight must be greater than zero.',
+            ]);
+        }
+
+        $line->forceFill([
+            'packages' => $nextPackages,
+            'weight_kg' => $nextWeight,
+            'shortage_packages' => $tiedToChallan ? bcsub($dispatchedPackages, $nextPackages, 3) : '0.000',
+            'shortage_weight_kg' => $tiedToChallan ? bcsub($dispatchedWeight, $nextWeight, 3) : '0.000',
+            'is_damaged' => $nextDamaged,
+            'disposition' => $nextDisposition,
+            'remark' => $nextRemark,
+        ])->save();
+    }
+
+    private function applyRegisterTotals(PartloadInwardRegister $inward): void
+    {
+        $lines = PartloadInwardLine::query()
+            ->where('partload_inward_register_id', $inward->id)
+            ->whereNull('deleted_at')
+            ->get();
+
+        $packages = '0.000';
+        $delivery = '0.00';
+        $crossing = '0.00';
+        foreach ($lines as $line) {
+            $packages = bcadd($packages, DecimalMoney::normalize($line->packages, 3), 3);
+            $freight = DecimalMoney::normalize($line->freight, 2);
+            if ($line->disposition === PartloadInwardDisposition::Delivery) {
+                $delivery = bcadd($delivery, $freight, 2);
+            } else {
+                $crossing = bcadd($crossing, $freight, 2);
+            }
+        }
+
+        $inward->forceFill([
+            'total_packages' => $packages,
+            'total_delivery_freight' => $delivery,
+            'total_crossing_freight' => $crossing,
+        ])->save();
+    }
+
+    /**
+     * @return array{freight: numeric-string, basis_of_booking: string, home_delivery_charge: numeric-string, private_marka: string|null, agent_name: string}
+     */
+    private function goodsReceiptSnapshot(LorryReceipt $lr): array
+    {
+        $this->assertGoodsReceiptComplete($lr);
+
+        return [
+            'freight' => DecimalMoney::normalize($lr->freight_total, 2),
+            'basis_of_booking' => $lr->freight_payment_term->label(),
+            'home_delivery_charge' => '0.00',
+            'private_marka' => filled($lr->reference_by) ? trim((string) $lr->reference_by) : null,
+            'agent_name' => trim((string) $lr->billingCustomer?->name),
+        ];
+    }
+
+    private function assertGoodsReceiptComplete(LorryReceipt $lr): void
+    {
+        $missing = [];
+        if (! filled($lr->lr_number)) {
+            $missing[] = 'G.R. No.';
+        }
+        if ($lr->lr_date === null) {
+            $missing[] = 'Date';
+        }
+        if (! filled($lr->from_station_id)) {
+            $missing[] = 'From Station';
+        }
+        if (! filled($lr->to_station_id)) {
+            $missing[] = 'To Station';
+        }
+        if (! filled($lr->consignor_party_id)) {
+            $missing[] = 'Consignor';
+        }
+        if (! filled($lr->consignee_party_id)) {
+            $missing[] = 'Consignee';
+        }
+        if ($this->goodsName($lr) === null) {
+            $missing[] = 'Goods Name';
+        }
+        if ($lr->freight_payment_term === null) {
+            $missing[] = 'Basis of Booking';
+        }
+        if ($lr->freight_total === null) {
+            $missing[] = 'Freight';
+        }
+        if (! filled($lr->billing_customer_party_id) || ! filled($lr->billingCustomer?->name)) {
+            $missing[] = 'Agent';
+        }
+
+        if ($missing === []) {
+            return;
+        }
+
+        $number = filled($lr->lr_number) ? $lr->lr_number : 'line';
+        throw ValidationException::withMessages([
+            'lines' => 'Bilty '.$number.' is missing Goods Receipt fields: '.implode(', ', $missing).'.',
+        ]);
+    }
+
+    private function goodsName(LorryReceipt $lr): ?string
+    {
+        $row = $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->first();
+        if ($row === null) {
+            return null;
+        }
+
+        $name = $row->goodsType?->name ?: $row->goods_description;
+        $name = is_string($name) ? trim($name) : '';
+
+        return $name !== '' ? $name : null;
     }
 
     private function assertEntitled(Company $company): void

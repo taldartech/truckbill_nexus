@@ -14,6 +14,7 @@ use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -269,6 +270,8 @@ final class PartloadChallanService
                             ->update(['status' => LrStatus::Pending->value]);
                     }
 
+                    $this->syncForwardInwardAllocation($branch, $previousLrIds);
+
                     $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds, allowReleasedInTransit: true);
                     $lineSnapshots = $this->buildLineSnapshots($bilties);
                     $aggregates = $this->aggregateLines($lineSnapshots);
@@ -321,6 +324,8 @@ final class PartloadChallanService
                             'freight_payment_term' => $snapshot['freight_payment_term'],
                         ]);
                     }
+
+                    $this->syncForwardInwardAllocation($branch, $bilties->pluck('id'));
 
                     $this->audit->write(
                         AuditAction::Updated,
@@ -414,6 +419,7 @@ final class PartloadChallanService
             ->whereHas('partloadInwardLines', function (Builder $q) use ($branch, $fromStationId): void {
                 $q->whereNull('deleted_at')
                     ->where('disposition', PartloadInwardDisposition::Forward->value)
+                    ->where('status', PartloadInwardLineStatus::Pending->value)
                     ->whereHas('inwardRegister', function (Builder $reg) use ($branch, $fromStationId): void {
                         $reg->where('branch_id', $branch->id)->whereNull('deleted_at');
                         if (filled($fromStationId)) {
@@ -461,7 +467,9 @@ final class PartloadChallanService
                 ->sortByDesc('created_at')
                 ->first();
 
-            if ($latestForward !== null && $latestForward->disposition === PartloadInwardDisposition::Forward) {
+            if ($latestForward !== null
+                && $latestForward->disposition === PartloadInwardDisposition::Forward
+                && $latestForward->status === PartloadInwardLineStatus::Pending) {
                 return [
                     'packages' => DecimalMoney::normalize($latestForward->packages, 3),
                     'weight_kg' => DecimalMoney::normalize($latestForward->weight_kg, 3),
@@ -486,15 +494,18 @@ final class PartloadChallanService
 
     private function isTransshippableAtBranch(LorryReceipt $lr, Branch $branch, ?string $fromStationId = null): bool
     {
-        $activeChallanCount = $lr->partloadChallanLines->count();
         $inwardLines = $lr->partloadInwardLines->whereNull('deleted_at')->sortByDesc('created_at')->values();
-        if ($inwardLines->isEmpty() || $activeChallanCount !== $inwardLines->count()) {
+        if ($inwardLines->isEmpty()) {
             return false;
         }
 
         /** @var PartloadInwardLine $latest */
         $latest = $inwardLines->first();
         if ($latest->disposition !== PartloadInwardDisposition::Forward) {
+            return false;
+        }
+
+        if ($latest->status !== PartloadInwardLineStatus::Pending) {
             return false;
         }
 
@@ -656,6 +667,8 @@ final class PartloadChallanService
                         ]);
                     }
 
+                    $this->syncForwardInwardAllocation($branch, $bilties->pluck('id'));
+
                     $this->audit->write(
                         AuditAction::Created,
                         PartloadChallan::class,
@@ -765,10 +778,17 @@ final class PartloadChallanService
                     }
                 }
 
+                $cancelledLineIds = PartloadChallanLine::query()
+                    ->where('partload_challan_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->pluck('lorry_receipt_id');
+
                 PartloadChallanLine::query()
                     ->where('partload_challan_id', $locked->id)
                     ->whereNull('deleted_at')
                     ->update(['deleted_at' => now()]);
+
+                $this->syncForwardInwardAllocation($branch, $cancelledLineIds);
 
                 $locked->forceFill([
                     'status' => PartloadChallanStatus::Cancelled,
@@ -1177,6 +1197,61 @@ final class PartloadChallanService
      * @param  callable(): TReturn  $callback
      * @return TReturn
      */
+    /**
+     * Forward inward lines stay pending until another occupying Challan holds them.
+     * The inbound Challan recorded on the inward register does not count as that onward allocation.
+     *
+     * @param  iterable<int, mixed>  $lorryReceiptIds
+     */
+    private function syncForwardInwardAllocation(Branch $branch, iterable $lorryReceiptIds): void
+    {
+        $ids = collect($lorryReceiptIds)
+            ->filter(static fn (mixed $id): bool => filled($id))
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return;
+        }
+
+        $lines = PartloadInwardLine::query()
+            ->whereIn('lorry_receipt_id', $ids->all())
+            ->where('disposition', PartloadInwardDisposition::Forward->value)
+            ->whereNull('deleted_at')
+            ->whereHas('inwardRegister', fn (Builder $query) => $query
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at'))
+            ->with('inwardRegister')
+            ->orderByDesc('created_at')
+            ->get()
+            ->unique('lorry_receipt_id');
+
+        foreach ($lines as $line) {
+            $sourceChallanId = $line->inwardRegister?->partload_challan_id;
+            $allocated = PartloadChallanLine::query()
+                ->where('lorry_receipt_id', $line->lorry_receipt_id)
+                ->whereNull('deleted_at')
+                ->when(
+                    filled($sourceChallanId),
+                    fn (Builder $query) => $query->where('partload_challan_id', '!=', $sourceChallanId),
+                )
+                ->whereHas('challan', function (Builder $query): void {
+                    $query->whereNull('deleted_at')
+                        ->whereIn('status', PartloadChallanStatus::occupyingValues());
+                })
+                ->exists();
+
+            $status = $allocated
+                ? PartloadInwardLineStatus::Challaned
+                : PartloadInwardLineStatus::Pending;
+
+            if ($line->status !== $status) {
+                $line->forceFill(['status' => $status])->save();
+            }
+        }
+    }
+
     private function withTenant(Company $company, Branch $branch, callable $callback): mixed
     {
         $previous = TenantContextHolder::get();

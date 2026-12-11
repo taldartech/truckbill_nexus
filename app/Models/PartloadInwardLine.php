@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -11,6 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property PartloadInwardDisposition $disposition
+ * @property PartloadInwardLineStatus $status
  */
 class PartloadInwardLine extends Model
 {
@@ -24,7 +26,8 @@ class PartloadInwardLine extends Model
         'id', 'company_id', 'partload_inward_register_id', 'lorry_receipt_id',
         'partload_challan_line_id', 'position', 'packages', 'weight_kg',
         'shortage_packages', 'shortage_weight_kg', 'is_damaged',
-        'disposition', 'remark',
+        'freight', 'basis_of_booking', 'home_delivery_charge', 'private_marka', 'agent_name',
+        'disposition', 'status', 'remark',
     ];
 
     protected function casts(): array
@@ -35,7 +38,10 @@ class PartloadInwardLine extends Model
             'shortage_packages' => 'decimal:3',
             'shortage_weight_kg' => 'decimal:3',
             'is_damaged' => 'boolean',
+            'freight' => 'decimal:2',
+            'home_delivery_charge' => 'decimal:2',
             'disposition' => PartloadInwardDisposition::class,
+            'status' => PartloadInwardLineStatus::class,
         ];
     }
 

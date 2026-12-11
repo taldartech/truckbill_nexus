@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property Carbon|null $inward_date
+ * @property Carbon|null $challan_date
  * @property-read Collection<int, PartloadInwardLine> $lines
  */
 class PartloadInwardRegister extends Model
@@ -27,6 +28,7 @@ class PartloadInwardRegister extends Model
         'partload_challan_id', 'challan_number', 'challan_date',
         'from_station_id', 'to_station_id',
         'vehicle_id', 'driver_party_id', 'driver_name', 'status', 'remark', 'created_by_user_id',
+        'total_packages', 'total_delivery_freight', 'total_crossing_freight',
     ];
 
     protected function casts(): array
@@ -34,6 +36,9 @@ class PartloadInwardRegister extends Model
         return [
             'inward_date' => 'date',
             'challan_date' => 'date',
+            'total_packages' => 'decimal:3',
+            'total_delivery_freight' => 'decimal:2',
+            'total_crossing_freight' => 'decimal:2',
         ];
     }
 

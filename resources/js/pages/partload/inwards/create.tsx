@@ -11,12 +11,19 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatInr } from '@/lib/money';
 
 type ChallanLine = {
     lorry_receipt_id: string;
     lr_number: string | null;
+    gr_date?: string | null;
     consignor_name: string | null;
     consignee_name: string | null;
+    goods_name?: string | null;
+    basis_of_booking?: string | null;
+    freight?: string | null;
+    agent_name?: string | null;
+    private_marka?: string | null;
     to_station_id: string | null;
     to_station_name: string | null;
     packages: string;
@@ -39,8 +46,14 @@ type EligibleChallan = {
 type ManualBilty = {
     id: string;
     lr_number: string | null;
+    gr_date?: string | null;
     consignor_name: string | null;
     consignee_name: string | null;
+    goods_name?: string | null;
+    basis_of_booking?: string | null;
+    freight?: string | null;
+    agent_name?: string | null;
+    private_marka?: string | null;
     from_station_name: string | null;
     to_station_id: string | null;
     to_station_name: string | null;
@@ -65,6 +78,41 @@ type Props = {
         create_manual?: string;
     };
 };
+
+function ReceiptTotals({
+    totals,
+}: {
+    totals: { packages: number; delivery: number; crossing: number };
+}) {
+    return (
+        <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-md border bg-muted/30 px-3 py-2">
+                <div className="text-xs text-muted-foreground">
+                    Total Packages
+                </div>
+                <div className="font-medium tabular-nums">
+                    {formatQuantity(totals.packages)}
+                </div>
+            </div>
+            <div className="rounded-md border bg-muted/30 px-3 py-2">
+                <div className="text-xs text-muted-foreground">
+                    Total Delivery Freight
+                </div>
+                <div className="font-medium tabular-nums">
+                    {formatInr(totals.delivery)}
+                </div>
+            </div>
+            <div className="rounded-md border bg-muted/30 px-3 py-2">
+                <div className="text-xs text-muted-foreground">
+                    Total Crossing Freight
+                </div>
+                <div className="font-medium tabular-nums">
+                    {formatInr(totals.crossing)}
+                </div>
+            </div>
+        </div>
+    );
+}
 
 type LineFormState = {
     lorry_receipt_id: string;
@@ -174,6 +222,54 @@ export default function PartloadInwardsCreate({
         [manualEligibleBilties, selectedManualIds],
     );
 
+    const allManualSelected =
+        manualEligibleBilties.length > 0 &&
+        selectedManualIds.length === manualEligibleBilties.length;
+
+    const selectAllManual = () => {
+        setSelectedManualIds(manualEligibleBilties.map((bilty) => bilty.id));
+        setLineStates((prev) => {
+            const next = { ...prev };
+            for (const bilty of manualEligibleBilties) {
+                next[bilty.id] = next[bilty.id] ?? {
+                    lorry_receipt_id: bilty.id,
+                    disposition: bilty.default_disposition,
+                    packages: String(Math.round(Number(bilty.packages) || 0)),
+                    weight_kg: bilty.weight_kg,
+                    is_damaged: false,
+                    remark: '',
+                };
+            }
+            return next;
+        });
+    };
+
+    const receiptTotals = (
+        rows: Array<{
+            id: string;
+            freight?: string | null;
+            defaultDisposition: 'delivery' | 'forward';
+            packages: string;
+        }>,
+    ) =>
+        rows.reduce(
+            (sum, row) => {
+                const state = lineStates[row.id];
+                const disposition =
+                    state?.disposition ?? row.defaultDisposition;
+                const freight = Number(row.freight) || 0;
+                const packages = Number(state?.packages ?? row.packages) || 0;
+                if (disposition === 'delivery') {
+                    sum.delivery += freight;
+                } else {
+                    sum.crossing += freight;
+                }
+                sum.packages += packages;
+                return sum;
+            },
+            { packages: 0, delivery: 0, crossing: 0 },
+        );
+
     const openReview = (event: FormEvent) => {
         event.preventDefault();
         const formElement = document.getElementById(
@@ -188,6 +284,25 @@ export default function PartloadInwardsCreate({
             if (selectedManualBilties.length === 0) {
                 setConfirmErrors([
                     'Select at least one Bilty for manual Inward.',
+                ]);
+                return;
+            }
+            const incomplete = selectedManualBilties.filter(
+                (bilty) =>
+                    !bilty.lr_number ||
+                    !bilty.gr_date ||
+                    !bilty.consignor_name ||
+                    !bilty.consignee_name ||
+                    !bilty.goods_name ||
+                    !bilty.basis_of_booking ||
+                    bilty.freight == null ||
+                    !bilty.agent_name,
+            );
+            if (incomplete.length > 0) {
+                setConfirmErrors([
+                    `Goods Receipt fields are missing on ${incomplete
+                        .map((bilty) => bilty.lr_number ?? 'a Bilty')
+                        .join(', ')}.`,
                 ]);
                 return;
             }
@@ -493,8 +608,8 @@ export default function PartloadInwardsCreate({
                                         </select>
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="driver_name">
-                                            Driver Name
+                                        <Label htmlFor="driver_name" required>
+                                            Driver
                                         </Label>
                                         <Input
                                             id="driver_name"
@@ -502,11 +617,45 @@ export default function PartloadInwardsCreate({
                                             onChange={(e) =>
                                                 setDriverName(e.target.value)
                                             }
+                                            required
                                         />
                                     </div>
                                 </div>
                                 <div className="space-y-2">
-                                    <Label required>Select Bilties</Label>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Label required>
+                                            Goods Receipt lines (
+                                            {selectedManualIds.length} selected)
+                                        </Label>
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={
+                                                    manualEligibleBilties.length ===
+                                                        0 || allManualSelected
+                                                }
+                                                onClick={selectAllManual}
+                                            >
+                                                Select All
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={
+                                                    selectedManualIds.length ===
+                                                    0
+                                                }
+                                                onClick={() =>
+                                                    setSelectedManualIds([])
+                                                }
+                                            >
+                                                Clear
+                                            </Button>
+                                        </div>
+                                    </div>
                                     {manualEligibleBilties.length === 0 ? (
                                         <p className="text-sm text-muted-foreground">
                                             No eligible Partload Bilties are
@@ -603,6 +752,21 @@ export default function PartloadInwardsCreate({
                                         </div>
                                     )}
                                 </div>
+                                {selectedManualBilties.length > 0 ? (
+                                    <ReceiptTotals
+                                        totals={receiptTotals(
+                                            selectedManualBilties.map(
+                                                (bilty) => ({
+                                                    id: bilty.id,
+                                                    freight: bilty.freight,
+                                                    defaultDisposition:
+                                                        bilty.default_disposition,
+                                                    packages: bilty.packages,
+                                                }),
+                                            ),
+                                        )}
+                                    />
+                                ) : null}
                                 <div className="flex justify-end gap-2">
                                     <Button type="submit" disabled={submitting}>
                                         Review & Create
@@ -716,15 +880,26 @@ export default function PartloadInwardsCreate({
                                             </div>
                                         </div>
 
+                                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            Goods Receipt — number, date,
+                                            parties, goods, basis, freight, and
+                                            agent stay on the Bilty
+                                        </p>
                                         <div className="overflow-x-auto rounded-md border">
-                                            <table className="w-full min-w-[960px] text-left text-sm">
+                                            <table className="w-full min-w-[1200px] text-left text-sm">
                                                 <thead className="border-b bg-muted/40 text-muted-foreground">
                                                     <tr>
                                                         <th className="px-3 py-2 font-medium">
-                                                            Bilty
+                                                            G.R. No.
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
                                                             Parties
+                                                        </th>
+                                                        <th className="px-3 py-2 font-medium">
+                                                            Goods
+                                                        </th>
+                                                        <th className="px-3 py-2 font-medium">
+                                                            Basis / Freight
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
                                                             Dispatched
@@ -784,7 +959,9 @@ export default function PartloadInwardsCreate({
                                                                             line.lr_number
                                                                         }
                                                                         <div className="text-xs text-muted-foreground">
-                                                                            To{' '}
+                                                                            {line.gr_date ??
+                                                                                '—'}{' '}
+                                                                            · To{' '}
                                                                             {line.to_station_name ??
                                                                                 '—'}
                                                                         </div>
@@ -798,6 +975,27 @@ export default function PartloadInwardsCreate({
                                                                             →{' '}
                                                                             {line.consignee_name ??
                                                                                 '—'}
+                                                                        </div>
+                                                                        <div className="text-muted-foreground">
+                                                                            Agent{' '}
+                                                                            {line.agent_name ??
+                                                                                '—'}
+                                                                        </div>
+                                                                    </td>
+                                                                    <td className="px-3 py-2 text-xs">
+                                                                        {line.goods_name ??
+                                                                            '—'}
+                                                                    </td>
+                                                                    <td className="px-3 py-2 text-xs">
+                                                                        <div>
+                                                                            {line.basis_of_booking ??
+                                                                                '—'}
+                                                                        </div>
+                                                                        <div className="tabular-nums">
+                                                                            {formatInr(
+                                                                                line.freight ??
+                                                                                    0,
+                                                                            )}
                                                                         </div>
                                                                     </td>
                                                                     <td className="px-3 py-2 text-xs">
@@ -953,6 +1151,23 @@ export default function PartloadInwardsCreate({
                                                 </tbody>
                                             </table>
                                         </div>
+                                        {activeChallan ? (
+                                            <ReceiptTotals
+                                                totals={receiptTotals(
+                                                    activeChallan.lines.map(
+                                                        (line) => ({
+                                                            id: line.lorry_receipt_id,
+                                                            freight:
+                                                                line.freight,
+                                                            defaultDisposition:
+                                                                line.default_disposition,
+                                                            packages:
+                                                                line.packages,
+                                                        }),
+                                                    ),
+                                                )}
+                                            />
+                                        ) : null}
 
                                         <div className="flex justify-end gap-2">
                                             <Button
