@@ -21,6 +21,7 @@ use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\PartloadChallan;
 use App\Models\PartloadMainChallan;
 use App\Models\Station;
 use App\Models\User;
@@ -143,19 +144,10 @@ class PartloadMainChallanController extends Controller
 
         return Inertia::render('partload/main-challans/create', [
             'selectedChallanIds' => $selectedChallanIds,
-            'eligibleChallans' => $eligible->map(fn ($challan): array => [
-                'id' => $challan->id,
-                'challan_number' => $challan->challan_number,
-                'challan_date' => $challan->challan_date?->toDateString(),
-                'from_station_name' => $challan->fromStation?->name,
-                'to_station_name' => $challan->toStation?->name,
-                'vehicle_registration' => $challan->vehicle?->registration_number,
-                'total_packages' => (string) $challan->total_packages,
-                'total_weight_kg' => (string) $challan->total_weight_kg,
-                'to_pay_amount' => $this->freightPresentation->presentAmount($challan->to_pay_amount, $maySeeFreight),
-                'paid_amount' => $this->freightPresentation->presentAmount($challan->paid_amount, $maySeeFreight),
-                'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
-            ])->values()->all(),
+            'eligibleChallans' => $eligible
+                ->map(fn (PartloadChallan $challan): array => $this->presentEligibleChallan($challan, $maySeeFreight))
+                ->values()
+                ->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
                 ->where('is_active', true)
@@ -225,6 +217,7 @@ class PartloadMainChallanController extends Controller
             'remark' => ['nullable', 'string', 'max:2000'],
             'dispatch' => ['sometimes', 'boolean'],
         ]);
+        $validated['to_account_party_id'] = null;
 
         try {
             $main = $this->mainChallans->create($company, $branch, $actor, $validated);
@@ -253,26 +246,20 @@ class PartloadMainChallanController extends Controller
         }
 
         $eligible = $this->mainChallans->eligibleChallans($company, $branch);
-        $attached = $main->lines->map(fn ($line) => $line->challan)->filter();
+        $attached = $main->lines
+            ->map(fn ($line) => $line->challan)
+            ->filter(fn ($challan): bool => $challan instanceof PartloadChallan)
+            ->values();
         $mergedChallans = $attached->concat($eligible)->unique('id')->values();
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/main-challans/edit', [
             'mainChallan' => $this->detailPayload($main, $maySeeFreight),
             'selectedChallanIds' => $main->lines->pluck('partload_challan_id')->values()->all(),
-            'eligibleChallans' => $mergedChallans->map(fn ($c): array => [
-                'id' => $c->id,
-                'challan_number' => $c->challan_number,
-                'challan_date' => $c->challan_date?->toDateString(),
-                'from_station_name' => $c->fromStation?->name,
-                'to_station_name' => $c->toStation?->name,
-                'vehicle_registration' => $c->vehicle?->registration_number,
-                'total_packages' => (string) $c->total_packages,
-                'total_weight_kg' => (string) $c->total_weight_kg,
-                'to_pay_amount' => $this->freightPresentation->presentAmount($c->to_pay_amount, $maySeeFreight),
-                'paid_amount' => $this->freightPresentation->presentAmount($c->paid_amount, $maySeeFreight),
-                'total_amount' => $this->freightPresentation->presentAmount($c->total_amount, $maySeeFreight),
-            ])->values()->all(),
+            'eligibleChallans' => $mergedChallans
+                ->map(fn (PartloadChallan $challan): array => $this->presentEligibleChallan($challan, $maySeeFreight))
+                ->values()
+                ->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
                 ->where('is_active', true)
@@ -519,8 +506,42 @@ class PartloadMainChallanController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentEligibleChallan(PartloadChallan $challan, bool $maySeeFreight): array
+    {
+        return [
+            'id' => $challan->id,
+            'challan_number' => $challan->challan_number,
+            'challan_date' => $challan->challan_date?->toDateString(),
+            'from_station_name' => $challan->fromStation?->name,
+            'to_station_name' => $challan->toStation?->name,
+            'vehicle_registration' => $challan->vehicle?->registration_number,
+            'total_packages' => (string) $challan->total_packages,
+            'total_weight_kg' => (string) $challan->total_weight_kg,
+            'to_pay_amount' => $this->freightPresentation->presentAmount($challan->to_pay_amount, $maySeeFreight),
+            'paid_amount' => $this->freightPresentation->presentAmount($challan->paid_amount, $maySeeFreight),
+            'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
+            'crossing_freight' => $this->freightPresentation->presentAmount($challan->crossing_freight, $maySeeFreight),
+            'cartage_dalali_pf' => $this->freightPresentation->presentAmount($challan->cartage_dalali_pf, $maySeeFreight),
+            'labour_charge' => $this->freightPresentation->presentAmount($challan->labour_charge, $maySeeFreight),
+            'kat' => $this->freightPresentation->presentAmount($challan->kat, $maySeeFreight),
+            'home_delivery_charge' => $this->freightPresentation->presentAmount($challan->home_delivery_charge, $maySeeFreight),
+            'truck_freight' => $this->freightPresentation->presentAmount($challan->truck_freight, $maySeeFreight),
+            'cash_received' => $this->freightPresentation->presentAmount($challan->cash_received, $maySeeFreight),
+            'cash_paid' => $this->freightPresentation->presentAmount($challan->cash_payment, $maySeeFreight),
+            'gst_amount' => $this->freightPresentation->presentAmount($challan->gst_amount, $maySeeFreight),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function detailPayload(PartloadMainChallan $main, bool $maySeeFreight): array
     {
+        $main->loadMissing('creator');
+
         return [
             'id' => $main->id,
             'main_challan_number' => $main->main_challan_number,
@@ -552,6 +573,7 @@ class PartloadMainChallanController extends Controller
             'paid_amount' => $this->freightPresentation->presentAmount($main->paid_amount, $maySeeFreight),
             'total_amount' => $this->freightPresentation->presentAmount($main->total_amount, $maySeeFreight),
             'remark' => $main->remark,
+            'created_by_name' => $main->creator?->name,
             'lines' => $main->lines->map(fn ($line): array => [
                 'id' => $line->id,
                 'challan_id' => $line->partload_challan_id,

@@ -23,6 +23,10 @@ import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import {
+    PartloadBiltyFormActions,
+    PartloadBiltyFormSection,
+} from '@/pages/partload/bilties/partload-bilty-form-sections';
+import {
     formatAmount,
     formatKgAsMt,
     formatQuantity,
@@ -55,6 +59,15 @@ type EligibleChallan = {
     to_pay_amount: string | null;
     paid_amount?: string | null;
     total_amount?: string | null;
+    crossing_freight?: string | null;
+    cartage_dalali_pf?: string | null;
+    labour_charge?: string | null;
+    kat?: string | null;
+    home_delivery_charge?: string | null;
+    truck_freight?: string | null;
+    cash_received?: string | null;
+    cash_paid?: string | null;
+    gst_amount?: string | null;
 };
 
 export type MainChallanDetailForEdit = {
@@ -110,6 +123,22 @@ function numVal(raw: string | null | undefined): number {
     return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function money(value: number): string {
+    return (Math.round(value * 100) / 100).toFixed(2);
+}
+
+function sumCharge(
+    rows: EligibleChallan[],
+    key: keyof EligibleChallan,
+): string {
+    const total = rows.reduce(
+        (sum, row) => sum + numVal(row[key] as string | null | undefined),
+        0,
+    );
+
+    return money(total);
+}
+
 const FORM_ID = 'partload-main-challan-form';
 
 const MAIN_CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
@@ -118,16 +147,15 @@ const MAIN_CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'toStation', label: 'To Station' },
     { key: 'vehicle', label: 'Vehicle' },
     { key: 'driver', label: 'Driver' },
-    { key: 'truckFreight', label: 'Truck Freight' },
-    { key: 'labourCharge', label: 'Labour' },
+    { key: 'labourCharge', label: 'Labour Commission' },
     { key: 'kat', label: 'Kat' },
     { key: 'homeDeliveryCharge', label: 'Home Delivery' },
-    { key: 'otherCharge', label: 'Other Charge' },
+    { key: 'truckFreight', label: 'Truck Freight' },
+    { key: 'cashReceived', label: 'Cash Receive' },
+    { key: 'cashPaid', label: 'Cash Paid' },
     { key: 'crossingFreight', label: 'Crossing Freight' },
     { key: 'cartageDalaliPf', label: 'Cartage / Dalali / PF' },
-    { key: 'gstAmount', label: 'GST Amount' },
-    { key: 'cashPaid', label: 'Cash Paid' },
-    { key: 'cashReceived', label: 'Cash Received' },
+    { key: 'gstAmount', label: 'GST Tax' },
     { key: 'remark', label: 'Remark' },
     { key: 'toPay', label: 'To Pay Freight' },
     { key: 'netTotal', label: 'Main Challan TOTAL' },
@@ -184,6 +212,13 @@ export default function PartloadMainChallanForm({
     permissions,
     urls,
 }: PartloadMainChallanFormProps) {
+    const initialRows = eligibleChallans.filter((row) =>
+        (selectedChallanIds ?? []).includes(row.id),
+    );
+    const seededCharge = (
+        key: keyof EligibleChallan,
+        saved: string | null | undefined,
+    ) => (mode === 'edit' ? (saved ?? '0') : sumCharge(initialRows, key));
     const [selected, setSelected] = useState<string[]>(
         selectedChallanIds ?? [],
     );
@@ -203,28 +238,20 @@ export default function PartloadMainChallanForm({
     );
 
     const [truckFreight, setTruckFreight] = useState(
-        mainChallan?.truck_freight ?? '0',
+        seededCharge('truck_freight', mainChallan?.truck_freight),
     );
     const [labourCharge, setLabourCharge] = useState(
-        mainChallan?.labour_charge ?? '0',
+        seededCharge('labour_charge', mainChallan?.labour_charge),
     );
-    const [kat, setKat] = useState(mainChallan?.kat ?? '0');
+    const [kat, setKat] = useState(seededCharge('kat', mainChallan?.kat));
     const [homeDeliveryCharge, setHomeDeliveryCharge] = useState(
-        mainChallan?.home_delivery_charge ?? '0',
+        seededCharge('home_delivery_charge', mainChallan?.home_delivery_charge),
     );
-    const [otherCharge, setOtherCharge] = useState(
-        mainChallan?.other_charge ?? '0',
+    const [cashPaid, setCashPaid] = useState(
+        seededCharge('cash_paid', mainChallan?.cash_paid),
     );
-    const [crossingFreight, setCrossingFreight] = useState(
-        mainChallan?.crossing_freight ?? '0',
-    );
-    const [cartageDalaliPf, setCartageDalaliPf] = useState(
-        mainChallan?.cartage_dalali_pf ?? '0',
-    );
-    const [gstAmount, setGstAmount] = useState(mainChallan?.gst_amount ?? '0');
-    const [cashPaid, setCashPaid] = useState(mainChallan?.cash_paid ?? '0');
     const [cashReceived, setCashReceived] = useState(
-        mainChallan?.cash_received ?? '0',
+        seededCharge('cash_received', mainChallan?.cash_received),
     );
     const [remark, setRemark] = useState(mainChallan?.remark ?? '');
     const [vehicleLabel, setVehicleLabel] = useState('');
@@ -268,7 +295,7 @@ export default function PartloadMainChallanForm({
         [eligibleChallans, selected],
     );
 
-    const consolidatedLoading = useMemo(
+    const derived = useMemo(
         () => ({
             packages: selectedRows.reduce(
                 (sum, row) => sum + numVal(row.total_packages),
@@ -278,42 +305,39 @@ export default function PartloadMainChallanForm({
                 (sum, row) => sum + numVal(row.total_weight_kg),
                 0,
             ),
+            toPay: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.to_pay_amount),
+                0,
+            ),
+            paid: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.paid_amount),
+                0,
+            ),
+            crossing: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.crossing_freight),
+                0,
+            ),
+            cartage: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.cartage_dalali_pf),
+                0,
+            ),
+            gst: selectedRows.reduce(
+                (sum, row) => sum + numVal(row.gst_amount),
+                0,
+            ),
         }),
         [selectedRows],
     );
 
-    const totalsPreview = useMemo(() => {
-        const toPay = selectedRows.reduce(
-            (sum, row) => sum + numVal(row.to_pay_amount),
-            0,
-        );
-        const paid = selectedRows.reduce(
-            (sum, row) => sum + numVal(row.paid_amount),
-            0,
-        );
-        const netTotal =
-            toPay +
-            numVal(crossingFreight) -
-            numVal(labourCharge) -
-            numVal(kat) -
-            numVal(homeDeliveryCharge) -
-            numVal(truckFreight) +
-            numVal(cashPaid) -
-            numVal(cashReceived) -
-            numVal(otherCharge);
-
-        return { toPay, paid, netTotal };
-    }, [
-        cashPaid,
-        cashReceived,
-        crossingFreight,
-        homeDeliveryCharge,
-        kat,
-        labourCharge,
-        otherCharge,
-        selectedRows,
-        truckFreight,
-    ]);
+    const netTotal =
+        derived.toPay +
+        derived.crossing -
+        numVal(labourCharge) -
+        numVal(kat) -
+        numVal(homeDeliveryCharge) -
+        numVal(truckFreight) +
+        numVal(cashPaid) -
+        numVal(cashReceived);
 
     const stationName = (id: string) =>
         stations.find((station) => station.id === id)?.name ?? '';
@@ -333,19 +357,18 @@ export default function PartloadMainChallanForm({
         toStation: stationName(toStationId),
         vehicle: vehicleName(),
         driver: driverName(),
-        truckFreight: formatAmount(truckFreight || 0),
         labourCharge: formatAmount(labourCharge || 0),
         kat: formatAmount(kat || 0),
         homeDeliveryCharge: formatAmount(homeDeliveryCharge || 0),
-        otherCharge: formatAmount(otherCharge || 0),
-        crossingFreight: formatAmount(crossingFreight || 0),
-        cartageDalaliPf: formatAmount(cartageDalaliPf || 0),
-        gstAmount: formatAmount(gstAmount || 0),
-        cashPaid: formatAmount(cashPaid || 0),
+        truckFreight: formatAmount(truckFreight || 0),
         cashReceived: formatAmount(cashReceived || 0),
+        cashPaid: formatAmount(cashPaid || 0),
+        crossingFreight: formatAmount(derived.crossing),
+        cartageDalaliPf: formatAmount(derived.cartage),
+        gstAmount: formatAmount(derived.gst),
         remark: remark.trim(),
-        toPay: formatAmount(totalsPreview.toPay),
-        netTotal: formatAmount(totalsPreview.netTotal),
+        toPay: formatAmount(derived.toPay),
+        netTotal: formatAmount(netTotal),
     });
     const [originalComparable] = useState(comparableValues);
     const [originalSelected] = useState(selected);
@@ -375,19 +398,19 @@ export default function PartloadMainChallanForm({
             paid: row.paid_amount ?? '0',
         })),
         settlement: {
-            toPay: totalsPreview.toPay,
-            paid: totalsPreview.paid,
-            crossingFreight: numVal(crossingFreight),
+            toPay: derived.toPay,
+            paid: derived.paid,
+            crossingFreight: derived.crossing,
             truckFreight: numVal(truckFreight),
             labourCharge: numVal(labourCharge),
             kat: numVal(kat),
             homeDeliveryCharge: numVal(homeDeliveryCharge),
-            otherCharge: numVal(otherCharge),
+            otherCharge: null,
             cashPaid: numVal(cashPaid),
             cashReceived: numVal(cashReceived),
-            cartageDalaliPf: numVal(cartageDalaliPf),
-            gstAmount: numVal(gstAmount),
-            netTotal: totalsPreview.netTotal,
+            cartageDalaliPf: derived.cartage,
+            gstAmount: derived.gst,
+            netTotal,
             settlementParty: null,
         },
         changes:
@@ -423,11 +446,38 @@ export default function PartloadMainChallanForm({
         setConfirmOpen(true);
     };
 
+    const bumpCharge = (
+        current: string,
+        raw: string | null | undefined,
+        direction: 1 | -1,
+    ) => money(numVal(current) + direction * numVal(raw));
+
+    const adjustCharges = (row: EligibleChallan, direction: 1 | -1) => {
+        setLabourCharge((current) =>
+            bumpCharge(current, row.labour_charge, direction),
+        );
+        setKat((current) => bumpCharge(current, row.kat, direction));
+        setHomeDeliveryCharge((current) =>
+            bumpCharge(current, row.home_delivery_charge, direction),
+        );
+        setTruckFreight((current) =>
+            bumpCharge(current, row.truck_freight, direction),
+        );
+        setCashReceived((current) =>
+            bumpCharge(current, row.cash_received, direction),
+        );
+        setCashPaid((current) => bumpCharge(current, row.cash_paid, direction));
+    };
+
     const toggle = (id: string) => {
+        const row = eligibleChallans.find((candidate) => candidate.id === id);
+        if (!row) {
+            return;
+        }
+        const adding = !selected.includes(id);
+        adjustCharges(row, adding ? 1 : -1);
         setSelected((current) =>
-            current.includes(id)
-                ? current.filter((value) => value !== id)
-                : [...current, id],
+            adding ? [...current, id] : current.filter((value) => value !== id),
         );
     };
 
@@ -439,10 +489,16 @@ export default function PartloadMainChallanForm({
         eligibleIds.some((id) => selected.includes(id)) && !allEligibleSelected;
 
     const selectAllEligible = () => {
+        eligibleChallans.forEach((row) => {
+            if (!selected.includes(row.id)) {
+                adjustCharges(row, 1);
+            }
+        });
         setSelected(eligibleIds);
     };
 
     const clearEligibleSelection = () => {
+        selectedRows.forEach((row) => adjustCharges(row, -1));
         setSelected([]);
     };
 
@@ -483,7 +539,7 @@ export default function PartloadMainChallanForm({
                             if (submitAllowed.current) {
                                 return true;
                             }
-                            openReview(false);
+                            openReview();
 
                             return false;
                         }}
@@ -501,60 +557,81 @@ export default function PartloadMainChallanForm({
                     >
                         {({ errors, processing }) => (
                             <>
-                                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                                    <div className="space-y-1">
-                                        <Label htmlFor="main_challan_date">
-                                            Date
-                                        </Label>
-                                        <Input
-                                            id="main_challan_date"
-                                            name="main_challan_date"
-                                            type="date"
-                                            value={mainChallanDate}
-                                            onChange={(e) =>
-                                                setMainChallanDate(
-                                                    e.target.value,
-                                                )
+                                <PartloadBiltyFormSection
+                                    step={1}
+                                    title="Route & Vehicle"
+                                    description="Stations, truck and driver"
+                                    accent="booking"
+                                    headRight={
+                                        <div className="flex flex-wrap items-end gap-3">
+                                            <div className="space-y-1">
+                                                <span className="text-xs text-muted-foreground">
+                                                    Main Challan No.
+                                                </span>
+                                                <div className="text-sm font-semibold">
+                                                    {mode === 'edit'
+                                                        ? (mainChallan?.main_challan_number ??
+                                                          '—')
+                                                        : 'Assigned on save'}
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="main_challan_date">
+                                                    Date
+                                                </Label>
+                                                <Input
+                                                    id="main_challan_date"
+                                                    name="main_challan_date"
+                                                    type="date"
+                                                    className="h-9 w-40"
+                                                    value={mainChallanDate}
+                                                    onChange={(e) =>
+                                                        setMainChallanDate(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+                                    }
+                                >
+                                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                                        <SearchableStationSelect
+                                            id="from_station_id"
+                                            name="from_station_id"
+                                            label="From Station"
+                                            options={stations}
+                                            value={fromStationId}
+                                            onValueChange={(next, option) => {
+                                                rememberStation(option);
+                                                setFromStationId(next);
+                                            }}
+                                            required
+                                            createStoreUrl={
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
+                                                    : undefined
                                             }
+                                            error={errors.from_station_id}
                                         />
-                                    </div>
-                                    <SearchableStationSelect
-                                        id="from_station_id"
-                                        name="from_station_id"
-                                        label="From Station"
-                                        options={stations}
-                                        value={fromStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setFromStationId(next);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.from_station_id}
-                                    />
-                                    <SearchableStationSelect
-                                        id="to_station_id"
-                                        name="to_station_id"
-                                        label="To Station"
-                                        options={stations}
-                                        value={toStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setToStationId(next);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.to_station_id}
-                                    />
-                                    <div className="space-y-1 lg:col-span-2">
+                                        <SearchableStationSelect
+                                            id="to_station_id"
+                                            name="to_station_id"
+                                            label="To Station"
+                                            options={stations}
+                                            value={toStationId}
+                                            onValueChange={(next, option) => {
+                                                rememberStation(option);
+                                                setToStationId(next);
+                                            }}
+                                            required
+                                            createStoreUrl={
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
+                                                    : undefined
+                                            }
+                                            error={errors.to_station_id}
+                                        />
                                         <SearchableVehicleSelect
                                             id="vehicle_id"
                                             name="vehicle_id"
@@ -612,8 +689,6 @@ export default function PartloadMainChallanForm({
                                             emptyMessage="No vehicles in this branch."
                                             error={errors.vehicle_id}
                                         />
-                                    </div>
-                                    <div className="space-y-1 lg:col-span-2">
                                         <SearchablePartySelect
                                             id="driver_party_id"
                                             name="driver_party_id"
@@ -639,209 +714,14 @@ export default function PartloadMainChallanForm({
                                             error={errors.driver_party_id}
                                         />
                                     </div>
+                                </PartloadBiltyFormSection>
 
-                                    <div className="space-y-1">
-                                        <Label htmlFor="truck_freight">
-                                            Truck Freight
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="truck_freight"
-                                            name="truck_freight"
-                                            value={truckFreight}
-                                            onChange={setTruckFreight}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="labour_charge">
-                                            Labour
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="labour_charge"
-                                            name="labour_charge"
-                                            value={labourCharge}
-                                            onChange={setLabourCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="kat">Kat</Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="kat"
-                                            name="kat"
-                                            value={kat}
-                                            onChange={setKat}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="home_delivery_charge">
-                                            Home Delivery
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="home_delivery_charge"
-                                            name="home_delivery_charge"
-                                            value={homeDeliveryCharge}
-                                            onChange={(value) =>
-                                                setHomeDeliveryCharge(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="other_charge">
-                                            Other Charge
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="other_charge"
-                                            name="other_charge"
-                                            value={otherCharge}
-                                            onChange={setOtherCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="crossing_freight">
-                                            Crossing Freight
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="crossing_freight"
-                                            name="crossing_freight"
-                                            value={crossingFreight}
-                                            onChange={(value) =>
-                                                setCrossingFreight(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cartage_dalali_pf">
-                                            Cartage / Dalali / PF
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="cartage_dalali_pf"
-                                            name="cartage_dalali_pf"
-                                            value={cartageDalaliPf}
-                                            onChange={(value) =>
-                                                setCartageDalaliPf(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="gst_amount">
-                                            GST Amount
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="gst_amount"
-                                            name="gst_amount"
-                                            value={gstAmount}
-                                            onChange={setGstAmount}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cash_paid">
-                                            Cash Paid (+)
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="cash_paid"
-                                            name="cash_paid"
-                                            value={cashPaid}
-                                            onChange={setCashPaid}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cash_received">
-                                            Cash Received (-)
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="cash_received"
-                                            name="cash_received"
-                                            value={cashReceived}
-                                            onChange={setCashReceived}
-                                        />
-                                    </div>
-                                    <div className="space-y-1 md:col-span-2">
-                                        <Label htmlFor="remark">Remark</Label>
-                                        <Input
-                                            id="remark"
-                                            name="remark"
-                                            value={remark}
-                                            onChange={(e) =>
-                                                setRemark(e.target.value)
-                                            }
-                                            placeholder="Optional remark"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-3">
-                                    <div className="text-xs text-muted-foreground sm:col-span-3">
-                                        Consolidated loading:{' '}
-                                        <span className="font-medium text-foreground">
-                                            {formatQuantity(
-                                                String(
-                                                    consolidatedLoading.packages,
-                                                ),
-                                            )}{' '}
-                                            pkgs ·{' '}
-                                            {formatKgAsMt(
-                                                String(
-                                                    consolidatedLoading.weight,
-                                                ),
-                                            )}
-                                        </span>
-                                        {selectedRows.length > 0
-                                            ? ` from ${selectedRows.length} challan(s)`
-                                            : ''}
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            To Pay Total
-                                        </div>
-                                        <div className="font-semibold">
-                                            {formatAmount(totalsPreview.toPay)}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            Paid Total
-                                        </div>
-                                        <div className="font-semibold">
-                                            {formatAmount(totalsPreview.paid)}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            Main Challan TOTAL
-                                        </div>
-                                        <div className="text-base font-bold text-[#2FB36F]">
-                                            {formatAmount(
-                                                totalsPreview.netTotal,
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <Label required>
-                                            Eligible Challans (
-                                            {selectedRows.length} selected)
-                                        </Label>
+                                <PartloadBiltyFormSection
+                                    step={2}
+                                    title="Linked Challans"
+                                    description="Created Challans included in this main challan"
+                                    accent="parties"
+                                    headRight={
                                         <div className="flex gap-2">
                                             <Button
                                                 type="button"
@@ -865,17 +745,23 @@ export default function PartloadMainChallanForm({
                                                 Clear
                                             </Button>
                                         </div>
-                                    </div>
+                                    }
+                                >
+                                    <p className="text-sm text-muted-foreground">
+                                        {selectedRows.length} of{' '}
+                                        {eligibleChallans.length} Created
+                                        Challans selected.
+                                    </p>
                                     {errors.partload_challan_ids ? (
                                         <p className="text-sm text-destructive">
                                             {errors.partload_challan_ids}
                                         </p>
                                     ) : null}
                                     <div className="overflow-x-auto rounded-md border">
-                                        <table className="w-full min-w-[720px] text-left text-sm">
+                                        <table className="w-full min-w-[980px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
-                                                    <th className="px-3 py-2">
+                                                    <th className="px-2 py-2">
                                                         <input
                                                             type="checkbox"
                                                             checked={
@@ -903,90 +789,296 @@ export default function PartloadMainChallanForm({
                                                             aria-label="Select all eligible challans"
                                                         />
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Challan
+                                                    <th className="px-2 py-2 font-medium">
+                                                        Sr.No.
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Route
+                                                    <th className="px-2 py-2 font-medium">
+                                                        Challan No.
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Vehicle
+                                                    <th className="px-2 py-2 font-medium">
+                                                        Station (To)
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Pkgs
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Nugs
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Weight
+                                                    </th>
+                                                    <th className="px-2 py-2 text-right font-medium">
                                                         To Pay
+                                                    </th>
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Paid/Adv
+                                                    </th>
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Crossing
+                                                    </th>
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Cartage
+                                                    </th>
+                                                    <th className="px-2 py-2 text-right font-medium">
+                                                        Labour
                                                     </th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {eligibleChallans.map((row) => (
-                                                    <tr
-                                                        key={row.id}
-                                                        className="border-b last:border-0"
-                                                    >
-                                                        <td className="px-3 py-2">
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={selected.includes(
-                                                                    row.id,
-                                                                )}
-                                                                onChange={() =>
-                                                                    toggle(
+                                                {eligibleChallans.map(
+                                                    (row, index) => (
+                                                        <tr
+                                                            key={row.id}
+                                                            className="border-b last:border-0"
+                                                        >
+                                                            <td className="px-2 py-2">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={selected.includes(
                                                                         row.id,
-                                                                    )
+                                                                    )}
+                                                                    onChange={() =>
+                                                                        toggle(
+                                                                            row.id,
+                                                                        )
+                                                                    }
+                                                                    aria-label={`Select ${row.challan_number}`}
+                                                                />
+                                                            </td>
+                                                            <td className="px-2 py-2">
+                                                                {index + 1}
+                                                            </td>
+                                                            <td className="px-2 py-2 font-medium">
+                                                                {
+                                                                    row.challan_number
                                                                 }
-                                                                aria-label={`Select ${row.challan_number}`}
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2 font-medium">
-                                                            {row.challan_number}
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {
-                                                                row.from_station_name
-                                                            }{' '}
-                                                            →{' '}
-                                                            {
-                                                                row.to_station_name
-                                                            }
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {
-                                                                row.vehicle_registration
-                                                            }
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {formatQuantity(
-                                                                row.total_packages ??
-                                                                    '0',
-                                                            )}
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {formatAmount(
-                                                                row.to_pay_amount,
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                            </td>
+                                                            <td className="px-2 py-2">
+                                                                {row.to_station_name ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatQuantity(
+                                                                    row.total_packages ??
+                                                                        '0',
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatKgAsMt(
+                                                                    row.total_weight_kg ??
+                                                                        '0',
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatAmount(
+                                                                    row.to_pay_amount,
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatAmount(
+                                                                    row.paid_amount,
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatAmount(
+                                                                    row.crossing_freight,
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatAmount(
+                                                                    row.cartage_dalali_pf,
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                                {formatAmount(
+                                                                    row.labour_charge,
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ),
+                                                )}
                                                 {eligibleChallans.length ===
                                                 0 ? (
                                                     <tr>
                                                         <td
                                                             className="px-3 py-6 text-muted-foreground"
-                                                            colSpan={6}
+                                                            colSpan={11}
                                                         >
                                                             No Created Challans
-                                                            available for
-                                                            consolidation.
+                                                            available. Save a
+                                                            Challan first, then
+                                                            select it here.
                                                         </td>
                                                     </tr>
                                                 ) : null}
                                             </tbody>
                                         </table>
                                     </div>
-                                </div>
+                                </PartloadBiltyFormSection>
+
+                                <PartloadBiltyFormSection
+                                    step={3}
+                                    title="Charges & Total"
+                                    description="Summary, charges and balance"
+                                    accent="charges"
+                                >
+                                    <div className="grid gap-4 lg:grid-cols-2">
+                                        <div className="space-y-2">
+                                            {(
+                                                [
+                                                    [
+                                                        'Total Weight',
+                                                        formatKgAsMt(
+                                                            String(
+                                                                derived.weight,
+                                                            ),
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'Total Nugs',
+                                                        formatQuantity(
+                                                            String(
+                                                                derived.packages,
+                                                            ),
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'To Pay Amount',
+                                                        formatAmount(
+                                                            derived.toPay,
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'Paid Amt / Adv. Rec.',
+                                                        formatAmount(
+                                                            derived.paid,
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'Crossing Freight',
+                                                        formatAmount(
+                                                            derived.crossing,
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'Cartage / Dalali / PF',
+                                                        formatAmount(
+                                                            derived.cartage,
+                                                        ),
+                                                    ],
+                                                    [
+                                                        'GST Tax',
+                                                        formatAmount(
+                                                            derived.gst,
+                                                        ),
+                                                    ],
+                                                ] as const
+                                            ).map(([label, value]) => (
+                                                <div
+                                                    key={label}
+                                                    className="flex items-center justify-between gap-3"
+                                                >
+                                                    <span className="text-sm text-muted-foreground">
+                                                        {label}
+                                                    </span>
+                                                    <span className="min-w-28 rounded-md border bg-muted/40 px-2 py-1 text-right text-sm font-semibold tabular-nums">
+                                                        {value}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="space-y-2">
+                                            {(
+                                                [
+                                                    [
+                                                        'labour_charge',
+                                                        'Labour Commission',
+                                                        labourCharge,
+                                                        setLabourCharge,
+                                                    ],
+                                                    ['kat', 'Kat', kat, setKat],
+                                                    [
+                                                        'home_delivery_charge',
+                                                        'Home Delivery',
+                                                        homeDeliveryCharge,
+                                                        setHomeDeliveryCharge,
+                                                    ],
+                                                    [
+                                                        'truck_freight',
+                                                        'Truck Freight',
+                                                        truckFreight,
+                                                        setTruckFreight,
+                                                    ],
+                                                    [
+                                                        'cash_received',
+                                                        'Cash Receive',
+                                                        cashReceived,
+                                                        setCashReceived,
+                                                    ],
+                                                    [
+                                                        'cash_paid',
+                                                        'Cash Paid',
+                                                        cashPaid,
+                                                        setCashPaid,
+                                                    ],
+                                                ] as const
+                                            ).map(
+                                                ([
+                                                    id,
+                                                    label,
+                                                    value,
+                                                    onChange,
+                                                ]) => (
+                                                    <div
+                                                        key={id}
+                                                        className="flex items-center justify-between gap-3"
+                                                    >
+                                                        <Label htmlFor={id}>
+                                                            {label}
+                                                        </Label>
+                                                        <NumericInput
+                                                            decimals={2}
+                                                            min={0}
+                                                            id={id}
+                                                            name={id}
+                                                            className="w-36"
+                                                            value={value}
+                                                            onChange={onChange}
+                                                        />
+                                                    </div>
+                                                ),
+                                            )}
+                                            <div className="flex items-center justify-between gap-3 border-t pt-2">
+                                                <span className="text-sm font-semibold">
+                                                    TOTAL
+                                                </span>
+                                                <span
+                                                    className={`min-w-28 text-right text-base font-bold tabular-nums ${netTotal < 0 ? 'text-destructive' : 'text-[#2FB36F]'}`}
+                                                >
+                                                    {formatAmount(netTotal)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </PartloadBiltyFormSection>
+
+                                <PartloadBiltyFormSection
+                                    step={4}
+                                    title="Remark"
+                                    accent="shipment"
+                                >
+                                    <Input
+                                        id="remark"
+                                        name="remark"
+                                        value={remark}
+                                        onChange={(e) =>
+                                            setRemark(e.target.value)
+                                        }
+                                        placeholder="Enter remark"
+                                    />
+                                    {errors.remark ? (
+                                        <p className="text-sm text-destructive">
+                                            {errors.remark}
+                                        </p>
+                                    ) : null}
+                                </PartloadBiltyFormSection>
 
                                 {selectedRows.map((row) => (
                                     <input
@@ -997,7 +1089,10 @@ export default function PartloadMainChallanForm({
                                     />
                                 ))}
 
-                                <div className="flex flex-wrap gap-2">
+                                <PartloadBiltyFormActions>
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link href={urls.index}>Cancel</Link>
+                                    </Button>
                                     <Button
                                         type="button"
                                         disabled={
@@ -1010,7 +1105,7 @@ export default function PartloadMainChallanForm({
                                             ? 'Review & Save Main Challan'
                                             : 'Review & Update Main Challan'}
                                     </Button>
-                                </div>
+                                </PartloadBiltyFormActions>
                             </>
                         )}
                     </Form>

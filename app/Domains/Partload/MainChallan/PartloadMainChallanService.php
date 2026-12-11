@@ -281,17 +281,9 @@ final class PartloadMainChallanService
 
                 $challans = $this->lockEligibleChallans($company, $branch, $challanIds, $toAccountPartyId);
                 $aggregates = $this->aggregateChallans($challans);
-                $amounts = $this->normalizeAmounts($payload);
-                $totalAmount = PartloadChallanTotals::computeTotal([
-                    ...$amounts,
-                    'cash_payment' => $amounts['cash_paid'],
-                    'to_pay_amount' => $aggregates['to_pay_amount'],
-                ]);
-                $totalAmount = bcsub(
-                    $totalAmount,
-                    number_format((float) $amounts['other_charge'], 2, '.', ''),
-                    2,
-                );
+                $settlement = $this->settleFromChildren($payload, $aggregates);
+                $amounts = $settlement['amounts'];
+                $totalAmount = $settlement['total_amount'];
 
                 $locked->forceFill([
                     'main_challan_date' => filled($payload['main_challan_date'] ?? null)
@@ -415,7 +407,7 @@ final class PartloadMainChallanService
         $challanIds = array_values(array_unique(array_map('strval', $payload['partload_challan_ids'])));
         if ($challanIds === []) {
             throw ValidationException::withMessages([
-                'partload_challan_ids' => 'Select at least one Challan.',
+                'partload_challan_ids' => 'Select at least one Created Challan.',
             ]);
         }
 
@@ -459,24 +451,15 @@ final class PartloadMainChallanService
                     }
 
                     $challans = $this->lockEligibleChallans($company, $branch, $challanIds, $toAccountPartyId);
+                    $aggregates = $this->aggregateChallans($challans);
+                    $settlement = $this->settleFromChildren($payload, $aggregates);
+                    $amounts = $settlement['amounts'];
+                    $totalAmount = $settlement['total_amount'];
                     $allocation = $this->numbers->allocateNext(
                         companyId: $company->id,
                         documentType: DocumentNumberType::PartloadMainChallan,
                         scopeType: DocumentNumberScopeType::Company,
                         branchId: null,
-                    );
-
-                    $aggregates = $this->aggregateChallans($challans);
-                    $amounts = $this->normalizeAmounts($payload);
-                    $totalAmount = PartloadChallanTotals::computeTotal([
-                        ...$amounts,
-                        'cash_payment' => $amounts['cash_paid'],
-                        'to_pay_amount' => $aggregates['to_pay_amount'],
-                    ]);
-                    $totalAmount = bcsub(
-                        $totalAmount,
-                        number_format((float) $amounts['other_charge'], 2, '.', ''),
-                        2,
                     );
 
                     $main = PartloadMainChallan::query()->create([
@@ -753,8 +736,52 @@ final class PartloadMainChallanService
     }
 
     /**
+     * Packages, weight, freight splits, and the read-only charge sums come from the selected Challans.
+     * Labour, kat, home delivery, truck freight, and cash stay as entered.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array{
+     *     total_packages: string,
+     *     total_weight_kg: string,
+     *     to_pay_amount: string,
+     *     paid_amount: string,
+     *     crossing_freight: string,
+     *     cartage_dalali_pf: string,
+     *     gst_amount: string
+     * }  $aggregates
+     * @return array{amounts: array<string, string>, total_amount: string}
+     */
+    private function settleFromChildren(array $payload, array $aggregates): array
+    {
+        $amounts = $this->normalizeAmounts($payload);
+        $amounts['crossing_freight'] = $aggregates['crossing_freight'];
+        $amounts['cartage_dalali_pf'] = $aggregates['cartage_dalali_pf'];
+        $amounts['gst_amount'] = $aggregates['gst_amount'];
+        $amounts['other_charge'] = '0.00';
+
+        $totalAmount = PartloadChallanTotals::computeTotal([
+            ...$amounts,
+            'cash_payment' => $amounts['cash_paid'],
+            'to_pay_amount' => $aggregates['to_pay_amount'],
+        ]);
+
+        return [
+            'amounts' => $amounts,
+            'total_amount' => $totalAmount,
+        ];
+    }
+
+    /**
      * @param  Collection<int, PartloadChallan>  $challans
-     * @return array{total_packages: string, total_weight_kg: string, to_pay_amount: string, paid_amount: string}
+     * @return array{
+     *     total_packages: string,
+     *     total_weight_kg: string,
+     *     to_pay_amount: string,
+     *     paid_amount: string,
+     *     crossing_freight: string,
+     *     cartage_dalali_pf: string,
+     *     gst_amount: string
+     * }
      */
     private function aggregateChallans(Collection $challans): array
     {
@@ -762,12 +789,18 @@ final class PartloadMainChallanService
         $weight = '0.000';
         $toPay = '0.00';
         $paid = '0.00';
+        $crossing = '0.00';
+        $cartage = '0.00';
+        $gst = '0.00';
 
         foreach ($challans as $challan) {
             $packages = bcadd($packages, number_format((float) $challan->total_packages, 3, '.', ''), 3);
             $weight = bcadd($weight, number_format((float) $challan->total_weight_kg, 3, '.', ''), 3);
             $toPay = bcadd($toPay, number_format((float) $challan->to_pay_amount, 2, '.', ''), 2);
             $paid = bcadd($paid, number_format((float) $challan->paid_amount, 2, '.', ''), 2);
+            $crossing = bcadd($crossing, number_format((float) $challan->crossing_freight, 2, '.', ''), 2);
+            $cartage = bcadd($cartage, number_format((float) $challan->cartage_dalali_pf, 2, '.', ''), 2);
+            $gst = bcadd($gst, number_format((float) $challan->gst_amount, 2, '.', ''), 2);
         }
 
         return [
@@ -775,6 +808,9 @@ final class PartloadMainChallanService
             'total_weight_kg' => $weight,
             'to_pay_amount' => $toPay,
             'paid_amount' => $paid,
+            'crossing_freight' => $crossing,
+            'cartage_dalali_pf' => $cartage,
+            'gst_amount' => $gst,
         ];
     }
 

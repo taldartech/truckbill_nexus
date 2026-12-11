@@ -13,7 +13,7 @@ Do **not** treat existing Nexus Partload code or tests as source of truth.
 | Bilty            | Actual          | Actual   | Actual  | Actual  | Actual    | Actual     | Actual     | `a8b50f8f` | Complete    |
 | Loading Report   | Actual          | Actual   | Actual  | Actual  | N/A       | Actual     | Actual     | `65fe4632` | Complete    |
 | Challan          | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | Pending    | —          | In progress |
-| Main Challan     | Actual          | Actual   | Pending | Pending | Pending   | Pending    | Pending    | —          | In progress |
+| Main Challan     | Actual          | Actual   | Actual  | Pending | Actual    | Pending    | Actual     | —          | In progress |
 | Inward           | Pending         | Pending  | Pending | Pending | Pending   | Pending    | Applicable | —          | Pending     |
 | Delivery Receipt | Pending         | Pending  | Pending | Pending | Pending   | Pending    | Pending    | —          | Pending     |
 
@@ -27,6 +27,16 @@ Legacy Challan statuses applied: **Created → In Progress → Completed → Can
 - Main Challan save → children `in_progress`
 - Inward completion → challan `completed`
 - Migration `2026_12_11_174500_remap_partload_challan_statuses.php` remaps historical draft/dispatched/received rows
+
+## Main Challan (Stage 4)
+
+Create, edit, show, register, and print follow the legacy section order: route and vehicle, Created Challans, derived totals plus editable charges, remark.
+
+Preserved removals: Total Balance Amt (Cr/Dr) and To (Account). Broker Lorry Hire is not on this screen. Select All stays; there is no Add More prompt.
+
+New Main Challans are Created. Saving moves selected Challans to In Progress. Crossing, cartage, and GST are summed from those Challans. TOTAL = To Pay + Crossing − Labour − Kat − Home Delivery − Truck Freight + Cash Paid − Cash Received.
+
+Browser and responsive checks remain Pending. Commit stays — until the parent commits.
 
 ## Commit sequence (planned)
 

@@ -111,6 +111,12 @@ class PartloadMainChallan extends Model
         return $this->belongsTo(Party::class, 'driver_party_id');
     }
 
+    /** @return BelongsTo<User, $this> */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
     /** @return BelongsTo<Party, $this> */
     public function toAccountParty(): BelongsTo
     {

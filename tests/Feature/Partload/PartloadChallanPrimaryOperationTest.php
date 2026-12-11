@@ -29,7 +29,7 @@ function partloadChallanPrimaryOpAuth(array $ctx): void
     seedBranchSession($ctx['company'], $ctx['branch']);
 }
 
-it('does not force main challan as primary on draft challan show', function (): void {
+it('does not force main challan as primary on a Created challan show', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -74,7 +74,7 @@ it('preselects challan on main challan create when opened from challan primary o
             ->where('selectedChallanIds', [$challan->id]));
 });
 
-it('surfaces open main challan when draft challan is consolidated', function (): void {
+it('surfaces the open main challan when a Created challan is consolidated', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -107,7 +107,7 @@ it('surfaces open main challan when draft challan is consolidated', function ():
             ->where('challan.main_challan.number', $main->main_challan_number));
 });
 
-it('points bilty primary operation to main challan when child challan is on draft main', function (): void {
+it('points bilty primary operation to the main challan when the child challan is consolidated', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [

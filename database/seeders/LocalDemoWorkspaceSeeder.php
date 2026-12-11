@@ -3936,6 +3936,26 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $makePartloadBilty('pending', PartloadFreightPaymentTerm::ToPay, 'Partload pending cargo', 1800);
         $makePartloadBilty('paid', PartloadFreightPaymentTerm::Paid, 'Partload paid booking cartons', 1200);
 
+        // Created Challan waiting for Main Challan selection (stays Created until saved on a Main Challan).
+        $eligibleLr = $makePartloadBilty('mc-eligible', PartloadFreightPaymentTerm::ToPay, 'Partload created challan awaiting main', 1900);
+        $challans->create($company, $branch, $owner, [
+            'challan_date' => CarbonImmutable::now()->toDateString(),
+            'from_station_id' => $fromStation->id,
+            'to_station_id' => $toStation->id,
+            'vehicle_id' => $vehicle->id,
+            'driver_party_id' => $driver->id,
+            'lorry_receipt_ids' => [$eligibleLr->id],
+            'labour_charge' => 40,
+            'kat' => 10,
+            'home_delivery_charge' => 25,
+            'truck_freight' => 500,
+            'crossing_freight' => 75,
+            'cartage_dalali_pf' => 30,
+            'gst_amount' => 18,
+            'cash_payment' => 20,
+            'cash_received' => 10,
+        ]);
+
         // 2. Created Challan moved In Progress by a Main Challan (in-transit register)
         $transitLr = $makePartloadBilty('transit', PartloadFreightPaymentTerm::ToPay, 'Partload in-transit parcels', 2200);
         $transitChallan = $challans->create($company, $branch, $owner, [

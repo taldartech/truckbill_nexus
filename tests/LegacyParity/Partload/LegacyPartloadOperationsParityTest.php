@@ -1772,7 +1772,7 @@ test('STAGE6-PARTLOAD-002 dedicated partload bilty supports create, update, canc
     expect($deletable->fresh()?->deleted_at)->not->toBeNull();
 });
 
-test('STAGE6-PARTLOAD-003 draft challan and main challan support editing with line re-assignment', function (): void {
+test('STAGE6-PARTLOAD-003 created challan and main challan support editing with line re-assignment', function (): void {
     $ctx = partloadWorkspace();
     $lr1 = partloadCreateBilty($ctx);
     $lr2 = partloadCreateBilty($ctx);
