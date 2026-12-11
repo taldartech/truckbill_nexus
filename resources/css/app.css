@@ -201,3 +201,19 @@
         color: transparent;
     }
 }
+
+/* Native date fields: keep value + calendar indicator fully visible. */
+@layer base {
+    input[type='date'] {
+        display: block;
+        box-sizing: border-box;
+        min-width: 14rem;
+        max-width: 100%;
+        overflow: visible;
+    }
+
+    input[type='date']::-webkit-calendar-picker-indicator {
+        opacity: 1;
+        cursor: pointer;
+    }
+}

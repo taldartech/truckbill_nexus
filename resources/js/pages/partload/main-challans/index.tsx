@@ -4,6 +4,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -113,24 +114,12 @@ export default function PartloadMainChallansIndex({
                                 placeholder="Main Challan#, Vehicle, Driver"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="from_date">From</Label>
-                            <Input
-                                id="from_date"
-                                name="from_date"
-                                type="date"
-                                defaultValue={filters.from_date ?? ''}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_date">To</Label>
-                            <Input
-                                id="to_date"
-                                name="to_date"
-                                type="date"
-                                defaultValue={filters.to_date ?? ''}
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromLabel="From"
+                            toLabel="To"
+                            fromDefaultValue={filters.from_date ?? ''}
+                            toDefaultValue={filters.to_date ?? ''}
+                        />
                         {filterOptions?.vehicles ? (
                             <div className="space-y-1">
                                 <Label htmlFor="vehicle_id">Vehicle</Label>

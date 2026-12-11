@@ -366,7 +366,7 @@ const NEW_ROW_RATE_TYPE_VALUES = new Set<string>(
 
 const fieldClass =
     'flex h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm';
-const dateFieldClass = `${fieldClass} min-w-[9.5rem]`;
+const dateFieldClass = `${fieldClass} min-w-[12rem] max-w-full`;
 
 type IntendedPayeeType = 'owner' | 'agency' | '';
 

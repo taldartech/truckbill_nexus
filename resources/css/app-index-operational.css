@@ -93,6 +93,30 @@
     font-size: 0.875rem;
 }
 
+/* Date inputs in filter bars: never clip the calendar indicator. */
+.app-index-filters input[type='date'],
+.app-index-filters [data-slot='date-input'] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 14rem;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.app-index-filters .date-range-filter-field,
+.app-index-filters [data-slot='date-range-filter-fields'] {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.app-index-filters input[type='date']::-webkit-calendar-picker-indicator,
+.app-index-filters
+    [data-slot='date-input']::-webkit-calendar-picker-indicator {
+    flex-shrink: 0;
+    opacity: 1;
+    cursor: pointer;
+}
+
 @media (max-width: 639.98px) {
     .app-index-page,
     .app-index-page--full,
@@ -101,7 +125,13 @@
     }
 
     .app-index-filters > div,
-    .app-index-filters > label {
+    .app-index-filters > label,
+    .app-index-filters .date-range-filter-field {
         max-width: 100%;
+    }
+
+    .app-index-filters input[type='date'],
+    .app-index-filters [data-slot='date-input'] {
+        width: 100%;
     }
 }

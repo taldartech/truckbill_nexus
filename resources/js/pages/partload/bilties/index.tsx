@@ -7,6 +7,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import {
     PartloadBiltyActionDialog,
     type PartloadBiltyAction,
@@ -235,26 +236,12 @@ export default function PartloadBiltiesIndex({
                                 className="h-9"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="from_date">From</Label>
-                            <Input
-                                id="from_date"
-                                name="from_date"
-                                type="date"
-                                defaultValue={filters.from_date}
-                                className="h-9 w-[9.5rem]"
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_date">To</Label>
-                            <Input
-                                id="to_date"
-                                name="to_date"
-                                type="date"
-                                defaultValue={filters.to_date}
-                                className="h-9 w-[9.5rem]"
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromLabel="From"
+                            toLabel="To"
+                            fromDefaultValue={filters.from_date}
+                            toDefaultValue={filters.to_date}
+                        />
                         <div className="space-y-1">
                             <Label htmlFor="freight_payment_term">
                                 Payment
