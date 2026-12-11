@@ -192,8 +192,8 @@ export function buildBranchNavigation(
             }),
         nav.customer_invoices &&
             nav.partload_bilties &&
-            item('Invoices', '/invoices/ftl', FileText, {
-                match: ['/invoices/ftl'],
+            item('Invoices', '/invoices', FileText, {
+                match: ['/invoices', '/invoices/ftl'],
             }),
     ]);
 
