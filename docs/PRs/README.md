@@ -10,6 +10,14 @@ Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
 **`NEXUS_TEST_DB_PORT=5433 composer ci:preflight`:** re-run after PR #10 + CI recovery commits (see certification report).
 
+## Open PR census — 11 December 2026 (Final UX Gap Closure)
+
+| Census moment                                 | Open PRs | Action                                                         |
+| --------------------------------------------- | -------: | -------------------------------------------------------------- |
+| Assignment start (`1e474806` = `origin/main`) |    **0** | None to review/merge — continue CI/UX/print/responsive backlog |
+
+Remote check: `gh pr list --state open` → `[]`. Historical integrations above remain valid. See `docs/implementation/CI_232_RECOVERY_REGISTER.md`.
+
 ## Ownership policy
 
 Default: genuine implementation defects remain the original developer’s responsibility.  
