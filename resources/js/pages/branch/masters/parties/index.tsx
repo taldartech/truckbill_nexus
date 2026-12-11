@@ -1,5 +1,13 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { BookOpen, Eye, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import {
+    BookOpen,
+    Eye,
+    Pencil,
+    Plus,
+    Trash2,
+    Upload,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -10,6 +18,7 @@ import {
 import { BookBalanceDialog } from '@/components/broker/book-balance-dialog';
 import { MasterAuditRemarkDialog } from '@/components/masters/master-audit-remark-dialog';
 import { TablePagination } from '@/components/table-pagination';
+import { PartyBulkUploadDialog } from '@/components/masters/party-master/party-bulk-upload-dialog';
 import { PartyRoleBadges } from '@/components/masters/party-master/party-role-badges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -77,6 +86,8 @@ type Props = {
         book_balance_context?: string | null;
         book_balance_index?: string | null;
         bank_cash_store?: string | null;
+        bulk_upload_template?: string | null;
+        bulk_upload?: string | null;
     };
 };
 
@@ -109,6 +120,7 @@ export default function PartiesIndex({
     const [bookBalanceParty, setBookBalanceParty] = useState<PartyRow | null>(
         null,
     );
+    const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
     const showBookBalanceCol = bookBalance?.can_view === true;
     const perPage = parties.meta.per_page ?? parties.data.length;
     const serialFrom =
@@ -138,13 +150,26 @@ export default function PartiesIndex({
                     }
                     toolbar={
                         permissions.can_create ? (
-                            <Link
-                                href={links.create}
-                                className="app-index-header-btn"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                Create party
-                            </Link>
+                            <span className="flex flex-wrap items-center gap-2">
+                                {links.bulk_upload &&
+                                links.bulk_upload_template ? (
+                                    <button
+                                        type="button"
+                                        className="app-index-header-btn"
+                                        onClick={() => setBulkUploadOpen(true)}
+                                    >
+                                        <Upload className="h-3.5 w-3.5" />
+                                        Bulk upload
+                                    </button>
+                                ) : null}
+                                <Link
+                                    href={links.create}
+                                    className="app-index-header-btn"
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Create party
+                                </Link>
+                            </span>
                         ) : null
                     }
                 >
@@ -522,6 +547,18 @@ export default function PartiesIndex({
                     canCreateBankCash={bookBalance.can_create_bank_cash}
                     today={bookBalance.today}
                     onRecorded={() => router.reload()}
+                />
+            ) : null}
+
+            {links.bulk_upload && links.bulk_upload_template ? (
+                <PartyBulkUploadDialog
+                    open={bulkUploadOpen}
+                    onOpenChange={setBulkUploadOpen}
+                    templateUrl={links.bulk_upload_template}
+                    uploadUrl={links.bulk_upload}
+                    onSuccess={() => {
+                        router.reload({ only: ['parties', 'flash'] });
+                    }}
                 />
             ) : null}
         </>

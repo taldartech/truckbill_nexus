@@ -748,6 +748,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.parties')->group(function () {
             Route::get('/parties', [PartyController::class, 'index'])->name('branch.parties.index');
+            Route::get('/parties/bulk-upload/template', [PartyController::class, 'bulkUploadTemplate'])
+                ->middleware('company.capability:masters.parties,mutate')
+                ->name('branch.parties.bulk-upload.template');
+            Route::post('/parties/bulk-upload', [PartyController::class, 'bulkUpload'])
+                ->middleware('company.capability:masters.parties,mutate')
+                ->name('branch.parties.bulk-upload');
             Route::get('/parties/options', [PartyController::class, 'options'])->name('branch.parties.options');
             Route::get('/parties/tds-for-payee', [PartyController::class, 'tdsForPayee'])->name('branch.parties.tds-for-payee');
             Route::get('/parties/create', [PartyController::class, 'create'])

@@ -120,7 +120,7 @@ Driver pages exist in legacy (`Drivers/*`) but are not linked in the Partload si
 - Columns: Party Name, Roles, Contact Number, Location, GSTIN, Book Balance (when entitled), Status, Actions
 - Party charge defaults present on form
 - Unified roles (approved Nexus architecture)
-- Bulk upload: **not present** on Party Register (gap vs legacy)
+- Bulk upload: CSV template download + import modal on Party Register (legacy column parity; Group column ignored)
 
 ### Field-level matrix (Register list)
 
@@ -134,14 +134,14 @@ Driver pages exist in legacy (`Drivers/*`) but are not linked in the Partload si
 | GST          | column                 | GSTIN column                             | Keep                                                                                               |
 | Mobile       | column                 | Contact Number                           | Keep                                                                                               |
 | Actions      | edit modal + delete    | view / edit page / delete / book balance | Keep page navigation; verify delete remark parity                                                  |
-| Bulk Upload  | yes                    | missing                                  | Reconstruct                                                                                        |
+| Bulk Upload  | yes                    | CSV bulk upload (template + modal)       | Implemented — browser QA pending                                                                   |
 
 ### Progress
 
 - Register title aligned to legacy wording: **Manage Parties** + subtitle **Consignees / Customers**.
 - Columns: added **Sr No.**; renamed Contact→**Mobile**, GSTIN→**GST Number**; Name links to detail.
 - Empty copy aligned: “No parties found for selected filters.”
-- Commit: pending (Party Register still incomplete — Bulk Upload missing).
+- Layout parity commit: `a3a17a3f`; bulk upload backend/UI added (Screen 1 still needs browser certification).
 
 ### Blockers
 
@@ -149,7 +149,6 @@ Driver pages exist in legacy (`Drivers/*`) but are not linked in the Partload si
 
 ### Next actions for Screen 1
 
-1. Reconstruct Party **Bulk Upload** (template download + CSV/XLSX import) to match legacy columns and validation.
-2. Browser-verify Nexus create → list → edit → delete remark; capture screenshots under `storage/app/e2e/partload-screen-reconstruction/01-party-register/`.
-3. Responsive check at mandated viewports.
-4. Commit only when acceptance criteria for this screen are met.
+1. Browser-verify Nexus bulk upload + create → list → edit → delete remark; capture screenshots under `storage/app/e2e/partload-screen-reconstruction/01-party-register/`.
+2. Responsive check at mandated viewports.
+3. Commit only when acceptance criteria for this screen are met.
