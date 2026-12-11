@@ -255,9 +255,11 @@ test.describe('Partload confirmation dialogs', () => {
             );
             await dismiss(page);
 
-            await page.getByRole('link', { name: 'Inward Entry' }).click();
+            await page
+                .getByRole('link', { name: /Receive Inward|Inward Entry/i })
+                .click();
             const packages = page.locator(
-                'table tbody input[type="number"][step="1"]',
+                'table tbody input[inputmode="numeric"], table tbody input[type="number"][step="1"]',
             );
             await expect(packages.first()).toBeVisible({ timeout: 20_000 });
             await packages.first().fill('99');
