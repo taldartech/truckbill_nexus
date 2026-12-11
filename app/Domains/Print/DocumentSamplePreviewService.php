@@ -36,6 +36,8 @@ final class DocumentSamplePreviewService
         ?array $copies = null,
         ?string $copyKey = null,
         ?bool $withFreight = null,
+        ?bool $showCompanyLogo = null,
+        ?bool $showLogoWatermark = null,
     ): ?string {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -55,7 +57,9 @@ final class DocumentSamplePreviewService
             [PrintDocumentType::BrokerBilty->value, 'broker_classic'] => 'print.template.broker-classic-lr',
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
+            [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
             [PrintDocumentType::CustomerInvoice->value, 'broker_classic'] => 'print.template.broker-classic-invoice',
+            [PrintDocumentType::VoucherPayment->value, 'standard'] => 'print.template.standard-voucher',
             [PrintDocumentType::MemoPod->value, 'broker_classic'] => 'print.template.broker-classic-memo',
             [PrintDocumentType::Challan->value, 'partload_challan'] => 'print.template.partload-challan',
             [PrintDocumentType::MainChallan->value, 'partload_main_challan'] => 'print.template.partload-main-challan',
@@ -114,17 +118,28 @@ final class DocumentSamplePreviewService
             $enabledCopies,
         );
 
+        $effectiveShowCompanyLogo = $showCompanyLogo
+            ?? (bool) ($resolved['options']['show_company_logo'] ?? true);
+        $effectiveShowLogoWatermark = $showLogoWatermark
+            ?? (bool) ($resolved['options']['show_logo_watermark'] ?? true);
+        $logoDataUri = ($effectiveShowCompanyLogo || $effectiveShowLogoWatermark)
+            ? $this->resolveCompanyLogoDataUri($company)
+            : null;
+
         return view($viewName, [
             'title' => $template['name'],
             'paperSize' => $resolved['paper_size'],
             'orientation' => $resolved['orientation'],
             'copies' => $copyRows,
+            'show_company_logo' => $effectiveShowCompanyLogo,
+            'show_logo_watermark' => $effectiveShowLogoWatermark,
             'company' => [
                 'name' => $company?->name ?? 'Sample Transport Co.',
                 'gstin' => $company?->gstin ?? '27AABCS1429B1Z5',
                 'pan' => $company?->pan ?? 'AABCS1429B',
                 'address' => $company?->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001',
                 'mobile' => $company?->mobile ?? '+91 98200 12345',
+                'logo_data_uri' => $logoDataUri,
             ],
         ])->render();
     }
@@ -149,6 +164,8 @@ final class DocumentSamplePreviewService
         ?array $copies = null,
         ?string $copyKey = null,
         ?bool $withFreight = null,
+        ?bool $showCompanyLogo = null,
+        ?bool $showLogoWatermark = null,
     ): array {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -198,12 +215,15 @@ final class DocumentSamplePreviewService
         $printWithFreight = $document['supports_freight_visibility']
             ? ($withFreight ?? true)
             : true;
+        $effectiveShowCompanyLogo = $showCompanyLogo
+            ?? (bool) ($resolved['options']['show_company_logo'] ?? true);
         $payload = $this->buildSamplePayload(
             company: $company,
             document: $document,
             resolved: $resolved,
             copiesToRender: $enabledCopies,
             printWithFreight: $printWithFreight,
+            showCompanyLogo: $effectiveShowCompanyLogo,
         );
 
         $bytes = $this->renderer->render($payload);
@@ -273,6 +293,11 @@ final class DocumentSamplePreviewService
             'paper_size' => $paperSize,
             'orientation' => $orientation,
             'supports_freight_visibility' => $document['supports_freight_visibility'],
+            'options' => [
+                'show_invocation' => true,
+                'show_logo_watermark' => true,
+                'show_company_logo' => true,
+            ],
             'copies' => $mergedCopies,
             'enabled_copies' => $enabledCopies,
         ];
@@ -290,6 +315,7 @@ final class DocumentSamplePreviewService
         array $resolved,
         array $copiesToRender,
         bool $printWithFreight,
+        bool $showCompanyLogo = true,
     ): array {
         $type = $document['type'];
         $companyName = $company?->name ?? 'Sample Transport Co.';
@@ -330,6 +356,7 @@ final class DocumentSamplePreviewService
                 'address' => $companyAddress,
                 'mobile' => $companyMobile,
                 'branch_name' => 'Head Office',
+                'logo_bytes' => $showCompanyLogo ? $this->resolveCompanyLogoBytes($company) : null,
             ],
             'pages' => $pages,
         ];
@@ -518,5 +545,37 @@ final class DocumentSamplePreviewService
             'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
             'footer_right' => "For {$companyName}",
         ];
+    }
+
+    private function resolveCompanyLogoBytes(?Company $company): ?string
+    {
+        return $this->loadCompanyLogo($company)['contents'] ?? null;
+    }
+
+    private function resolveCompanyLogoDataUri(?Company $company): ?string
+    {
+        $loaded = $this->loadCompanyLogo($company);
+        if ($loaded === null) {
+            return null;
+        }
+
+        return 'data:'.$loaded['mime'].';base64,'.base64_encode($loaded['contents']);
+    }
+
+    /**
+     * @return array{mime: string, contents: string}|null
+     */
+    private function loadCompanyLogo(?Company $company): ?array
+    {
+        if ($company === null || $company->logo_file_id === null) {
+            return null;
+        }
+
+        $file = \App\Support\Files\StoredFile::query()->find($company->logo_file_id);
+        if ($file === null || $file->company_id !== $company->id) {
+            return null;
+        }
+
+        return app(\App\Support\Files\PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
     }
 }

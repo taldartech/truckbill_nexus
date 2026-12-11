@@ -153,8 +153,17 @@ export default function PartloadDeliveryReceiptPrint({
                         <div className="border border-black bg-white px-1 pt-1 pb-0.5 text-black">
                             <div className="border border-black bg-white p-2.5 text-[11px] leading-snug">
                             <div className="mb-1.5 border-b-2 border-black pb-1.5 text-center">
-                                <div className="text-base font-bold uppercase">
-                                    {company.name}
+                                <div className="flex items-center justify-center gap-2">
+                                    {company.logo_url ? (
+                                        <img
+                                            src={company.logo_url}
+                                            alt={company.name}
+                                            className="max-h-8 max-w-20 object-contain"
+                                        />
+                                    ) : null}
+                                    <div className="text-base font-bold uppercase">
+                                        {company.name}
+                                    </div>
                                 </div>
                                 {branch.address ||
                                 company.registered_address ? (
@@ -410,8 +419,17 @@ export default function PartloadDeliveryReceiptPrint({
                         <div className="border border-black bg-white px-1 pt-1 pb-0.5 text-black">
                         <div className="border border-black bg-white p-2.5 text-[11px] leading-snug">
                             <div className="mb-1.5 border-b-2 border-black pb-1.5 text-center">
-                                <div className="text-base font-bold uppercase">
-                                    {company.name}
+                                <div className="flex items-center justify-center gap-2">
+                                    {company.logo_url ? (
+                                        <img
+                                            src={company.logo_url}
+                                            alt={company.name}
+                                            className="max-h-8 max-w-20 object-contain"
+                                        />
+                                    ) : null}
+                                    <div className="text-base font-bold uppercase">
+                                        {company.name}
+                                    </div>
                                 </div>
                                 {branch.address ||
                                 company.registered_address ? (

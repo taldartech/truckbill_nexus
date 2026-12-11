@@ -20,6 +20,7 @@ export type PrintTemplateProps = {
     options?: {
         show_invocation?: boolean;
         show_logo_watermark?: boolean;
+        show_company_logo?: boolean;
     };
 };
 

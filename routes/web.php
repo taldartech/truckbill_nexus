@@ -288,6 +288,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.settings.update');
     Route::get('/management/companies/{company}/settings/signature', [OwnerSettingsController::class, 'signature'])
         ->name('owner.companies.settings.signature');
+    Route::get('/management/companies/{company}/settings/logo', [OwnerSettingsController::class, 'logo'])
+        ->name('owner.companies.settings.logo');
     Route::get('/management/print-configuration', [OwnerPrintTemplatesController::class, 'index'])
         ->name('owner.print-configuration.index');
     Route::post('/management/print-configuration', [OwnerPrintTemplatesController::class, 'storeGlobal'])
@@ -324,6 +326,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.branches.index');
     Route::get('/management/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'show'])
         ->name('owner.companies.branches.show');
+    Route::get('/management/companies/{company}/branches/{branch}/logo', [OwnerBranchesController::class, 'logo'])
+        ->name('owner.companies.branches.logo');
     Route::post('/management/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'update'])
         ->name('owner.companies.branches.update');
     Route::post('/management/companies/{company}/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
@@ -381,6 +385,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/management/company/branches', [OwnerBranchesController::class, 'store'])->name('owner.branches.store');
         Route::get('/management/company/branches/{branch}', [OwnerBranchesController::class, 'show'])
             ->name('owner.branches.show');
+        Route::get('/management/company/branches/{branch}/logo', [OwnerBranchesController::class, 'logo'])
+            ->name('owner.branches.logo');
         Route::post('/management/company/branches/{branch}', [OwnerBranchesController::class, 'update'])
             ->name('owner.branches.update');
         Route::post('/management/company/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
@@ -401,6 +407,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/management/company/settings', [OwnerSettingsController::class, 'show'])->name('owner.settings');
         Route::post('/management/company/settings', [OwnerSettingsController::class, 'update'])->name('owner.settings.update');
         Route::get('/management/company/signature', [OwnerSettingsController::class, 'signature'])->name('owner.settings.signature');
+        Route::get('/management/company/logo', [OwnerSettingsController::class, 'logo'])->name('owner.settings.logo');
         Route::get('/management/company/audit', OwnerAuditController::class)->name('owner.audit');
     });
 

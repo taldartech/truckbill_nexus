@@ -1684,12 +1684,28 @@ final class DocumentPrintDataProvider
             'company' => [
                 'name' => $companyNameOverride ?? (string) $company->name,
                 'address' => $companyAddressOverride ?? implode(', ', $addressParts),
+                'city' => (string) ($company->city ?? ''),
+                'state' => (string) ($company->state ?? ''),
+                'pin' => (string) ($company->pin ?? ''),
                 'branch_line' => 'Branch: '.$branch->name.($branch->address ? ' · '.$branch->address : ''),
                 'gstin' => $gstinOverride ?? (string) ($company->gstin ?? ''),
                 'pan' => $companyPanOverride ?? (string) ($company->pan ?? ''),
                 'contact' => (string) ($branch->contact_number ?: ($company->mobile ?? '')),
-                'logo_bytes' => $this->loadCompanyImageBytes($company->id, $company->logo_file_id),
+                'mobile' => (string) ($branch->contact_number ?: ($company->mobile ?? '')),
+                'logo_bytes' => (($template['options']['show_company_logo'] ?? true) || (($template['template_key'] ?? null) === 'partload_bilingual' && ($template['options']['show_logo_watermark'] ?? true)))
+                    ? $this->loadCompanyImageBytes(
+                        $company->id,
+                        (! $branch->use_company_logo && $branch->logo_file_id !== null)
+                            ? $branch->logo_file_id
+                            : $company->logo_file_id,
+                    )
+                    : null,
                 'signature_bytes' => $this->loadCompanyImageBytes($company->id, $company->signature_file_id),
+            ],
+            'options' => $template['options'] ?? [
+                'show_invocation' => true,
+                'show_logo_watermark' => true,
+                'show_company_logo' => true,
             ],
             'pages' => $pages,
         ];

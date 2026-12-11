@@ -25,7 +25,10 @@
         <table class="of-header">
             <tr>
                 <td>
-                    <div style="font-size:15px; font-weight:700; margin-bottom:3px;">{{ $company['name'] }}</div>
+                    <div style="display:flex; align-items:center; gap:10px; margin-bottom:3px;">
+                        @include('print.template.partials.company-logo', ['maxHeight' => '38px', 'maxWidth' => '90px'])
+                        <div style="font-size:15px; font-weight:700;">{{ $company['name'] }}</div>
+                    </div>
                     <div style="font-size:8.5px; line-height:1.35;">{{ $company['address'] }}, Ph. {{ $company['mobile'] }}</div>
                     <div style="font-size:8.5px; line-height:1.35;">GST: {{ $company['gstin'] }} | PAN: {{ $company['pan'] }}</div>
                 </td>

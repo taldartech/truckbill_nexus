@@ -81,6 +81,7 @@ type Props = {
     gstSummary?: GstSummary | null;
     showInvocation?: boolean;
     showLogoWatermark?: boolean;
+    showCompanyLogo?: boolean;
 };
 
 const COPY_TINT: Record<string, string> = {
@@ -116,6 +117,7 @@ export function PartloadBilingualBiltyCopy({
     gstSummary,
     showInvocation = true,
     showLogoWatermark = true,
+    showCompanyLogo = true,
 }: Props) {
     const showAmount = copy.show_amount && showFreight;
     const tint = COPY_TINT[copy.key] ?? 'bg-sky-50/90';
@@ -168,7 +170,7 @@ export function PartloadBilingualBiltyCopy({
 
                 {/* Logo + Maroon Company Name + H.O./B.O. */}
                 <div className="mt-0.5 flex items-center gap-2 border-b border-[#1e3a8a] pb-1">
-                    {company.logo_url ? (
+                    {showCompanyLogo && company.logo_url ? (
                         <div className="flex h-10 w-12 shrink-0 items-center justify-center">
                             <img src={company.logo_url} alt={company.name} className="max-h-10 max-w-12 object-contain" />
                         </div>
@@ -284,7 +286,9 @@ export function PartloadBilingualBiltyCopy({
                                                     {g?.package_count ? formatQuantity(g.package_count) : ''}
                                                 </td>
                                                 <td className="border-r border-[#1e3a8a] px-1 py-0.5">
-                                                    {g ? g.goods_label || g.goods_description || g.goods_type_name || '—' : ''}
+                                                    {g
+                                                        ? `${g.goods_label || g.goods_description || g.goods_type_name || '—'}${g.packaging_type ? ` (${g.packaging_type})` : ''}`
+                                                        : ''}
                                                 </td>
                                                 <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                                     {g?.charged_weight ? formatKgAsMt(g.charged_weight) : ''}

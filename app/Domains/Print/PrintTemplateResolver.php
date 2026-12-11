@@ -131,6 +131,7 @@ final class PrintTemplateResolver
             'options' => [
                 'show_invocation' => (bool) ($configRow?->options['show_invocation'] ?? true),
                 'show_logo_watermark' => (bool) ($configRow?->options['show_logo_watermark'] ?? true),
+                'show_company_logo' => (bool) ($configRow?->options['show_company_logo'] ?? true),
             ],
             'copies' => $copies,
             'enabled_copies' => $enabledCopies,

@@ -20,7 +20,10 @@
         <table>
             <tr>
                 <td style="width:62%;">
-                    <div style="font-size:14px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        @include('print.template.partials.company-logo', ['maxHeight' => '38px', 'maxWidth' => '90px'])
+                        <div style="font-size:14px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
+                    </div>
                     <div>{{ $company['address'] }}</div>
                     <div>GSTIN: {{ $company['gstin'] }} | Ph: {{ $company['mobile'] }}</div>
                 </td>

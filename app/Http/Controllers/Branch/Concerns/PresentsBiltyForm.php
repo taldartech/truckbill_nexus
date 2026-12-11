@@ -426,10 +426,13 @@ trait PresentsBiltyForm
                 'id' => $company->id,
                 'name' => $company->name,
                 'gstin' => $company->gstin,
+                'pan' => $company->pan,
                 'registered_address' => $company->registered_address,
                 'city' => $company->city,
+                'state' => $company->state,
+                'pin' => $company->pin,
                 'mobile' => $company->mobile,
-                'logo_url' => $company->logo_file_id !== null
+                'logo_url' => (($resolved['options']['show_company_logo'] ?? true) || ($resolved['options']['show_logo_watermark'] ?? true)) && $company->logo_file_id !== null
                     ? route('branch.company.logo', absolute: false)
                     : null,
                 'signature_url' => $company->signature_file_id !== null

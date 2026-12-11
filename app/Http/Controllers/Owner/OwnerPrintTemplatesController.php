@@ -146,6 +146,7 @@ class OwnerPrintTemplatesController extends Controller
                 paperSize: $validated['paper_size'] ?? null,
                 orientation: $validated['orientation'] ?? null,
                 copies: $validated['copies'] ?? null,
+                options: $validated['options'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
@@ -177,6 +178,7 @@ class OwnerPrintTemplatesController extends Controller
                 paperSize: $validated['paper_size'] ?? null,
                 orientation: $validated['orientation'] ?? null,
                 copies: $validated['copies'] ?? null,
+                options: $validated['options'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
@@ -240,6 +242,10 @@ class OwnerPrintTemplatesController extends Controller
             'items.*.copies.*.key' => ['required_with:items.*.copies', 'string', 'max:64'],
             'items.*.copies.*.enabled' => ['required_with:items.*.copies', 'boolean'],
             'items.*.copies.*.show_freight' => ['nullable', 'boolean'],
+            'items.*.options' => ['nullable', 'array'],
+            'items.*.options.show_invocation' => ['nullable', 'boolean'],
+            'items.*.options.show_logo_watermark' => ['nullable', 'boolean'],
+            'items.*.options.show_company_logo' => ['nullable', 'boolean'],
         ]);
 
         $companyId = $validated['company'] ?? null;
@@ -292,6 +298,8 @@ class OwnerPrintTemplatesController extends Controller
             'orientation' => ['required', 'string', 'max:16'],
             'copy_key' => ['nullable', 'string', 'max:64'],
             'with_freight' => ['nullable', 'boolean'],
+            'show_company_logo' => ['nullable', 'boolean'],
+            'show_logo_watermark' => ['nullable', 'boolean'],
             'copies' => ['nullable'],
         ]);
 
@@ -306,6 +314,13 @@ class OwnerPrintTemplatesController extends Controller
             if ($company === null) {
                 abort(404);
             }
+        } else {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereNull('deleted_at')
+                ->whereNull('deactivated_at')
+                ->orderBy('name')
+                ->first();
         }
 
         $copies = $validated['copies'] ?? null;
@@ -326,6 +341,12 @@ class OwnerPrintTemplatesController extends Controller
                 withFreight: array_key_exists('with_freight', $validated)
                     ? (bool) $validated['with_freight']
                     : null,
+                showCompanyLogo: array_key_exists('show_company_logo', $validated)
+                    ? (bool) $validated['show_company_logo']
+                    : null,
+                showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
+                    ? (bool) $validated['show_logo_watermark']
+                    : null,
             );
 
             if ($html !== null) {
@@ -344,6 +365,12 @@ class OwnerPrintTemplatesController extends Controller
                 copyKey: $validated['copy_key'] ?? null,
                 withFreight: array_key_exists('with_freight', $validated)
                     ? (bool) $validated['with_freight']
+                    : null,
+                showCompanyLogo: array_key_exists('show_company_logo', $validated)
+                    ? (bool) $validated['show_company_logo']
+                    : null,
+                showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
+                    ? (bool) $validated['show_logo_watermark']
                     : null,
             );
         } catch (InvalidArgumentException $e) {
@@ -376,6 +403,7 @@ class OwnerPrintTemplatesController extends Controller
             'options' => ['nullable', 'array'],
             'options.show_invocation' => ['nullable', 'boolean'],
             'options.show_logo_watermark' => ['nullable', 'boolean'],
+            'options.show_company_logo' => ['nullable', 'boolean'],
         ];
 
         if ($requireScopeField) {

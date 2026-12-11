@@ -73,7 +73,10 @@
                 </span>
             </div>
             <div style="border-bottom:1px solid #1e3a8a; padding-bottom:4px; margin-top:2px;">
-                <div class="pb-title">{{ $company['name'] }}</div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    @include('print.template.partials.company-logo', ['maxHeight' => '38px', 'maxWidth' => '90px'])
+                    <div class="pb-title" style="flex:1;">{{ $company['name'] }}</div>
+                </div>
                 <div style="text-align:center; font-size:8px; font-weight:600; margin-top:2px;">
                     H.O. : {{ $company['address'] }}
                 </div>
@@ -132,7 +135,16 @@
                 </div>
 
                 <div style="grid-column: span 9; display:flex; flex-direction:column; gap:4px;">
-                    <div class="pb-box" style="flex:1; overflow:hidden;">
+                    <div class="pb-box" style="flex:1; overflow:hidden; position:relative;">
+                        @if (($show_logo_watermark ?? true) && ! empty($company['logo_data_uri'] ?? null))
+                            <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:0;">
+                                <img
+                                    src="{{ $company['logo_data_uri'] }}"
+                                    alt=""
+                                    style="max-height:110px; max-width:160px; object-fit:contain; opacity:0.12;"
+                                >
+                            </div>
+                        @endif
                         <table class="pb-table">
                             <thead>
                                 <tr>

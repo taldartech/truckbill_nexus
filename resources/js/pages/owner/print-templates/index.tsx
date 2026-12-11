@@ -72,6 +72,7 @@ type DraftState = {
     options?: {
         show_invocation?: boolean;
         show_logo_watermark?: boolean;
+        show_company_logo?: boolean;
     };
 };
 
@@ -120,6 +121,12 @@ function initialDraft(doc: DocumentRow): DraftState {
                         options?: { show_logo_watermark?: boolean };
                     }
                 ).options?.show_logo_watermark ?? true,
+            show_company_logo:
+                (
+                    doc.resolved as {
+                        options?: { show_company_logo?: boolean };
+                    }
+                ).options?.show_company_logo ?? true,
         },
     };
 }
@@ -133,7 +140,9 @@ function isDraftEqual(a: DraftState, b: DraftState): boolean {
         Boolean(a.options?.show_invocation) !==
             Boolean(b.options?.show_invocation) ||
         Boolean(a.options?.show_logo_watermark) !==
-            Boolean(b.options?.show_logo_watermark)
+            Boolean(b.options?.show_logo_watermark) ||
+        Boolean(a.options?.show_company_logo) !==
+            Boolean(b.options?.show_company_logo)
     ) {
         return false;
     }
@@ -394,8 +403,16 @@ export default function OwnerPrintTemplatesIndex({
         params.set('template_key', draft.template_key);
         params.set('paper_size', draft.paper_size);
         params.set('orientation', draft.orientation);
+        params.set(
+            'show_company_logo',
+            draft.options?.show_company_logo !== false ? '1' : '0',
+        );
         if (previewDoc.supports_freight_visibility) {
             params.set('with_freight', previewWithFreight ? '1' : '0');
+            params.set(
+                'show_logo_watermark',
+                draft.options?.show_logo_watermark !== false ? '1' : '0',
+            );
         }
         if (previewDoc.supports_copy_config) {
             if (previewCopyKey !== '') {
@@ -697,7 +714,7 @@ export default function OwnerPrintTemplatesIndex({
                                             </div>
                                         </div>
 
-                                        <div className="grid gap-4 md:grid-cols-2">
+                                        <div className="grid gap-4 md:grid-cols-3 md:items-end">
                                             <div className="space-y-1.5">
                                                 <Label
                                                     htmlFor={`${doc.document_type}-paper`}
@@ -774,13 +791,47 @@ export default function OwnerPrintTemplatesIndex({
                                                     ))}
                                                 </select>
                                             </div>
+
+                                            <div className="flex h-9 items-center">
+                                                <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={
+                                                            draft.options
+                                                                ?.show_company_logo ??
+                                                            true
+                                                        }
+                                                        disabled={!canManage}
+                                                        onChange={(e) =>
+                                                            updateDraft(
+                                                                doc,
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    options: {
+                                                                        ...prev.options,
+                                                                        show_company_logo:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                }),
+                                                            )
+                                                        }
+                                                        className="size-4 rounded border-input"
+                                                    />
+                                                    <span>
+                                                        Show Company Logo
+                                                    </span>
+                                                </label>
+                                            </div>
                                         </div>
 
-                                        {doc.document_type === 'partload_bilty' &&
-                                    draft.template_key ===
-                                        'partload_bilingual' ? (
-                                        <div className="mt-4 flex flex-wrap gap-6 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-sm">
-                                            <label className="flex items-center gap-2">
+                                        {doc.document_type ===
+                                            'partload_bilty' &&
+                                        draft.template_key ===
+                                            'partload_bilingual' ? (
+                                            <div className="mt-4 flex flex-wrap gap-6 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-sm">
+                                                <label className="flex items-center gap-2">
                                                 <input
                                                     type="checkbox"
                                                     checked={
@@ -841,7 +892,7 @@ export default function OwnerPrintTemplatesIndex({
                                                 </span>
                                             </label>
                                         </div>
-                                    ) : null}
+                                        ) : null}
 
                                     {doc.supports_copy_config ? (
                                             <div>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Print;
 
+use App\Domains\Print\Enums\PrintDocumentType;
+
 use App\Models\Company;
 use App\Models\PrintTemplateConfiguration;
 use App\Models\User;
@@ -73,6 +75,7 @@ final class PrintTemplateConfigurationService
                 'options' => $options !== null ? [
                     'show_invocation' => (bool) ($options['show_invocation'] ?? true),
                     'show_logo_watermark' => (bool) ($options['show_logo_watermark'] ?? true),
+                    'show_company_logo' => (bool) ($options['show_company_logo'] ?? true),
                 ] : null,
             ],
         );
@@ -132,6 +135,7 @@ final class PrintTemplateConfigurationService
             $paperSize,
             $orientation,
             $copies,
+            $options,
             &$updatedNames,
         ): void {
             foreach ($applicable as $company) {
@@ -143,6 +147,7 @@ final class PrintTemplateConfigurationService
                     paperSize: $paperSize,
                     orientation: $orientation,
                     copies: $copies,
+                    options: $options,
                 );
                 $updatedNames[] = $company->name;
             }
@@ -222,6 +227,7 @@ final class PrintTemplateConfigurationService
                     paperSize: $item['paper_size'] ?? null,
                     orientation: $item['orientation'] ?? null,
                     copies: $item['copies'] ?? null,
+                    options: $item['options'] ?? null,
                 );
             }
         });
@@ -254,6 +260,7 @@ final class PrintTemplateConfigurationService
                     paperSize: $item['paper_size'] ?? null,
                     orientation: $item['orientation'] ?? null,
                     copies: $item['copies'] ?? null,
+                    options: $item['options'] ?? null,
                 );
                 foreach ($result['updated_companies'] as $name) {
                     $updatedCompanies[$name] = true;
@@ -276,6 +283,9 @@ final class PrintTemplateConfigurationService
         $rows = [];
 
         foreach ($this->registry->documents(excludeReports: true) as $document) {
+            if ($document['type'] === PrintDocumentType::DriverSettlement->value) {
+                continue;
+            }
             if (! $this->entitlement->documentVisible($company, $document['type'])) {
                 continue;
             }
@@ -335,6 +345,9 @@ final class PrintTemplateConfigurationService
         $rows = [];
 
         foreach ($this->registry->documents(excludeReports: true) as $document) {
+            if ($document['type'] === PrintDocumentType::DriverSettlement->value) {
+                continue;
+            }
             $applicableCompanies = $companies->filter(
                 fn (Company $company): bool => $this->entitlement->documentVisible($company, $document['type']),
             )->values();

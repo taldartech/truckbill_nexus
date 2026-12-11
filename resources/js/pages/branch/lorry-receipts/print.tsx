@@ -707,6 +707,10 @@ function SingleLorryReceiptPrint({
                                               printTemplate?.options
                                                   ?.show_logo_watermark ?? true
                                           }
+                                          showCompanyLogo={
+                                              printTemplate?.options
+                                                  ?.show_company_logo ?? true
+                                          }
                                       />
                                   ))}
                               </div>
@@ -1080,7 +1084,7 @@ function SingleLorryReceiptPrint({
                           >
                               <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
                                   <div className="flex items-start gap-3">
-                                      {company.logo_url ? (
+                                      {(printTemplate?.options?.show_company_logo ?? true) && company.logo_url ? (
                                           <img
                                               src={company.logo_url}
                                               alt={`${company.name} logo`}

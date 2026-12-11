@@ -28,7 +28,10 @@
                     <span style="font-size:17px; font-weight:700;">(भाड़ा-चालान)</span>
                 </td>
                 <td style="width:48%; text-align:center;">
-                    <div style="font-size:22px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        @include('print.template.partials.company-logo', ['maxHeight' => '42px', 'maxWidth' => '95px'])
+                        <div style="font-size:22px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
+                    </div>
                     <div style="font-size:10px; margin-top:2px;">{{ $company['address'] }}</div>
                     <div style="font-size:10px;">GSTIN: {{ $company['gstin'] }}</div>
                 </td>

@@ -53,6 +53,8 @@ class Branch extends Model
         'company_id',
         'name',
         'contact_number',
+        'logo_file_id',
+        'use_company_logo',
         'is_head_office',
         'address',
         'state',
@@ -76,6 +78,7 @@ class Branch extends Model
     protected function casts(): array
     {
         return [
+            'use_company_logo' => 'boolean',
             'is_head_office' => 'boolean',
             'gst_mode' => BranchGstMode::class,
             'gst_registration_type' => GstRegistrationType::class,
