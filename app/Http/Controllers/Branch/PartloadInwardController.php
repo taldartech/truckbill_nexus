@@ -148,7 +148,12 @@ class PartloadInwardController extends Controller
                     'to_station_name' => $line->toStation->name ?? $line->lorryReceipt?->toStation?->name,
                     'packages' => (string) $line->packages,
                     'weight_kg' => (string) $line->weight_kg,
-                    'default_disposition' => $line->to_station_id === $challan->to_station_id ? 'delivery' : 'forward',
+                    'default_disposition' => $this->inwards->defaultDispositionForLine(
+                        $company,
+                        $branch,
+                        $line->to_station_id,
+                        $challan->to_station_id,
+                    )->value,
                 ])->values()->all(),
             ])->values()->all(),
             'urls' => [

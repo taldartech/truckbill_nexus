@@ -38,6 +38,7 @@ it('does not force main challan as primary on draft challan show', function (): 
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
 
     partloadChallanPrimaryOpAuth($ctx);
@@ -59,6 +60,7 @@ it('preselects challan on main challan create when opened from challan primary o
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
 
     partloadChallanPrimaryOpAuth($ctx);
@@ -81,6 +83,7 @@ it('surfaces open main challan when draft challan is consolidated', function ():
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
     $main = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -113,6 +116,7 @@ it('points bilty primary operation to main challan when child challan is on draf
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
     $main = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,

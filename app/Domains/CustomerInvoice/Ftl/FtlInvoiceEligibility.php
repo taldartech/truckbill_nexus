@@ -25,7 +25,8 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Eligible: Broker or OwnFleet Bilty of this Branch, Delivered, billed to the customer, on no active
  * customer invoice, Broker with an active Lorry Hire and OwnFleet with a completed Trip. Memo / POD
- * is not required. Partload To-Be-Billed Bilties are eligible when Delivered or loaded on a
+ * is not required. Partload To-Be-Billed Bilties match invoice party via billing customer or
+ * consignor (legacy InvoiceController), and are eligible when Delivered or loaded on a
  * dispatched/received Challan (or non-cancelled Main Challan path). To Pay / Paid are not.
  */
 final class FtlInvoiceEligibility
@@ -137,7 +138,15 @@ final class FtlInvoiceEligibility
         return LorryReceipt::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
-            ->where('billing_customer_party_id', $billingCustomerId)
+            ->where(function (Builder $party) use ($billingCustomerId): void {
+                // Broker / OwnFleet: billing customer. Partload TBB legacy: consignor = invoice party.
+                $party->where('billing_customer_party_id', $billingCustomerId)
+                    ->orWhere(function (Builder $partloadTbb) use ($billingCustomerId): void {
+                        $partloadTbb->where('workflow_context', LrWorkflowContext::Partload->value)
+                            ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
+                            ->where('consignor_party_id', $billingCustomerId);
+                    });
+            })
             ->whereIn('workflow_context', array_map(static fn (LrWorkflowContext $c): string => $c->value, $contexts))
             ->whereNull('deleted_at')
             ->whereDoesntHave('brokerInvoiceLines', function (Builder $line) use ($invoiceId): void {

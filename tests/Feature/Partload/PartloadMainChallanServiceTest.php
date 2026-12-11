@@ -29,6 +29,7 @@ it('consolidates draft challans onto a main challan and cascades dispatch', func
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$a->id],
+        'dispatch' => false,
     ]);
     $challanB = $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -36,6 +37,7 @@ it('consolidates draft challans onto a main challan and cascades dispatch', func
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$b->id],
+        'dispatch' => false,
     ]);
 
     $mains = app(PartloadMainChallanService::class);
@@ -70,6 +72,7 @@ it('blocks duplicate challan attachment and releases on cancel', function (): vo
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$bilty->id],
+        'dispatch' => false,
     ]);
 
     $mains = app(PartloadMainChallanService::class);

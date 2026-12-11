@@ -24,6 +24,7 @@ use App\Models\PartloadChallan;
 use App\Models\PartloadChallanLine;
 use App\Models\PartloadInwardLine;
 use App\Models\PartloadInwardRegister;
+use App\Models\Station;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -116,6 +117,10 @@ final class PartloadInwardService
     /**
      * Dispatched Challans ready to be received into an Inward Register.
      *
+     * Legacy: inward is recorded at the receiving branch. Nexus electronic path therefore
+     * includes origin-branch challans and destination-station challans for this branch
+     * (stations sharing the branch city / city_id when geography is configured).
+     *
      * @return Collection<int, PartloadChallan>
      */
     public function eligibleChallansForInward(Company $company, Branch $branch): Collection
@@ -123,11 +128,18 @@ final class PartloadInwardService
         $this->ensureTenantMatches($company, $branch);
 
         return $this->withTenant($company, $branch, function () use ($company, $branch): Collection {
+            $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
+
             return PartloadChallan::query()
                 ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
                 ->where('status', PartloadChallanStatus::Dispatched->value)
                 ->whereNull('deleted_at')
+                ->where(function ($scope) use ($branch, $receivingStationIds): void {
+                    $scope->where('branch_id', $branch->id);
+                    if ($receivingStationIds !== []) {
+                        $scope->orWhereIn('to_station_id', $receivingStationIds);
+                    }
+                })
                 ->whereDoesntHave('inwardRegister', fn ($q) => $q->whereNull('deleted_at'))
                 ->with([
                     'fromStation',
@@ -204,6 +216,13 @@ final class PartloadInwardService
             throw new PartloadConflictException('Only Dispatched Challans can be received into an Inward Register.');
         }
 
+        $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
+        $mayReceive = $challan->branch_id === $branch->id
+            || ($receivingStationIds !== [] && in_array($challan->to_station_id, $receivingStationIds, true));
+        if (! $mayReceive) {
+            throw new PartloadAuthorizationException('This Challan is not eligible for Inward at the active branch.');
+        }
+
         if ($challan->inwardRegister()->whereNull('deleted_at')->exists()) {
             throw new PartloadConflictException('This Challan already has an Inward Register.');
         }
@@ -215,12 +234,10 @@ final class PartloadInwardService
         /** @var PartloadChallanLine $challanLine */
         foreach ($challan->lines as $challanLine) {
             $override = $lineOverrides->get($challanLine->lorry_receipt_id);
-            $destinationMatches = $challanLine->to_station_id === $challan->to_station_id;
-            $disposition = PartloadInwardDisposition::Delivery;
+            // Legacy resolveDisposition: delivery when line to_station matches receiving branch station set.
+            $disposition = $this->resolveDisposition($challanLine->to_station_id, $receivingStationIds, $challan->to_station_id);
             if (is_array($override) && filled($override['disposition'] ?? null)) {
                 $disposition = PartloadInwardDisposition::from((string) $override['disposition']);
-            } elseif (! $destinationMatches) {
-                $disposition = PartloadInwardDisposition::Forward;
             }
 
             $dispatchedPackages = number_format((float) $challanLine->packages, 3, '.', '');
@@ -386,6 +403,65 @@ final class PartloadInwardService
         if ($branch->company_id !== $company->id) {
             throw new PartloadDomainException('Branch does not belong to company.');
         }
+    }
+
+    /**
+     * Station ids that represent this branch as a receiving location.
+     * Prefer city_id match to owner stations; fall back to case-insensitive city name.
+     *
+     * @return list<string>
+     */
+    private function receivingStationIdsForBranch(Company $company, Branch $branch): array
+    {
+        $query = Station::query()
+            ->where('owner_user_id', $company->owner_user_id)
+            ->where('is_active', true)
+            ->whereNull('deleted_at');
+
+        if (filled($branch->city_id)) {
+            $query->where('city_id', $branch->city_id);
+        } elseif (filled($branch->city)) {
+            $query->whereRaw('LOWER(city) = ?', [mb_strtolower(trim((string) $branch->city))]);
+        } else {
+            return [];
+        }
+
+        return $query->pluck('id')->map(static fn ($id): string => (string) $id)->all();
+    }
+
+    public function defaultDispositionForLine(
+        Company $company,
+        Branch $branch,
+        ?string $lineToStationId,
+        ?string $challanToStationId,
+    ): PartloadInwardDisposition {
+        return $this->resolveDisposition(
+            $lineToStationId,
+            $this->receivingStationIdsForBranch($company, $branch),
+            $challanToStationId,
+        );
+    }
+
+    /**
+     * @param  list<string>  $receivingStationIds
+     */
+    private function resolveDisposition(
+        ?string $lineToStationId,
+        array $receivingStationIds,
+        ?string $challanToStationId,
+    ): PartloadInwardDisposition {
+        if ($lineToStationId !== null && $lineToStationId !== '' && $receivingStationIds !== []) {
+            return in_array($lineToStationId, $receivingStationIds, true)
+                ? PartloadInwardDisposition::Delivery
+                : PartloadInwardDisposition::Forward;
+        }
+
+        // Fallback when branch has no geography-linked stations: compare to challan header destination.
+        if ($lineToStationId !== null && $challanToStationId !== null && $lineToStationId !== $challanToStationId) {
+            return PartloadInwardDisposition::Forward;
+        }
+
+        return PartloadInwardDisposition::Delivery;
     }
 
     /**

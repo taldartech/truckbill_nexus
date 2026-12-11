@@ -34,6 +34,7 @@ it('lists dispatched challans as in transit and excludes drafts', function (): v
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$draftLr->id],
+        'dispatch' => false,
     ]);
 
     $snapshot = app(PartloadInTransitService::class)->snapshot(

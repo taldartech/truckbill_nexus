@@ -74,6 +74,7 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$c->id],
+        'dispatch' => false,
     ]);
     expect(fn () => $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -81,6 +82,7 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$c->id],
+        'dispatch' => false,
     ]))->toThrow(PartloadConflictException::class);
     expect($draft->status)->toBe(PartloadChallanStatus::Draft);
 
@@ -91,7 +93,9 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
     expect($inward->lines)->toHaveCount(2)
         ->and($challan->fresh()->status)->toBe(PartloadChallanStatus::Received);
 
-    $deliveryLine = $inward->lines->first();
+    $deliveryLine = $inward->lines->first(
+        static fn ($line): bool => $line->disposition->value === 'delivery',
+    ) ?? $inward->lines->first();
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $deliveryLine->lorry_receipt_id,
         'partload_inward_line_id' => $deliveryLine->id,
@@ -100,7 +104,8 @@ it('creates dispatches inward and delivery receipt for consolidated partload bil
     ]);
 
     expect($dr->dr_number)->not->toBeEmpty()
-        ->and(LorryReceipt::query()->find($deliveryLine->lorry_receipt_id)?->status)->toBe(LrStatus::Delivered);
+        // Legacy DR does not write bilty Delivered; transit state remains In Progress.
+        ->and(LorryReceipt::query()->find($deliveryLine->lorry_receipt_id)?->status)->toBe(LrStatus::InProgress);
 });
 
 it('cancels a draft challan and releases bilty loading locks', function (): void {
@@ -114,6 +119,7 @@ it('cancels a draft challan and releases bilty loading locks', function (): void
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$bilty->id],
+        'dispatch' => false,
     ]);
 
     expect($challan->status)->toBe(PartloadChallanStatus::Draft);

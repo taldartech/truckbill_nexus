@@ -8,7 +8,6 @@ use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
-use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -185,47 +184,20 @@ final class PartloadDeliveryReceiptService
             ])
             ->get();
 
+        // Legacy grSourceOptions: only inward lines with disposition delivery + pending (no origin-local skip).
         $sources = [];
-        $seenLrIds = [];
 
         foreach ($inwardLines as $line) {
             $lr = $line->lorryReceipt;
             if ($lr === null) {
                 continue;
             }
-            $seenLrIds[$lr->id] = true;
             $sources[] = [
                 'key' => 'inward:'.$line->id,
                 'label' => $this->grSourceLabel($lr, $line),
                 'lorry_receipt_id' => $lr->id,
                 'partload_inward_line_id' => $line->id,
                 ...$this->serializeBiltyOperationalContext($lr, $line, $maySeeFreight),
-            ];
-        }
-
-        $localLrs = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Partload->value)
-            ->where('status', LrStatus::Pending->value)
-            ->whereNull('deleted_at')
-            ->whereNull('cancelled_at')
-            ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $dr) => $dr->whereNull('deleted_at'))
-            ->with(['consignee', 'consignor', 'fromStation', 'toStation', 'goodsRows'])
-            ->orderByDesc('lr_date')
-            ->limit(150)
-            ->get();
-
-        foreach ($localLrs as $lr) {
-            if (isset($seenLrIds[$lr->id])) {
-                continue;
-            }
-            $sources[] = [
-                'key' => 'lr:'.$lr->id,
-                'label' => $this->grSourceLabel($lr, null),
-                'lorry_receipt_id' => $lr->id,
-                'partload_inward_line_id' => null,
-                ...$this->serializeBiltyOperationalContext($lr, null, $maySeeFreight),
             ];
         }
 
@@ -340,45 +312,34 @@ final class PartloadDeliveryReceiptService
             ]);
         }
 
-        $inwardLine = null;
-        if (filled($payload['partload_inward_line_id'] ?? null)) {
-            $inwardLine = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->whereKey((string) $payload['partload_inward_line_id'])
-                ->where('lorry_receipt_id', $lr->id)
-                ->whereNull('deleted_at')
-                ->with('inwardRegister')
-                ->first();
+        if (! filled($payload['partload_inward_line_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Delivery Receipt requires a delivery-disposition Inward GR line.',
+            ]);
+        }
 
-            if ($inwardLine === null) {
-                throw ValidationException::withMessages([
-                    'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
-                ]);
-            }
+        $inwardLine = PartloadInwardLine::query()
+            ->where('company_id', $company->id)
+            ->whereKey((string) $payload['partload_inward_line_id'])
+            ->where('lorry_receipt_id', $lr->id)
+            ->whereNull('deleted_at')
+            ->with('inwardRegister')
+            ->first();
 
-            if ($inwardLine->inwardRegister?->branch_id !== $branch->id) {
-                throw ValidationException::withMessages([
-                    'partload_inward_line_id' => 'Inward line does not belong to this branch.',
-                ]);
-            }
+        if ($inwardLine === null) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
+            ]);
+        }
 
-            if ($inwardLine->disposition !== PartloadInwardDisposition::Delivery) {
-                throw new PartloadConflictException('Only Delivery-disposition Inward lines can create a DR.');
-            }
-        } elseif ($lr->branch_id !== $branch->id) {
-            $branchInwardExists = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->where('lorry_receipt_id', $lr->id)
-                ->where('disposition', PartloadInwardDisposition::Delivery->value)
-                ->whereNull('deleted_at')
-                ->whereHas('inwardRegister', fn ($q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->exists();
+        if ($inwardLine->inwardRegister?->branch_id !== $branch->id) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Inward line does not belong to this branch.',
+            ]);
+        }
 
-            if (! $branchInwardExists) {
-                throw ValidationException::withMessages([
-                    'lorry_receipt_id' => 'Bilty was not found in this branch.',
-                ]);
-            }
+        if ($inwardLine->disposition !== PartloadInwardDisposition::Delivery) {
+            throw new PartloadConflictException('Only Delivery-disposition Inward lines can create a DR.');
         }
 
         if ($lr->status === LrStatus::Delivered || $lr->status === LrStatus::Invoiced) {
@@ -483,10 +444,8 @@ final class PartloadDeliveryReceiptService
                         'created_by_user_id' => $actor->id,
                     ]);
 
-                    $lockedLr->forceFill([
-                        'status' => LrStatus::Delivered,
-                        'delivered_at' => now(),
-                    ])->save();
+                    // Legacy DeliveryReceiptController does not assign bilty Delivered.
+                    // Leave LR status as-is; TBB invoicing does not require Delivered.
 
                     $this->audit->write(
                         AuditAction::Created,
