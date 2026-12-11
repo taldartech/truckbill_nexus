@@ -110,7 +110,12 @@ export function ftlSummaryItems(
             value: totals.invoice_charges_total,
         },
         {
-            label: 'Deductions',
+            label: 'Invoice Deductions / Discounts',
+            value: totals.invoice_deductions_total ?? '0.00',
+            role: 'deduction',
+        },
+        {
+            label: 'Bilty Deductions',
             value: totals.deduction_total,
             role: 'deduction',
         },
@@ -216,7 +221,16 @@ export function FtlFinancialSummaryList({
                 value: formatAmount(totals.invoice_charges_total),
             },
             {
-                label: 'Deductions',
+                label: 'Invoice Deductions / Discounts',
+                value: (
+                    <FinancialValue
+                        value={totals.invoice_deductions_total ?? '0.00'}
+                        role="deduction"
+                    />
+                ),
+            },
+            {
+                label: 'Bilty Deductions',
                 value: (
                     <FinancialValue
                         value={totals.deduction_total}
@@ -343,6 +357,17 @@ export function FtlInvoiceSummary({
                 items={ftlSummaryItems(totals, canViewFreight)}
                 testId="ftl-summary-cards"
             />
+            {totals.deductions_exceed_total ? (
+                <p
+                    role="alert"
+                    data-testid="ftl-deductions-exceed-warning"
+                    className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                >
+                    <CircleAlert className="size-4 shrink-0" aria-hidden />
+                    Deductions exceed the invoice total. Reduce deductions so
+                    the final invoice amount is not negative.
+                </p>
+            ) : null}
             {canViewFreight ? (
                 <div
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-[#2D8CFF] bg-[#2D8CFF]/5 px-4 py-3"

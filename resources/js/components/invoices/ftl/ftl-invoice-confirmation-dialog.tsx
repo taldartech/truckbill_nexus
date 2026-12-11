@@ -30,6 +30,7 @@ import type {
     FtlBiltyGroup,
     FtlCharge,
     FtlCustomer,
+    FtlDeduction,
     FtlInvoiceDetails,
     FtlPreviousState,
     FtlTotals,
@@ -287,7 +288,17 @@ function revisionChanges(
                 totals.charges_total,
             ],
             [
-                'Deductions',
+                'Invoice Charges',
+                previous.totals.invoice_charges_total ?? '0.00',
+                totals.invoice_charges_total,
+            ],
+            [
+                'Invoice Deductions',
+                previous.totals.invoice_deductions_total ?? '0.00',
+                totals.invoice_deductions_total ?? '0.00',
+            ],
+            [
+                'Bilty Deductions',
                 previous.totals.deduction_total,
                 totals.deduction_total,
             ],
@@ -383,6 +394,7 @@ type Props = {
     previous: FtlPreviousState | null;
     charges?: FtlCharge[];
     chargeTypeOptions?: Array<{ value: string; label: string }>;
+    deductions?: FtlDeduction[];
     particularsLabel: string;
     canViewFreight: boolean;
     processing: boolean;
@@ -408,6 +420,7 @@ export function FtlInvoiceConfirmationDialog({
     previous,
     charges = [],
     chargeTypeOptions = [],
+    deductions = [],
     particularsLabel,
     canViewFreight,
     processing,
@@ -483,6 +496,14 @@ export function FtlInvoiceConfirmationDialog({
                             header: 'Description',
                             render: (row: FtlCharge) => row.description,
                         },
+                        {
+                            key: 'tax_treatment',
+                            header: 'Tax Treatment',
+                            render: (row: FtlCharge) =>
+                                row.tax_treatment === 'non_taxable'
+                                    ? 'Non-taxable (After GST)'
+                                    : 'Taxable (Before GST)',
+                        },
                         ...(canViewFreight
                             ? [
                                   {
@@ -499,6 +520,47 @@ export function FtlInvoiceConfirmationDialog({
                     rowKey={(row, index) => `${row.charge_type}-${index}`}
                     caption="Invoice Charges"
                     testId="ftl-confirmation-charges"
+                />
+            </ConfirmationSection>
+        ) : null;
+    const invoiceDeductions =
+        deductions.length > 0 ? (
+            <ConfirmationSection
+                title="Deductions / Discounts"
+                icon={ReceiptText}
+                tone="financial"
+            >
+                <ConfirmationDataTable
+                    columns={[
+                        {
+                            key: 'description',
+                            header: 'Description',
+                            render: (row: FtlDeduction) => row.description,
+                        },
+                        {
+                            key: 'tax_treatment',
+                            header: 'Tax Treatment',
+                            render: (row: FtlDeduction) =>
+                                row.tax_treatment === 'non_taxable'
+                                    ? 'Non-taxable (After GST)'
+                                    : 'Taxable (Before GST)',
+                        },
+                        ...(canViewFreight
+                            ? [
+                                  {
+                                      key: 'amount',
+                                      header: 'Amount',
+                                      align: 'right' as const,
+                                      render: (row: FtlDeduction) =>
+                                          formatAmount(row.amount),
+                                  },
+                              ]
+                            : []),
+                    ]}
+                    rows={deductions}
+                    rowKey={(row, index) => `${row.description}-${index}`}
+                    caption="Invoice Deductions"
+                    testId="ftl-confirmation-deductions"
                 />
             </ConfirmationSection>
         ) : null;
@@ -564,6 +626,7 @@ export function FtlInvoiceConfirmationDialog({
                         </ConfirmationSection>
                         {bilties}
                         {invoiceCharges}
+                        {invoiceDeductions}
                     </div>
                     <div className="min-w-0 space-y-2">
                         {invoiceInformation}
@@ -582,6 +645,7 @@ export function FtlInvoiceConfirmationDialog({
                     </div>
                     {bilties}
                     {invoiceCharges}
+                    {invoiceDeductions}
                 </div>
             )}
         </ConfirmationDialog>

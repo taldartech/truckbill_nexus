@@ -17,6 +17,7 @@ use App\Models\LorryReceipt;
 use App\Models\Party;
 use App\Models\State;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Authoritative customer billing amounts for FTL (Broker + OwnFleet) invoices (Rules §10 / §11).
@@ -66,7 +67,8 @@ final class FtlInvoiceCalculator
 
     /**
      * @param  iterable<int, LorryReceipt>  $receipts
-     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string}>|numeric-string  $invoiceCharges
+     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment?: 'taxable'|'non_taxable'}>|numeric-string  $invoiceCharges
+     * @param  list<array{description: string, amount: numeric-string, tax_treatment: 'taxable'|'non_taxable'}>  $invoiceDeductions
      * @return array{
      *     lines: array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>,
      *     bilty_count: int,
@@ -74,11 +76,15 @@ final class FtlInvoiceCalculator
      *     freight_total: numeric-string,
      *     charges_total: numeric-string,
      *     invoice_charges_total: numeric-string,
+     *     invoice_deductions_total: numeric-string,
+     *     taxable_deductions_total: numeric-string,
+     *     non_taxable_deductions_total: numeric-string,
      *     deduction_total: numeric-string,
      *     taxable_total: string,
      *     gst_amount: string,
      *     round_off: numeric-string,
      *     invoice_total: string,
+     *     deductions_exceed_total: bool,
      *     gst_rate_snapshot: array<string, mixed>
      * }
      */
@@ -88,6 +94,8 @@ final class FtlInvoiceCalculator
         iterable $receipts,
         ?Party $billingCustomer,
         array|string $invoiceCharges = [],
+        array $invoiceDeductions = [],
+        bool $allowClampForPreview = false,
     ): array {
         $receipts = Collection::make($receipts);
         $lines = $this->lineAmounts($receipts);
@@ -103,10 +111,24 @@ final class FtlInvoiceCalculator
             $taxableBase = bcadd($taxableBase, $line['line_total'], 2);
         }
 
-        $invoiceChargesTotal = is_string($invoiceCharges)
-            ? $this->decimal($invoiceCharges)
-            : (new FtlInvoiceChargeNormalizer)->total($invoiceCharges);
-        $taxableBase = bcadd($taxableBase, $invoiceChargesTotal, 2);
+        $normalizer = new FtlInvoiceChargeNormalizer;
+        $chargeTotals = is_string($invoiceCharges)
+            ? ['taxable' => $this->decimal($invoiceCharges), 'non_taxable' => '0.00', 'total' => $this->decimal($invoiceCharges)]
+            : $normalizer->chargeTotals($invoiceCharges);
+        $deductionTotals = $normalizer->deductionTotals($invoiceDeductions);
+
+        $taxableBase = bcadd($taxableBase, $chargeTotals['taxable'], 2);
+        $taxableAfterDeduction = bcsub($taxableBase, $deductionTotals['taxable'], 2);
+        $exceedsTotal = bccomp($taxableAfterDeduction, '0', 2) === -1;
+
+        if ($exceedsTotal) {
+            if (! $allowClampForPreview) {
+                throw ValidationException::withMessages([
+                    'deductions' => 'Taxable deductions cannot exceed the invoice taxable amount.',
+                ]);
+            }
+            $taxableAfterDeduction = '0.00';
+        }
 
         $chargedWeight = '0.000';
         foreach ($receipts as $receipt) {
@@ -115,7 +137,21 @@ final class FtlInvoiceCalculator
             }
         }
 
-        $tax = $this->taxTotals($company, $branch, $taxableBase, $billingCustomer);
+        $tax = $this->taxTotals($company, $branch, $taxableAfterDeduction, $billingCustomer);
+        $invoiceTotal = bcsub(
+            bcadd($this->decimal($tax['invoice_total']), $chargeTotals['non_taxable'], 2),
+            $deductionTotals['non_taxable'],
+            2,
+        );
+        if (bccomp($invoiceTotal, '0', 2) === -1) {
+            $exceedsTotal = true;
+            if (! $allowClampForPreview) {
+                throw ValidationException::withMessages([
+                    'deductions' => 'Total deductions cannot exceed the invoice amount (invoice total cannot be negative).',
+                ]);
+            }
+            $invoiceTotal = '0.00';
+        }
 
         return [
             'lines' => $lines,
@@ -123,12 +159,16 @@ final class FtlInvoiceCalculator
             'charged_weight_kg' => $chargedWeight,
             'freight_total' => $freight,
             'charges_total' => $charges,
-            'invoice_charges_total' => $invoiceChargesTotal,
+            'invoice_charges_total' => $chargeTotals['total'],
+            'invoice_deductions_total' => $deductionTotals['total'],
+            'taxable_deductions_total' => $deductionTotals['taxable'],
+            'non_taxable_deductions_total' => $deductionTotals['non_taxable'],
             'deduction_total' => $deductions,
             'taxable_total' => $tax['taxable_total'],
             'gst_amount' => $tax['gst_amount'],
             'round_off' => self::ROUND_OFF,
-            'invoice_total' => $tax['invoice_total'],
+            'invoice_total' => $invoiceTotal,
+            'deductions_exceed_total' => $exceedsTotal,
             'gst_rate_snapshot' => $tax['gst_rate_snapshot'],
         ];
     }

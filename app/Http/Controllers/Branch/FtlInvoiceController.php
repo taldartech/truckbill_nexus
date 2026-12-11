@@ -81,6 +81,7 @@ class FtlInvoiceController extends Controller
             'particularsOptions' => $this->particularsOptions(),
             'chargeTypeOptions' => $this->chargeOptions(),
             'chargeDefaults' => [],
+            'deductionDefaults' => [],
             'urls' => $this->urls(),
         ]);
     }
@@ -102,6 +103,7 @@ class FtlInvoiceController extends Controller
                 $request->lorryReceiptIds(),
                 $invoice,
                 $request->charges(),
+                $request->deductions(),
             );
         } catch (FtlInvoiceConflictException $e) {
             throw ValidationException::withMessages(['lorry_receipt_ids' => $e->getMessage()]);
@@ -117,6 +119,11 @@ class FtlInvoiceController extends Controller
                 'amount' => $this->freight->presentAmount($charge['amount'], $maySeeFreight),
                 'label' => $this->chargeLabel($charge['charge_type']),
             ], $preview['charges']),
+            'deductions' => array_map(fn (array $deduction): array => [
+                'description' => $deduction['description'],
+                'amount' => $this->freight->presentAmount($deduction['amount'], $maySeeFreight),
+                'tax_treatment' => $deduction['tax_treatment'],
+            ], $preview['deductions']),
         ]);
     }
 
@@ -185,11 +192,21 @@ class FtlInvoiceController extends Controller
             'permissions' => ['can_view_freight' => $maySeeFreight],
             'particularsOptions' => $this->particularsOptions(),
             'chargeTypeOptions' => $this->chargeOptions(),
-            'chargeDefaults' => $brokerInvoice->charges->map(fn ($charge) => [
-                'charge_type' => $charge->charge_type->value,
-                'description' => $charge->description,
-                'amount' => $this->freight->presentAmount($charge->amount, $maySeeFreight) ?? '0.00',
-            ])->values()->all(),
+            'chargeDefaults' => $brokerInvoice->charges
+                ->where('entry_kind', '!=', 'deduction')
+                ->map(fn ($charge) => [
+                    'charge_type' => $charge->charge_type->value,
+                    'description' => $charge->description,
+                    'amount' => $this->freight->presentAmount($charge->amount, $maySeeFreight) ?? '0.00',
+                    'tax_treatment' => $charge->tax_treatment ?: 'taxable',
+                ])->values()->all(),
+            'deductionDefaults' => $brokerInvoice->charges
+                ->where('entry_kind', 'deduction')
+                ->map(fn ($deduction) => [
+                    'description' => $deduction->description,
+                    'amount' => $this->freight->presentAmount($deduction->amount, $maySeeFreight) ?? '0.00',
+                    'tax_treatment' => $deduction->tax_treatment ?: 'taxable',
+                ])->values()->all(),
             'urls' => array_merge($this->urls(), [
                 'update' => route('branch.ftl-invoices.update', [$brokerInvoice], absolute: false),
                 'show' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
@@ -260,6 +277,7 @@ class FtlInvoiceController extends Controller
                 'freight_total' => $amount($sum('freight_amount')),
                 'charges_total' => $amount($sum('charges_amount')),
                 'invoice_charges_total' => $amount($invoice->additional_charges_total ?? '0.00'),
+                'invoice_deductions_total' => $amount($invoice->invoice_deductions_total ?? '0.00'),
                 'deduction_total' => $amount($sum('shortage_damage_amount')),
                 'taxable_total' => $amount($invoice->taxable_total),
                 'invoice_tds_rate_percent' => $invoice->invoice_tds_rate_percent,
