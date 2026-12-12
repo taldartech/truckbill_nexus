@@ -62,6 +62,34 @@ final class OwnerCatalogueService
                         $this->assertUniqueCode($company, $type, $code);
                     }
 
+                    $trashed = OwnerCatalogueItem::onlyTrashed()
+                        ->where('owner_user_id', $company->owner_user_id)
+                        ->where('catalogue_type', $type->value)
+                        ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+                        ->first();
+
+                    if ($trashed !== null) {
+                        $before = $trashed->toArray();
+                        $trashed->restore();
+                        $trashed->forceFill([
+                            'name' => $name,
+                            'code' => $code ?? $trashed->code,
+                            'is_active' => $attributes['is_active'] ?? true,
+                            'sort_order' => $attributes['sort_order'] ?? $trashed->sort_order,
+                        ])->save();
+
+                        $this->audit->write(
+                            AuditAction::Updated,
+                            OwnerCatalogueItem::class,
+                            $trashed->id,
+                            remark: $remark,
+                            before: $before,
+                            after: $trashed->fresh()?->toArray(),
+                        );
+
+                        return $trashed->fresh() ?? $trashed;
+                    }
+
                     $item = OwnerCatalogueItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'owner_user_id' => $company->owner_user_id,
@@ -118,6 +146,11 @@ final class OwnerCatalogueService
                         if ($name === '') {
                             throw ValidationException::withMessages(['name' => 'Name is required.']);
                         }
+                        if ($this->isProtectedDefaultCategory($item) && mb_strtolower($name) !== mb_strtolower(trim($item->name))) {
+                            throw ValidationException::withMessages([
+                                'name' => "The {$item->name} expense category cannot be renamed.",
+                            ]);
+                        }
                         $type = OwnerCatalogueType::from($item->catalogue_type);
                         $this->assertUniqueName($company, $type, $name, $item);
                         $item->name = $name;
@@ -151,6 +184,12 @@ final class OwnerCatalogueService
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanDelete($actor, $company, $branch);
 
+        if ($this->isProtectedDefaultCategory($item)) {
+            throw ValidationException::withMessages([
+                'catalogue' => "The {$item->name} expense category cannot be deleted.",
+            ]);
+        }
+
         $this->auditedTransaction->run(function () use ($actor, $company, $branch, $item, $remark): void {
             $this->access->withTenant($actor, $company, $branch, function () use ($item, $remark): void {
                 $before = $item->toArray();
@@ -166,6 +205,12 @@ final class OwnerCatalogueService
                 );
             });
         });
+    }
+
+    private function isProtectedDefaultCategory(OwnerCatalogueItem $item): bool
+    {
+        return $item->catalogue_type === OwnerCatalogueType::ExpenseCategory->value
+            && in_array(mb_strtolower(trim($item->name)), ['fuel', 'rto'], true);
     }
 
     /**
