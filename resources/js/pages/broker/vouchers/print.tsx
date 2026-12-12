@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import { formatAmount, formatAmountInWords } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
@@ -70,6 +71,9 @@ export default function VoucherPaymentPrint({
     printTemplate,
 }: Props) {
     const withMemo = printTemplate?.layout_variant === 'memo';
+    const isEmerald =
+        printTemplate?.template_key === 'emerald' ||
+        printTemplate?.layout_variant === 'emerald';
     const amountWords = formatAmountInWords(voucher.amount);
 
     return (
@@ -84,8 +88,147 @@ export default function VoucherPaymentPrint({
                     pdfDownloadUrl={urls?.pdf}
                 />
 
+                {isEmerald ? (
+                    <div
+                        className="mx-auto max-w-[210mm] border border-slate-300 bg-white p-6 text-[11px] text-slate-900 shadow-sm print:border-none print:shadow-none"
+                        data-testid="voucher-payment-print"
+                    >
+                        <div className="flex items-start justify-between border-b-2 border-[#0f6b49] bg-[#eef7f3] px-4 py-3">
+                            <div className="flex items-center gap-3">
+                                {company.logo_url ? (
+                                    <img
+                                        src={company.logo_url}
+                                        alt={`${company.name} logo`}
+                                        className="max-h-12 max-w-24 object-contain"
+                                    />
+                                ) : null}
+                                <div>
+                                    <div className="text-base font-bold text-[#0f6b49]">
+                                        {company.name}
+                                    </div>
+                                    {company.registered_address ? (
+                                        <div className="text-[10px] text-slate-700">
+                                            {company.registered_address}
+                                        </div>
+                                    ) : null}
+                                    <div className="text-[10px] text-slate-700">
+                                        Branch: {branch.name}
+                                        {branch.address ? ` · ${branch.address}` : ''}
+                                    </div>
+                                    <div className="text-[10px] font-semibold text-slate-800">
+                                        GSTIN: {company.gstin ?? '—'}
+                                        {company.pan ? ` | PAN: ${company.pan}` : ''}
+                                        {branch.contact_number || company.mobile
+                                            ? ` | Ph: ${branch.contact_number || company.mobile}`
+                                            : ''}
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="text-right">
+                                <div className="text-sm font-bold text-[#0f6b49]">
+                                    TRANSPORTER PAYMENT VOUCHER
+                                </div>
+                                <div className="text-[11px] font-semibold">
+                                    No: {voucher.voucher_number}
+                                </div>
+                                <div className="text-[10px] text-slate-700">
+                                    Date: {voucher.voucher_date ?? '—'}
+                                </div>
+                                <div className="text-[10px] font-bold uppercase text-[#0f6b49]">
+                                    {voucher.status_label ?? voucher.status}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-3 border border-slate-300 text-[10px]">
+                            <div className="border-b border-r border-slate-300 p-2">
+                                <div className="font-semibold text-slate-500">PAYMENT TYPE</div>
+                                <div className="font-semibold">{voucher.payment_type_label ?? voucher.payment_type}</div>
+                            </div>
+                            <div className="border-b border-r border-slate-300 p-2">
+                                <div className="font-semibold text-slate-500">PAYMENT MODE</div>
+                                <div className="font-semibold uppercase">{voucher.payment_mode_label ?? voucher.payment_mode}</div>
+                            </div>
+                            <div className="border-b border-slate-300 p-2">
+                                <div className="font-semibold text-slate-500">LORRY HIRE</div>
+                                <div className="font-semibold">{voucher.lorry_hire?.hire_number ?? '—'}</div>
+                            </div>
+                            <div className="border-r border-slate-300 p-2">
+                                <div className="font-semibold text-slate-500">LR / ROUTE</div>
+                                <div>{voucher.lorry_hire?.lr_number ?? '—'}{voucher.lorry_hire?.route ? ` · ${voucher.lorry_hire.route}` : ''}</div>
+                            </div>
+                            <div className="border-r border-slate-300 p-2">
+                                <div className="font-semibold text-slate-500">MEMO / POD</div>
+                                <div>—</div>
+                            </div>
+                            <div className="p-2">
+                                <div className="font-semibold text-slate-500">BANK / CASH A/C</div>
+                                <div>{voucher.bank_account_name ?? '—'}</div>
+                            </div>
+                        </div>
+
+                        <div className="mt-3 border border-slate-300">
+                            <div className="bg-[#eef7f3] px-2.5 py-1 text-[10px] font-bold text-[#0f6b49]">
+                                PAYEE / TRANSPORTER
+                            </div>
+                            <div className="p-2.5 text-[10.5px]">
+                                <div className="font-bold">{voucher.transporter_name ?? '—'}</div>
+                            </div>
+                        </div>
+
+                        <div className="mt-3">
+                            <div className="mb-1 text-[10px] font-bold text-[#0f6b49]">
+                                VOUCHER PARTICULARS
+                            </div>
+                            <table className="w-full border-collapse border border-slate-300 text-[10.5px]">
+                                <thead>
+                                    <tr className="bg-[#0f6b49] text-white">
+                                        <th className="p-1.5 text-left">Particulars</th>
+                                        <th className="p-1.5 text-left">Reference</th>
+                                        <th className="p-1.5 text-right">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td className="border-t border-slate-300 p-1.5">
+                                            {voucher.payment_type_label ?? voucher.payment_type} Payment towards {voucher.lorry_hire?.hire_number ?? voucher.voucher_number}
+                                        </td>
+                                        <td className="border-t border-slate-300 p-1.5">{voucher.reference_number ?? '—'}</td>
+                                        <td className="border-t border-slate-300 p-1.5 text-right font-semibold">
+                                            ₹{Number(voucher.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="mt-3 grid grid-cols-12 gap-3">
+                            <div className="col-span-7 border border-slate-300 bg-[#eef7f3] p-2.5 text-[10px]">
+                                <div className="font-bold text-[#0f6b49]">AMOUNT IN WORDS</div>
+                                <div className="mt-0.5 font-semibold">{amountWords}</div>
+                            </div>
+                            <div className="col-span-5 flex items-center justify-between border border-slate-300 p-2.5 text-[11px] font-bold">
+                                <span>Voucher Amount</span>
+                                <span>₹{Number(voucher.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            </div>
+                        </div>
+
+                        <div className="mt-3 flex justify-between border border-slate-300 p-3 text-[10px]">
+                            <div>
+                                <div className="font-bold text-[#0f6b49]">TERMS &amp; REMARKS</div>
+                                <div>{voucher.remark ?? '—'}</div>
+                                <div className="mt-4 text-slate-600">Receiver Signature</div>
+                            </div>
+                            <div className="text-right">
+                                <div className="font-bold text-[#0f6b49]">Authorised Signatory · {company.name}</div>
+                                <div className="mt-6 text-slate-600">Authorised Signatory</div>
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                <PrintOuterFrame className="mx-auto max-w-[210mm] print:max-w-none">
                 <div
-                    className="broker-op-print bg-white shadow-sm print:shadow-none"
+                    className="broker-op-print border border-black bg-white print:shadow-none"
                     data-testid="voucher-payment-print"
                 >
                     {sampleBanner ? (
@@ -303,10 +446,9 @@ export default function VoucherPaymentPrint({
                             <p>Authorised Signatory ({company.name})</p>
                         </div>
                     </div>
-                    <p className="mt-2 text-right text-[8px] text-slate-500">
-                        Digitally Managed by TruckBill
-                    </p>
                 </div>
+                </PrintOuterFrame>
+                )}
             </div>
         </PrintDocumentShell>
     );

@@ -3,9 +3,11 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
+import { PartloadBilingualBiltyCopy } from '@/components/partload/partload-bilingual-bilty-copy';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import {
     isLegacyPartloadLayout,
+    supportsMultiCopyPerPage,
     type PrintTemplateProps,
 } from '@/lib/print-template';
 import {
@@ -131,6 +133,7 @@ type Props = {
         contact_number?: string | null;
     };
     lorryReceipt: LorryReceipt;
+    tripLorryReceipts?: LorryReceipt[];
     copies?: PrintCopy[];
     gstSummary?: GstSummary | null;
     urls: { show: string; pdf?: string };
@@ -230,7 +233,8 @@ function LegacyModernBiltyCopy({
     lorryReceipt,
     showFreight,
     gstSummary,
-}: LegacyCopyProps) {
+    hideBranding = false,
+}: LegacyCopyProps & { hideBranding?: boolean }) {
     const gstin = branch.gstin || company.gstin || '—';
     const fromRoute =
         [lorryReceipt.from_station_name, lorryReceipt.from_text]
@@ -456,15 +460,41 @@ function LegacyModernBiltyCopy({
                         </tr>
                     </tbody>
                 </table>
-                <div className="legacy-lr-managed-by">
-                    Digitally Managed by TruckBill (www.truckbill.in)
-                </div>
+                {!hideBranding ? (
+                    <div className="legacy-lr-managed-by">
+                        Digitally Managed by TruckBill (www.truckbill.in)
+                    </div>
+                ) : null}
             </div>
         </>
     );
 }
 
-export default function LorryReceiptPrint({
+export default function LorryReceiptPrint(props: Props) {
+    const lrsToPrint =
+        props.tripLorryReceipts && props.tripLorryReceipts.length > 1
+            ? props.tripLorryReceipts
+            : [props.lorryReceipt];
+
+    return (
+        <>
+            {lrsToPrint.map((lr, index) => (
+                <div
+                    key={lr.id}
+                    className={index > 0 ? 'break-before-page' : undefined}
+                >
+                    <SingleLorryReceiptPrint
+                        {...props}
+                        lorryReceipt={lr}
+                        hideToolbar={index > 0}
+                    />
+                </div>
+            ))}
+        </>
+    );
+}
+
+function SingleLorryReceiptPrint({
     company,
     branch,
     lorryReceipt,
@@ -472,17 +502,8 @@ export default function LorryReceiptPrint({
     gstSummary,
     urls,
     printTemplate,
-}: Props) {
-    const [showFreight, setShowFreight] = useState<boolean>(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            if (params.has('with_freight')) {
-                return params.get('with_freight') === '1';
-            }
-        }
-        return lorryReceipt.workflow_context !== 'own_fleet';
-    });
-
+    hideToolbar = false,
+}: Props & { hideToolbar?: boolean }) {
     const activeCopies: PrintCopy[] =
         copies && copies.length > 0
             ? copies
@@ -496,6 +517,35 @@ export default function LorryReceiptPrint({
                           '',
                   },
               ];
+
+    const canToggleFreight =
+        printTemplate?.any_copy_allows_freight !== false &&
+        activeCopies.some((c) => c.show_amount);
+
+    const canFitMultiPerPage = supportsMultiCopyPerPage(
+        printTemplate,
+        activeCopies.length,
+    );
+
+    const [copiesPerPage, setCopiesPerPage] = useState<'multi' | 'single'>(
+        canFitMultiPerPage ? 'multi' : 'single',
+    );
+    const effectiveCopiesPerPage = canFitMultiPerPage
+        ? copiesPerPage
+        : 'single';
+
+    const [showFreight, setShowFreight] = useState<boolean>(() => {
+        if (!canToggleFreight) {
+            return false;
+        }
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('with_freight')) {
+                return params.get('with_freight') === '1';
+            }
+        }
+        return true;
+    });
     // Each Bilty prints only the legs it bills: a Round Trip return customer never sees outward freight.
     const printedRouteLegs = (
         lorryReceipt.trip_planning?.route_legs ?? []
@@ -508,15 +558,19 @@ export default function LorryReceiptPrint({
     const layoutVariant = printTemplate?.layout_variant ?? null;
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
-    const isLegacyModern = isLegacyModernA || isLegacyModernC;
-    const isLegacyPartload =
-        isLegacyPartloadLayout(printTemplate) &&
-        lorryReceipt.workflow_context === 'partload';
+    const isBrokerClassic = layoutVariant === 'broker_classic';
+    const isOwnFleetBilty = layoutVariant === 'ownfleet_bilty';
+    const isLegacyModern = isLegacyModernA || isLegacyModernC || isBrokerClassic;
+    const isLegacyPartload = isLegacyPartloadLayout(printTemplate);
+    const isPartloadBilingual =
+        printTemplate?.layout_variant === 'partload_bilingual' ||
+        printTemplate?.template_key === 'partload_bilingual';
 
     const copyPages: PrintCopy[][] = [];
-    if (isLegacyPartload) {
-        for (let index = 0; index < activeCopies.length; index += 2) {
-            copyPages.push(activeCopies.slice(index, index + 2));
+    if (isLegacyPartload || isPartloadBilingual) {
+        const step = effectiveCopiesPerPage === 'multi' ? 2 : 1;
+        for (let index = 0; index < activeCopies.length; index += step) {
+            copyPages.push(activeCopies.slice(index, index + step));
         }
     }
 
@@ -534,6 +588,7 @@ export default function LorryReceiptPrint({
                 lorryReceipt={lorryReceipt}
                 showFreight={showFreight}
                 gstSummary={gstSummary}
+                hideBranding={isBrokerClassic}
             />
         </article>
     );
@@ -551,43 +606,72 @@ export default function LorryReceiptPrint({
                           : 'mx-auto max-w-4xl space-y-8 p-6 print:p-0'
                 }
             >
-                <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+                {!hideToolbar ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
                     <Button asChild variant="secondary">
                         <Link href={urls.show}>Back</Link>
                     </Button>
                     <div className="flex items-center gap-2">
-                        <div
-                            className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
-                            role="group"
-                            aria-label="Freight display on bilty"
-                        >
-                            <button
-                                type="button"
-                                onClick={() => setShowFreight(false)}
-                                className={`rounded px-2.5 py-1 font-medium transition ${
-                                    !showFreight
-                                        ? 'bg-background text-foreground shadow-xs'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
+                        {canFitMultiPerPage ? (
+                            <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setCopiesPerPage('multi')}
+                                    className={`rounded px-2.5 py-1 font-medium transition ${
+                                        effectiveCopiesPerPage === 'multi'
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Multi per page
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setCopiesPerPage('single')}
+                                    className={`rounded px-2.5 py-1 font-medium transition ${
+                                        effectiveCopiesPerPage === 'single'
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Single per page
+                                </button>
+                            </div>
+                        ) : null}
+                        {canToggleFreight ? (
+                            <div
+                                className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs"
+                                role="group"
+                                aria-label="Freight display on bilty"
                             >
-                                Without freight
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowFreight(true)}
-                                className={`rounded px-2.5 py-1 font-medium transition ${
-                                    showFreight
-                                        ? 'bg-background text-foreground shadow-xs'
-                                        : 'text-muted-foreground hover:text-foreground'
-                                }`}
-                            >
-                                With freight
-                            </button>
-                        </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFreight(false)}
+                                    className={`rounded px-2.5 py-1 font-medium transition ${
+                                        !showFreight
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    Without freight
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFreight(true)}
+                                    className={`rounded px-2.5 py-1 font-medium transition ${
+                                        showFreight
+                                            ? 'bg-background text-foreground shadow-xs'
+                                            : 'text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    With freight
+                                </button>
+                            </div>
+                        ) : null}
                         {urls.pdf ? (
                             <Button asChild variant="outline" size="sm">
                                 <a
-                                    href={urls.pdf}
+                                    href={`${urls.pdf}${urls.pdf.includes('?') ? '&' : '?'}with_freight=${showFreight ? '1' : '0'}`}
                                     data-testid="download-document-pdf"
                                 >
                                     <Download className="mr-1.5 size-4" />
@@ -600,29 +684,67 @@ export default function LorryReceiptPrint({
                         </Button>
                     </div>
                 </div>
+                ) : null}
 
-                {isLegacyPartload
+                {isPartloadBilingual
                     ? copyPages.map((pageCopies, pageIndex) => (
-                          <div
-                              key={`pl-page-${pageIndex}`}
-                              className="pl-bilty-page"
-                          >
-                              {pageCopies.map((copy) => (
-                                  <LegacyPartloadBiltyCopy
-                                      key={copy.key}
-                                      copy={copy}
-                                      company={company}
-                                      branch={branch}
-                                      lorryReceipt={lorryReceipt}
-                                      showFreight={showFreight}
-                                      gstSummary={gstSummary}
-                                  />
-                              ))}
+                          <div key={`pb-page-${pageIndex}`}>
+                              <div className="space-y-3">
+                                  {pageCopies.map((copy) => (
+                                      <PartloadBilingualBiltyCopy
+                                          key={copy.key}
+                                          copy={copy}
+                                          company={company}
+                                          branch={branch}
+                                          lorryReceipt={lorryReceipt}
+                                          showFreight={showFreight}
+                                          gstSummary={gstSummary}
+                                          showInvocation={
+                                              printTemplate?.options
+                                                  ?.show_invocation ?? true
+                                          }
+                                          showLogoWatermark={
+                                              printTemplate?.options
+                                                  ?.show_logo_watermark ?? true
+                                          }
+                                          showCompanyLogo={
+                                              printTemplate?.options
+                                                  ?.show_company_logo ?? true
+                                          }
+                                      />
+                                  ))}
+                              </div>
+                              {pageIndex < copyPages.length - 1 ? (
+                                  <div className="h-4 print:hidden" />
+                              ) : null}
                           </div>
                       ))
                     : null}
 
-                {isLegacyModern && !isLegacyPartload ? (
+                {isLegacyPartload && !isPartloadBilingual
+                    ? copyPages.map((pageCopies, pageIndex) => (
+                          <div key={`pl-page-${pageIndex}`}>
+                              <div className="pl-bilty-page">
+                                  {pageCopies.map((copy) => (
+                                      <LegacyPartloadBiltyCopy
+                                          key={copy.key}
+                                          copy={copy}
+                                          company={company}
+                                          branch={branch}
+                                          lorryReceipt={lorryReceipt}
+                                          showFreight={showFreight}
+                                          gstSummary={gstSummary}
+                                      />
+                                  ))}
+                              </div>
+                              {pageIndex < copyPages.length - 1 ? (
+                                  <div className="h-4 print:hidden" />
+                              ) : null}
+                          </div>
+                      ))
+                    : null}
+
+                {isLegacyModern && !isLegacyPartload && !isOwnFleetBilty ? (
                     isLegacyModernC ? (
                         <div className="lr-theme-c lr-bilty-page-pair">
                             {activeCopies.map((copy, copyIndex) => (
@@ -637,15 +759,321 @@ export default function LorryReceiptPrint({
                             ))}
                         </div>
                     ) : (
-                        <div className="lr-theme-a">
-                            {activeCopies.map((copy) =>
-                                renderLegacyCopy(copy, 'lr-sheet--a'),
-                            )}
+                        <div
+                            className={
+                                isBrokerClassic ? 'lr-theme-classic' : 'lr-theme-a'
+                            }
+                        >
+                            {activeCopies.map((copy, copyIndex) => (
+                                <div
+                                    key={copy.key}
+                                    className={`break-inside-avoid ${
+                                        isBrokerClassic
+                                            ? 'mb-3 border border-black bg-white px-1 pt-1 pb-0.5'
+                                            : ''
+                                    } ${
+                                        effectiveCopiesPerPage === 'single'
+                                            ? copyIndex > 0
+                                                ? 'break-before-page'
+                                                : ''
+                                            : copyIndex > 0 &&
+                                                copyIndex % 2 === 0
+                                              ? 'break-before-page'
+                                              : ''
+                                    }`}
+                                >
+                                    {renderLegacyCopy(copy, 'lr-sheet--a')}
+                                    {isBrokerClassic ? (
+                                        <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
+                                            Digitally Managed by TruckBill (www.truckbill.in)
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ))}
                         </div>
                     )
                 ) : null}
 
-                {!isLegacyModern && !isLegacyPartload
+                {isOwnFleetBilty && !isLegacyPartload
+                    ? activeCopies.map((copy, copyIndex) => {
+                          const showAmount = copy.show_amount && showFreight;
+                          const ewb = lorryReceipt.eway_bills[0];
+                          const totalPkgs = lorryReceipt.goods.reduce(
+                              (sum, g) => sum + Number(g.package_count ?? 0),
+                              0,
+                          );
+                          const totalWeight = lorryReceipt.goods.reduce(
+                              (sum, g) =>
+                                  sum +
+                                  Number(
+                                      g.charged_weight ?? g.actual_weight ?? 0,
+                                  ),
+                              0,
+                          );
+                          return (
+                              <div
+                                  key={copy.key}
+                                  className={`break-inside-avoid border border-black bg-white px-1 pt-1 pb-0.5 ${copyIndex > 0 ? 'print:break-before-page' : ''}`}
+                              >
+                                  <article
+                                      data-copy-label={copy.label}
+                                      className="border border-black bg-white p-2 text-[10px] text-black"
+                                  >
+                                      <div className="flex items-start justify-between px-1 pb-2">
+                                          <div>
+                                              <p className="text-[15px] font-bold">
+                                                  {company.name}
+                                              </p>
+                                              <p className="text-[8.5px]">
+                                                  {branch.address ??
+                                                      company.registered_address ??
+                                                      ''}
+                                                  {company.mobile
+                                                      ? `, Ph. ${company.mobile}`
+                                                      : ''}
+                                              </p>
+                                              <p className="text-[8.5px]">
+                                                  GST: {branch.gstin ?? company.gstin ?? '—'}
+                                              </p>
+                                          </div>
+                                          <div className="text-right">
+                                              <p className="text-[15px] font-extrabold tracking-wide">
+                                                  LORRY RECEIPT (LR)
+                                              </p>
+                                              <p className="text-[10px]">
+                                                  LR No: {lorryReceipt.lr_number}
+                                              </p>
+                                              <p className="text-[10px]">
+                                                  Date: {lorryReceipt.lr_date}
+                                              </p>
+                                              <p className="text-[8.5px] font-bold uppercase">
+                                                  {copy.label}
+                                              </p>
+                                          </div>
+                                      </div>
+
+                                      <table className="mt-1 w-full border-collapse text-[10px]">
+                                          <thead>
+                                              <tr>
+                                                  <th className="w-1/2 border border-black px-2.5 py-1.5 text-left font-bold">
+                                                      CONSIGNOR (FROM)
+                                                  </th>
+                                                  <th className="w-1/2 border border-black px-2.5 py-1.5 text-left font-bold">
+                                                      CONSIGNEE (TO)
+                                                  </th>
+                                              </tr>
+                                          </thead>
+                                          <tbody>
+                                              <tr>
+                                                  <td className="border border-black p-2.5 align-top font-semibold">
+                                                      {lorryReceipt.consignor_name ?? '—'}
+                                                      {lorryReceipt.consignor_gstin ? (
+                                                          <div className="mt-0.5 text-[9px] font-normal">
+                                                              GSTIN: {lorryReceipt.consignor_gstin}
+                                                          </div>
+                                                      ) : null}
+                                                  </td>
+                                                  <td className="border border-black p-2.5 align-top font-semibold">
+                                                      {lorryReceipt.consignee_name ?? '—'}
+                                                      {lorryReceipt.consignee_gstin ? (
+                                                          <div className="mt-0.5 text-[9px] font-normal">
+                                                              GSTIN: {lorryReceipt.consignee_gstin}
+                                                          </div>
+                                                      ) : null}
+                                                  </td>
+                                              </tr>
+                                          </tbody>
+                                      </table>
+
+                                      <table className="mt-2 w-full border-collapse text-[10px]">
+                                          <thead>
+                                              <tr>
+                                                  <th
+                                                      colSpan={4}
+                                                      className="border border-black px-2.5 py-1.5 text-left font-bold"
+                                                  >
+                                                      SHIPMENT DETAILS
+                                                  </th>
+                                              </tr>
+                                          </thead>
+                                          <tbody>
+                                              <tr>
+                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                      Vehicle No.
+                                                  </td>
+                                                  <td className="w-[28%] border border-black px-2 py-1">
+                                                      {lorryReceipt.vehicle_registration ?? '—'}
+                                                  </td>
+                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                      Load Type
+                                                  </td>
+                                                  <td className="w-[28%] border border-black px-2 py-1">
+                                                      {lorryReceipt.freight_payment_term_label ?? 'Full Truck Load'}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Origin
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.from_station_name ??
+                                                          lorryReceipt.from_text ??
+                                                          '—'}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Destination
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.to_station_name ??
+                                                          lorryReceipt.to_text ??
+                                                          '—'}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Goods Description
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.goods
+                                                          .map((g) => g.goods_label ?? g.goods_description ?? g.goods_type_name)
+                                                          .filter(Boolean)
+                                                          .join(', ') || '—'}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Pickup Date
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.lr_date}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Total Weight
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {formatKgAsMt(
+                                                          String(totalWeight),
+                                                      )}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      No. of Packages
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {totalPkgs > 0 ? totalPkgs : ''}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Declared Value
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.goods_value ?? ''}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Freight Charges
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-semibold">
+                                                      {showAmount
+                                                          ? formatAmount(lorryReceipt.freight_total)
+                                                          : copy.payment_stamp || '( TO BE BILLED )'}
+                                                  </td>
+                                              </tr>
+                                          </tbody>
+                                      </table>
+
+                                      <table className="mt-2 w-full border-collapse text-[10px]">
+                                          <thead>
+                                              <tr>
+                                                  <th
+                                                      colSpan={4}
+                                                      className="border border-black px-2.5 py-1.5 text-left font-bold"
+                                                  >
+                                                      E-WAY BILL &amp; COMPLIANCE
+                                                  </th>
+                                              </tr>
+                                          </thead>
+                                          <tbody>
+                                              <tr>
+                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                      E-Way Bill No.
+                                                  </td>
+                                                  <td className="w-[28%] border border-black px-2 py-1">
+                                                      {ewb?.ewb_number ?? ''}
+                                                  </td>
+                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                      E-Way Bill Date
+                                                  </td>
+                                                  <td className="w-[28%] border border-black px-2 py-1">
+                                                      {ewb?.ewb_date ?? ''}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      GST Number
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.consignor_gstin ?? ''}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      EWB Validity
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {ewb?.valid_until_formatted ??
+                                                          ewb?.valid_until ??
+                                                          ''}
+                                                  </td>
+                                              </tr>
+                                          </tbody>
+                                      </table>
+
+                                      <div className="mt-14 grid grid-cols-3 gap-6 px-3 pb-2 text-[9px]">
+                                          <div>
+                                              <div className="border-t border-black pt-1 text-center font-bold">
+                                                  Consignor Signature
+                                              </div>
+                                              <div className="mt-1 leading-5">
+                                                  Company
+                                                  <br />
+                                                  Date
+                                              </div>
+                                          </div>
+                                          <div>
+                                              {company.signature_url ? (
+                                                  <img
+                                                      src={company.signature_url}
+                                                      alt="Authorized signature"
+                                                      className="mx-auto mb-1 h-8 object-contain"
+                                                  />
+                                              ) : null}
+                                              <div className="border-t border-black pt-1 text-center font-bold">
+                                                  {company.name}
+                                              </div>
+                                              <div className="mt-1 leading-5">Date</div>
+                                          </div>
+                                          <div>
+                                              <div className="border-t border-black pt-1 text-center font-bold">
+                                                  Consignee Signature
+                                              </div>
+                                              <div className="mt-1 leading-5">
+                                                  Company
+                                                  <br />
+                                                  Date
+                                              </div>
+                                          </div>
+                                      </div>
+                                  </article>
+                                  <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
+                                      Digitally Managed by TruckBill (www.truckbill.in)
+                                  </div>
+                              </div>
+                          );
+                      })
+                    : null}
+
+                {!isLegacyModern &&
+                !isLegacyPartload &&
+                !isOwnFleetBilty &&
+                !isPartloadBilingual
                     ? activeCopies.map((copy, copyIndex) => (
                           <article
                               key={copy.key}
@@ -656,7 +1084,7 @@ export default function LorryReceiptPrint({
                           >
                               <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
                                   <div className="flex items-start gap-3">
-                                      {company.logo_url ? (
+                                      {(printTemplate?.options?.show_company_logo ?? true) && company.logo_url ? (
                                           <img
                                               src={company.logo_url}
                                               alt={`${company.name} logo`}

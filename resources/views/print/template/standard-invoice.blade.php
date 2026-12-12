@@ -1,0 +1,219 @@
+@extends('print.template.layout')
+
+@section('content')
+@php
+    $isReal = isset($document);
+    $page = $document['pages'][0] ?? null;
+    $meta = collect($page['meta_pairs'] ?? [])->pluck('value', 'label');
+    $party = $page['party_boxes'][0] ?? null;
+    $partyLines = $party['lines'] ?? [];
+    $table = $page['tables'][0] ?? null;
+    $tableColumns = $table['columns'] ?? [];
+    $tableRows = $table['rows'] ?? [];
+    $summaryRows = $page['summary_rows'] ?? [];
+    $notes = $page['notes'] ?? [];
+
+    $billNo = $isReal ? ($document['document_number'] ?? '') : 'INV-2026-0105';
+    $billDate = $isReal ? ($document['document_date'] ?? '') : '09-12-2026';
+    $statusBadge = $isReal ? ($document['status_badge'] ?? '') : 'UNPAID';
+    $partyName = $isReal ? ($partyLines[0] ?? '') : 'Apex Manufacturing Pvt Ltd';
+    $partyAddress = $isReal ? ($partyLines[1] ?? '') : 'MIDC Chakan, Pune, Maharashtra';
+    $partyGstin = $isReal ? (! empty($partyLines[2]) ? $partyLines[2] : 'GSTIN: —') : 'GSTIN: 27AAACA1234B1Z2';
+    $amountInWords = $isReal ? ($page['amount_in_words'] ?? '') : 'Rupees Eighteen Thousand Five Hundred Only';
+    $std = $standardInvoice ?? null;
+    $rcmText = $std['reverse_charge'] ?? 'No';
+    $branchClean = ! empty($branch_line) ? preg_replace('/\s*·\s*.*$/', '', $branch_line) : '';
+@endphp
+<div class="sheet" style="padding:12px;">
+    <div style="border:1px solid #334155; padding:4px;">
+    <div style="border:2px solid #0f172a; padding:14px; font-family:Arial, sans-serif; color:#0f172a; font-size:11px;">
+        <div style="text-align:center; font-size:15px; font-weight:800; letter-spacing:1.2px; padding-bottom:8px; border-bottom:1.5px solid #0f172a;">
+            TRANSPORTATION BILL
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-bottom:1.5px solid #0f172a;">
+            <div style="display:flex; align-items:center; gap:12px;">
+                @include('print.template.partials.company-logo', ['maxHeight' => '46px', 'maxWidth' => '90px'])
+                <div>
+                    <div style="font-size:15px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
+                    <div style="font-size:10.5px; color:#334155;">{{ $company['address'] }}</div>
+                    <div style="font-size:10.5px; color:#334155;">{{ $branchClean !== '' ? $branchClean.' · ' : '' }}Mob: {{ $company['mobile'] }}</div>
+                </div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:12px; font-weight:800;">TAX INVOICE</div>
+                @if ($statusBadge !== '')
+                    <div style="font-size:10.5px; color:#334155;">Status: {{ $statusBadge }}</div>
+                @endif
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; border:1px solid #334155; margin-top:10px;">
+            <div style="padding:8px 10px; border-right:1px solid #334155;">
+                <div style="font-size:9.5px; font-weight:700; color:#475569;">TO / BILLING PARTY</div>
+                <div style="font-size:12px; font-weight:700; margin-top:2px;">{{ $partyName }}</div>
+                @if ($partyAddress !== '')
+                    <div style="font-size:10px; color:#334155; margin-top:2px;">{{ $partyAddress }}</div>
+                @endif
+                @if ($partyGstin !== '')
+                    <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
+                @endif
+            </div>
+            <div>
+                <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700; width:42%;">Bill No.</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;">{{ $billNo }}</td></tr>
+                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">Bill Date</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $billDate }}</td></tr>
+                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">Supplier GSTIN</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $company['gstin'] ?: '—' }}</td></tr>
+                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">PAN No.</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $company['pan'] ?: '—' }}</td></tr>
+                    <tr><td style="padding:3px 8px; border-right:1px solid #cbd5e1; font-weight:700;">SAC / RCM</td><td style="padding:3px 8px;">996511 · Reverse Charge: {{ $rcmText }}</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <table style="width:100%; border-collapse:collapse; margin-top:10px; font-size:9.5px;">
+            @if ($std !== null && ! empty($std['rows']))
+                <thead>
+                    <tr style="background:#f8fafc;">
+                        <th style="border:1px solid #334155; padding:4px 5px;">Sr.</th>
+                        <th style="border:1px solid #334155; padding:4px 5px;">GR / Memo No.</th>
+                        <th style="border:1px solid #334155; padding:4px 5px;">Date</th>
+                        <th style="border:1px solid #334155; padding:4px 5px;">Truck No.</th>
+                        <th style="border:1px solid #334155; padding:4px 5px;">Destination</th>
+                        <th style="border:1px solid #334155; padding:4px 5px;">Party Inv.</th>
+                        <th style="border:1px solid #334155; padding:4px 5px; text-align:right;">Wt / Pkgs</th>
+                        <th style="border:1px solid #334155; padding:4px 5px; text-align:right;">Freight</th>
+                        <th style="border:1px solid #334155; padding:4px 5px; text-align:right;">Charges</th>
+                        <th style="border:1px solid #334155; padding:4px 5px; text-align:right;">Shrt/Dmg</th>
+                        <th style="border:1px solid #334155; padding:4px 5px; text-align:right;">Amount (₹)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($std['rows'] as $row)
+                        <tr>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:center;">{{ $row['sr'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['gr_memo'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['date'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['truck_no'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['destination'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['party_inv'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:right;">{{ $row['wt_pkgs'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:right;">{{ $row['freight'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:right;">{{ $row['charges'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:right;">{{ $row['shrt_dmg'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px; text-align:right; font-weight:700;">{{ $row['amount'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            @elseif ($isReal && ! empty($tableColumns))
+                <thead>
+                    <tr style="background:#f8fafc;">
+                        @foreach ($tableColumns as $col)
+                            <th style="border:1px solid #334155; padding:4px 5px; width:{{ $col['width'] ?? 'auto' }}%; text-align:{{ $col['align'] ?? 'left' }};">{{ $col['label'] ?? '' }}</th>
+                        @endforeach
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($tableRows as $row)
+                        <tr>
+                            @foreach ($row as $idx => $cell)
+                                @php $align = $tableColumns[$idx]['align'] ?? 'left'; @endphp
+                                <td style="border:1px solid #334155; padding:4px 5px; text-align:{{ $align }};">{{ $cell }}</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            @else
+                <thead>
+                    <tr style="background:#f8fafc;">
+                        <th style="border:1px solid #334155; padding:4px 6px;">Sr.</th>
+                        <th style="border:1px solid #334155; padding:4px 6px;">GR / Memo No.</th>
+                        <th style="border:1px solid #334155; padding:4px 6px;">Date</th>
+                        <th style="border:1px solid #334155; padding:4px 6px;">Truck No.</th>
+                        <th style="border:1px solid #334155; padding:4px 6px;">Destination</th>
+                        <th style="border:1px solid #334155; padding:4px 6px;">Party Inv.</th>
+                        <th style="border:1px solid #334155; padding:4px 6px; text-align:right;">Wt / Pkgs</th>
+                        <th style="border:1px solid #334155; padding:4px 6px; text-align:right;">Freight</th>
+                        <th style="border:1px solid #334155; padding:4px 6px; text-align:right;">Charges</th>
+                        <th style="border:1px solid #334155; padding:4px 6px; text-align:right;">Shrt/Dmg</th>
+                        <th style="border:1px solid #334155; padding:4px 6px; text-align:right;">Amount (₹)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:center;">1</td>
+                        <td style="border:1px solid #334155; padding:5px 6px;">LR-2026-0042</td>
+                        <td style="border:1px solid #334155; padding:5px 6px;">09-12-2026</td>
+                        <td style="border:1px solid #334155; padding:5px 6px;">MH12AB4567</td>
+                        <td style="border:1px solid #334155; padding:5px 6px;">Pune</td>
+                        <td style="border:1px solid #334155; padding:5px 6px;">—</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">10.00 MT</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹18,500.00</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹0.00</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹0.00</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right; font-weight:700;">₹18,500.00</td>
+                    </tr>
+                </tbody>
+            @endif
+        </table>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;">
+            <div style="border:1px solid #334155; padding:8px 10px; font-size:10px; line-height:1.45;">
+                @if ($std !== null)
+                    @if (! empty($std['bank']))
+                        <div style="font-weight:700;">BANK DETAILS</div>
+                        <div>Bank: {{ $std['bank']['bank_name'] }}</div>
+                        <div>A/C Holder: {{ $std['bank']['account_name'] }}</div>
+                        <div>A/C No: {{ $std['bank']['account_number'] }} · IFSC: {{ $std['bank']['ifsc'] }}</div>
+                    @endif
+                    @if ($amountInWords !== '')
+                        <div style="margin-top:6px; font-weight:700;">Amount in Words: {{ $amountInWords }}</div>
+                    @endif
+                    <div style="margin-top:6px; color:#475569; font-size:9.5px;">Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.</div>
+                @elseif ($isReal)
+                    @if ($amountInWords !== '')
+                        <div style="font-weight:700;">Amount in Words: {{ $amountInWords }}</div>
+                    @endif
+                    @foreach ($notes as $note)
+                        <div style="margin-top:4px; color:#334155; font-size:9.5px;">{{ $note }}</div>
+                    @endforeach
+                @else
+                    <div style="font-weight:700;">BANK DETAILS</div>
+                    <div>Bank: HDFC Bank</div>
+                    <div>A/C Holder: {{ $company['name'] }}</div>
+                    <div>A/C No: 50200012345678 · IFSC: HDFC0000123</div>
+                    <div style="margin-top:6px; font-weight:700;">Amount in Words: {{ $amountInWords }}</div>
+                    <div style="margin-top:6px; color:#475569; font-size:9.5px;">Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.</div>
+                @endif
+            </div>
+            <div style="border:1px solid #334155; font-size:10.5px;">
+                @if ($std !== null)
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Taxable Value</span><span>{{ $std['taxable_value'] }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Total GST</span><span>{{ $std['total_gst'] }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;"><span>Grand Total</span><span>{{ $std['grand_total'] }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Received / Customer TDS</span><span>{{ $std['received_tds'] }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; font-weight:700;"><span>Balance Due</span><span>{{ $std['balance_due'] }}</span></div>
+                @elseif ($isReal && ! empty($summaryRows))
+                    @foreach ($summaryRows as $sIdx => $sRow)
+                        <div style="display:flex; justify-content:space-between; padding:5px 8px; {{ $sIdx < count($summaryRows) - 1 ? 'border-bottom:1px solid #cbd5e1;' : '' }} {{ ! empty($sRow['bold']) ? 'font-weight:700;' : '' }}">
+                            <span>{{ $sRow['label'] ?? '' }}</span>
+                            <span>{{ $sRow['value'] ?? '' }}</span>
+                        </div>
+                    @endforeach
+                @else
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Taxable Value</span><span>₹18,500.00</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Total GST</span><span>₹0.00</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;"><span>Grand Total</span><span>₹18,500.00</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Received / Customer TDS</span><span>₹0.00 / ₹0.00</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; font-weight:700;"><span>Balance Due</span><span>₹18,500.00</span></div>
+                @endif
+            </div>
+        </div>
+
+        <div style="text-align:right; margin-top:26px; border-top:1px solid #334155; padding-top:6px; font-weight:700; font-size:10.5px;">
+            For {{ $company['name'] }} · Authorised Signatory
+        </div>
+    </div>
+    <div style="text-align:right; font-size:8px; color:#64748b; margin-top:2px;">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    </div>
+</div>
+@endsection

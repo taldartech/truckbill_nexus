@@ -4,6 +4,10 @@ import {
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
 import {
+    PartloadChallanSheet,
+    formatChallanDate,
+} from '@/components/partload/partload-challan-sheet';
+import {
     formatAmount,
     formatKgAsMt,
     formatQuantity,
@@ -35,12 +39,17 @@ type Props = {
         to_station_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
+        to_account_party_name?: string | null;
+        prepared_by?: string | null;
         truck_freight: string | null;
         labour_charge: string | null;
         kat: string | null;
         home_delivery_charge: string | null;
         cash_received: string | null;
         cash_payment: string | null;
+        crossing_freight?: string | null;
+        cartage_dalali_pf?: string | null;
+        gst_amount?: string | null;
         to_pay_amount: string | null;
         paid_amount: string | null;
         total_packages: string;
@@ -50,7 +59,10 @@ type Props = {
         lines: Array<{
             id: string;
             lr_number: string | null;
+            private_marka?: string | null;
+            item_name?: string | null;
             billing_customer_name: string | null;
+            consignee_name?: string | null;
             to_station_name: string | null;
             packages: string;
             weight_kg: string;
@@ -74,6 +86,23 @@ export default function PartloadChallanPrint({
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
     const isSummary = printTemplate?.layout_variant === 'summary';
+    const isClonedChallan =
+        printTemplate?.layout_variant === 'partload_challan' ||
+        printTemplate?.template_key === 'partload_challan';
+
+    const totalBookingFreight = challan.lines.reduce((sum, l) => {
+        const val = Number.parseFloat(l.freight_amount || '0');
+        return sum + (Number.isNaN(val) ? 0 : val);
+    }, 0);
+    const crossingFreight = Number.parseFloat(challan.crossing_freight || '0');
+    const addressLine = [
+        branch.address || company.registered_address,
+        branch.contact_number || company.mobile
+            ? `Phone: ${branch.contact_number || company.mobile}`
+            : null,
+    ]
+        .filter(Boolean)
+        .join(', ');
 
     return (
         <>
@@ -83,8 +112,156 @@ export default function PartloadChallanPrint({
                 backHref={urls.show}
                 printLabel="Print Challan"
                 pdfDownloadUrl={urls.pdf}
+                hideFooterBranding={isClonedChallan}
             >
-                <PartloadLegacyCompanyHeader
+                {isClonedChallan ? (
+                    <PartloadChallanSheet
+                        companyName={company.name}
+                        logoUrl={company.logo_url}
+                        addressLine={addressLine}
+                        documentTitle="CHALLAN"
+                        numberLabel="Challan No"
+                        documentNumber={challan.challan_number}
+                        dateLabel={formatChallanDate(challan.challan_date)}
+                        vehicleNumber={challan.vehicle_registration}
+                        driverName={challan.driver_name}
+                        fromStation={challan.from_station_name}
+                        toStation={challan.to_station_name}
+                        bookingFreight={totalBookingFreight}
+                        crossingFreight={
+                            Number.isNaN(crossingFreight) ? 0 : crossingFreight
+                        }
+                        gstAmount={challan.gst_amount ?? null}
+                        cartageDalaliPf={challan.cartage_dalali_pf ?? null}
+                        paidAmount={challan.paid_amount}
+                        labourCharge={challan.labour_charge}
+                        kat={challan.kat}
+                        homeDeliveryCharge={challan.home_delivery_charge}
+                        truckFreight={challan.truck_freight}
+                        cashReceived={challan.cash_received}
+                        cashPaid={challan.cash_payment}
+                        totalAmount={challan.total_amount}
+                        payByName={challan.to_account_party_name}
+                        deliveryAt={challan.to_station_name}
+                        remark={challan.remark}
+                        preparedBy={challan.prepared_by}
+                    >
+                        <table className="w-full border-collapse text-[10px]">
+                            <thead>
+                                <tr className="bg-slate-100">
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        S.N.
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        GR/Bilty No.
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        Pvt. Marka
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        Nugs
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        Item Name
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        To Station
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        Consignee Name
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        Weight
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        Freight
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {challan.lines.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={9}
+                                            className="border border-black px-2 py-2 text-center"
+                                        >
+                                            No goods loaded.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    challan.lines.map((line, idx) => (
+                                        <tr key={line.id}>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {idx + 1}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.lr_number ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.private_marka ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {formatQuantity(line.packages)}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.item_name ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.to_station_name ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.consignee_name ??
+                                                    line.billing_customer_name ??
+                                                    '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {formatKgAsMt(line.weight_kg)}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {formatAmount(
+                                                    line.freight_amount,
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                            {challan.lines.length > 0 ? (
+                                <tfoot>
+                                    <tr className="font-bold">
+                                        <td
+                                            colSpan={3}
+                                            className="border border-black px-1.5 py-1"
+                                        >
+                                            Total :-
+                                        </td>
+                                        <td className="border border-black px-1.5 py-1 text-right">
+                                            {formatQuantity(
+                                                challan.total_packages,
+                                            )}
+                                        </td>
+                                        <td
+                                            colSpan={3}
+                                            className="border border-black px-1.5 py-1"
+                                        />
+                                        <td className="border border-black px-1.5 py-1 text-right">
+                                            {formatKgAsMt(
+                                                challan.total_weight_kg,
+                                            )}
+                                        </td>
+                                        <td className="border border-black px-1.5 py-1 text-right">
+                                            {formatAmount(
+                                                String(totalBookingFreight),
+                                            )}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            ) : null}
+                        </table>
+                    </PartloadChallanSheet>
+                ) : (
+                    <>
+                        <PartloadLegacyCompanyHeader
                     company={company}
                     branch={branch}
                     documentTitle={
@@ -241,6 +418,8 @@ export default function PartloadChallanPrint({
                         {isSummary ? 'Gate Pass Copy' : 'Office Copy'}
                     </p>
                 ) : null}
+                    </>
+                )}
             </PartloadLegacyPrintShell>
         </>
     );

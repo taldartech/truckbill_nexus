@@ -63,7 +63,8 @@ final class DocumentPrintDataProvider
     public function documentTypeForSubject(string $subjectType): ?PrintDocumentType
     {
         return match ($subjectType) {
-            'lorry_receipt', 'bilty', 'partload_bilty' => PrintDocumentType::Bilty,
+            'lorry_receipt', 'bilty' => PrintDocumentType::BrokerBilty,
+            'partload_bilty' => PrintDocumentType::PartloadBilty,
             'lorry_hire' => PrintDocumentType::LorryHire,
             'transporter_voucher' => PrintDocumentType::VoucherPayment,
             'broker_delivery', 'memo', 'memo_pod' => PrintDocumentType::MemoPod,
@@ -92,6 +93,7 @@ final class DocumentPrintDataProvider
         ?string $previewTemplateKey = null,
         bool $forceHideFreight = false,
         bool $allowInternalUnapprovedSubscription = false,
+        ?bool $withFreight = null,
     ): array {
         if ($branch !== null && $branch->company_id !== $company->id) {
             throw new DocumentPrintException('unauthorized_branch', 'Branch does not belong to the specified company.');
@@ -112,9 +114,20 @@ final class DocumentPrintDataProvider
 
         $maySeeFreight = ! $forceHideFreight && ($actor === null || $this->maySeeFreight($actor, $company, $branch));
 
+        if (in_array($subjectType, ['lorry_receipt', 'bilty', 'partload_bilty'], true)) {
+            return $this->buildLorryReceipt(
+                $company,
+                $branch,
+                $subjectId,
+                $actor,
+                $maySeeFreight,
+                $previewTemplateKey,
+                requirePartload: $subjectType === 'partload_bilty',
+                withFreight: $withFreight,
+            );
+        }
+
         return match ($subjectType) {
-            'lorry_receipt', 'bilty' => $this->buildLorryReceipt($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey, requirePartload: false),
-            'partload_bilty' => $this->buildLorryReceipt($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey, requirePartload: true),
             'lorry_hire' => $this->buildLorryHire($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'transporter_voucher' => $this->buildTransporterVoucher($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
             'broker_delivery', 'memo', 'memo_pod' => $this->buildMemoPod($company, $branch, $subjectId, $actor, $maySeeFreight, $previewTemplateKey),
@@ -141,6 +154,7 @@ final class DocumentPrintDataProvider
         bool $maySeeFreight,
         ?string $previewTemplateKey,
         bool $requirePartload,
+        ?bool $withFreight = null,
     ): array {
         $lr = LorryReceipt::query()
             ->where('company_id', $company->id)
@@ -177,7 +191,8 @@ final class DocumentPrintDataProvider
         $this->assertActorPermission($actor, $company, $branch, PermissionCodes::LR_VIEW);
 
         $systemDefault = $lr->workflow_context === LrWorkflowContext::Partload ? 'partload' : null;
-        $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::Bilty, $previewTemplateKey, $systemDefault);
+        $documentType = PrintDocumentType::forLrWorkflowContext($lr->workflow_context);
+        $template = $this->resolver->resolveWithPreview($company, $branch, $documentType, $previewTemplateKey, $systemDefault);
 
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
         $gstRatePercent = (float) ($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0);
@@ -194,14 +209,25 @@ final class DocumentPrintDataProvider
             gstLiabilityBy: $lr->gst_liability_by,
         );
 
-        $printConfig = BiltyPrintConfig::normalizeConfig($branch->bilty_print_config);
-        $copies = BiltyPrintConfig::copiesToPrint($printConfig, $lr->freight_payment_term);
+        $bobAllowsAmount = BiltyPrintConfig::shouldShowAmount(null, $lr->freight_payment_term);
+        $stamp = BiltyPrintConfig::paymentStampLabel(null, $lr->freight_payment_term);
+        $printWithFreight = $withFreight ?? true;
+
+        $copies = array_map(
+            fn (array $copy): array => [
+                'key' => $copy['key'],
+                'label' => $copy['label'],
+                'show_amount' => $copy['show_freight'] && $bobAllowsAmount && $printWithFreight,
+                'payment_stamp' => $stamp,
+            ],
+            $template['enabled_copies'],
+        );
         if ($copies === []) {
             $copies = [[
                 'key' => 'office',
                 'label' => 'Office Copy',
-                'show_amount' => BiltyPrintConfig::shouldShowAmount($printConfig, $lr->freight_payment_term),
-                'payment_stamp' => BiltyPrintConfig::paymentStampLabel($printConfig, $lr->freight_payment_term),
+                'show_amount' => $bobAllowsAmount && $printWithFreight,
+                'payment_stamp' => $stamp,
             ]];
         }
 
@@ -233,8 +259,8 @@ final class DocumentPrintDataProvider
                     (string) ($idx + 1),
                     $desc.$pkgType,
                     DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
-                    DisplayNumberFormatter::weightMt($gRow->actual_weight ?? 0),
-                    DisplayNumberFormatter::weightMt($gRow->charged_weight ?? 0),
+                    DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
+                    DisplayNumberFormatter::kgAsMt($gRow->charged_weight ?? 0),
                     $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
                     $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
                 ];
@@ -392,12 +418,13 @@ final class DocumentPrintDataProvider
             ];
         }
 
+        $isHindi = $template['layout_variant'] === 'broker_challan_hindi';
         $summaryRows = $maySeeFreight ? [
-            ['label' => 'Lorry Hire Freight', 'value' => $this->inr($summary['freight_total']), 'bold' => false],
-            ['label' => 'TDS Deducted', 'value' => $this->inr($summary['tds_amount']), 'bold' => false],
-            ['label' => 'Net Payable', 'value' => $this->inr($summary['net_payable']), 'bold' => false],
-            ['label' => 'Paid via Vouchers', 'value' => $this->inr($summary['paid_voucher_amount']), 'bold' => false],
-            ['label' => 'Outstanding Balance', 'value' => $this->inr($summary['outstanding_amount']), 'bold' => true],
+            ['label' => $isHindi ? 'कुल भाड़ा (Lorry Hire Freight)' : 'Lorry Hire Freight', 'value' => $this->inr($summary['freight_total']), 'bold' => false],
+            ['label' => $isHindi ? 'टीडीएस (TDS Deducted)' : 'TDS Deducted', 'value' => $this->inr($summary['tds_amount']), 'bold' => false],
+            ['label' => $isHindi ? 'शुद्ध देय (Net Payable)' : 'Net Payable', 'value' => $this->inr($summary['net_payable']), 'bold' => false],
+            ['label' => $isHindi ? 'अग्रिम / भुगतान (Paid)' : 'Paid via Vouchers', 'value' => $this->inr($summary['paid_voucher_amount']), 'bold' => false],
+            ['label' => $isHindi ? 'शेष देय (Outstanding Balance)' : 'Outstanding Balance', 'value' => $this->inr($summary['outstanding_amount']), 'bold' => true],
         ] : [
             ['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true],
         ];
@@ -409,7 +436,7 @@ final class DocumentPrintDataProvider
             company: $company,
             branch: $branch,
             template: $template,
-            title: 'LORRY HIRE CHALLAN',
+            title: $isHindi ? '(भाड़ा-चालान) LORRY HIRE CHALLAN' : 'LORRY HIRE CHALLAN',
             documentNumber: (string) $hire->hire_number,
             documentDate: $hire->created_at?->setTimezone($this->companyTimezone($company))->format('d-m-Y') ?? '',
             statusBadge: strtoupper((string) $hire->status->value),
@@ -418,16 +445,16 @@ final class DocumentPrintDataProvider
             pages: [[
                 'header_banner' => $hire->status === LorryHireStatus::Cancelled ? 'Cancelled lorry hire — void for operational settlement.' : null,
                 'meta_pairs' => [
-                    ['label' => 'Linked LR No', 'value' => (string) ($lr->lr_number ?? '—')],
-                    ['label' => 'Route', 'value' => $fromLabel.' → '.$toLabel],
-                    ['label' => 'Vehicle No', 'value' => (string) ($hire->vehicle->registration_number ?? '—')],
-                    ['label' => 'Driver', 'value' => (string) ($lr->driver->name ?? '—')],
+                    ['label' => $isHindi ? 'बिल्टी नं. (LR No)' : 'Linked LR No', 'value' => (string) ($lr->lr_number ?? '—')],
+                    ['label' => $isHindi ? 'कहाँ से → कहाँ को' : 'Route', 'value' => $fromLabel.' → '.$toLabel],
+                    ['label' => $isHindi ? 'ट्रक नं. (Vehicle No)' : 'Vehicle No', 'value' => (string) ($hire->vehicle->registration_number ?? '—')],
+                    ['label' => $isHindi ? 'ड्राईवर श्री (Driver)' : 'Driver', 'value' => (string) ($lr->driver->name ?? '—')],
                     ['label' => 'E-Way Bill', 'value' => (string) ($firstEwb->ewb_number ?? '—')],
                     ['label' => 'Memo / POD', 'value' => trim(($lr->delivery->memo_number ?? '—').' / '.($lr->delivery->pod_number ?? '—'))],
                 ],
                 'party_boxes' => [
                     [
-                        'heading' => 'Transporter / Truck Owner',
+                        'heading' => $isHindi ? 'ट्रक मालिक का नाम (Transporter)' : 'Transporter / Truck Owner',
                         'lines' => [
                             (string) ($hire->transporter->name ?? '—'),
                             $hire->transporter?->pan ? 'PAN: '.$hire->transporter->pan : '',
@@ -435,7 +462,7 @@ final class DocumentPrintDataProvider
                         ],
                     ],
                     [
-                        'heading' => 'Consignment Reference',
+                        'heading' => $isHindi ? 'चालान विवरण (Consignment Reference)' : 'Consignment Reference',
                         'lines' => [
                             'LR: '.(string) ($lr->lr_number ?? '—'),
                             'Vehicle: '.(string) ($hire->vehicle->registration_number ?? '—'),
@@ -645,7 +672,7 @@ final class DocumentPrintDataProvider
                 (string) ($idx + 1),
                 filled($gRow->goods_description) ? (string) $gRow->goods_description : (string) ($gRow->goodsType->name ?? 'Goods'),
                 DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
-                DisplayNumberFormatter::weightMt($gRow->actual_weight ?? 0),
+                DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
                 $maySeeFreight ? $this->inr($gRow->freight_amount ?? 0) : '—',
             ];
         }
@@ -1073,64 +1100,99 @@ final class DocumentPrintDataProvider
             throw new DocumentPrintException('subject_not_found', 'Partload Challan not found in this company and branch.');
         }
 
+        $challan->loadMissing(['lines.lorryReceipt.goodsRows.goodsType']);
+        $challanPreparedBy = $challan->created_by_user_id ? (string) (User::query()->whereKey($challan->created_by_user_id)->value('name') ?? '—') : '—';
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::Challan, $previewTemplateKey);
         $rows = [];
+        $totalBookingFreight = 0.0;
         foreach ($challan->lines as $idx => $line) {
+            $lineFreight = (float) ($line->freight_amount ?? 0);
+            $totalBookingFreight += $lineFreight;
+            $itemNames = $line->lorryReceipt?->goodsRows
+                ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
+                ->filter()
+                ->unique()
+                ->implode(', ');
+
             $rows[] = [
                 (string) ($idx + 1),
                 (string) ($line->lorryReceipt->lr_number ?? '—'),
-                (string) ($line->lorryReceipt->consignee->name ?? '—'),
-                (string) ($line->toStation->name ?? '—'),
+                (string) ($line->lorryReceipt?->reference_by ?: '—'),
                 DisplayNumberFormatter::quantity($line->packages),
-                DisplayNumberFormatter::weightMt($line->weight_kg),
-                $line->freight_payment_term?->label() ?? '—',
+                filled($itemNames) ? $itemNames : '—',
+                (string) ($line->toStation->name ?? '—'),
+                (string) ($line->lorryReceipt->consignee->name ?? '—'),
+                DisplayNumberFormatter::kgAsMt($line->weight_kg),
                 $maySeeFreight ? $this->inr($line->freight_amount) : '—',
             ];
         }
+
+        $crossingFreight = (float) ($challan->crossing_freight ?? 0);
+        $leftTotal = $totalBookingFreight + $crossingFreight;
+        $rightTotal = (float) ($challan->labour_charge ?? 0)
+            + (float) ($challan->kat ?? 0)
+            + (float) ($challan->home_delivery_charge ?? 0)
+            + (float) ($challan->truck_freight ?? 0);
+        $netVal = (float) ($challan->total_amount ?? 0);
+        $drCr = $netVal >= 0 ? 'Dr' : 'Cr';
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
             template: $template,
-            title: 'PARTLOAD CHALLAN / MANIFEST',
+            title: 'CHALLAN',
             documentNumber: (string) $challan->challan_number,
-            documentDate: $challan->challan_date?->format('d-m-Y') ?? '',
+            documentDate: $challan->challan_date?->format('d-M-Y') ?? '—',
             statusBadge: strtoupper((string) $challan->status->value),
             watermark: $challan->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,
             pages: [[
                 'meta_pairs' => [
+                    ['label' => 'Challan No', 'value' => (string) $challan->challan_number],
+                    ['label' => 'Date', 'value' => $challan->challan_date?->format('d-M-Y') ?? '—'],
+                    ['label' => 'Truck No', 'value' => (string) ($challan->vehicle->registration_number ?? '—')],
+                    ['label' => 'Driver', 'value' => (string) ($challan->driver->name ?? '—')],
                     ['label' => 'From', 'value' => (string) ($challan->fromStation->name ?? '—')],
                     ['label' => 'To', 'value' => (string) ($challan->toStation->name ?? '—')],
-                    ['label' => 'Vehicle', 'value' => (string) ($challan->vehicle->registration_number ?? '—')],
-                    ['label' => 'Driver', 'value' => (string) ($challan->driver->name ?? '—')],
-                    ['label' => 'Total Pkgs', 'value' => DisplayNumberFormatter::quantity($challan->total_packages)],
-                    ['label' => 'Total Wt (kg)', 'value' => DisplayNumberFormatter::weightMt($challan->total_weight_kg)],
                 ],
                 'tables' => [[
                     'heading' => 'Loaded Bilties',
                     'columns' => [
-                        ['label' => '#', 'width' => 5, 'align' => 'left'],
-                        ['label' => 'LR No', 'width' => 14, 'align' => 'left'],
-                        ['label' => 'Consignee', 'width' => 23, 'align' => 'left'],
-                        ['label' => 'Destination', 'width' => 16, 'align' => 'left'],
-                        ['label' => 'Pkgs', 'width' => 9, 'align' => 'right'],
-                        ['label' => 'Wt', 'width' => 10, 'align' => 'right'],
-                        ['label' => 'Term', 'width' => 10, 'align' => 'left'],
-                        ['label' => 'Freight', 'width' => 13, 'align' => 'right'],
+                        ['label' => 'S.N.', 'width' => 5, 'align' => 'left'],
+                        ['label' => 'GR/Bilty No.', 'width' => 11, 'align' => 'left'],
+                        ['label' => 'Pvt. Marka', 'width' => 10, 'align' => 'left'],
+                        ['label' => 'Nugs', 'width' => 7, 'align' => 'right'],
+                        ['label' => 'Item Name', 'width' => 15, 'align' => 'left'],
+                        ['label' => 'To Station', 'width' => 13, 'align' => 'left'],
+                        ['label' => 'Consignee Name', 'width' => 18, 'align' => 'left'],
+                        ['label' => 'Weight', 'width' => 10, 'align' => 'right'],
+                        ['label' => 'Freight', 'width' => 11, 'align' => 'right'],
                     ],
                     'rows' => $rows,
                 ]],
                 'summary_rows' => $maySeeFreight ? [
-                    ['label' => 'Paid Freight', 'value' => $this->inr($challan->paid_amount), 'bold' => false],
-                    ['label' => 'To-Pay Freight', 'value' => $this->inr($challan->to_pay_amount), 'bold' => false],
+                    ['label' => 'Total Booking Freight', 'value' => $this->inr($totalBookingFreight), 'bold' => false],
+                    ['label' => 'Total Crossing Freight', 'value' => $this->inr($crossingFreight), 'bold' => false],
+                    ['label' => 'Total (Booking + Crossing)', 'value' => $this->inr($leftTotal), 'bold' => true],
+                    ['label' => 'GST Tax', 'value' => $this->inr($challan->gst_amount), 'bold' => false],
+                    ['label' => 'Cash Paid (Cartage/Dalali/PF)', 'value' => $this->inr($challan->cartage_dalali_pf), 'bold' => false],
+                    ['label' => 'Paid Bilty', 'value' => $this->inr($challan->paid_amount), 'bold' => false],
+                    ['label' => 'Labour', 'value' => $this->inr($challan->labour_charge), 'bold' => false],
+                    ['label' => 'Kat', 'value' => $this->inr($challan->kat), 'bold' => false],
+                    ['label' => 'Home Delivery', 'value' => $this->inr($challan->home_delivery_charge), 'bold' => false],
                     ['label' => 'Truck Freight', 'value' => $this->inr($challan->truck_freight), 'bold' => false],
-                    ['label' => 'Challan Total', 'value' => $this->inr($challan->total_amount), 'bold' => true],
+                    ['label' => 'Total (Truck + Charges)', 'value' => $this->inr($rightTotal), 'bold' => true],
+                    ['label' => 'Cash Receive', 'value' => $this->inr($challan->cash_received), 'bold' => false],
+                    ['label' => 'Cash Paid', 'value' => $this->inr($challan->cash_payment), 'bold' => false],
+                    ['label' => 'Total Amount (Rs.)', 'value' => number_format(abs($netVal), 2).' '.$drCr.' To '.($challan->toAccountParty->name ?? '—'), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($challan->total_amount) : null,
-                'notes' => $this->cleanLines($challan->remark),
-                'footer_left' => 'Driver / Despatch Clerk Signature',
-                'footer_right' => 'For '.(string) $company->name,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format(abs($netVal)) : null,
+                'notes' => $this->cleanLines(
+                    'Delivery At: '.($challan->to_station_name ?? $challan->toStation->name ?? '—'),
+                    'Remark: '.($challan->remark ?: '—'),
+                ),
+                'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',
+                'footer_right' => 'Prepared By: '.$challanPreparedBy.' · For '.(string) $company->name,
             ]],
         );
     }
@@ -1159,64 +1221,105 @@ final class DocumentPrintDataProvider
             throw new DocumentPrintException('subject_not_found', 'Partload Main Challan not found in this company and branch.');
         }
 
+        $main->loadMissing(['toAccountParty']);
+        $mainPreparedBy = $main->created_by_user_id ? (string) (User::query()->whereKey($main->created_by_user_id)->value('name') ?? '—') : '—';
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::MainChallan, $previewTemplateKey);
 
         $rows = [];
+        $totalBookingFreight = 0.0;
+        $totalCrossing = 0.0;
         foreach ($main->lines as $idx => $line) {
             $ch = $line->challan;
+            $paidFrt = (float) ($ch->paid_amount ?? 0);
+            $toPayFrt = (float) ($ch->to_pay_amount ?? 0);
+            $crossing = (float) ($ch->crossing_freight ?? 0);
+            $labour = (float) ($ch->labour_charge ?? 0);
+            $kat = (float) ($ch->kat ?? 0);
+            $hd = (float) ($ch->home_delivery_charge ?? 0);
+            $labCro = $labour + $crossing;
+            $katHd = $kat + $hd;
+            $balFrt = $toPayFrt + $crossing - $labour - $kat - $hd;
+            $totalBookingFreight += $paidFrt + $toPayFrt;
+            $totalCrossing += $crossing;
+
             $rows[] = [
                 (string) ($idx + 1),
                 (string) ($ch->challan_number ?? '—'),
-                $ch?->challan_date?->format('d-m-Y') ?? '—',
-                ($ch->fromStation->name ?? '—').' → '.($ch->toStation->name ?? '—'),
+                (string) ($ch->toStation->name ?? '—'),
                 DisplayNumberFormatter::quantity($ch->total_packages ?? 0),
-                DisplayNumberFormatter::weightMt($ch->total_weight_kg ?? 0),
-                $maySeeFreight ? $this->inr($ch->to_pay_amount ?? 0) : '—',
-                $maySeeFreight ? $this->inr($ch->total_amount ?? 0) : '—',
+                DisplayNumberFormatter::kgAsMt($ch->total_weight_kg ?? 0),
+                $maySeeFreight ? $this->inr($paidFrt) : '—',
+                $maySeeFreight ? $this->inr($toPayFrt) : '—',
+                $maySeeFreight ? number_format($labCro, 2) : '—',
+                $maySeeFreight ? number_format($katHd, 2) : '—',
+                $maySeeFreight ? $this->inr($balFrt) : '—',
             ];
         }
+
+        $effectiveCrossing = (float) ($main->crossing_freight ?? $totalCrossing);
+        $leftTotal = $totalBookingFreight + $effectiveCrossing;
+        $rightTotal = (float) ($main->labour_charge ?? 0)
+            + (float) ($main->kat ?? 0)
+            + (float) ($main->home_delivery_charge ?? 0)
+            + (float) ($main->truck_freight ?? 0);
+        $netVal = (float) ($main->total_amount ?? 0);
+        $drCr = $netVal >= 0 ? 'Dr' : 'Cr';
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
             template: $template,
-            title: 'PARTLOAD MAIN CHALLAN / DISPATCH MANIFEST',
+            title: 'MAIN CHALLAN',
             documentNumber: (string) $main->main_challan_number,
-            documentDate: $main->main_challan_date?->format('d-m-Y') ?? '',
+            documentDate: $main->main_challan_date?->format('d-M-Y') ?? '—',
             statusBadge: strtoupper((string) $main->status->value),
             watermark: $main->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,
             pages: [[
                 'meta_pairs' => [
+                    ['label' => 'Main Challan No', 'value' => (string) $main->main_challan_number],
+                    ['label' => 'Date', 'value' => $main->main_challan_date?->format('d-M-Y') ?? '—'],
+                    ['label' => 'Truck No', 'value' => (string) ($main->vehicle->registration_number ?? '—')],
+                    ['label' => 'Driver', 'value' => (string) ($main->driver->name ?? '—')],
                     ['label' => 'From', 'value' => (string) ($main->fromStation->name ?? '—')],
                     ['label' => 'To', 'value' => (string) ($main->toStation->name ?? '—')],
-                    ['label' => 'Vehicle', 'value' => (string) ($main->vehicle->registration_number ?? '—')],
-                    ['label' => 'Driver', 'value' => (string) ($main->driver->name ?? '—')],
-                    ['label' => 'Total Pkgs / Wt', 'value' => DisplayNumberFormatter::quantity($main->total_packages).' / '.DisplayNumberFormatter::weightMt($main->total_weight_kg)],
                 ],
                 'tables' => [[
                     'heading' => 'Included Loading Challans',
                     'columns' => [
-                        ['label' => '#', 'width' => 5, 'align' => 'left'],
-                        ['label' => 'Challan No', 'width' => 15, 'align' => 'left'],
-                        ['label' => 'Date', 'width' => 12, 'align' => 'left'],
-                        ['label' => 'Route', 'width' => 26, 'align' => 'left'],
-                        ['label' => 'Pkgs', 'width' => 9, 'align' => 'right'],
-                        ['label' => 'Wt', 'width' => 10, 'align' => 'right'],
-                        ['label' => 'To-Pay', 'width' => 11, 'align' => 'right'],
-                        ['label' => 'Total', 'width' => 12, 'align' => 'right'],
+                        ['label' => 'S.N.', 'width' => 5, 'align' => 'left'],
+                        ['label' => 'Challan No.', 'width' => 12, 'align' => 'left'],
+                        ['label' => 'To Station', 'width' => 14, 'align' => 'left'],
+                        ['label' => 'Nugs', 'width' => 7, 'align' => 'right'],
+                        ['label' => 'Weight', 'width' => 10, 'align' => 'right'],
+                        ['label' => 'Paid Frt', 'width' => 11, 'align' => 'right'],
+                        ['label' => 'To Pay Frt', 'width' => 11, 'align' => 'right'],
+                        ['label' => 'Lab/Cro', 'width' => 9, 'align' => 'right'],
+                        ['label' => 'Kat/HD', 'width' => 9, 'align' => 'right'],
+                        ['label' => 'Balance Frt', 'width' => 12, 'align' => 'right'],
                     ],
                     'rows' => $rows,
                 ]],
                 'summary_rows' => $maySeeFreight ? [
+                    ['label' => 'Total Booking Freight', 'value' => $this->inr($totalBookingFreight), 'bold' => false],
+                    ['label' => 'Total Crossing Freight', 'value' => $this->inr($effectiveCrossing), 'bold' => false],
+                    ['label' => 'Total (Booking + Crossing)', 'value' => $this->inr($leftTotal), 'bold' => true],
+                    ['label' => 'GST Tax', 'value' => $this->inr($main->gst_amount), 'bold' => false],
+                    ['label' => 'Cash Paid (Cartage/Dalali/PF)', 'value' => $this->inr($main->cartage_dalali_pf), 'bold' => false],
+                    ['label' => 'Paid Bilty', 'value' => $this->inr($main->paid_amount), 'bold' => false],
+                    ['label' => 'Labour', 'value' => $this->inr($main->labour_charge), 'bold' => false],
+                    ['label' => 'Kat', 'value' => $this->inr($main->kat), 'bold' => false],
+                    ['label' => 'Home Delivery', 'value' => $this->inr($main->home_delivery_charge), 'bold' => false],
                     ['label' => 'Truck Freight', 'value' => $this->inr($main->truck_freight), 'bold' => false],
-                    ['label' => 'To-Pay Freight', 'value' => $this->inr($main->to_pay_amount), 'bold' => false],
-                    ['label' => 'Total Amount', 'value' => $this->inr($main->total_amount), 'bold' => true],
+                    ['label' => 'Total (Truck + Charges)', 'value' => $this->inr($rightTotal), 'bold' => true],
+                    ['label' => 'Cash Receive', 'value' => $this->inr($main->cash_received), 'bold' => false],
+                    ['label' => 'Cash Paid', 'value' => $this->inr($main->cash_paid), 'bold' => false],
+                    ['label' => 'Total Amount (Rs.)', 'value' => number_format(abs($netVal), 2).' '.$drCr.' To '.($main->toAccountParty->name ?? '—'), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format((string) $main->total_amount) : null,
-                'notes' => $this->cleanLines($main->remark),
-                'footer_left' => 'Branch Despatch Authority',
-                'footer_right' => 'For '.(string) $company->name,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format((string) abs($netVal)) : null,
+                'notes' => $this->cleanLines('Remark: '.($main->remark ?: '—')),
+                'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',
+                'footer_right' => 'Prepared By: '.$mainPreparedBy.' · For '.(string) $company->name,
             ]],
         );
     }
@@ -1245,16 +1348,33 @@ final class DocumentPrintDataProvider
             throw new DocumentPrintException('subject_not_found', 'Partload Delivery Receipt not found in this company and branch.');
         }
 
+        $dr->loadMissing(['inwardLine.inwardRegister']);
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::DeliveryReceipt, $previewTemplateKey);
         $lr = $dr->lorryReceipt;
-        $chargeRows = $maySeeFreight ? [
-            ['Freight Charges', $this->inr($dr->freight)],
-            ['Handling / Unloading', $this->inr($dr->handling_charge)],
+        $inward = $dr->inwardLine;
+        $grNumber = (string) ($lr?->lr_number ?? $inward?->gr_number ?? '—');
+        $fromStation = (string) ($lr?->fromStation?->name ?? $inward?->from_station_name ?? '—');
+        $toStation = (string) ($lr?->toStation?->name ?? $inward?->to_station_name ?? '—');
+        $consignorName = (string) ($lr?->consignor?->name ?? $inward?->consignor_name ?? '—');
+        $basisOfBooking = strtoupper((string) ($lr?->freight_payment_term?->label() ?? $inward?->freight_payment_term ?? match ($dr->payment_mode->value) {
+            'due' => 'TO PAY',
+            'cash', 'bank' => 'PAID',
+            default => $dr->payment_mode->label(),
+        }));
+        $receiptTotalExclCarriage = max(0, (float) ($dr->final_amount ?? 0) - (float) ($dr->cartage_charge ?? 0));
+        $preparedBy = $dr->created_by_user_id ? (string) (User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '—') : '—';
+
+        $chargeRows = $maySeeFreight ? array_values(array_filter([
+            ['Basis of Booking', $basisOfBooking],
+            ['Freight', $this->inr($dr->freight)],
+            ['Handling Charge', $this->inr($dr->handling_charge)],
             ['Delivery Charge', $this->inr($dr->delivery_charge)],
-            ['Stationery / Demurrage / Cartage / Other', $this->inr(DecimalMath::add($this->moneyStr($dr->stationery_charge), DecimalMath::add($this->moneyStr($dr->demurrage), DecimalMath::add($this->moneyStr($dr->cartage_charge), $this->moneyStr($dr->other_charge), 2), 2), 2))],
-            ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)],
-            ['Less / Discount', $this->inr($dr->less_amount)],
-        ] : [['Delivery Financial Details', 'Restricted']];
+            ['Stationery Charge', $this->inr($dr->stationery_charge)],
+            ['Demurrage', $this->inr($dr->demurrage)],
+            ['Other Charge', $this->inr($dr->other_charge)],
+            ['Less', $this->inr($dr->less_amount)],
+            (float) ($dr->gst_amount ?? 0) > 0 ? ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)] : null,
+        ])) : [['Delivery Financial Details', 'Restricted']];
 
         return $this->assembleDocumentShell(
             company: $company,
@@ -1262,22 +1382,22 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'DELIVERY RECEIPT / GATE PASS',
             documentNumber: (string) $dr->dr_number,
-            documentDate: $dr->dr_date?->format('d-m-Y') ?? '',
-            statusBadge: strtoupper((string) $dr->payment_mode->label()),
+            documentDate: $dr->dr_date?->format('d/m/Y') ?? '—',
+            statusBadge: $basisOfBooking,
             watermark: $dr->status === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,
             pages: [[
                 'meta_pairs' => [
-                    ['label' => 'LR Number', 'value' => (string) ($lr->lr_number ?? '—')],
-                    ['label' => 'Route', 'value' => ($lr->fromStation->name ?? '—').' → '.($lr->toStation->name ?? '—')],
+                    ['label' => 'G.R. No', 'value' => $grNumber],
+                    ['label' => 'Route', 'value' => $fromStation.' → '.$toStation],
                     ['label' => 'Payment Mode', 'value' => (string) $dr->payment_mode->label()],
-                    ['label' => 'Haste / Receiver', 'value' => (string) ($dr->haste ?? '—')],
+                    ['label' => 'Haste Name', 'value' => (string) ($dr->haste ?: ($inward?->private_marka ?: '—'))],
                 ],
                 'party_boxes' => [[
                     'heading' => 'Delivered To (Consignee)',
                     'lines' => [
                         (string) ($dr->consignee->name ?? '—'),
-                        'Consignor: '.(string) ($lr->consignor->name ?? '—'),
+                        'Consignor: '.$consignorName,
                         $dr->dueFromParty ? 'Due From: '.$dr->dueFromParty->name : '',
                     ],
                 ]],
@@ -1290,12 +1410,14 @@ final class DocumentPrintDataProvider
                     'rows' => $chargeRows,
                 ]],
                 'summary_rows' => $maySeeFreight ? [
-                    ['label' => 'Net Payable / Received', 'value' => $this->inr($dr->final_amount), 'bold' => true],
+                    ['label' => 'Delivery Receipt Total', 'value' => $this->inr($receiptTotalExclCarriage), 'bold' => true],
+                    ['label' => 'Carriage Charge (Gate Pass)', 'value' => $this->inr($dr->cartage_charge), 'bold' => false],
+                    ['label' => 'Gate Pass Grand Total', 'value' => $this->inr($dr->final_amount), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
                 'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($dr->final_amount) : null,
                 'notes' => $this->cleanLines($dr->remark),
                 'footer_left' => 'Consignee Gate Pass Signature',
-                'footer_right' => 'For '.(string) $company->name,
+                'footer_right' => 'Prepared By: '.$preparedBy.' · For '.(string) $company->name,
             ]],
         );
     }
@@ -1520,7 +1642,7 @@ final class DocumentPrintDataProvider
     }
 
     /**
-     * @param  array{document_type: string, template_key: string, template_name: string, inertia_page: string, layout_variant: string|null, paper_size: string, orientation: string, resolution: string}  $template
+     * @param  array<string, mixed>  $template
      * @param  list<array<string, mixed>>  $pages
      * @return array<string, mixed>
      */
@@ -1562,12 +1684,28 @@ final class DocumentPrintDataProvider
             'company' => [
                 'name' => $companyNameOverride ?? (string) $company->name,
                 'address' => $companyAddressOverride ?? implode(', ', $addressParts),
+                'city' => (string) ($company->city ?? ''),
+                'state' => (string) ($company->state ?? ''),
+                'pin' => (string) ($company->pin ?? ''),
                 'branch_line' => 'Branch: '.$branch->name.($branch->address ? ' · '.$branch->address : ''),
                 'gstin' => $gstinOverride ?? (string) ($company->gstin ?? ''),
                 'pan' => $companyPanOverride ?? (string) ($company->pan ?? ''),
                 'contact' => (string) ($branch->contact_number ?: ($company->mobile ?? '')),
-                'logo_bytes' => $this->loadCompanyImageBytes($company->id, $company->logo_file_id),
+                'mobile' => (string) ($branch->contact_number ?: ($company->mobile ?? '')),
+                'logo_bytes' => (($template['options']['show_company_logo'] ?? true) || (($template['template_key'] ?? null) === 'partload_bilingual' && ($template['options']['show_logo_watermark'] ?? true)))
+                    ? $this->loadCompanyImageBytes(
+                        $company->id,
+                        (! $branch->use_company_logo && $branch->logo_file_id !== null)
+                            ? $branch->logo_file_id
+                            : $company->logo_file_id,
+                    )
+                    : null,
                 'signature_bytes' => $this->loadCompanyImageBytes($company->id, $company->signature_file_id),
+            ],
+            'options' => $template['options'] ?? [
+                'show_invocation' => true,
+                'show_logo_watermark' => true,
+                'show_company_logo' => true,
             ],
             'pages' => $pages,
         ];
@@ -1726,7 +1864,7 @@ final class DocumentPrintDataProvider
 
     private function inr(mixed $value): string
     {
-        return '₹'.DisplayNumberFormatter::amount($value ?? '0.00');
+        return DisplayNumberFormatter::amount($value);
     }
 
     /**

@@ -11,6 +11,8 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
+use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\PrintTemplateResolver;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -415,22 +417,52 @@ trait PresentsBiltyForm
             exemptionLimit: $exemptionLimit,
             gstLiabilityBy: $lr->gst_liability_by,
         );
-        $printConfig = BiltyPrintConfig::normalizeConfig($branch->bilty_print_config);
-        $copies = BiltyPrintConfig::copiesToPrint($printConfig, $lr->freight_payment_term);
+        $resolved = app(PrintTemplateResolver::class)->resolve(
+            $company,
+            $branch,
+            PrintDocumentType::forLrWorkflowContext($lr->workflow_context),
+        );
+        $bobAllowsAmount = BiltyPrintConfig::shouldShowAmount(null, $lr->freight_payment_term);
+        $stamp = BiltyPrintConfig::paymentStampLabel(null, $lr->freight_payment_term);
+        $copies = array_map(
+            fn (array $copy): array => [
+                'key' => $copy['key'],
+                'label' => $copy['label'],
+                'show_amount' => $maySeeFreight && $copy['show_freight'] && $bobAllowsAmount,
+                'payment_stamp' => $stamp,
+            ],
+            $resolved['enabled_copies'],
+        );
 
         return [
             'company' => [
                 'id' => $company->id,
                 'name' => $company->name,
                 'gstin' => $company->gstin,
+                'pan' => $company->pan,
                 'registered_address' => $company->registered_address,
+                'city' => $company->city,
+                'state' => $company->state,
+                'pin' => $company->pin,
                 'mobile' => $company->mobile,
-                'logo_url' => $company->logo_file_id !== null
+                'logo_url' => (($resolved['options']['show_company_logo'] ?? true) || ($resolved['options']['show_logo_watermark'] ?? true)) && $company->logo_file_id !== null
                     ? route('branch.company.logo', absolute: false)
                     : null,
                 'signature_url' => $company->signature_file_id !== null
                     ? route('branch.company.signature', absolute: false)
                     : null,
+                'branches' => $company->branches()
+                    ->whereNull('deleted_at')
+                    ->orderBy('name')
+                    ->limit(4)
+                    ->get(['name', 'address', 'contact_number'])
+                    ->map(fn (Branch $b): array => [
+                        'name' => $b->name,
+                        'address' => $b->address,
+                        'contact_number' => $b->contact_number,
+                    ])
+                    ->values()
+                    ->all(),
             ],
             'branch' => [
                 'id' => $branch->id,
@@ -439,7 +471,6 @@ trait PresentsBiltyForm
                 'gstin' => $effectiveGst->gstin ?? $branch->gstin,
                 'contact_number' => $branch->contact_number,
             ],
-            'biltyPrintConfig' => $printConfig,
             'copies' => $copies,
             'gstSummary' => $maySeeFreight ? $gstSummary : null,
         ];

@@ -51,6 +51,8 @@ type OwnerSettingsProps = {
         gst_rate_id: string | null;
         data_visibility: string | null;
         timezone: string;
+        logo_url?: string | null;
+        has_logo?: boolean;
         signature_url?: string | null;
         has_signature?: boolean;
         owner: { id: number; name: string; email: string } | null;
@@ -71,6 +73,7 @@ type OwnerSettingsProps = {
         dashboard: string;
         update: string;
         signature?: string;
+        logo?: string;
     };
 };
 
@@ -412,6 +415,56 @@ export default function OwnerSettings({
                                                     required
                                                 />
                                             </AppFormGrid>
+                                        </AppFormSection>
+
+                                        <AppFormSection
+                                            title="Company logo"
+                                            description="Optional company logo shown on printed documents and PDFs when enabled in Print Configuration."
+                                        >
+                                            <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="logo_file">
+                                                        Logo image (PNG, JPG,
+                                                        WEBP)
+                                                    </Label>
+                                                    <Input
+                                                        id="logo_file"
+                                                        name="logo_file"
+                                                        type="file"
+                                                        accept="image/png,image/jpeg,image/webp"
+                                                    />
+                                                    <InputError
+                                                        message={
+                                                            errors.logo_file
+                                                        }
+                                                    />
+                                                </div>
+                                                {company.logo_url ? (
+                                                    <div className="space-y-2">
+                                                        <p className="text-xs font-medium text-muted-foreground">
+                                                            Current logo
+                                                        </p>
+                                                        <div className="rounded-md border border-border bg-background p-2">
+                                                            <img
+                                                                src={
+                                                                    company.logo_url
+                                                                }
+                                                                alt="Company logo"
+                                                                className="max-h-16 object-contain"
+                                                            />
+                                                        </div>
+                                                        <label className="flex items-center gap-2 text-xs">
+                                                            <input
+                                                                type="checkbox"
+                                                                name="remove_logo"
+                                                                value="1"
+                                                                className="rounded border-input"
+                                                            />
+                                                            Remove current logo
+                                                        </label>
+                                                    </div>
+                                                ) : null}
+                                            </div>
                                         </AppFormSection>
 
                                         <AppFormSection

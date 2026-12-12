@@ -1,10 +1,18 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Eye, FileText, Save } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import { ConfirmationInfoGrid } from '@/components/form-confirmation/confirmation-layout';
 import { useConfirmationVisit } from '@/components/form-confirmation/use-confirmation-visit';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { cn } from '@/lib/utils';
@@ -13,83 +21,446 @@ type TemplateOption = {
     key: string;
     name: string;
     description: string;
+    paper_size: string;
+    orientation: string;
+    supported_paper_sizes: string[];
+    supported_orientations: string[];
     preview_tone: string;
+};
+
+type CopyConfig = {
+    key: string;
+    label: string;
+    mandatory: boolean;
+    enabled: boolean;
+    show_freight: boolean;
 };
 
 type DocumentRow = {
     document_type: string;
     label: string;
     description: string;
-    branch_overridable: boolean;
+    default_template: string;
+    supports_copy_config: boolean;
+    supports_freight_visibility: boolean;
     templates: TemplateOption[];
     resolved: {
         template_key: string;
         template_name: string;
+        paper_size: string;
+        orientation: string;
+        copies: CopyConfig[];
+        copy_count: number;
         resolution: string;
+    };
+    is_mixed?: boolean;
+    company_summaries?: Array<{
+        company: string;
+        template_name: string;
+        paper_size: string;
+        orientation: string;
+    }>;
+    applicable_company_count: number;
+    applicable_company_names: string[];
+};
+
+type DraftState = {
+    template_key: string;
+    paper_size: string;
+    orientation: string;
+    copies: CopyConfig[];
+    options?: {
+        show_invocation?: boolean;
+        show_logo_watermark?: boolean;
+        show_company_logo?: boolean;
     };
 };
 
 type Props = {
-    company: { id: string; name: string; status: string };
-    branch: { id: string; name: string } | null;
-    branchOptions: Array<{ id: string; name: string }>;
+    mode: 'single' | 'all';
+    company: { id: string; name: string; status: string } | null;
+    companyOptions: Array<{ id: string; name: string }>;
     documents: DocumentRow[];
     links: {
         index: string;
         store: string;
-        reset: string;
+        save_all: string;
+        set_all_default: string;
+        preview: string;
         companies: string;
     };
     canManage: boolean;
 };
 
-type FlashPageProps = { flash?: { success?: string | null } };
-
-type Pending = {
-    document_type: string;
-    label: string;
-    template_key: string;
-    template_name: string;
+type FlashPageProps = {
+    flash?: { success?: string | null };
+    errors?: Record<string, string>;
 };
 
 const RESOLUTION_LABEL: Record<string, string> = {
-    branch_override: 'Branch override',
-    company_default: 'Company default',
+    company_default: 'Company configured',
     system_default: 'System default',
 };
 
+function initialDraft(doc: DocumentRow): DraftState {
+    return {
+        template_key: doc.resolved.template_key,
+        paper_size: doc.resolved.paper_size,
+        orientation: doc.resolved.orientation,
+        copies: doc.resolved.copies.map((c) => ({ ...c })),
+        options: {
+            show_invocation:
+                (
+                    doc.resolved as {
+                        options?: { show_invocation?: boolean };
+                    }
+                ).options?.show_invocation ?? true,
+            show_logo_watermark:
+                (
+                    doc.resolved as {
+                        options?: { show_logo_watermark?: boolean };
+                    }
+                ).options?.show_logo_watermark ?? true,
+            show_company_logo:
+                (
+                    doc.resolved as {
+                        options?: { show_company_logo?: boolean };
+                    }
+                ).options?.show_company_logo ?? true,
+        },
+    };
+}
+
+function isDraftEqual(a: DraftState, b: DraftState): boolean {
+    if (
+        a.template_key !== b.template_key ||
+        a.paper_size !== b.paper_size ||
+        a.orientation !== b.orientation ||
+        a.copies.length !== b.copies.length ||
+        Boolean(a.options?.show_invocation) !==
+            Boolean(b.options?.show_invocation) ||
+        Boolean(a.options?.show_logo_watermark) !==
+            Boolean(b.options?.show_logo_watermark) ||
+        Boolean(a.options?.show_company_logo) !==
+            Boolean(b.options?.show_company_logo)
+    ) {
+        return false;
+    }
+
+    return a.copies.every((copy, index) => {
+        const other = b.copies[index];
+        return (
+            other !== undefined &&
+            copy.key === other.key &&
+            copy.enabled === other.enabled &&
+            copy.show_freight === other.show_freight
+        );
+    });
+}
+
 export default function OwnerPrintTemplatesIndex({
+    mode,
     company,
-    branch,
-    branchOptions,
+    companyOptions,
     documents,
     links,
     canManage,
 }: Props) {
-    const { flash } = usePage<FlashPageProps>().props;
-    const [branchId, setBranchId] = useState(branch?.id ?? '');
-    const [pending, setPending] = useState<Pending | null>(null);
+    const { flash, errors } = usePage<FlashPageProps>().props;
     const visit = useConfirmationVisit();
 
-    const branchQuery = useMemo(
-        () => (branchId !== '' ? { branch: branchId } : {}),
-        [branchId],
+    const [selectedCompanyId, setSelectedCompanyId] = useState(
+        company?.id ?? '',
+    );
+    const [drafts, setDrafts] = useState<Record<string, DraftState>>(() =>
+        Object.fromEntries(
+            documents.map((doc) => [doc.document_type, initialDraft(doc)]),
+        ),
+    );
+    const [confirmDoc, setConfirmDoc] = useState<DocumentRow | null>(null);
+    const [confirmSaveAll, setConfirmSaveAll] = useState(false);
+    const [confirmSetAllDefault, setConfirmSetAllDefault] = useState(false);
+    const [previewDoc, setPreviewDoc] = useState<DocumentRow | null>(null);
+    const [previewCopyKey, setPreviewCopyKey] = useState<string>('');
+    const [previewWithFreight, setPreviewWithFreight] = useState<boolean>(true);
+    const [localError, setLocalError] = useState<string | null>(null);
+
+    useEffect(() => {
+        setDrafts(
+            Object.fromEntries(
+                documents.map((doc) => [doc.document_type, initialDraft(doc)]),
+            ),
+        );
+    }, [documents]);
+
+    useEffect(() => {
+        if (!previewDoc) {
+            return;
+        }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setPreviewDoc(null);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => window.removeEventListener('keydown', handleKeyDown, true);
+    }, [previewDoc]);
+
+    const handleCompanyChange = (nextCompanyId: string) => {
+        setSelectedCompanyId(nextCompanyId);
+        router.get(
+            links.index,
+            nextCompanyId !== '' ? { company: nextCompanyId } : {},
+            { preserveState: false, replace: true },
+        );
+    };
+
+    const getDraft = (doc: DocumentRow): DraftState =>
+        drafts[doc.document_type] ?? initialDraft(doc);
+
+    const isDocDirty = (doc: DocumentRow): boolean =>
+        Boolean(doc.is_mixed) || !isDraftEqual(getDraft(doc), initialDraft(doc));
+
+    const hasAnyDirtyDoc = useMemo(
+        () => documents.some((doc) => isDocDirty(doc)),
+        [documents, drafts],
     );
 
-    const applyBranch = () => {
-        router.get(links.index, branchQuery, {
-            preserveState: true,
-            replace: true,
-        });
+    const updateDraft = (
+        doc: DocumentRow,
+        updater: (prev: DraftState) => DraftState,
+    ) => {
+        setLocalError(null);
+        setDrafts((prev) => ({
+            ...prev,
+            [doc.document_type]: updater(
+                prev[doc.document_type] ?? initialDraft(doc),
+            ),
+        }));
     };
+
+    const selectTemplate = (doc: DocumentRow, template: TemplateOption) => {
+        updateDraft(doc, (prev) => ({
+            ...prev,
+            template_key: template.key,
+            paper_size: template.supported_paper_sizes.includes(prev.paper_size)
+                ? prev.paper_size
+                : template.paper_size,
+            orientation: template.supported_orientations.includes(
+                prev.orientation,
+            )
+                ? prev.orientation
+                : template.orientation,
+        }));
+    };
+
+    const toggleCopyEnabled = (doc: DocumentRow, copyKey: string) => {
+        const draft = getDraft(doc);
+        const target = draft.copies.find((c) => c.key === copyKey);
+        if (!target) {
+            return;
+        }
+
+        const enabledCount = draft.copies.filter((c) => c.enabled).length;
+        if (target.enabled && enabledCount <= 1) {
+            setLocalError('At least one applicable copy must be selected.');
+            return;
+        }
+
+        updateDraft(doc, (prev) => ({
+            ...prev,
+            copies: prev.copies.map((c) =>
+                c.key === copyKey ? { ...c, enabled: !c.enabled } : c,
+            ),
+        }));
+    };
+
+    const toggleCopyFreight = (doc: DocumentRow, copyKey: string) => {
+        updateDraft(doc, (prev) => ({
+            ...prev,
+            copies: prev.copies.map((c) =>
+                c.key === copyKey ? { ...c, show_freight: !c.show_freight } : c,
+            ),
+        }));
+    };
+
+    const submitSave = (doc: DocumentRow) => {
+        const draft = getDraft(doc);
+        if (doc.supports_copy_config) {
+            const enabledCount = draft.copies.filter((c) => c.enabled).length;
+            if (enabledCount < 1) {
+                setLocalError('At least one applicable copy must be selected.');
+                return;
+            }
+        }
+
+        visit.submit(
+            'post',
+            links.store,
+            {
+                ...(company ? { company: company.id } : {}),
+                document_type: doc.document_type,
+                template_key: draft.template_key,
+                paper_size: draft.paper_size,
+                orientation: draft.orientation,
+                options: draft.options,
+                ...(doc.supports_copy_config
+                    ? {
+                          copies: draft.copies.map((c) => ({
+                              key: c.key,
+                              enabled: c.enabled,
+                              show_freight: c.show_freight,
+                          })),
+                      }
+                    : {}),
+            },
+            {
+                onSuccess: () => setConfirmDoc(null),
+            },
+        );
+    };
+
+    const handleSaveClick = (doc: DocumentRow) => {
+        if (mode === 'all') {
+            setConfirmDoc(doc);
+            return;
+        }
+        submitSave(doc);
+    };
+
+    const submitSaveAll = () => {
+        for (const doc of documents) {
+            const draft = getDraft(doc);
+            if (doc.supports_copy_config) {
+                const enabledCount = draft.copies.filter((c) => c.enabled).length;
+                if (enabledCount < 1) {
+                    setLocalError(
+                        `At least one applicable copy must be selected for ${doc.label}.`,
+                    );
+                    return;
+                }
+            }
+        }
+
+        visit.submit(
+            'post',
+            links.save_all,
+            {
+                ...(company ? { company: company.id } : {}),
+                items: documents.map((doc) => {
+                    const draft = getDraft(doc);
+                    return {
+                        document_type: doc.document_type,
+                        template_key: draft.template_key,
+                        paper_size: draft.paper_size,
+                        orientation: draft.orientation,
+                        options: draft.options,
+                        ...(doc.supports_copy_config
+                            ? {
+                                  copies: draft.copies.map((c) => ({
+                                      key: c.key,
+                                      enabled: c.enabled,
+                                      show_freight: c.show_freight,
+                                  })),
+                              }
+                            : {}),
+                    };
+                }),
+            },
+            {
+                onSuccess: () => setConfirmSaveAll(false),
+            },
+        );
+    };
+
+    const handleSaveAllClick = () => {
+        if (mode === 'all') {
+            setConfirmSaveAll(true);
+            return;
+        }
+        submitSaveAll();
+    };
+
+    const openPreview = (doc: DocumentRow) => {
+        const draft = getDraft(doc);
+        const firstEnabled = draft.copies.find((c) => c.enabled);
+        setPreviewDoc(doc);
+        setPreviewCopyKey(firstEnabled?.key ?? '');
+        setPreviewWithFreight(true);
+    };
+
+    const previewUrl = useMemo(() => {
+        if (!previewDoc) {
+            return '';
+        }
+
+        const draft = getDraft(previewDoc);
+        const params = new URLSearchParams();
+        if (company?.id) {
+            params.set('company', company.id);
+        }
+        params.set('document_type', previewDoc.document_type);
+        params.set('template_key', draft.template_key);
+        params.set('paper_size', draft.paper_size);
+        params.set('orientation', draft.orientation);
+        params.set(
+            'show_company_logo',
+            draft.options?.show_company_logo !== false ? '1' : '0',
+        );
+        if (previewDoc.supports_freight_visibility) {
+            params.set('with_freight', previewWithFreight ? '1' : '0');
+            params.set(
+                'show_logo_watermark',
+                draft.options?.show_logo_watermark !== false ? '1' : '0',
+            );
+        }
+        if (previewDoc.supports_copy_config) {
+            if (previewCopyKey !== '') {
+                params.set('copy_key', previewCopyKey);
+            }
+            params.set(
+                'copies',
+                JSON.stringify(
+                    draft.copies.map((c) => ({
+                        key: c.key,
+                        enabled: c.enabled,
+                        show_freight: c.show_freight,
+                    })),
+                ),
+            );
+        }
+
+        return `${links.preview}?${params.toString()}#toolbar=0&navpanes=0&view=FitH`;
+    }, [previewDoc, previewCopyKey, previewWithFreight, drafts, company?.id]);
+
+    const errorMessage =
+        localError ??
+        errors?.template_key ??
+        errors?.document_type ??
+        errors?.copies ??
+        null;
 
     return (
         <>
-            <Head title={`Print templates · ${company.name}`} />
+            <Head
+                title={
+                    company
+                        ? `Print configuration · ${company.name}`
+                        : 'Print configuration · All companies'
+                }
+            />
             <OwnerPageHeader
-                title="Print templates"
-                description={`${company.name} · Configure document layouts without a workspace session.`}
-                badges={<WorkspaceStatusBadge status={company.status} />}
+                title="Print Configuration"
+                description={
+                    company
+                        ? `${company.name} · Manage document templates, copies, freight visibility, paper size & orientation.`
+                        : 'All Companies · Configure common compatible templates and overwrite applicable companies.'
+                }
+                badges={
+                    company ? (
+                        <WorkspaceStatusBadge status={company.status} />
+                    ) : null
+                }
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.companies}>Companies</Link>
@@ -99,199 +470,745 @@ export default function OwnerPrintTemplatesIndex({
                 {flash?.success ? (
                     <p
                         role="status"
-                        className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm"
+                        className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
                     >
                         {flash.success}
                     </p>
                 ) : null}
 
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        applyBranch();
-                    }}
-                    className="mb-6 grid gap-3 rounded-xl border border-border bg-card p-4 md:grid-cols-3"
-                >
-                    <div className="space-y-2 md:col-span-2">
-                        <Label htmlFor="branch">Branch scope</Label>
+                {errorMessage ? (
+                    <p
+                        role="alert"
+                        className="mb-4 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                    >
+                        {errorMessage}
+                    </p>
+                ) : null}
+
+                <div className="mb-6 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
+                    <div className="min-w-[260px] flex-1 space-y-2">
+                        <Label htmlFor="company-scope">Company selection</Label>
                         <select
-                            id="branch"
-                            value={branchId}
+                            id="company-scope"
+                            value={selectedCompanyId}
                             onChange={(event) =>
-                                setBranchId(event.target.value)
+                                handleCompanyChange(event.target.value)
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                            className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 text-sm"
                         >
-                            <option value="">
-                                Company default (all branches)
-                            </option>
-                            {branchOptions.map((option) => (
+                            <option value="">All companies</option>
+                            {companyOptions.map((option) => (
                                 <option key={option.id} value={option.id}>
                                     {option.name}
                                 </option>
                             ))}
                         </select>
+                        <p className="text-xs text-muted-foreground">
+                            {mode === 'all'
+                                ? 'Bulk mode: only common compatible templates are shown. Saving overwrites applicable companies.'
+                                : 'Single company mode: changes apply only to the selected company.'}
+                        </p>
                     </div>
-                    <div className="flex items-end">
-                        <Button type="submit" variant="secondary">
-                            Apply branch scope
-                        </Button>
+                    {canManage && documents.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2 pt-6">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={visit.processing}
+                                onClick={() => setConfirmSetAllDefault(true)}
+                            >
+                                Set All to Default
+                            </Button>
+                            {hasAnyDirtyDoc ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={visit.processing}
+                                    onClick={handleSaveAllClick}
+                                >
+                                    <Save className="mr-1.5 size-4" />
+                                    Save All
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : null}
+                </div>
+
+                {documents.length === 0 ? (
+                    <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+                        No printable transactional documents are available for the
+                        current company selection.
                     </div>
-                </form>
+                ) : (
+                    <div className="grid gap-6">
+                        {documents.map((doc) => {
+                            const draft = getDraft(doc);
+                            const activeTemplate =
+                                doc.templates.find(
+                                    (t) => t.key === draft.template_key,
+                                ) ?? doc.templates[0];
+                            const enabledCopies = draft.copies.filter(
+                                (c) => c.enabled,
+                            );
 
-                <div className="grid gap-4">
-                    {documents.map((document) => (
-                        <article
-                            key={document.document_type}
-                            className="rounded-xl border border-border bg-card p-4"
-                        >
-                            <header className="flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                    <h2 className="text-sm font-semibold">
-                                        {document.label}
-                                    </h2>
-                                    <p className="text-xs text-muted-foreground">
-                                        {document.description}
-                                    </p>
-                                    <p className="mt-1 text-xs">
-                                        Resolved:{' '}
-                                        <span className="font-medium">
-                                            {document.resolved.template_name}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            {' '}
-                                            ·{' '}
-                                            {RESOLUTION_LABEL[
-                                                document.resolved.resolution
-                                            ] ?? document.resolved.resolution}
-                                        </span>
-                                    </p>
-                                </div>
-                                {canManage ? (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            visit.submit(
-                                                'post',
-                                                links.reset,
-                                                {
-                                                    document_type:
-                                                        document.document_type,
-                                                    branch_id:
-                                                        branchId || undefined,
-                                                },
-                                                {},
-                                            )
-                                        }
-                                    >
-                                        Reset to default
-                                    </Button>
-                                ) : null}
-                            </header>
+                            return (
+                                <article
+                                    key={doc.document_type}
+                                    className="rounded-xl border border-border bg-card p-5"
+                                    data-testid={`print-config-${doc.document_type}`}
+                                >
+                                    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <h2 className="text-base font-semibold">
+                                                    {doc.label}
+                                                </h2>
 
-                            <div className="mt-4 grid gap-3 md:grid-cols-2">
-                                {document.templates.map((template) => {
-                                    const selected =
-                                        template.key ===
-                                        document.resolved.template_key;
-                                    return (
-                                        <button
-                                            key={template.key}
-                                            type="button"
-                                            disabled={!canManage}
-                                            onClick={() =>
-                                                setPending({
-                                                    document_type:
-                                                        document.document_type,
-                                                    label: document.label,
-                                                    template_key: template.key,
-                                                    template_name:
-                                                        template.name,
-                                                })
-                                            }
-                                            className={cn(
-                                                'rounded-lg border p-3 text-left transition',
-                                                selected
-                                                    ? 'border-primary bg-primary/5'
-                                                    : 'border-border hover:border-primary/40',
-                                            )}
-                                        >
-                                            <div
-                                                className="mb-2 flex h-16 items-center justify-center rounded-md border border-dashed border-border bg-muted/50 text-[10px] font-medium tracking-wide text-muted-foreground uppercase"
-                                                aria-hidden
-                                            >
-                                                {template.preview_tone}
-                                            </div>
-                                            <p className="text-sm font-medium">
-                                                {template.name}
-                                                {selected ? (
-                                                    <span className="ml-2 text-xs text-primary">
-                                                        Active
+                                                {doc.supports_copy_config ? (
+                                                    <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                                        {enabledCopies.length}{' '}
+                                                        {enabledCopies.length ===
+                                                        1
+                                                            ? 'copy'
+                                                            : 'copies'}
                                                     </span>
                                                 ) : null}
+                                                {mode === 'all' ? (
+                                                    <>
+                                                        <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300">
+                                                            Applies to{' '}
+                                                            {
+                                                                doc.applicable_company_count
+                                                            }{' '}
+                                                            {doc.applicable_company_count ===
+                                                            1
+                                                                ? 'company'
+                                                                : 'companies'}
+                                                        </span>
+                                                        {doc.is_mixed ? (
+                                                            <span className="rounded-md bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                                                                Mixed across
+                                                                companies
+                                                            </span>
+                                                        ) : null}
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {RESOLUTION_LABEL[
+                                                            doc.resolved
+                                                                .resolution
+                                                        ] ??
+                                                            doc.resolved
+                                                                .resolution}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                {doc.description}
                                             </p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {template.description}
-                                            </p>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </article>
-                    ))}
-                </div>
+                                            {mode === 'all' &&
+                                            doc.is_mixed &&
+                                            doc.company_summaries ? (
+                                                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                                                    Current:{' '}
+                                                    {doc.company_summaries
+                                                        .map(
+                                                            (s) =>
+                                                                `${s.company}: ${s.template_name} (${s.paper_size} ${s.orientation})`,
+                                                        )
+                                                        .join(' · ')}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {canManage && isDocDirty(doc) ? (
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    disabled={visit.processing}
+                                                    onClick={() =>
+                                                        handleSaveClick(doc)
+                                                    }
+                                                >
+                                                    <Save className="mr-1.5 size-4" />
+                                                    Save
+                                                </Button>
+                                            ) : null}
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => openPreview(doc)}
+                                            >
+                                                <Eye className="mr-1.5 size-4" />
+                                                Preview
+                                            </Button>
+                                        </div>
+                                    </header>
+
+                                    <div className="mt-4 space-y-5">
+                                        <div>
+                                            <Label className="mb-2 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                                Print Template
+                                            </Label>
+                                            <div className="grid gap-3 md:grid-cols-3">
+                                                {doc.templates.map(
+                                                    (template) => {
+                                                        const selected =
+                                                            template.key ===
+                                                            draft.template_key;
+                                                        const isDefault =
+                                                            template.key ===
+                                                            doc.default_template;
+                                                        return (
+                                                            <button
+                                                                key={
+                                                                    template.key
+                                                                }
+                                                                type="button"
+                                                                disabled={
+                                                                    !canManage
+                                                                }
+                                                                onClick={() =>
+                                                                    selectTemplate(
+                                                                        doc,
+                                                                        template,
+                                                                    )
+                                                                }
+                                                                className={cn(
+                                                                    'rounded-lg border p-3 text-left transition',
+                                                                    selected
+                                                                        ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                                                        : 'border-border hover:border-primary/40',
+                                                                )}
+                                                            >
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="text-sm font-medium">
+                                                                        {
+                                                                            template.name
+                                                                        }
+                                                                    </span>
+                                                                    <div className="flex items-center gap-1">
+                                                                        {isDefault ? (
+                                                                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                                                                Default
+                                                                            </span>
+                                                                        ) : null}
+                                                                        {selected ? (
+                                                                            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                                                                Selected
+                                                                            </span>
+                                                                        ) : null}
+                                                                    </div>
+                                                                </div>
+                                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                                    {
+                                                                        template.description
+                                                                    }
+                                                                </p>
+                                                            </button>
+                                                        );
+                                                    },
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="grid gap-4 md:grid-cols-3 md:items-end">
+                                            <div className="space-y-1.5">
+                                                <Label
+                                                    htmlFor={`${doc.document_type}-paper`}
+                                                >
+                                                    Paper Size
+                                                </Label>
+                                                <select
+                                                    id={`${doc.document_type}-paper`}
+                                                    disabled={!canManage}
+                                                    value={draft.paper_size}
+                                                    onChange={(e) =>
+                                                        updateDraft(
+                                                            doc,
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                paper_size:
+                                                                    e.target
+                                                                        .value,
+                                                            }),
+                                                        )
+                                                    }
+                                                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                                                >
+                                                    {(
+                                                        activeTemplate?.supported_paper_sizes ?? [
+                                                            'A4',
+                                                        ]
+                                                    ).map((size) => (
+                                                        <option
+                                                            key={size}
+                                                            value={size}
+                                                        >
+                                                            {size}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <div className="space-y-1.5">
+                                                <Label
+                                                    htmlFor={`${doc.document_type}-orientation`}
+                                                >
+                                                    Orientation
+                                                </Label>
+                                                <select
+                                                    id={`${doc.document_type}-orientation`}
+                                                    disabled={!canManage}
+                                                    value={draft.orientation}
+                                                    onChange={(e) =>
+                                                        updateDraft(
+                                                            doc,
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                orientation:
+                                                                    e.target
+                                                                        .value,
+                                                            }),
+                                                        )
+                                                    }
+                                                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm capitalize"
+                                                >
+                                                    {(
+                                                        activeTemplate?.supported_orientations ?? [
+                                                            'portrait',
+                                                        ]
+                                                    ).map((orient) => (
+                                                        <option
+                                                            key={orient}
+                                                            value={orient}
+                                                            className="capitalize"
+                                                        >
+                                                            {orient}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            <div className="flex h-9 items-center">
+                                                <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={
+                                                            draft.options
+                                                                ?.show_company_logo ??
+                                                            true
+                                                        }
+                                                        disabled={!canManage}
+                                                        onChange={(e) =>
+                                                            updateDraft(
+                                                                doc,
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    options: {
+                                                                        ...prev.options,
+                                                                        show_company_logo:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                }),
+                                                            )
+                                                        }
+                                                        className="size-4 rounded border-input"
+                                                    />
+                                                    <span>
+                                                        Show Company Logo
+                                                    </span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        {doc.document_type ===
+                                            'partload_bilty' &&
+                                        draft.template_key ===
+                                            'partload_bilingual' ? (
+                                            <div className="mt-4 flex flex-wrap gap-6 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-sm">
+                                                <label className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={
+                                                        draft.options
+                                                            ?.show_invocation ??
+                                                        true
+                                                    }
+                                                    disabled={!canManage}
+                                                    onChange={(e) =>
+                                                        updateDraft(
+                                                            doc,
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                options: {
+                                                                    ...prev.options,
+                                                                    show_invocation:
+                                                                        e.target
+                                                                            .checked,
+                                                                },
+                                                            }),
+                                                        )
+                                                    }
+                                                    className="size-4 rounded border-input"
+                                                />
+                                                <span>
+                                                    Show Invocation (।। श्री
+                                                    गणेशाय नमः ।। &amp; ।। ॐ
+                                                    श्री सतनाम साक्षी ।।)
+                                                </span>
+                                            </label>
+                                            <label className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={
+                                                        draft.options
+                                                            ?.show_logo_watermark ??
+                                                        true
+                                                    }
+                                                    disabled={!canManage}
+                                                    onChange={(e) =>
+                                                        updateDraft(
+                                                            doc,
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                options: {
+                                                                    ...prev.options,
+                                                                    show_logo_watermark:
+                                                                        e.target
+                                                                            .checked,
+                                                                },
+                                                            }),
+                                                        )
+                                                    }
+                                                    className="size-4 rounded border-input"
+                                                />
+                                                <span>
+                                                    Show Logo as Watermark
+                                                </span>
+                                            </label>
+                                        </div>
+                                        ) : null}
+
+                                    {doc.supports_copy_config ? (
+                                            <div>
+                                                <div className="mb-2 flex items-center justify-between">
+                                                    <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                                        Copy Types &amp; Freight
+                                                        Visibility
+                                                    </Label>
+                                                    <span className="text-xs font-medium text-foreground">
+                                                        Total Copies:{' '}
+                                                        {enabledCopies.length}
+                                                    </span>
+                                                </div>
+                                                <div className="divide-y divide-border rounded-lg border border-border">
+                                                    {draft.copies.map((copy) => (
+                                                        <div
+                                                            key={copy.key}
+                                                            className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm"
+                                                        >
+                                                            <label className="flex items-center gap-2.5">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={
+                                                                        copy.enabled
+                                                                    }
+                                                                    disabled={
+                                                                        !canManage ||
+                                                                        (copy.enabled &&
+                                                                            enabledCopies.length <=
+                                                                                1)
+                                                                    }
+                                                                    onChange={() =>
+                                                                        toggleCopyEnabled(
+                                                                            doc,
+                                                                            copy.key,
+                                                                        )
+                                                                    }
+                                                                    className="size-4 rounded border-input"
+                                                                />
+                                                                <span className="font-medium">
+                                                                    {copy.label}
+                                                                </span>
+                                                            </label>
+
+                                                            {doc.supports_freight_visibility ? (
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-xs text-muted-foreground">
+                                                                        Show
+                                                                        Freight:
+                                                                    </span>
+                                                                    <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={
+                                                                                !canManage ||
+                                                                                !copy.enabled
+                                                                            }
+                                                                            onClick={() => {
+                                                                                if (
+                                                                                    !copy.show_freight
+                                                                                ) {
+                                                                                    toggleCopyFreight(
+                                                                                        doc,
+                                                                                        copy.key,
+                                                                                    );
+                                                                                }
+                                                                            }}
+                                                                            className={cn(
+                                                                                'rounded px-2 py-0.5 font-medium transition',
+                                                                                copy.show_freight
+                                                                                    ? 'bg-background text-foreground shadow-xs'
+                                                                                    : 'text-muted-foreground',
+                                                                            )}
+                                                                        >
+                                                                            Yes
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={
+                                                                                !canManage ||
+                                                                                !copy.enabled
+                                                                            }
+                                                                            onClick={() => {
+                                                                                if (
+                                                                                    copy.show_freight
+                                                                                ) {
+                                                                                    toggleCopyFreight(
+                                                                                        doc,
+                                                                                        copy.key,
+                                                                                    );
+                                                                                }
+                                                                            }}
+                                                                            className={cn(
+                                                                                'rounded px-2 py-0.5 font-medium transition',
+                                                                                !copy.show_freight
+                                                                                    ? 'bg-background text-foreground shadow-xs'
+                                                                                    : 'text-muted-foreground',
+                                                                            )}
+                                                                        >
+                                                                            No
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : null}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                )}
             </OwnerPageHeader>
 
             <ConfirmationDialog
-                open={pending !== null}
+                open={confirmDoc !== null}
                 onOpenChange={(open) => {
                     if (!open) {
-                        setPending(null);
+                        setConfirmDoc(null);
                     }
                 }}
                 tone="status"
-                title="Save print template"
-                description="Branch override takes precedence over the company default."
-                confirmLabel="Save configuration"
+                title="Overwrite configuration for all applicable companies?"
+                description="Saving in All Companies mode will completely overwrite this document's print configuration for every applicable active company. Companies where this document is not applicable will be skipped."
+                confirmLabel="Overwrite all applicable"
                 processing={visit.processing}
                 onConfirm={() => {
-                    if (pending === null) {
-                        return;
+                    if (confirmDoc) {
+                        submitSave(confirmDoc);
                     }
-
-                    visit.submit(
-                        'post',
-                        links.store,
-                        {
-                            document_type: pending.document_type,
-                            template_key: pending.template_key,
-                            branch_id: branchId || undefined,
-                        },
-                        {
-                            onSuccess: () => setPending(null),
-                        },
-                    );
                 }}
             >
-                {pending ? (
+                {confirmDoc ? (
                     <ConfirmationInfoGrid
                         items={[
-                            { label: 'Document', value: pending.label },
-                            { label: 'Template', value: pending.template_name },
+                            { label: 'Document', value: confirmDoc.label },
                             {
-                                label: 'Scope',
-                                value: branchId
-                                    ? (branchOptions.find(
-                                          (row) => row.id === branchId,
-                                      )?.name ?? 'Branch')
-                                    : 'Company default',
+                                label: 'Companies affected',
+                                value: `${confirmDoc.applicable_company_count} (${confirmDoc.applicable_company_names.join(', ')})`,
+                            },
+                            {
+                                label: 'Template',
+                                value:
+                                    confirmDoc.templates.find(
+                                        (t) =>
+                                            t.key ===
+                                            getDraft(confirmDoc).template_key,
+                                    )?.name ??
+                                    getDraft(confirmDoc).template_key,
+                            },
+                            {
+                                label: 'Paper & Orientation',
+                                value: `${getDraft(confirmDoc).paper_size} · ${getDraft(confirmDoc).orientation}`,
                             },
                         ]}
                     />
                 ) : null}
             </ConfirmationDialog>
+
+            <ConfirmationDialog
+                open={confirmSaveAll}
+                onOpenChange={setConfirmSaveAll}
+                tone="status"
+                title="Save all documents for all applicable companies?"
+                description={`Saving all ${documents.length} document configurations in All Companies mode will completely overwrite each document's configuration across all applicable active companies.`}
+                confirmLabel="Save All"
+                processing={visit.processing}
+                onConfirm={submitSaveAll}
+            />
+
+            <ConfirmationDialog
+                open={confirmSetAllDefault}
+                onOpenChange={setConfirmSetAllDefault}
+                tone="status"
+                title="Set all documents to System Default?"
+                description={
+                    company
+                        ? `This will reset every document's print configuration (template, paper size, orientation, and Bilty copies) to System Default for ${company.name}.`
+                        : "This will reset every document's print configuration (template, paper size, orientation, and Bilty copies) to System Default across all active companies."
+                }
+                confirmLabel="Set Default & Save"
+                processing={visit.processing}
+                onConfirm={() => {
+                    visit.submit(
+                        'post',
+                        links.set_all_default,
+                        {
+                            ...(company ? { company: company.id } : {}),
+                        },
+                        {
+                            onSuccess: () => setConfirmSetAllDefault(false),
+                        },
+                    );
+                }}
+            />
+
+            <Dialog
+                open={previewDoc !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setPreviewDoc(null);
+                    }
+                }}
+            >
+                <DialogContent
+                    onEscapeKeyDown={() => setPreviewDoc(null)}
+                    className="flex h-[100dvh] max-h-[100dvh] w-screen max-w-none flex-col rounded-none border-0 p-4 sm:max-w-none sm:p-6"
+                >
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <FileText className="size-4" />
+                            Template Preview · {previewDoc?.label}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Rendered using sample data with your current
+                            (including unsaved) template, paper size,
+                            orientation, copy, and freight settings.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {previewDoc ? (
+                        <div className="flex min-h-0 flex-1 flex-col gap-3">
+                            {(previewDoc.supports_copy_config ||
+                                previewDoc.supports_freight_visibility) && (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {previewDoc.supports_copy_config ? (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {getDraft(previewDoc)
+                                                .copies.filter((c) => c.enabled)
+                                                .map((copy) => (
+                                                    <Button
+                                                        key={copy.key}
+                                                        type="button"
+                                                        size="sm"
+                                                        variant={
+                                                            previewCopyKey ===
+                                                            copy.key
+                                                                ? 'default'
+                                                                : 'outline'
+                                                        }
+                                                        onClick={() =>
+                                                            setPreviewCopyKey(
+                                                                copy.key,
+                                                            )
+                                                        }
+                                                    >
+                                                        {copy.label}
+                                                    </Button>
+                                                ))}
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant={
+                                                    previewCopyKey === ''
+                                                        ? 'default'
+                                                        : 'outline'
+                                                }
+                                                onClick={() =>
+                                                    setPreviewCopyKey('')
+                                                }
+                                            >
+                                                All copies
+                                            </Button>
+                                        </div>
+                                    ) : null}
+
+                                    {previewDoc.supports_freight_visibility ? (
+                                        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setPreviewWithFreight(false)
+                                                }
+                                                className={cn(
+                                                    'rounded px-2.5 py-1 font-medium transition',
+                                                    !previewWithFreight
+                                                        ? 'bg-background text-foreground shadow-xs'
+                                                        : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                Simulate Without Freight
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setPreviewWithFreight(true)
+                                                }
+                                                className={cn(
+                                                    'rounded px-2.5 py-1 font-medium transition',
+                                                    previewWithFreight
+                                                        ? 'bg-background text-foreground shadow-xs'
+                                                        : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                Simulate With Freight
+                                            </button>
+                                        </div>
+                                    ) : null}
+                                </div>
+                            )}
+
+                            <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-muted/20">
+                                <iframe
+                                    key={previewUrl}
+                                    src={previewUrl}
+                                    title="Print Configuration Sample Preview"
+                                    className="h-full w-full"
+                                />
+                            </div>
+                        </div>
+                    ) : null}
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

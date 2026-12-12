@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
@@ -253,6 +254,7 @@ export default function BrokerInvoicePrint({
     const variant = printTemplate?.layout_variant ?? null;
     const isModern = variant === 'legacy_modern';
     const isCompact = variant === 'legacy_compact';
+    const isBrokerClassic = variant === 'broker_classic';
     const amountWords = formatAmountInWords(invoice.invoice_total);
     const addr = companyAddressLine(company);
     const customer = invoice.billing_customer;
@@ -352,6 +354,146 @@ export default function BrokerInvoicePrint({
                 : 'GST charged under Forward Charge as applicable.'}
         </p>
     );
+
+    if (isBrokerClassic) {
+        return (
+            <PrintDocumentShell printTemplate={printTemplate}>
+                <Head title={`Print ${invoice.invoice_number}`} />
+                <div className="min-h-screen bg-slate-100 py-4 print:bg-white print:py-0">
+                    {toolbar}
+                    <PrintOuterFrame className="mx-auto max-w-4xl print:max-w-none">
+                    <div
+                        className="border-[1.5px] border-black bg-white p-5 text-[8.5pt] text-black print:p-3"
+                        data-testid="broker-invoice-print"
+                    >
+                        {sampleBanner ? (
+                            <p className="mb-2 border border-amber-600 bg-amber-50 px-3 py-1.5 text-center font-medium">
+                                {sampleBanner}
+                            </p>
+                        ) : null}
+                        <div className="border-b-2 border-black pb-2 text-center">
+                            <h1 className="text-base font-bold uppercase">
+                                {company.name}
+                            </h1>
+                            {addr ? <p className="text-[8pt]">{addr}</p> : null}
+                            <p className="text-[8pt]">
+                                GSTIN: {company.gstin ?? '—'}
+                                {company.pan ? ` · PAN: ${company.pan}` : ''}
+                            </p>
+                            <p className="mt-1 text-xs font-bold tracking-wider uppercase">
+                                TAX INVOICE / PARTY BILL
+                            </p>
+                        </div>
+
+                        <div className="mt-2 grid grid-cols-2 border border-black text-[8pt]">
+                            <div className="border-r border-black p-2">
+                                <p className="font-bold uppercase">Bill To</p>
+                                <p className="font-semibold">
+                                    {customer?.name ?? '—'}
+                                </p>
+                                <p>{customer?.address ?? '—'}</p>
+                                <p>GSTIN: {customer?.gstin ?? '—'}</p>
+                            </div>
+                            <div className="p-2">
+                                <p>
+                                    <span className="font-semibold">
+                                        Invoice No:
+                                    </span>{' '}
+                                    {invoice.invoice_number}
+                                </p>
+                                <p>
+                                    <span className="font-semibold">Date:</span>{' '}
+                                    {invoice.invoice_date}
+                                </p>
+                                <p>
+                                    <span className="font-semibold">
+                                        Due Date:
+                                    </span>{' '}
+                                    {invoice.effective_due_date ?? '—'}
+                                </p>
+                                <p>
+                                    <span className="font-semibold">
+                                        Branch:
+                                    </span>{' '}
+                                    {branch?.name ?? '—'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <table className="mt-3 w-full border-collapse text-[7.8pt]">
+                            <thead>
+                                <tr className="bg-slate-100">
+                                    <th className="border border-black px-1 py-1 text-center">
+                                        #
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-left">
+                                        LR / Memo
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-left">
+                                        Date
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-left">
+                                        Vehicle
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-left">
+                                        Destination
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-left">
+                                        Ref No.
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-right">
+                                        Wt / Pkgs
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-right">
+                                        Freight
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-right">
+                                        Charges
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-right">
+                                        Shortage
+                                    </th>
+                                    <th className="border border-black px-1 py-1 text-right">
+                                        Total
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>{linesRows}</tbody>
+                        </table>
+
+                        <div className="mt-3 grid grid-cols-2 gap-4 border-t border-black pt-2">
+                            <div className="space-y-2">
+                                {bankDetailsBlock}
+                                {rcmNote}
+                            </div>
+                            <div className="space-y-1 text-right text-[8.5pt]">
+                                <p>
+                                    Taxable Total:{' '}
+                                    <span className="font-semibold">
+                                        {formatAmount(invoice.taxable_total)}
+                                    </span>
+                                </p>
+                                <p>
+                                    GST:{' '}
+                                    <span className="font-semibold">
+                                        {formatAmount(invoice.gst_amount)}
+                                    </span>
+                                </p>
+                                <p className="border-t border-black pt-1 text-sm font-bold">
+                                    Invoice Total:{' '}
+                                    {formatAmount(invoice.invoice_total)}
+                                </p>
+                                <div className="pt-8 text-xs font-semibold">
+                                    For {company.name} (Authorized Signatory)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </PrintOuterFrame>
+                </div>
+            </PrintDocumentShell>
+        );
+    }
 
     if (isModern) {
         return (
@@ -683,7 +825,8 @@ export default function BrokerInvoicePrint({
                         </p>
                     ) : null}
 
-                    <div className="border-[1.5px] border-black p-3">
+                    <div className="break-inside-avoid border border-black bg-white px-1 pt-1 pb-0.5">
+                        <div className="border-[1.5px] border-black p-3">
                         <p className="mb-2 border-b border-black pb-1 text-center text-base font-extrabold tracking-widest uppercase">
                             TRANSPORTATION BILL
                         </p>
@@ -874,11 +1017,12 @@ export default function BrokerInvoicePrint({
                             </table>
                         </div>
 
-                        <div className="mt-3 flex items-end justify-between">
-                            <span className="text-[7pt] text-slate-600">
-                                Digitally Managed by TruckBill
-                            </span>
+                        <div className="mt-3 flex items-end justify-end">
                             <SignatureBlock company={company} />
+                        </div>
+                    </div>
+                        <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
+                            Digitally Managed by TruckBill (www.truckbill.in)
                         </div>
                     </div>
                 </div>

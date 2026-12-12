@@ -7,7 +7,6 @@ use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Company\Enums\BranchGstMode;
 use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Company\Exceptions\CompanyDomainException;
-use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Master\BankCash\BankCashAccountService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -676,12 +675,6 @@ final class CompanyWorkspaceService
             $normalized['gst_exemption_limit'] = ($rawLimit === null || $rawLimit === '')
                 ? null
                 : number_format((float) $rawLimit, 2, '.', '');
-        }
-
-        if (array_key_exists('bilty_print_config', $attributes)) {
-            $normalized['bilty_print_config'] = is_array($attributes['bilty_print_config'])
-                ? BiltyPrintConfig::normalizeConfig($attributes['bilty_print_config'])
-                : null;
         }
 
         return $normalized;

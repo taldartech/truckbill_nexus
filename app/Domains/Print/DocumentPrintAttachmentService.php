@@ -6,6 +6,7 @@ namespace App\Domains\Print;
 
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
+use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\Branch;
@@ -154,7 +155,13 @@ final class DocumentPrintAttachmentService
             forceHideFreight: $hideFreight,
         );
 
-        $bytes = $this->renderer->render($document);
+        $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $withFreight, $subjectType, $subjectId, $branch);
+        $bytes = $html !== null
+            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
+            : null;
+        if ($bytes === null) {
+            $bytes = $this->renderer->render($document);
+        }
         $fallbackSlug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($payload['subject'] ?? $subjectType.'-'.$subjectId)));
         $fallbackSlug = trim((string) $fallbackSlug, '-') ?: 'document';
         $defaultFilename = "{$fallbackSlug}-{$document['template_key']}.pdf";
@@ -182,6 +189,7 @@ final class DocumentPrintAttachmentService
         User $actor,
         ?string $previewTemplateKey = null,
         bool $allowInternalUnapprovedSubscription = false,
+        ?bool $withFreight = null,
     ): array {
         $document = $this->dataProvider->build(
             company: $company,
@@ -191,9 +199,16 @@ final class DocumentPrintAttachmentService
             actor: $actor,
             previewTemplateKey: $previewTemplateKey,
             allowInternalUnapprovedSubscription: $allowInternalUnapprovedSubscription,
+            withFreight: $withFreight,
         );
 
-        $bytes = $this->renderer->render($document);
+        $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $withFreight, $subjectType, $subjectId, $branch);
+        $bytes = $html !== null
+            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
+            : null;
+        if ($bytes === null) {
+            $bytes = $this->renderer->render($document);
+        }
         $docNum = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($document['document_number'] ?: $subjectId)));
         $docNum = trim((string) $docNum, '-') ?: 'document';
 
@@ -210,5 +225,517 @@ final class DocumentPrintAttachmentService
     public function documentTypeForSubject(string $subjectType): ?PrintDocumentType
     {
         return $this->dataProvider->documentTypeForSubject($subjectType);
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    private function renderTemplateHtml(array $document, string $companyId, string $companyCity = '', string $companyMobile = '', ?bool $withFreight = null, string $subjectType = '', string $subjectId = '', ?Branch $branch = null): ?string
+    {
+        $type = (string) ($document['document_type'] ?? '');
+        $templateKey = (string) ($document['template_key'] ?? '');
+
+        $viewName = match ([$type, $templateKey]) {
+            [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
+            [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
+            [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
+            [PrintDocumentType::Challan->value, 'partload_challan'] => 'print.template.partload-challan',
+            [PrintDocumentType::MainChallan->value, 'partload_main_challan'] => 'print.template.partload-main-challan',
+            [PrintDocumentType::DeliveryReceipt->value, 'partload_delivery_receipt'] => 'print.template.partload-delivery-receipt',
+            [PrintDocumentType::VoucherPayment->value, 'standard'] => 'print.template.standard-voucher',
+            default => null,
+        };
+
+        if ($viewName === null || ! view()->exists($viewName)) {
+            return null;
+        }
+
+        $company = is_array($document['company'] ?? null) ? $document['company'] : [];
+        $logoBytes = $company['logo_bytes'] ?? null;
+        $logoDataUri = (is_string($logoBytes) && $logoBytes !== '')
+            ? 'data:image/png;base64,'.base64_encode($logoBytes)
+            : null;
+
+        $pages = is_array($document['pages'] ?? null) ? $document['pages'] : [];
+        $copies = array_map(
+            fn (array $page): array => [
+                'key' => (string) ($page['copy_key'] ?? 'copy'),
+                'label' => (string) ($page['copy_label'] ?? 'Copy'),
+                'show_money' => (bool) ($page['show_money'] ?? true),
+            ],
+            $pages,
+        );
+
+        $branches = Branch::query()
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
+            ->orderByDesc('is_head_office')
+            ->orderBy('name')
+            ->limit(4)
+            ->get(['name', 'address', 'contact_number'])
+            ->map(fn (Branch $b): array => [
+                'name' => $b->name,
+                'address' => $b->address ?? '',
+                'contact' => $b->contact_number ?? '',
+            ])
+            ->all();
+
+        $standardInvoiceData = null;
+        if ($type === PrintDocumentType::CustomerInvoice->value && $templateKey === 'standard' && $subjectType === 'broker_invoice' && $subjectId !== '') {
+            $standardInvoiceData = $this->buildStandardBrokerInvoiceData($companyId, $subjectId);
+        }
+
+        $partloadChallanData = null;
+        if ($type === PrintDocumentType::Challan->value && $templateKey === 'partload_challan' && $subjectType === 'partload_challan' && $subjectId !== '') {
+            $partloadChallanData = $this->buildPartloadChallanData($companyId, $subjectId);
+        }
+
+        $partloadMainChallanData = null;
+        if ($type === PrintDocumentType::MainChallan->value && $templateKey === 'partload_main_challan' && $subjectType === 'partload_main_challan' && $subjectId !== '') {
+            $partloadMainChallanData = $this->buildPartloadMainChallanData($companyId, $subjectId);
+        }
+
+        $partloadDeliveryReceiptData = null;
+        if ($type === PrintDocumentType::DeliveryReceipt->value && $templateKey === 'partload_delivery_receipt' && $subjectType === 'partload_delivery_receipt' && $subjectId !== '') {
+            $partloadDeliveryReceiptData = $this->buildPartloadDeliveryReceiptData($companyId, $subjectId);
+        }
+
+        $voucherData = null;
+        if ($type === PrintDocumentType::VoucherPayment->value && $templateKey === 'standard' && $subjectType === 'transporter_voucher' && $subjectId !== '') {
+            $voucherData = $this->buildTransporterVoucherData($companyId, $subjectId, (string) ($document['pages'][0]['amount_in_words'] ?? ''), $branch);
+        }
+
+        return view($viewName, [
+            'document' => $document,
+            'standardInvoice' => $standardInvoiceData,
+            'challanData' => $partloadChallanData,
+            'mainChallanData' => $partloadMainChallanData,
+            'drData' => $partloadDeliveryReceiptData,
+            'voucherData' => $voucherData,
+            'branches' => $branches,
+            'branch_line' => (string) ($company['branch_line'] ?? ''),
+            'title' => (string) ($document['document_number'] ?? $document['template_name'] ?? 'Document'),
+            'paperSize' => (string) ($document['paper_size'] ?? 'A4'),
+            'orientation' => (string) ($document['orientation'] ?? 'portrait'),
+            'copies' => $copies,
+            'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
+            'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
+            'with_freight' => $withFreight ?? true,
+            'company' => [
+                'name' => (string) ($company['name'] ?? ''),
+                'gstin' => (string) ($company['gstin'] ?? ''),
+                'pan' => (string) ($company['pan'] ?? ''),
+                'address' => (string) ($company['address'] ?? ''),
+                'city' => $companyCity,
+                'mobile' => $companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? ''),
+                'logo_data_uri' => $logoDataUri,
+            ],
+        ])->render();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildStandardBrokerInvoiceData(string $companyId, string $invoiceId): ?array
+    {
+        $invoice = \App\Models\BrokerInvoice::query()
+            ->where('company_id', $companyId)
+            ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'payments'])
+            ->find($invoiceId);
+        if ($invoice === null) {
+            return null;
+        }
+
+        $bank = \App\Models\BankCashAccount::query()
+            ->where('company_id', $companyId)
+            ->where('account_kind', 'bank')
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first(['name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
+
+        $tdsTotal = \App\Support\Money\DecimalMoney::sum(
+            $invoice->payments->whereNull('deleted_at')->pluck('tds_amount'),
+            2,
+        );
+
+        $rows = [];
+        foreach ($invoice->lines as $idx => $line) {
+            $lr = $line->lorryReceipt;
+            $rawWt = $lr?->total_weight ?? $lr?->actual_weight;
+            $wt = $rawWt ? number_format((float) $rawWt, 0).' MT' : ($lr?->total_packages ? $lr->total_packages.' Pkgs' : '—');
+            $rows[] = [
+                'sr' => $idx + 1,
+                'gr_memo' => $lr?->lr_number ?? $line->description ?? '—',
+                'date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
+                'truck_no' => $lr?->vehicle_number ?? $lr?->vehicle?->registration_number ?? '—',
+                'destination' => $lr?->toStation?->city ?? $lr?->toStation?->name ?? '—',
+                'party_inv' => $lr?->party_invoice_number ?: '—',
+                'wt_pkgs' => $wt,
+                'freight' => '₹'.number_format((float) ($line->freight_amount ?? $line->line_total ?? 0), 2),
+                'charges' => '₹'.number_format((float) ($line->extra_charges_amount ?? 0), 2),
+                'shrt_dmg' => '₹'.number_format((float) ($line->shortage_damage_amount ?? 0), 2),
+                'amount' => '₹'.number_format((float) ($line->line_total ?? 0), 2),
+            ];
+        }
+
+        return [
+            'bank' => $bank ? [
+                'bank_name' => $bank->bank_name,
+                'account_name' => $bank->account_holder_name ?: $bank->name,
+                'account_number' => $bank->account_number,
+                'ifsc' => $bank->ifsc,
+            ] : null,
+            'rows' => $rows,
+            'taxable_value' => '₹'.number_format((float) $invoice->taxable_total, 2),
+            'total_gst' => '₹'.number_format((float) $invoice->gst_amount, 2),
+            'grand_total' => '₹'.number_format((float) $invoice->invoice_total, 2),
+            'received_tds' => '₹'.number_format((float) $invoice->amount_received, 2).' / ₹'.number_format((float) $tdsTotal, 2),
+            'balance_due' => '₹'.number_format((float) $invoice->balance_due, 2),
+            'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildPartloadChallanData(string $companyId, string $challanId): ?array
+    {
+        $challan = \App\Models\PartloadChallan::query()
+            ->where('company_id', $companyId)
+            ->with([
+                'branch',
+                'fromStation',
+                'toStation',
+                'vehicle',
+                'driver',
+                'toAccountParty',
+                'lines.toStation',
+                'lines.lorryReceipt.goodsRows.goodsType',
+                'lines.lorryReceipt.consignee',
+            ])
+            ->find($challanId);
+        if ($challan === null) {
+            return null;
+        }
+
+        $fmtMt = static function (mixed $kg): string {
+            $mt = ((float) ($kg ?? 0)) / 1000.0;
+
+            return (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
+        };
+
+        $lines = [];
+        $totalBookingFreight = 0.0;
+        foreach ($challan->lines as $idx => $line) {
+            $itemNames = $line->lorryReceipt?->goodsRows
+                ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
+                ->filter()
+                ->unique()
+                ->implode(', ');
+            $freight = (float) ($line->freight_amount ?? 0);
+            $totalBookingFreight += $freight;
+            $lines[] = [
+                'sn' => $idx + 1,
+                'gr_no' => $line->lorryReceipt?->lr_number ?? '—',
+                'pvt_marka' => $line->lorryReceipt?->reference_by ?: '—',
+                'nugs' => rtrim(rtrim((string) $line->packages, '0'), '.') ?: '0',
+                'item_name' => filled($itemNames) ? $itemNames : '—',
+                'to_station' => $line->toStation?->name ?? '—',
+                'consignee_name' => $line->lorryReceipt?->consignee?->name ?? '—',
+                'weight' => $fmtMt($line->weight_kg),
+                'freight' => '₹'.number_format($freight, 2),
+            ];
+        }
+
+        $crossingFreight = (float) ($challan->crossing_freight ?? 0);
+        $leftTotal = $totalBookingFreight + $crossingFreight;
+        $labour = (float) ($challan->labour_charge ?? 0);
+        $kat = (float) ($challan->kat ?? 0);
+        $homeDelivery = (float) ($challan->home_delivery_charge ?? 0);
+        $truckFreight = (float) ($challan->truck_freight ?? 0);
+        $rightTotal = $labour + $kat + $homeDelivery + $truckFreight;
+        $preparedBy = $challan->created_by_user_id
+            ? (\App\Models\User::query()->whereKey($challan->created_by_user_id)->value('name') ?? '')
+            : '';
+
+        $branchAddr = implode(', ', array_filter([
+            $challan->branch?->address,
+            $challan->branch?->city,
+            $challan->branch?->state,
+            $challan->branch?->pin,
+        ]));
+
+        return [
+            'branch_line' => trim($branchAddr.($challan->branch?->contact_number ? ', Phone: '.$challan->branch->contact_number : ''), ', '),
+            'challan_no' => $challan->challan_number,
+            'date' => $challan->challan_date?->format('d-M-Y') ?? '—',
+            'truck_no' => $challan->vehicle?->registration_number ?? '—',
+            'driver' => $challan->driver?->name ?? '—',
+            'from' => $challan->fromStation?->name ?? '—',
+            'to' => $challan->toStation?->name ?? '—',
+            'lines' => $lines,
+            'total_packages' => rtrim(rtrim((string) $challan->total_packages, '0'), '.') ?: '0',
+            'total_weight' => $fmtMt($challan->total_weight_kg),
+            'total_booking_freight' => '₹'.number_format($totalBookingFreight, 2),
+            'total_crossing_freight' => '₹'.number_format($crossingFreight, 2),
+            'left_total' => '₹'.number_format($leftTotal, 2),
+            'gst_tax' => '₹'.number_format((float) ($challan->gst_amount ?? 0), 2),
+            'cartage_dalali_pf' => '₹'.number_format((float) ($challan->cartage_dalali_pf ?? 0), 2),
+            'paid_bilty' => '₹'.number_format((float) ($challan->paid_amount ?? 0), 2),
+            'labour' => '₹'.number_format($labour, 2),
+            'kat' => '₹'.number_format($kat, 2),
+            'home_delivery' => '₹'.number_format($homeDelivery, 2),
+            'truck_freight' => '₹'.number_format($truckFreight, 2),
+            'right_total' => '₹'.number_format($rightTotal, 2),
+            'cash_receive' => '₹'.number_format((float) ($challan->cash_received ?? 0), 2),
+            'cash_paid' => '₹'.number_format((float) ($challan->cash_payment ?? 0), 2),
+            'net_amount' => number_format((float) ($challan->total_amount ?? 0), 2).' Dr To '.($challan->toAccountParty?->name ?? '—'),
+            'delivery_at' => $challan->toStation?->name ?? '—',
+            'remark' => $challan->remark ?: '—',
+            'prepared_by' => $preparedBy,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildPartloadMainChallanData(string $companyId, string $mainChallanId): ?array
+    {
+        $main = \App\Models\PartloadMainChallan::query()
+            ->where('company_id', $companyId)
+            ->with([
+                'branch',
+                'fromStation',
+                'toStation',
+                'vehicle',
+                'driver',
+                'toAccountParty',
+                'lines.challan.toStation',
+            ])
+            ->find($mainChallanId);
+        if ($main === null) {
+            return null;
+        }
+
+        $trimNum = static fn (mixed $v): string => rtrim(rtrim((string) ($v ?? '0'), '0'), '.') ?: '0';
+        $fmtMt = static function (mixed $kg): string {
+            $mt = ((float) ($kg ?? 0)) / 1000.0;
+
+            return (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
+        };
+
+        $lines = [];
+        $totalPaidFrt = 0.0;
+        $totalToPayFrt = 0.0;
+        $totalLabCro = 0.0;
+        $totalKatHd = 0.0;
+        $totalBalance = 0.0;
+
+        foreach ($main->lines as $idx => $line) {
+            $ch = $line->challan;
+            $paid = (float) ($ch->paid_amount ?? 0);
+            $toPay = (float) ($ch->to_pay_amount ?? 0);
+            $labCro = (float) ($ch->labour_charge ?? 0) + (float) ($ch->crossing_freight ?? 0);
+            $katHd = (float) ($ch->kat ?? 0) + (float) ($ch->home_delivery_charge ?? 0);
+            $bal = (float) ($ch->total_amount ?? 0);
+
+            $totalPaidFrt += $paid;
+            $totalToPayFrt += $toPay;
+            $totalLabCro += $labCro;
+            $totalKatHd += $katHd;
+            $totalBalance += $bal;
+
+            $lines[] = [
+                'sn' => $idx + 1,
+                'challan_no' => $ch?->challan_number ?? '—',
+                'to_station' => $ch?->toStation?->name ?? '—',
+                'nugs' => $trimNum($ch->total_packages ?? 0),
+                'weight' => $fmtMt($ch->total_weight_kg ?? 0),
+                'paid_frt' => '₹'.number_format($paid, 2),
+                'to_pay_frt' => '₹'.number_format($toPay, 2),
+                'lab_cro' => number_format($labCro, 2),
+                'kat_hd' => number_format($katHd, 2),
+                'balance_freight' => '₹'.number_format($bal, 2),
+            ];
+        }
+
+        $bookingFreight = (float) ($main->to_pay_amount ?? 0) + (float) ($main->paid_amount ?? 0);
+        $crossingFreight = (float) ($main->crossing_freight ?? 0);
+        $leftTotal = $bookingFreight + $crossingFreight;
+        $labour = (float) ($main->labour_charge ?? 0);
+        $kat = (float) ($main->kat ?? 0);
+        $homeDelivery = (float) ($main->home_delivery_charge ?? 0);
+        $truckFreight = (float) ($main->truck_freight ?? 0);
+        $rightTotal = $labour + $kat + $homeDelivery + $truckFreight;
+        $preparedBy = $main->created_by_user_id
+            ? (\App\Models\User::query()->whereKey($main->created_by_user_id)->value('name') ?? '')
+            : '';
+
+        $branchAddr = implode(', ', array_filter([
+            $main->branch?->address,
+            $main->branch?->city,
+            $main->branch?->state,
+            $main->branch?->pin,
+        ]));
+
+        return [
+            'branch_line' => trim($branchAddr.($main->branch?->contact_number ? ', Phone: '.$main->branch->contact_number : ''), ', '),
+            'main_challan_no' => $main->main_challan_number,
+            'date' => $main->main_challan_date?->format('d-M-Y') ?? '—',
+            'truck_no' => $main->vehicle?->registration_number ?? '—',
+            'driver' => $main->driver?->name ?? '—',
+            'from' => $main->fromStation?->name ?? '—',
+            'to' => $main->toStation?->name ?? '—',
+            'lines' => $lines,
+            'total_packages' => $trimNum($main->total_packages),
+            'total_weight' => $fmtMt($main->total_weight_kg),
+            'total_paid_frt' => '₹'.number_format($totalPaidFrt, 2),
+            'total_to_pay_frt' => '₹'.number_format($totalToPayFrt, 2),
+            'total_lab_cro' => number_format($totalLabCro, 2),
+            'total_kat_hd' => number_format($totalKatHd, 2),
+            'total_balance' => '₹'.number_format($totalBalance, 2),
+            'total_booking_freight' => '₹'.number_format($bookingFreight, 2),
+            'total_crossing_freight' => '₹'.number_format($crossingFreight, 2),
+            'left_total' => '₹'.number_format($leftTotal, 2),
+            'gst_tax' => '₹'.number_format((float) ($main->gst_amount ?? 0), 2),
+            'cartage_dalali_pf' => '₹'.number_format((float) ($main->cartage_dalali_pf ?? 0), 2),
+            'paid_bilty' => '₹'.number_format((float) ($main->paid_amount ?? 0), 2),
+            'labour' => '₹'.number_format($labour, 2),
+            'kat' => '₹'.number_format($kat, 2),
+            'home_delivery' => '₹'.number_format($homeDelivery, 2),
+            'truck_freight' => '₹'.number_format($truckFreight, 2),
+            'right_total' => '₹'.number_format($rightTotal, 2),
+            'cash_receive' => '₹'.number_format((float) ($main->cash_received ?? 0), 2),
+            'cash_paid' => '₹'.number_format((float) ($main->cash_paid ?? 0), 2),
+            'net_amount' => number_format((float) ($main->total_amount ?? 0), 2).' Dr To '.($main->toAccountParty?->name ?: '—'),
+            'remark' => $main->remark ?: '—',
+            'prepared_by' => $preparedBy,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildPartloadDeliveryReceiptData(string $companyId, string $drId): ?array
+    {
+        $dr = \App\Models\PartloadDeliveryReceipt::query()
+            ->where('company_id', $companyId)
+            ->with([
+                'branch',
+                'consignee',
+                'lorryReceipt.consignor',
+                'lorryReceipt.consignee',
+                'lorryReceipt.fromStation',
+                'lorryReceipt.toStation',
+                'lorryReceipt.goodsRows.goodsType',
+                'inwardLine.inwardRegister',
+            ])
+            ->find($drId);
+        if ($dr === null) {
+            return null;
+        }
+
+        $lr = $dr->lorryReceipt;
+        $inward = $dr->inwardLine;
+        $goodsName = $lr?->goodsRows?->first()?->goods_description
+            ?: $lr?->goodsRows?->first()?->goodsType?->name
+            ?: $inward?->goods_description
+            ?: '—';
+        $packages = $lr?->total_packages ?: ($lr ? $lr->goodsRows->sum('packages') : ($inward?->package_count ?? 0));
+        $weightKg = $lr?->total_weight ?: ($lr ? $lr->goodsRows->sum('actual_weight') : ($inward?->weight_kg ?? 0));
+        $mt = ((float) $weightKg) / 1000.0;
+        $weightStr = (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
+        $basis = strtoupper((string) ($lr?->freight_payment_term?->label() ?? $inward?->freight_payment_term ?? $dr->payment_mode->label()));
+        $preparedBy = $dr->created_by_user_id
+            ? (\App\Models\User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '')
+            : '';
+
+        return [
+            'dr_number' => $dr->dr_number,
+            'dr_date' => $dr->dr_date?->format('d/m/Y') ?? '—',
+            'branch_address' => implode(', ', array_filter([
+                $dr->branch?->address,
+                $dr->branch?->city,
+                $dr->branch?->state,
+                $dr->branch?->pin,
+            ])),
+            'branch_mobile' => $dr->branch?->contact_number ?? '',
+            'consignee' => $dr->consignee?->name ?? $lr?->consignee?->name ?? $inward?->consignee_name ?? '—',
+            'consignor' => $lr?->consignor?->name ?? $inward?->consignor_name ?? '—',
+            'haste' => $dr->haste ?: ($inward?->private_marka ?: '—'),
+            'gr_no' => $lr?->lr_number ?? $inward?->gr_number ?? '—',
+            'from' => $lr?->fromStation?->name ?? $inward?->from_station_name ?? '—',
+            'goods_name' => $goodsName,
+            'pvt_mark' => $lr?->reference_by ?: ($inward?->private_marka ?: '—'),
+            'office_name' => $dr->branch?->name ?? '—',
+            'lr_date' => $lr?->lr_date?->format('d/m/Y') ?? $inward?->gr_date?->format('d/m/Y') ?? '—',
+            'rec_date' => $inward?->inwardRegister?->inward_date?->format('d/m/Y') ?? ($dr->dr_date?->format('d/m/Y') ?? '—'),
+            'nugs' => rtrim(rtrim((string) $packages, '0'), '.') ?: '0',
+            'weight' => $weightStr,
+            'basis' => $basis,
+            'freight' => number_format((float) $dr->freight, 2),
+            'handling' => number_format((float) $dr->handling_charge, 2),
+            'delivery' => number_format((float) $dr->delivery_charge, 2),
+            'stationery' => number_format((float) $dr->stationery_charge, 2),
+            'demurrage' => number_format((float) $dr->demurrage, 2),
+            'other' => number_format((float) $dr->other_charge, 2),
+            'less' => number_format((float) $dr->less_amount, 2),
+            'gst_rate' => number_format((float) $dr->gst_rate, 2),
+            'gst_amount' => number_format((float) $dr->gst_amount, 2),
+            'total' => number_format((float) $dr->final_amount, 2),
+            'prepared_by' => strtoupper($preparedBy),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function buildTransporterVoucherData(string $companyId, string $voucherId, string $amountInWords = '', ?Branch $branch = null): ?array
+    {
+        $voucher = \App\Models\TransporterVoucher::query()
+            ->where('company_id', $companyId)
+            ->with([
+                'lorryHire.lorryReceipt.fromStation',
+                'lorryHire.lorryReceipt.toStation',
+                'lorryHire.lorryReceipt.vehicle',
+                'lorryHire.transporter',
+                'lorryHire.vehicle',
+                'transporter',
+                'bankCashAccount',
+            ])
+            ->find($voucherId);
+        if ($voucher === null) {
+            return null;
+        }
+
+        $branch ??= $voucher->branch_id ? Branch::query()->find($voucher->branch_id) : null;
+        $hire = $voucher->lorryHire;
+        $lr = $hire?->lorryReceipt;
+        $route = $lr !== null
+            ? trim(($lr->fromStation?->name ?? $lr->from_text ?? '').' -> '.($lr->toStation?->name ?? $lr->to_text ?? ''), ' ->')
+            : '—';
+        $truck = $hire?->vehicle_number ?? $hire?->vehicle?->registration_number ?? $lr?->vehicle_number ?? $lr?->vehicle?->registration_number ?? '—';
+        $payee = $voucher->transporter?->name ?? $hire?->transporter?->name ?? '—';
+
+        return [
+            'branch_name' => $branch?->name ?? '',
+            'branch_mobile' => $branch?->contact_number ?? '',
+            'branch_address' => $branch?->address ?? '',
+            'voucher_number' => $voucher->voucher_number,
+            'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?? '—',
+            'status' => $voucher->status?->label() ?? ucfirst((string) ($voucher->status?->value ?? 'Pending')),
+            'lorry_hire' => $hire?->hire_number ?? '—',
+            'lr_number' => $lr?->lr_number ?? '—',
+            'payee' => $payee,
+            'truck_driver' => $truck,
+            'route' => $route !== '' ? $route : '—',
+            'payment_type' => $voucher->payment_type?->label() ?? ucfirst((string) ($voucher->payment_type?->value ?? '—')),
+            'payment_mode' => $voucher->payment_mode?->label() ?? ucfirst((string) ($voucher->payment_mode?->value ?? '—')),
+            'bank_cash_account' => $voucher->bankCashAccount?->name ?? '—',
+            'amount_paid' => '₹'.number_format((float) $voucher->amount, 2),
+            'amount_in_words' => $amountInWords,
+            'remark' => $voucher->remark ?: '—',
+        ];
     }
 }
