@@ -29,7 +29,7 @@ function partloadChallanPrimaryOpAuth(array $ctx): void
     seedBranchSession($ctx['company'], $ctx['branch']);
 }
 
-it('surfaces create main challan as primary operation on draft challan show', function (): void {
+it('does not force main challan as primary on a Created challan show', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -38,21 +38,17 @@ it('surfaces create main challan as primary operation on draft challan show', fu
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
 
     partloadChallanPrimaryOpAuth($ctx);
-
-    $expectedCreateUrl = route('branch.partload.main-challans.create', [
-        'partload_challan_id' => $challan->id,
-    ], absolute: false);
 
     $this->get(route('branch.partload.challans.show', $challan))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('partload/challans/show')
-            ->where('primaryOperation.kind', 'create_main_challan')
-            ->where('primaryOperation.label', 'Create Main Challan')
-            ->where('primaryOperation.url', $expectedCreateUrl));
+            ->where('primaryOperation', null)
+            ->where('challan.main_challan', null));
 });
 
 it('preselects challan on main challan create when opened from challan primary operation', function (): void {
@@ -64,6 +60,7 @@ it('preselects challan on main challan create when opened from challan primary o
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
 
     partloadChallanPrimaryOpAuth($ctx);
@@ -77,7 +74,7 @@ it('preselects challan on main challan create when opened from challan primary o
             ->where('selectedChallanIds', [$challan->id]));
 });
 
-it('surfaces open main challan when draft challan is consolidated', function (): void {
+it('surfaces the open main challan when a Created challan is consolidated', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -86,6 +83,7 @@ it('surfaces open main challan when draft challan is consolidated', function ():
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
     $main = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,
@@ -109,7 +107,7 @@ it('surfaces open main challan when draft challan is consolidated', function ():
             ->where('challan.main_challan.number', $main->main_challan_number));
 });
 
-it('points bilty primary operation to main challan when child challan is on draft main', function (): void {
+it('points bilty primary operation to the main challan when the child challan is consolidated', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx);
     $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
@@ -118,6 +116,7 @@ it('points bilty primary operation to main challan when child challan is on draf
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lr->id],
+        'dispatch' => false,
     ]);
     $main = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'from_station_id' => $ctx['fromStation']->id,

@@ -59,6 +59,7 @@ type Props = {
         update?: string;
         show?: string;
     };
+    entryCopy?: 'ftl' | 'partload';
 };
 
 /**
@@ -66,8 +67,9 @@ type Props = {
  * by Memo / POD, invoice details and the server-calculated summary, confirmed before saving.
  */
 export default function FtlInvoiceForm(props: Props) {
-    const { mode, customer, customerOptions, urls } = props;
+    const { mode, customer, customerOptions, urls, entryCopy = 'ftl' } = props;
     const isEdit = mode === 'edit';
+    const partloadOnly = entryCopy === 'partload';
 
     const selectCustomer = (customerId: string) => {
         router.get(urls.create, customerId ? { customer_id: customerId } : {}, {
@@ -85,7 +87,11 @@ export default function FtlInvoiceForm(props: Props) {
                         ? `Edit Invoice ${props.invoice?.invoice_number ?? ''}`
                         : 'Create Invoice'
                 }
-                subtitle="Broker and OwnFleet Bilties delivered to one customer, billed together."
+                subtitle={
+                    partloadOnly
+                        ? 'Partload To-Be-Billed Bilties for one billing customer on the unified customer invoice.'
+                        : 'Broker and OwnFleet Bilties delivered to one customer, billed together.'
+                }
                 backHref={isEdit ? urls.show : urls.index}
                 backLabel={isEdit ? 'Invoice' : 'Invoices'}
             >
@@ -177,8 +183,10 @@ function InvoiceWorkspace({
     chargeTypeOptions,
     chargeDefaults,
     urls,
+    entryCopy = 'ftl',
 }: Props & { customer: FtlCustomer }) {
     const isEdit = mode === 'edit';
+    const partloadOnly = entryCopy === 'partload';
     const canViewFreight = permissions.can_view_freight;
     const [selected, setSelected] = useState<Set<string>>(
         () => new Set(selectedLorryReceiptIds),
@@ -309,7 +317,11 @@ function InvoiceWorkspace({
             <LrfSection
                 step={2}
                 title="Delivered Bilties"
-                description="Broker and OwnFleet Bilties awaiting invoice, grouped by Memo / POD. Bilties without a Memo are under NO POD."
+                description={
+                    partloadOnly
+                        ? 'Eligible Partload Bilties awaiting invoice for this customer. Selection and totals follow unified FTL invoice rules (no separate Memo / POD step on Partload).'
+                        : 'Broker and OwnFleet Bilties awaiting invoice, grouped by Memo / POD. Bilties without a Memo are under NO POD.'
+                }
                 tone="route"
             >
                 {totalCount === 0 ? (

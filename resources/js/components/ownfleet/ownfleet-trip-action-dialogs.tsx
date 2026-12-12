@@ -78,7 +78,7 @@ export type OwnFleetTripMovementKind = 'dispatch' | 'complete';
 export type OwnFleetTripMovementEndpoint = {
     type: 'trip' | 'bilty';
     url: string;
-    returnTo?: 'index' | 'expenses' | 'show';
+    returnTo?: 'index' | 'expenses' | 'show' | 'trip';
 };
 
 export type OwnFleetTripPlan = {

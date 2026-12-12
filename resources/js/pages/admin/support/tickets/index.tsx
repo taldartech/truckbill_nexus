@@ -1,8 +1,14 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import type { FormEvent } from 'react';
 import { Eye } from 'lucide-react';
 import { PortalFlashBanner } from '@/components/admin/portal-feedback';
 import { AppIconAction } from '@/components/app-icon-action';
-import { PageShell } from '@/components/page-shell';
+import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
@@ -41,87 +47,100 @@ export default function AdminSupportTicketsIndex({
         flash?: { success?: string | null };
     }>().props;
 
+    const applyStatusFilter = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const status = (
+            event.currentTarget.elements.namedItem(
+                'status',
+            ) as HTMLSelectElement | null
+        )?.value;
+        router.get(
+            urls.index,
+            { status: status === 'all' ? undefined : status },
+            { preserveState: true, replace: true },
+        );
+    };
+
     return (
         <>
             <Head title="Platform Support Tickets" />
-            <PageShell
-                title="All Tickets"
-                description="Customer platform support queue (distinct from legacy CRM tickets)."
-                actions={
-                    <Link
-                        href={urls.assigned}
-                        className="text-sm font-medium text-primary hover:underline"
-                    >
-                        Assigned to me
-                    </Link>
-                }
-            >
+            <AppIndexPage>
                 <PortalFlashBanner message={flash?.success} />
-                <Form
-                    method="get"
-                    action={urls.index}
-                    className="mb-4 max-w-xs"
+                <AppIndexListCard
+                    title="All Tickets"
+                    toolbar={
+                        <Link
+                            href={urls.assigned}
+                            className="app-index-header-btn text-sm"
+                        >
+                            Assigned to me
+                        </Link>
+                    }
                 >
-                    <Label htmlFor="status">Status</Label>
-                    <select
-                        id="status"
-                        name="status"
-                        className={selectClass}
-                        defaultValue={filters.status}
-                        onChange={(event) =>
-                            event.currentTarget.form?.requestSubmit()
-                        }
-                    >
-                        <option value="all">All</option>
-                        {statuses.map((status) => (
-                            <option key={status} value={status}>
-                                {status}
-                            </option>
-                        ))}
-                    </select>
-                </Form>
-                <div className="overflow-hidden rounded-lg border">
-                    <table className="w-full text-sm">
-                        <thead className="bg-muted/40 text-left">
-                            <tr>
-                                <th className="px-4 py-3">Ticket</th>
-                                <th className="px-4 py-3">Company</th>
-                                <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {tickets.data.map((ticket) => (
-                                <tr key={ticket.id} className="border-t">
-                                    <td className="px-4 py-3">
-                                        <div className="font-medium">
-                                            {ticket.ticket_number}
-                                        </div>
-                                        <div className="text-muted-foreground">
-                                            {ticket.subject}
-                                        </div>
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {ticket.company_name}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <WorkspaceStatusBadge
-                                            status={ticket.status}
-                                        />
-                                    </td>
-                                    <td className="px-4 py-3 text-right">
-                                        <AppIconAction
-                                            href={ticket.show_url}
-                                            label="View ticket"
-                                            icon={Eye}
-                                        />
-                                    </td>
+                    <AppIndexFilters onSubmit={applyStatusFilter}>
+                        <div className="w-full space-y-1 sm:w-44">
+                            <Label htmlFor="status">Status</Label>
+                            <select
+                                id="status"
+                                name="status"
+                                className={selectClass}
+                                defaultValue={filters.status}
+                            >
+                                <option value="all">All</option>
+                                {statuses.map((status) => (
+                                    <option key={status} value={status}>
+                                        {status}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="flex items-end">
+                            <Button type="submit" size="sm" className="h-9">
+                                Apply
+                            </Button>
+                        </div>
+                    </AppIndexFilters>
+                    <div className="overflow-x-auto">
+                        <table className="app-index-table min-w-[720px]">
+                            <thead>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Company</th>
+                                    <th>Status</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </PageShell>
+                            </thead>
+                            <tbody>
+                                {tickets.data.map((ticket) => (
+                                    <tr key={ticket.id}>
+                                        <td>
+                                            <div className="font-medium">
+                                                {ticket.ticket_number}
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                {ticket.subject}
+                                            </div>
+                                        </td>
+                                        <td>{ticket.company_name ?? '—'}</td>
+                                        <td>
+                                            <WorkspaceStatusBadge
+                                                status={ticket.status}
+                                            />
+                                        </td>
+                                        <td className="text-right">
+                                            <AppIconAction
+                                                href={ticket.show_url}
+                                                label="View ticket"
+                                                icon={Eye}
+                                            />
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </AppIndexListCard>
+            </AppIndexPage>
         </>
     );
 }

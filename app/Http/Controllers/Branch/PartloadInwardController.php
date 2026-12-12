@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
@@ -14,6 +16,7 @@ use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInwardRegister;
 use App\Models\Station;
@@ -127,9 +130,26 @@ class PartloadInwardController extends Controller
 
         $preselectedChallanId = $request->string('challan_id')->toString() ?: null;
         $eligibleChallans = $this->inwards->eligibleChallansForInward($company, $branch);
+        $entryMode = $request->string('mode')->toString() === 'manual' || $eligibleChallans->isEmpty()
+            ? 'manual'
+            : 'electronic';
+
+        $manualEligibleBilties = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('workflow_context', LrWorkflowContext::Partload->value)
+            ->whereIn('status', [LrStatus::Pending->value, LrStatus::InProgress->value])
+            ->whereNull('deleted_at')
+            ->whereNull('cancelled_at')
+            ->whereDoesntHave('partloadInwardLines', fn ($q) => $q->whereNull('deleted_at'))
+            ->whereDoesntHave('partloadDeliveryReceipt', fn ($q) => $q->whereNull('deleted_at'))
+            ->with(['consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows'])
+            ->orderByDesc('lr_date')
+            ->limit(100)
+            ->get();
 
         return Inertia::render('partload/inwards/create', [
             'preselectedChallanId' => $preselectedChallanId,
+            'entryMode' => $entryMode,
             'eligibleChallans' => $eligibleChallans->map(fn (PartloadChallan $challan): array => [
                 'id' => $challan->id,
                 'challan_number' => $challan->challan_number,
@@ -148,13 +168,54 @@ class PartloadInwardController extends Controller
                     'to_station_name' => $line->toStation->name ?? $line->lorryReceipt?->toStation?->name,
                     'packages' => (string) $line->packages,
                     'weight_kg' => (string) $line->weight_kg,
-                    'default_disposition' => $line->to_station_id === $challan->to_station_id ? 'delivery' : 'forward',
+                    'default_disposition' => $this->inwards->defaultDispositionForLine(
+                        $company,
+                        $branch,
+                        $line->to_station_id,
+                        $challan->to_station_id,
+                    )->value,
                 ])->values()->all(),
             ])->values()->all(),
+            'stationOptions' => Station::query()
+                ->where('owner_user_id', $company->owner_user_id)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (Station $station): array => [
+                    'id' => $station->id,
+                    'name' => $station->name,
+                ])
+                ->values()
+                ->all(),
+            'manualEligibleBilties' => $manualEligibleBilties->map(function (LorryReceipt $lr) use ($company, $branch): array {
+                $packages = (string) $lr->goodsRows->sum(fn ($row) => (float) $row->packages);
+                $weight = (string) $lr->goodsRows->sum(fn ($row) => (float) $row->charged_weight_kg);
+
+                return [
+                    'id' => $lr->id,
+                    'lr_number' => $lr->lr_number,
+                    'consignor_name' => $lr->consignor?->name,
+                    'consignee_name' => $lr->consignee?->name,
+                    'from_station_name' => $lr->fromStation?->name,
+                    'to_station_id' => $lr->to_station_id,
+                    'to_station_name' => $lr->toStation?->name,
+                    'packages' => $packages,
+                    'weight_kg' => $weight,
+                    'default_disposition' => $this->inwards->defaultDispositionForLine(
+                        $company,
+                        $branch,
+                        $lr->to_station_id,
+                        $lr->to_station_id,
+                    )->value,
+                ];
+            })->values()->all(),
             'urls' => [
                 'index' => route('branch.partload.inwards.index', absolute: false),
                 'store' => route('branch.partload.inwards.store', absolute: false),
                 'in_transit' => route('branch.partload.in-transit.index', absolute: false),
+                'create_electronic' => route('branch.partload.inwards.create', absolute: false),
+                'create_manual' => route('branch.partload.inwards.create', ['mode' => 'manual'], absolute: false),
             ],
         ]);
     }
@@ -162,25 +223,51 @@ class PartloadInwardController extends Controller
     public function store(Request $request, Company $company, Branch $branch): RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $validated = $request->validate([
-            'partload_challan_id' => ['required', 'uuid'],
-            'inward_date' => ['nullable', 'date'],
-            'remark' => ['nullable', 'string', 'max:2000'],
-            'lines' => ['nullable', 'array'],
-            'lines.*.lorry_receipt_id' => ['required_with:lines', 'uuid'],
-            'lines.*.disposition' => ['required_with:lines.*.lorry_receipt_id', 'in:delivery,forward'],
-            'lines.*.packages' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
-            'lines.*.weight_kg' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
-            'lines.*.is_damaged' => ['nullable', 'boolean'],
-            'lines.*.remark' => ['nullable', 'string', 'max:1000'],
-        ]);
+
+        $mode = filled($request->input('partload_challan_id')) ? 'electronic' : 'manual';
 
         try {
-            $inward = $this->inwards->createFromChallan($company, $branch, $actor, $validated);
+            if ($mode === 'electronic') {
+                $validated = $request->validate([
+                    'partload_challan_id' => ['required', 'uuid'],
+                    'inward_date' => ['nullable', 'date'],
+                    'remark' => ['nullable', 'string', 'max:2000'],
+                    'lines' => ['nullable', 'array'],
+                    'lines.*.lorry_receipt_id' => ['required_with:lines', 'uuid'],
+                    'lines.*.disposition' => ['required_with:lines.*.lorry_receipt_id', 'in:delivery,forward'],
+                    'lines.*.packages' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
+                    'lines.*.weight_kg' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
+                    'lines.*.is_damaged' => ['nullable', 'boolean'],
+                    'lines.*.remark' => ['nullable', 'string', 'max:1000'],
+                ]);
+                $inward = $this->inwards->createFromChallan($company, $branch, $actor, $validated);
+            } else {
+                $validated = $request->validate([
+                    'challan_number' => ['required', 'string', 'max:64'],
+                    'challan_date' => ['required', 'date'],
+                    'from_station_id' => ['required', 'uuid'],
+                    'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
+                    'vehicle_id' => ['nullable', 'uuid'],
+                    'driver_party_id' => ['nullable', 'uuid'],
+                    'driver_name' => ['nullable', 'string', 'max:120'],
+                    'inward_date' => ['nullable', 'date'],
+                    'remark' => ['nullable', 'string', 'max:2000'],
+                    'lines' => ['required', 'array', 'min:1'],
+                    'lines.*.lorry_receipt_id' => ['required', 'uuid'],
+                    'lines.*.disposition' => ['nullable', 'in:delivery,forward'],
+                    'lines.*.packages' => ['required', 'numeric', 'min:0.001'],
+                    'lines.*.weight_kg' => ['required', 'numeric', 'min:0.001'],
+                    'lines.*.is_damaged' => ['nullable', 'boolean'],
+                    'lines.*.remark' => ['nullable', 'string', 'max:1000'],
+                ]);
+                $inward = $this->inwards->createManual($company, $branch, $actor, $validated);
+            }
         } catch (PartloadAuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (PartloadConflictException $e) {
-            throw ValidationException::withMessages(['partload_challan_id' => $e->getMessage()]);
+            throw ValidationException::withMessages([
+                $mode === 'electronic' ? 'partload_challan_id' : 'challan_number' => $e->getMessage(),
+            ]);
         }
 
         return redirect()

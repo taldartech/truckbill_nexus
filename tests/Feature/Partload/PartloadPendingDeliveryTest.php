@@ -30,6 +30,7 @@ it('lists delivery disposition inward lines without a delivery receipt', functio
         'dispatch' => true,
     ]);
 
+    $challan = partloadMoveChallanInProgress($ctx, $challan);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
     ]);

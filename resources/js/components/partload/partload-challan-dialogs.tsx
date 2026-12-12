@@ -66,7 +66,7 @@ const BILTY_PAGE_SIZE = 6;
 
 const DISPATCH_CONSEQUENCES = [
     'Loaded Bilties move to In Transit and leave the loading list; active Accounting posts the settlement.',
-    'A dispatched Challan can no longer be edited; it can only be cancelled before Inward.',
+    'The Challan is saved as Created and can still be edited. A Main Challan moves it to In Progress.',
 ];
 
 function sum(
@@ -263,15 +263,9 @@ export function PartloadChallanConfirmationDialog({
             onOpenChange={submit.onOpenChange}
             tone={isEdit ? 'update' : 'create'}
             size={isEdit ? 'large' : 'xl'}
-            title={
-                review.dispatch
-                    ? `Confirm Challan ${verb} & Dispatch`
-                    : `Confirm Challan ${verb}`
-            }
-            description="Back to Edit keeps every entered value and selected Bilty."
-            confirmLabel={
-                review.dispatch ? `Confirm, ${verb} & Dispatch` : undefined
-            }
+            title={`Confirm Challan ${verb}`}
+            description="Back to Edit keeps every entered value and selected Bilty. Saving places Bilties In Transit."
+            confirmLabel={isEdit ? 'Confirm, Update Challan' : 'Confirm, Save Challan'}
             processing={submit.processing}
             error={
                 submit.errors.length > 0 ? (
@@ -287,12 +281,10 @@ export function PartloadChallanConfirmationDialog({
                 header={review}
                 status={
                     <ConfirmationBadge
-                        tone={review.dispatch ? 'success' : 'neutral'}
+                        tone="success"
                         testId="challan-target-status"
                     >
-                        {review.dispatch
-                            ? 'Saved as Dispatched'
-                            : 'Saved as Draft'}
+                        Saved as Created
                     </ConfirmationBadge>
                 }
             />
@@ -316,18 +308,16 @@ export function PartloadChallanConfirmationDialog({
                 testId="challan-summary"
                 items={challanSettlementSummary(review.settlement)}
             />
-            {review.dispatch ? (
-                <ConfirmationNotice
-                    tone="info"
-                    title="Dispatch on save"
-                    items={DISPATCH_CONSEQUENCES}
-                />
-            ) : null}
+            <ConfirmationNotice
+                tone="info"
+                title="On save"
+                items={DISPATCH_CONSEQUENCES}
+            />
         </ConfirmationDialog>
     );
 }
 
-/** Draft → Dispatched status change for a saved Challan. */
+/** Status-change dialog kept for the dispatch route. Save already persists Created. */
 export function PartloadChallanDispatchDialog({
     open,
     header,
@@ -366,11 +356,11 @@ export function PartloadChallanDispatchDialog({
         >
             <ConfirmationStatusChange
                 current={
-                    <ConfirmationBadge tone="neutral">Draft</ConfirmationBadge>
+                    <ConfirmationBadge tone="neutral">Created</ConfirmationBadge>
                 }
                 next={
                     <ConfirmationBadge tone="success">
-                        Dispatched
+                        In Progress
                     </ConfirmationBadge>
                 }
                 effectiveDate={formatDisplayDate(new Date())}
@@ -396,7 +386,7 @@ export function PartloadChallanDispatchDialog({
     );
 }
 
-/** Cancellation of a Draft / Dispatched Challan with mandatory remark. */
+/** Cancellation of a Created or In Progress Challan with mandatory remark. */
 export function PartloadChallanCancelDialog({
     open,
     header,

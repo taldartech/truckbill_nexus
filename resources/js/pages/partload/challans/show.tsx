@@ -81,6 +81,7 @@ type Props = {
         cancel: string | null;
         create_inward: string | null;
         create_inward_form?: string | null;
+        create_main_challan?: string | null;
     };
     primaryOperation?: {
         kind: string;
@@ -155,7 +156,7 @@ export default function PartloadChallanShow({
                             </Button>
                             {urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.edit}>Edit Draft</Link>
+                                    <Link href={urls.edit}>Edit</Link>
                                 </Button>
                             ) : null}
                             {urls.print ? (
@@ -191,6 +192,13 @@ export default function PartloadChallanShow({
                                     Dispatch
                                 </Button>
                             ) : null}
+                            {urls.create_main_challan ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={urls.create_main_challan}>
+                                        Create Main Challan
+                                    </Link>
+                                </Button>
+                            ) : null}
                             {permissions.can_create_inward &&
                             urls.create_inward_form &&
                             primaryOperation?.kind !== 'create_inward' ? (
@@ -201,12 +209,16 @@ export default function PartloadChallanShow({
                                 </Button>
                             ) : null}
                             {permissions.can_create_inward &&
-                            urls.create_inward &&
-                            primaryOperation?.kind !== 'create_inward' ? (
+                            urls.create_inward ? (
                                 <Button
                                     type="button"
                                     size="sm"
-                                    variant="secondary"
+                                    variant={
+                                        primaryOperation?.kind ===
+                                        'create_inward'
+                                            ? 'outline'
+                                            : 'secondary'
+                                    }
                                     onClick={() => show('inward')}
                                 >
                                     Create Inward
@@ -242,6 +254,16 @@ export default function PartloadChallanShow({
                                 {challan.driver_name}
                             </div>
                         </div>
+                        {challan.to_account_party_name ? (
+                            <div>
+                                <div className="text-xs text-muted-foreground">
+                                    To Account
+                                </div>
+                                <div className="font-medium">
+                                    {challan.to_account_party_name}
+                                </div>
+                            </div>
+                        ) : null}
                         <div>
                             <div className="text-xs text-muted-foreground">
                                 Packages / Weight
@@ -410,7 +432,10 @@ export default function PartloadChallanShow({
                     errors={dialogErrors}
                     header={header}
                     statusLabel={challan.status_label}
-                    isDispatched={challan.status === 'dispatched'}
+                    isDispatched={
+                        challan.status === 'created' ||
+                        challan.status === 'in_progress'
+                    }
                     biltyCount={challan.lines.length}
                     toPay={challan.to_pay_amount}
                     total={challan.total_amount}

@@ -8,7 +8,6 @@ use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Consignment\Enums\LrStatus;
-use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -175,56 +174,30 @@ final class PartloadDeliveryReceiptService
                     ->whereNotIn('status', [LrStatus::Delivered->value, LrStatus::Invoiced->value, LrStatus::Cancelled->value])
                     ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $dr) => $dr->whereNull('deleted_at'));
             })
-            ->with(['lorryReceipt.consignee'])
+            ->with([
+                'lorryReceipt.consignee',
+                'lorryReceipt.consignor',
+                'lorryReceipt.fromStation',
+                'lorryReceipt.toStation',
+                'lorryReceipt.goodsRows',
+                'inwardRegister',
+            ])
             ->get();
 
+        // Legacy grSourceOptions: only inward lines with disposition delivery + pending (no origin-local skip).
         $sources = [];
-        $seenLrIds = [];
 
         foreach ($inwardLines as $line) {
             $lr = $line->lorryReceipt;
             if ($lr === null) {
                 continue;
             }
-            $seenLrIds[$lr->id] = true;
-            $consigneeName = $lr->consignee->name ?? 'Consignee';
             $sources[] = [
                 'key' => 'inward:'.$line->id,
-                'label' => $lr->lr_number.' ('.$consigneeName.')',
+                'label' => $this->grSourceLabel($lr, $line),
                 'lorry_receipt_id' => $lr->id,
                 'partload_inward_line_id' => $line->id,
-                'lr_number' => $lr->lr_number,
-                'consignee_name' => $lr->consignee?->name,
-                'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
-            ];
-        }
-
-        $localLrs = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Partload->value)
-            ->where('status', LrStatus::Pending->value)
-            ->whereNull('deleted_at')
-            ->whereNull('cancelled_at')
-            ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $dr) => $dr->whereNull('deleted_at'))
-            ->with(['consignee'])
-            ->orderByDesc('lr_date')
-            ->limit(150)
-            ->get();
-
-        foreach ($localLrs as $lr) {
-            if (isset($seenLrIds[$lr->id])) {
-                continue;
-            }
-            $consigneeName = $lr->consignee->name ?? 'Consignee';
-            $sources[] = [
-                'key' => 'lr:'.$lr->id,
-                'label' => $lr->lr_number.' ('.$consigneeName.')',
-                'lorry_receipt_id' => $lr->id,
-                'partload_inward_line_id' => null,
-                'lr_number' => $lr->lr_number,
-                'consignee_name' => $lr->consignee?->name,
-                'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
+                ...$this->serializeBiltyOperationalContext($lr, $line, $maySeeFreight),
             ];
         }
 
@@ -249,7 +222,14 @@ final class PartloadDeliveryReceiptService
                 ->where('disposition', PartloadInwardDisposition::Delivery->value)
                 ->whereNull('deleted_at')
                 ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->with(['lorryReceipt.consignee', 'lorryReceipt.consignor', 'lorryReceipt.fromStation', 'lorryReceipt.toStation'])
+                ->with([
+                    'lorryReceipt.consignee',
+                    'lorryReceipt.consignor',
+                    'lorryReceipt.fromStation',
+                    'lorryReceipt.toStation',
+                    'lorryReceipt.goodsRows',
+                    'inwardRegister',
+                ])
                 ->find($id);
             $lr = $inwardLine?->lorryReceipt;
         } elseif (str_starts_with($rawKey, 'lr:')) {
@@ -258,7 +238,7 @@ final class PartloadDeliveryReceiptService
                 ->where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
                 ->whereNull('deleted_at')
-                ->with(['consignee', 'consignor', 'fromStation', 'toStation'])
+                ->with(['consignee', 'consignor', 'fromStation', 'toStation', 'goodsRows'])
                 ->find($id);
         } else {
             $inwardLine = PartloadInwardLine::query()
@@ -266,7 +246,14 @@ final class PartloadDeliveryReceiptService
                 ->where('disposition', PartloadInwardDisposition::Delivery->value)
                 ->whereNull('deleted_at')
                 ->whereHas('inwardRegister', fn (Builder $q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->with(['lorryReceipt.consignee', 'lorryReceipt.consignor', 'lorryReceipt.fromStation', 'lorryReceipt.toStation'])
+                ->with([
+                    'lorryReceipt.consignee',
+                    'lorryReceipt.consignor',
+                    'lorryReceipt.fromStation',
+                    'lorryReceipt.toStation',
+                    'lorryReceipt.goodsRows',
+                    'inwardRegister',
+                ])
                 ->find($rawKey);
             $lr = $inwardLine?->lorryReceipt;
 
@@ -275,7 +262,7 @@ final class PartloadDeliveryReceiptService
                     ->where('company_id', $company->id)
                     ->where('branch_id', $branch->id)
                     ->whereNull('deleted_at')
-                    ->with(['consignee', 'consignor', 'fromStation', 'toStation'])
+                    ->with(['consignee', 'consignor', 'fromStation', 'toStation', 'goodsRows'])
                     ->find($rawKey);
             }
         }
@@ -284,16 +271,15 @@ final class PartloadDeliveryReceiptService
             throw ValidationException::withMessages(['key' => 'Selected GR source was not found in this branch.']);
         }
 
+        if ($inwardLine !== null) {
+            $inwardLine->loadMissing('inwardRegister');
+        }
+
         return [
             'lorry_receipt_id' => $lr->id,
             'partload_inward_line_id' => $inwardLine?->id,
-            'lr_number' => $lr->lr_number,
             'consignee_party_id' => $lr->consignee_party_id,
-            'consignee_name' => $lr->consignee?->name,
-            'consignor_name' => $lr->consignor?->name,
-            'from_station_name' => $lr->fromStation?->name,
-            'to_station_name' => $lr->toStation?->name,
-            'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
+            ...$this->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight),
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -326,45 +312,34 @@ final class PartloadDeliveryReceiptService
             ]);
         }
 
-        $inwardLine = null;
-        if (filled($payload['partload_inward_line_id'] ?? null)) {
-            $inwardLine = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->whereKey((string) $payload['partload_inward_line_id'])
-                ->where('lorry_receipt_id', $lr->id)
-                ->whereNull('deleted_at')
-                ->with('inwardRegister')
-                ->first();
+        if (! filled($payload['partload_inward_line_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Delivery Receipt requires a delivery-disposition Inward GR line.',
+            ]);
+        }
 
-            if ($inwardLine === null) {
-                throw ValidationException::withMessages([
-                    'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
-                ]);
-            }
+        $inwardLine = PartloadInwardLine::query()
+            ->where('company_id', $company->id)
+            ->whereKey((string) $payload['partload_inward_line_id'])
+            ->where('lorry_receipt_id', $lr->id)
+            ->whereNull('deleted_at')
+            ->with('inwardRegister')
+            ->first();
 
-            if ($inwardLine->inwardRegister?->branch_id !== $branch->id) {
-                throw ValidationException::withMessages([
-                    'partload_inward_line_id' => 'Inward line does not belong to this branch.',
-                ]);
-            }
+        if ($inwardLine === null) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
+            ]);
+        }
 
-            if ($inwardLine->disposition !== PartloadInwardDisposition::Delivery) {
-                throw new PartloadConflictException('Only Delivery-disposition Inward lines can create a DR.');
-            }
-        } elseif ($lr->branch_id !== $branch->id) {
-            $branchInwardExists = PartloadInwardLine::query()
-                ->where('company_id', $company->id)
-                ->where('lorry_receipt_id', $lr->id)
-                ->where('disposition', PartloadInwardDisposition::Delivery->value)
-                ->whereNull('deleted_at')
-                ->whereHas('inwardRegister', fn ($q) => $q->where('branch_id', $branch->id)->whereNull('deleted_at'))
-                ->exists();
+        if ($inwardLine->inwardRegister?->branch_id !== $branch->id) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_id' => 'Inward line does not belong to this branch.',
+            ]);
+        }
 
-            if (! $branchInwardExists) {
-                throw ValidationException::withMessages([
-                    'lorry_receipt_id' => 'Bilty was not found in this branch.',
-                ]);
-            }
+        if ($inwardLine->disposition !== PartloadInwardDisposition::Delivery) {
+            throw new PartloadConflictException('Only Delivery-disposition Inward lines can create a DR.');
         }
 
         if ($lr->status === LrStatus::Delivered || $lr->status === LrStatus::Invoiced) {
@@ -469,10 +444,8 @@ final class PartloadDeliveryReceiptService
                         'created_by_user_id' => $actor->id,
                     ]);
 
-                    $lockedLr->forceFill([
-                        'status' => LrStatus::Delivered,
-                        'delivered_at' => now(),
-                    ])->save();
+                    // Legacy DeliveryReceiptController does not assign bilty Delivered.
+                    // Leave LR status as-is; TBB invoicing does not require Delivered.
 
                     $this->audit->write(
                         AuditAction::Created,
@@ -698,8 +671,7 @@ final class PartloadDeliveryReceiptService
                             ->where('lorry_receipt_id', $lr->id)
                             ->whereNull('deleted_at')
                             ->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', [
-                                PartloadChallanStatus::Dispatched->value,
-                                PartloadChallanStatus::Received->value,
+                                ...PartloadChallanStatus::occupyingValues(),
                             ]))
                             ->exists();
 
@@ -860,6 +832,81 @@ final class PartloadDeliveryReceiptService
         if ($branch->company_id !== $company->id) {
             throw new PartloadDomainException('Branch does not belong to company.');
         }
+    }
+
+    private function grSourceLabel(LorryReceipt $lr, ?PartloadInwardLine $inwardLine): string
+    {
+        $consigneeName = $lr->consignee->name ?? 'Consignee';
+        $base = $lr->lr_number.' ('.$consigneeName.')';
+        $inwardNumber = $inwardLine?->inwardRegister?->inward_number;
+        if ($inwardNumber === null || trim($inwardNumber) === '') {
+            return $base;
+        }
+
+        return $base.' · GR '.$inwardNumber;
+    }
+
+    /**
+     * @return array{
+     *     lr_number: string,
+     *     consignor_name: ?string,
+     *     consignee_name: ?string,
+     *     from_station_name: ?string,
+     *     to_station_name: ?string,
+     *     packages: string,
+     *     weight_kg: string,
+     *     inward_number: ?string,
+     *     freight_payment_term_label: ?string,
+     *     freight: ?string
+     * }
+     */
+    public function serializeBiltyOperationalContext(
+        LorryReceipt $lr,
+        ?PartloadInwardLine $inwardLine,
+        bool $maySeeFreight,
+    ): array {
+        $quantities = $this->lineQuantities($lr, $inwardLine);
+
+        return [
+            'lr_number' => (string) $lr->lr_number,
+            'consignor_name' => $lr->consignor?->name,
+            'consignee_name' => $lr->consignee?->name,
+            'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
+            'to_station_name' => $lr->toStation->name ?? $lr->to_text,
+            'packages' => $quantities['packages'],
+            'weight_kg' => $quantities['weight_kg'],
+            'inward_number' => $inwardLine?->inwardRegister?->inward_number,
+            'freight_payment_term_label' => $lr->freight_payment_term?->label(),
+            'freight' => $maySeeFreight ? DecimalMoney::normalize($lr->freight_total, 2) : null,
+        ];
+    }
+
+    /**
+     * @return array{packages: string, weight_kg: string}
+     */
+    private function lineQuantities(LorryReceipt $lr, ?PartloadInwardLine $inwardLine): array
+    {
+        if ($inwardLine !== null) {
+            return [
+                'packages' => (string) $inwardLine->packages,
+                'weight_kg' => (string) $inwardLine->weight_kg,
+            ];
+        }
+
+        $packages = 0;
+        $weightKg = '0.000';
+        foreach ($lr->goodsRows ?? [] as $row) {
+            $packages += (int) ($row->package_count ?? 0);
+            $weight = trim((string) ($row->charged_weight ?? '0'));
+            if ($weight !== '' && is_numeric($weight)) {
+                $weightKg = bcadd($weightKg, $weight, 3);
+            }
+        }
+
+        return [
+            'packages' => (string) $packages,
+            'weight_kg' => $weightKg,
+        ];
     }
 
     /**

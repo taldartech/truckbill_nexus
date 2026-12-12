@@ -18,7 +18,11 @@
         "test:e2e:support": "playwright test tests/e2e/support/support-tickets.spec.ts",
         "test:e2e:partload": "playwright test tests/e2e/partload/",
         "test:e2e:global-ux": "playwright test tests/e2e/certification/global-ux/",
+        "test:e2e:global-ux:framework": "playwright test tests/e2e/certification/global-ux/global-ux-certification-framework.spec.ts",
+        "test:e2e:global-ux:dynamic": "GLOBAL_UX_DYNAMIC_SWEEP=1 playwright test tests/e2e/certification/global-ux/global-ux-dynamic-route-sweep.spec.ts",
+        "test:e2e:global-ux:fixtures": "php artisan e2e:export-certification-route-fixtures",
         "test:e2e:global-ux:inventory": "node tests/e2e/certification/global-ux/scripts/generate-route-inventory.mjs",
+        "test:e2e:global-ux:reconcile-counts": "node tests/e2e/certification/global-ux/scripts/reconcile-certification-counts.mjs",
         "test:e2e:direct-payment:local": "PLAYWRIGHT_USE_SYSTEM_CHROME=1 PLAYWRIGHT_FORCE_WEBSERVER=1 PLAYWRIGHT_SKIP_WEBSERVER= playwright test tests/e2e/subscription/broker-micro-feature-entitlements.spec.ts tests/e2e/subscription-activation-broker-portal.spec.ts",
         "test:e2e:release": "playwright test tests/e2e/subscription/broker-micro-feature-entitlements.spec.ts tests/e2e/subscription-activation-broker-portal.spec.ts tests/e2e/support/support-tickets.spec.ts tests/e2e/auth/login.smoke.spec.ts",
         "test:e2e:release:local": "PLAYWRIGHT_USE_SYSTEM_CHROME=1 PLAYWRIGHT_FORCE_WEBSERVER=1 PLAYWRIGHT_SKIP_WEBSERVER= npm run test:e2e:release"

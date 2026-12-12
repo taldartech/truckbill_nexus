@@ -64,7 +64,10 @@ test.describe('Partload complete workflow', () => {
             timeout: 20_000,
         });
 
-        await createDeliveryReceiptFromPending(page, first.lrNumber);
+        await createDeliveryReceiptFromPending(
+            page,
+            first.lrPath ?? first.lrNumber,
+        );
 
         const invoiceNumber = await createPartloadInvoiceForLrs(page, [
             first.lrNumber!,

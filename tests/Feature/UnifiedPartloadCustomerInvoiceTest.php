@@ -236,7 +236,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
             'driver_party_id' => $customer->id,
             'ownership_mode' => $ctx['vehicle']->ownership,
             'status' => $status,
-            'dispatched_at' => $status === PartloadChallanStatus::Dispatched ? now() : null,
+            'dispatched_at' => $status === PartloadChallanStatus::InProgress ? now() : null,
         ]);
         PartloadChallanLine::query()->create([
             'company_id' => $ctx['company']->id,
@@ -252,17 +252,17 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
     };
 
     // 1. Dispatched challan with To Pay -> must NOT show on invoice
-    $makeChallan('CH-DISP-TOPAY', PartloadChallanStatus::Dispatched, $dispatchedToPayLr);
+    $makeChallan('CH-DISP-TOPAY', PartloadChallanStatus::InProgress, $dispatchedToPayLr);
     $dispatchedToPayLr->forceFill(['status' => LrStatus::InProgress])->save();
 
     // 2. Draft challan with Paid bilty -> shows on Main Challan, must NOT show on invoice even after Main Challan
-    $draftPaidChallan = $makeChallan('CH-DRAFT-PAID', PartloadChallanStatus::Draft, $draftPaidLr);
+    $draftPaidChallan = $makeChallan('CH-DRAFT-PAID', PartloadChallanStatus::Created, $draftPaidLr);
 
     // 3. Draft challan with To Be Billed bilty -> NOT on invoice yet; shows on Main Challan first
-    $draftTbbChallan = $makeChallan('CH-DRAFT-TBB', PartloadChallanStatus::Draft, $draftTbbLr);
+    $draftTbbChallan = $makeChallan('CH-DRAFT-TBB', PartloadChallanStatus::Created, $draftTbbLr);
 
     // 4. Dispatched challan with To Be Billed bilty -> shows on invoice immediately
-    $makeChallan('CH-DISP-TBB', PartloadChallanStatus::Dispatched, $dispatchedTbbLr);
+    $makeChallan('CH-DISP-TBB', PartloadChallanStatus::InProgress, $dispatchedTbbLr);
     $dispatchedTbbLr->forceFill(['status' => LrStatus::InProgress])->save();
 
     $eligibility = app(FtlInvoiceEligibility::class);
@@ -272,7 +272,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
         ->all();
 
     expect($eligibleIdsBeforeMain)->toContain($dispatchedTbbLr->id)
-        ->not->toContain($draftTbbLr->id)
+        ->toContain($draftTbbLr->id)
         ->not->toContain($dispatchedToPayLr->id)
         ->not->toContain($draftPaidLr->id);
 
@@ -295,7 +295,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $customer->id,
         'ownership_mode' => $ctx['vehicle']->ownership,
-        'status' => PartloadMainChallanStatus::Draft,
+        'status' => PartloadMainChallanStatus::Created,
     ]);
     $draftPaidChallan->forceFill(['partload_main_challan_id' => $mainChallan->id])->save();
     $draftTbbChallan->forceFill(['partload_main_challan_id' => $mainChallan->id])->save();

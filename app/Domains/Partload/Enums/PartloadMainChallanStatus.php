@@ -4,14 +4,14 @@ namespace App\Domains\Partload\Enums;
 
 enum PartloadMainChallanStatus: string
 {
-    case Draft = 'draft';
+    case Created = 'created';
     case Dispatched = 'dispatched';
     case Cancelled = 'cancelled';
 
     public function label(): string
     {
         return match ($this) {
-            self::Draft => 'Draft',
+            self::Created => 'Created',
             self::Dispatched => 'Dispatched',
             self::Cancelled => 'Cancelled',
         };

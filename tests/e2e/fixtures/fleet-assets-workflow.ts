@@ -65,7 +65,13 @@ export async function releaseInstalledE2eTyreSlot(page: Page): Promise<void> {
     const removeDialog = page.getByRole('dialog', { name: /^Remove TYR-/ });
     await expect(removeDialog).toBeVisible({ timeout: 10_000 });
     await removeDialog
-        .locator('input[type="number"]')
+        .getByTestId('tyre-remove-odometer')
+        .or(
+            removeDialog.locator(
+                'input[inputmode="decimal"], input[inputmode="numeric"]',
+            ),
+        )
+        .first()
         .fill(nextE2eOdometerKm());
     await removeDialog.getByRole('button', { name: 'Confirm Removal' }).click();
     await expect(removeDialog).toBeHidden({ timeout: 30_000 });
@@ -76,7 +82,14 @@ export async function installTyreAtFirstFreePosition(
 ): Promise<void> {
     const vehicleSelect = installDialog.locator('select').first();
     const positionSelect = installDialog.locator('select').nth(1);
-    const odometerInput = installDialog.locator('input[type="number"]');
+    const odometerInput = installDialog
+        .getByTestId('tyre-install-odometer')
+        .or(
+            installDialog.locator(
+                'input[inputmode="decimal"], input[inputmode="numeric"]',
+            ),
+        )
+        .first();
     const vehiclePatterns = [/RT/i, /MP/i, /DEMO/i, /FREE/i];
 
     for (const vehiclePattern of vehiclePatterns) {

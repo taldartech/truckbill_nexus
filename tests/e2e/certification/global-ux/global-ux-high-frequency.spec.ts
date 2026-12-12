@@ -5,9 +5,14 @@ import {
     HIGH_FREQUENCY_SCREENS,
     type HighFrequencyPathHelpers,
 } from './high-frequency-targets';
+import {
+    aggregateScreenStatus,
+    CertificationResult,
+    isScreenSuiteFailure,
+} from './certification-status';
 import { assertNoObviousLayoutFaults } from './layout-assertions';
 import { CertificationResultsWriter } from './results-writer';
-import { FULL_VIEWPORT_MATRIX } from './viewports';
+import { CERTIFICATION_VIEWPORTS } from './viewports';
 
 /**
  * High-frequency operational screens — full viewport matrix + layout assertions.
@@ -74,7 +79,11 @@ test.describe('Global UX certification — high frequency', () => {
 
             const viewportResults = [];
 
-            for (const viewport of FULL_VIEWPORT_MATRIX) {
+            const requiredViewports = CERTIFICATION_VIEWPORTS.map(
+                (viewport) => viewport.name,
+            );
+
+            for (const viewport of CERTIFICATION_VIEWPORTS) {
                 await page.setViewportSize({
                     width: viewport.width,
                     height: viewport.height,
@@ -98,7 +107,7 @@ test.describe('Global UX certification — high frequency', () => {
 
                 const checks: {
                     id: string;
-                    status: 'pass' | 'fail';
+                    status: (typeof CertificationResult)[keyof typeof CertificationResult];
                     message?: string;
                 }[] = [];
 
@@ -120,12 +129,21 @@ test.describe('Global UX certification — high frequency', () => {
                         quickAddFieldIds: screen.quickAddFieldIds,
                         inputOverlapSelector: screen.inputOverlapSelector,
                         skipDocumentOverflow: screen.skipDocumentOverflow,
+                        requirePrimaryAction: Boolean(screen.primaryAction),
+                        requireTopbar: true,
                     });
-                    checks.push({ id: 'layout-core', status: 'pass' });
+                    checks.push({
+                        id: 'layout-core',
+                        status: CertificationResult.Passed,
+                    });
                 } catch (error) {
                     const message =
                         error instanceof Error ? error.message : String(error);
-                    checks.push({ id: 'layout-core', status: 'fail', message });
+                    checks.push({
+                        id: 'layout-core',
+                        status: CertificationResult.Failed,
+                        message,
+                    });
                 }
 
                 const evidencePath = await captureLayoutEvidence(
@@ -135,23 +153,32 @@ test.describe('Global UX certification — high frequency', () => {
                     viewport.name,
                 );
 
-                const failed = checks.some((check) => check.status === 'fail');
+                const failed = checks.some(
+                    (check) => check.status === CertificationResult.Failed,
+                );
                 viewportResults.push({
                     viewport: viewport.name,
-                    status: failed ? ('fail' as const) : ('pass' as const),
+                    status: failed
+                        ? CertificationResult.Failed
+                        : CertificationResult.Passed,
                     checks,
                     evidencePath,
                 });
 
                 if (failed) {
                     expect
-                        .soft(checks.find((c) => c.status === 'fail')?.message)
+                        .soft(
+                            checks.find(
+                                (c) => c.status === CertificationResult.Failed,
+                            )?.message,
+                        )
                         .toBeTruthy();
                 }
             }
 
-            const screenFailed = viewportResults.some(
-                (result) => result.status === 'fail',
+            const screenStatus = aggregateScreenStatus(
+                viewportResults,
+                requiredViewports,
             );
 
             resultsWriter.recordScreen({
@@ -159,13 +186,14 @@ test.describe('Global UX certification — high frequency', () => {
                 screen: screen.id,
                 path: resolvedPath,
                 suite: 'high-frequency',
-                status: screenFailed ? 'fail' : 'pass',
+                status: screenStatus,
+                requiredViewports,
                 viewports: viewportResults,
             });
 
             expect(
-                screenFailed,
-                `layout failures recorded for ${screen.id} — see results JSON`,
+                isScreenSuiteFailure(screenStatus),
+                `layout failures recorded for ${screen.id} — see results JSON (${screenStatus})`,
             ).toBe(false);
         });
     }

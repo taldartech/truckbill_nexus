@@ -194,6 +194,7 @@ test('partload challan dispatch and delivery receipt post movement and collectio
             ->count(),
     )->toBe(1);
 
+    $dispatched = partloadMoveChallanInProgress($ctx, $dispatched);
     $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $dispatched->id,
     ]);

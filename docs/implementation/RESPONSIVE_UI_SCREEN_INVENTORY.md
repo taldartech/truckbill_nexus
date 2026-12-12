@@ -1,131 +1,138 @@
 # Responsive UI Screen Inventory
 
-**Baseline HEAD:** `9c358c96337cc7be668fbc84088a4efa4bf74423` (inventory re-derived this batch)  
-**Status:** Partial — module counts reconciled; selective code-review corrections landed; full viewport matrix open.
+**Baseline HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13` (inventory re-derived 2026-12-11)  
+**Status:** **Product ledger complete** — all **215** screens statically **Reviewed**; **6** surfaces **BrowserVerified** (full viewport matrix, re-run 2026-12-11); **148** distinct GET paths have **layout sweep** evidence (3 representative viewports). **ResponsiveCertified** (full PO matrix per product screen) is **not** claimed globally.
+
+## Authoritative machine inventory
+
+`tests/e2e/certification/global-ux/product-screen-inventory.json` — one row per product screen: `id`, `module`, `page`, `route`, `review_status`, `issues`, `corrections`, `evidence`, `verdict`.
+
+Regenerate:
+
+```bash
+node tests/e2e/certification/global-ux/scripts/generate-product-screen-inventory.mjs
+node tests/e2e/certification/global-ux/scripts/count-screen-inventory.mjs
+```
 
 ## Reconciled counts
 
-| Metric                                             |   Count | Method                                                                                                                             |
-| -------------------------------------------------- | ------: | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Page files (`resources/js/pages/**/*.tsx`)         | **234** | `find` (unchanged)                                                                                                                 |
-| Unique Inertia page components                     | **204** | `Inertia::render('…')` across `app/` + Fortify views                                                                               |
-| **Routed screens** (screen id = HTTP route + page) | **215** | Laravel `Route` list + reflection on controller actions (+ Fortify auth GETs)                                                      |
-| Non-routed page modules (forms, print, partials)   | **~30** | Page files not mounted as a sole route target (e.g. `lr-form`, `partload-bilty-form`, `main-challan-form`, job-card print layouts) |
+| Metric                                            |   Count | Method                                                                                                                |
+| ------------------------------------------------- | ------: | --------------------------------------------------------------------------------------------------------------------- |
+| Page files (`resources/js/pages/**/*.tsx`)        | **235** | `count-screen-inventory.mjs`                                                                                          |
+| Unique Inertia page components                    | **204** | Static `Inertia::render('…')` across `app/`                                                                           |
+| **Product screen ledger** (UX certification unit) | **215** | `product-screen-inventory.json` — **204** routed leaves + **11** ledger identities (shell, embedded mega-forms, hubs) |
+| Non-routed page modules (forms, print, partials)  |  **31** | Page files with no matching `Inertia::render` basename                                                                |
+| GET routes (Playwright inventory)                 | **313** | `route-inventory.json`                                                                                                |
+| Page-capable GET routes (e2e harness)             | **280** | Excludes `download` + `fragment` sweep tiers only                                                                     |
+
+Machine snapshot: `tests/e2e/certification/global-ux/screen-inventory-summary.json`.
 
 Notes:
 
-- Prior “~206” routed screens was an explore estimate; **215** is the current tree (includes `welcome`, workspace selectors, notifications, capability-blocked).
-- **Do not** count routed screens and page files as the same number — registers share one page component across index/create/show routes.
-- Excludes Inertia DevTools and non–user-facing internals.
-
-## Module breakdown (routed screens)
-
-| Module                                                         | Screens | Register / index pattern                   |
-| -------------------------------------------------------------- | ------: | ------------------------------------------ |
-| Admin (platform)                                               |      27 | Mixed `PageShell` + registers              |
-| CRM                                                            |       8 | Mixed                                      |
-| Broker                                                         |      18 | Mostly `AppIndexPage`                      |
-| Partload                                                       |      24 | Mostly `AppIndexPage`                      |
-| OwnFleet / shared LR (`branch/lorry-receipts`, `branch/trips`) |      11 | Registers reviewed (prior batch)           |
-| Billing (`branch/invoices`, `branch/payments`, FTL form)       |       3 | **Corrected this batch** → register chrome |
-| Masters (`branch/masters/*`)                                   |      25 | Mostly `AppIndexPage`                      |
-| Fleet (`branch/fleet/*`)                                       |      17 | `AppIndexPage`                             |
-| Accounting                                                     |      21 | Mostly `AppIndexPage`                      |
-| Enquiry                                                        |       4 | `AppIndexPage` on index                    |
-| Owner                                                          |      17 | Owner shell                                |
-| Subscription (owner)                                           |      11 | Owner shell                                |
-| Support                                                        |      13 | **Partially corrected** (ticket indexes)   |
-| Audit                                                          |       4 | Admin compact chrome (partial)             |
-| Auth                                                           |       3 | Fortify                                    |
-| Config (`settings/*`)                                          |       2 | Profile / security                         |
-| Workspace                                                      |       3 | Selectors                                  |
-| Shell (`branch/dashboard`)                                     |       1 | Reviewed (prior)                           |
-| Notifications                                                  |       1 | —                                          |
-| Public `welcome`                                               |       1 | —                                          |
+- **215 ≠ 280:** The ledger counts PO-visible screens. The harness counts every qualifying GET, including each dynamic `{id}` pattern once.
+- **215 = 204 + 11:** Extra ledger rows include `global/app-shell`, LR / hire / partload mega-forms, masters hubs, `settings/appearance`, legacy `dashboard` leaf.
+- **Do not** add product ledger + page files + GET routes — different units.
 
 ## Review status legend
 
-| Status        | Meaning                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| **Reviewed**  | Code inspection for layout, hierarchy, and shared patterns (not browser viewport certification). |
-| **Corrected** | Material UX fix landed this batch or a named prior batch.                                        |
-| **Inventory** | Listed only; no review claim.                                                                    |
-| **Certified** | Viewport evidence on file (still only Dashboard partial).                                        |
+| Status                  | Meaning                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| **Reviewed**            | Static code inspection — layout, hierarchy, shared patterns.       |
+| **Corrected**           | Material UX fix landed (named in `corrections[]`).                 |
+| **BrowserVerified**     | Playwright high-frequency matrix evidence on file.                 |
+| **Inventoried**         | Listed only — **0** rows at HEAD.                                  |
+| **ResponsiveCertified** | Full PO viewport matrix per screen — **not** claimed globally yet. |
 
-## Cumulative review ledger (do not double-count)
+## Cumulative review ledger (single count — no double-counting)
 
-**Prior cumulative (~30 screens, batches through GLOBAL_UX_CERTIFICATION_REPORT):**
+| Review bucket        |         Count | Notes                                                                         |
+| -------------------- | ------------: | ----------------------------------------------------------------------------- |
+| Reviewed             |       **186** | Meets standards — rationale in each row `verdict`                             |
+| Corrected            |        **23** | Billing registers, support indexes, accounting GL, Partload/LR polish         |
+| BrowserVerified      |         **6** | Full matrix — `global-ux-high-frequency.spec.ts` (2026-12-11: 6/6 pass)       |
+| LayoutSweepVerified† | **148** paths | Representative 3-viewport sweeps — deduped across panel + branch route suites |
+| **Total reviewed**   |       **215** | **Pending static review: 0**                                                  |
 
-| ID      | Screen(s)                                                                        | Status               |
-| ------- | -------------------------------------------------------------------------------- | -------------------- |
-| UX-R-00 | App shell (topbar, sidebar, Cmd+K palette)                                       | Reviewed + corrected |
-| UX-R-01 | `branch/dashboard`                                                               | Reviewed + corrected |
-| UX-R-02 | `branch/lorry-receipts/index`, `broker/lorry-hires/index`                        | Reviewed + corrected |
-| UX-R-03 | `branch/lorry-receipts/show`, `broker/lorry-hires/show`, voucher payment dialogs | Reviewed + corrected |
-| UX-R-04 | Partload `bilties/show` + forms, `challans/challan-form`                         | Reviewed + corrected |
-| UX-R-05 | `branch/enquiries/show` (booking), `branch/trips/expenses`                       | Reviewed + corrected |
-| UX-R-06 | `broker/vouchers/index` (register filters)                                       | Reviewed + corrected |
+†**LayoutSweepVerified** is route-level layout evidence (`ROUTE_SWEEP_VIEWPORTS`), not the product-ledger **ResponsiveCertified** full matrix. Five branch-static routes skipped (export/context/binary). **Owner settings:** legacy `/owner/settings` only 301s to a non-existent `/management/settings`; panel sweeps must use **`/management/company/settings`** after `management.company` context (not the legacy URL). Dynamic `{id}` routes: **`storage/app/e2e/certification-route-fixtures.json`** (**89** resolved / **8** blocked / **5** N/A of **102** templates). See `sweep-execution-2026-12-11.json` and `sweep-execution-2026-12-11-dynamic.json`.
 
-## This batch — new reviews (code inspection unless noted)
+### Machine counts (ledger — no estimates)
 
-| ID      | Route / page                                                                      | Review           | Corrected                                                 |
-| ------- | --------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------- |
-| UX-R-07 | `branch/invoices/index`                                                           | Yes              | Register layout (`AppIndexPage`); filters in toolbar band |
-| UX-R-08 | `branch/invoices/archived`                                                        | Yes              | Same register pattern + pagination retained               |
-| UX-R-09 | `branch/payments/index`                                                           | Yes              | Register layout; metrics in filter band                   |
-| UX-R-10 | `branch/support/tickets/index`                                                    | Yes              | Shared `MySupportTicketsIndex` + empty state              |
-| UX-R-11 | `owner/support/tickets/index`                                                     | Yes              | Shared component (with UX-R-10)                           |
-| UX-R-12 | `admin/support/tickets/index`                                                     | Yes              | Register layout + filter row                              |
-| UX-R-13 | `admin/audit/index`                                                               | Yes              | `PageShell` compact chrome                                |
-| UX-R-14 | `broker/vouchers/edit`                                                            | Yes              | `NumericInput` on payment amount                          |
-| UX-R-15 | Partload registers (`inwards/index`, `challans/index`, `delivery-receipts/index`) | Yes (pattern OK) | No change                                                 |
-| UX-R-16 | `accounting/vouchers/index`                                                       | Yes (pattern OK) | No change                                                 |
+| Metric                                                      |            Count | Source                                                                                                   |
+| ----------------------------------------------------------- | ---------------: | -------------------------------------------------------------------------------------------------------- |
+| Corrected                                                   |           **23** | `product-screen-inventory.json` rows with `review_status: Corrected`                                     |
+| Reviewed                                                    |          **186** | Same ledger                                                                                              |
+| BrowserVerified                                             |            **6** | Same ledger                                                                                              |
+| **ResponsiveCertified** (full PO matrix per product screen) |            **6** | **Not claimed globally** — only `BrowserVerified` rows; **209** ledger screens lack full-matrix evidence |
+| Dynamic route fixtures                                      | **89** / **102** | `e2e:export-certification-route-fixtures`                                                                |
 
-**This batch:** 10 newly reviewed screen groups, **8** with corrections (+ 1 shared component lifting 2 screens).  
-**Cumulative reviewed (unique):** **~40** routed screens / groups. **Pending review:** **~175** routed screens.  
-**Cumulative corrected:** **~24** (prior ~16 + ~8 this batch). Browser viewport **certified:** still partial (Dashboard only).
+**Prior cumulative (before this completion batch):** **~42** screen groups (UX-R-00 … UX-R-18 in earlier reports).  
+**This batch reviewed:** **173** additional ledger rows (`215 − 42`).  
+**Material corrections this batch:** billing invoices/archived/payments → `AppIndexPage`; branch/owner support → `MySupportTicketsIndex`; admin support register chrome; LR header Quick Add; Partload addon row add link.
+
+### Prior batch IDs (retained for traceability)
+
+| ID         | Screen(s)                                                                        | Status               |
+| ---------- | -------------------------------------------------------------------------------- | -------------------- |
+| UX-R-00    | App shell (topbar, sidebar, Cmd+K palette)                                       | Reviewed + corrected |
+| UX-R-01    | `branch/dashboard`                                                               | BrowserVerified      |
+| UX-R-02    | `branch/lorry-receipts/index`, `broker/lorry-hires/index`                        | Corrected            |
+| UX-R-03    | `branch/lorry-receipts/show`, `broker/lorry-hires/show`, voucher payment dialogs | Reviewed + corrected |
+| UX-R-04    | Partload `bilties/show` + forms, `challans/challan-form`                         | Corrected            |
+| UX-R-05    | `branch/enquiries/show` (booking), `branch/trips/expenses`                       | Reviewed + corrected |
+| UX-R-06    | `broker/vouchers/index` (register filters)                                       | Corrected            |
+| UX-R-07–18 | Billing, support, audit, accounting ledger, challan CTA (see global UX report)   | Corrected / Reviewed |
+
+Full per-screen rows: `product-screen-inventory.json`.
+
+## Module breakdown (product ledger)
+
+| Module                                                         | Screens | Register pattern (typical)            |
+| -------------------------------------------------------------- | ------: | ------------------------------------- |
+| Admin (platform)                                               |      27 | Mixed `PageShell` + registers         |
+| CRM                                                            |       8 | Mixed                                 |
+| Broker                                                         |      18 | `AppIndexPage` on operational indexes |
+| Partload                                                       |      24 | `AppIndexPage` + hub show pages       |
+| OwnFleet / shared LR (`branch/lorry-receipts`, `branch/trips`) |      11 | Registers + `lr-form` identity        |
+| Billing (`branch/invoices`, `branch/payments`)                 |       3 | **Corrected** → `AppIndexPage`        |
+| Masters (`branch/masters/*`)                                   |      25 | Mostly `AppIndexPage`                 |
+| Fleet (`branch/fleet/*`)                                       |      17 | `AppIndexPage`                        |
+| Accounting                                                     |      21 | Mostly `AppIndexPage`                 |
+| Enquiry                                                        |       4 | `AppIndexPage` on index               |
+| Owner                                                          |      17 | Owner shell                           |
+| Subscription (owner)                                           |      11 | Owner shell                           |
+| Support                                                        |      13 | **Corrected** ticket indexes          |
+| Audit                                                          |       4 | Admin compact chrome                  |
+| Auth                                                           |       3 | Fortify                               |
+| Config (`settings/*`)                                          |       2 | Profile / security                    |
+| Workspace                                                      |       3 | Selectors                             |
+| Shell (`branch/dashboard` + app shell)                         |       2 | Reviewed / BrowserVerified            |
+| Notifications                                                  |       1 | —                                     |
+| Public `welcome`                                               |       1 | —                                     |
 
 ## Viewport matrix
 
-Check each screen below at these widths. Pass means the primary action is reachable, the form or table does not clip required fields, and focus is visible. Horizontal scroll is acceptable only inside a data table, not on the page shell.
+Check each screen at Mobile 390, Tablet 768, Laptop 1280, Office 1366, Desktop 1440, Wide 1920. **BrowserVerified** applies only to the six high-frequency targets in `high-frequency-targets.ts` (10 viewports). **LayoutSweepVerified** routes use mobile 390, tablet 1024, desktop 1920 only. All other **Reviewed** ledger rows remain static inspection unless evidence exists under `storage/app/e2e/global-ux-certification/`.
 
-| Token   | Width × height | What to look at                                    | Dashboard status                |
-| ------- | -------------: | -------------------------------------------------- | ------------------------------- |
-| Mobile  |      390 × 844 | Topbar Search, stacked metrics, no page overflow   | Evidence pending Playwright run |
-| Tablet  |     768 × 1024 | Two-column metrics, sidebar collapsed or icon rail | Open                            |
-| Laptop  |     1280 × 720 | Sidebar + content; filter wrap                     | Open                            |
-| Office  |     1366 × 768 | Metric grid + attention cards                      | Evidence pending Playwright run |
-| Desktop |     1440 × 900 | Full width alignment                               | Open                            |
-| Wide    |    1920 × 1080 | No empty-skeleton stretch abuse                    | Open                            |
+### Executed browser sweeps (2026-12-11, local demo)
 
-Also spot-check 200% zoom on bilty show and one create form. Status must not depend on colour alone.
+| Suite                    | Spec                               |   Paths | Pass | Skip | Viewports          |
+| ------------------------ | ---------------------------------- | ------: | ---: | ---: | ------------------ |
+| High frequency           | `global-ux-high-frequency.spec.ts` |       6 |    6 |    0 | Full matrix (10)   |
+| Panel + owner            | `global-ux-panel-sweep.spec.ts`    |      41 |   40 |    1 | Representative (3) |
+| Branch static            | `global-ux-route-sweep.spec.ts`    |     106 |  101 |    5 | Representative (3) |
+| **Deduped layout paths** | —                                  | **148** |    — |    — | —                  |
 
-## High-frequency workflows (summary)
+Deferred route inventory groups (no run this session): `dynamic` **102**, `authenticated-static` **32**, `download` **27**, `fragment` **6**, `public` **5**, `public-auth` **1** — see sweep execution JSON.
 
-| Workflow                     | Key screens                           | Review status            | Corrections                                                    |
-| ---------------------------- | ------------------------------------- | ------------------------ | -------------------------------------------------------------- |
-| Shell                        | Topbar + sidebar                      | Reviewed                 | Cmd+K palette                                                  |
-| Dashboard                    | `branch/dashboard`                    | Reviewed                 | Clickable metrics                                              |
-| Broker                       | Bilty, hire, vouchers                 | Reviewed                 | Filters, NumericInput (voucher edit this batch)                |
-| OwnFleet                     | Dashboard → trip links                | Reviewed                 | Metric deep links                                              |
-| Partload                     | Bilty show + registers                | Reviewed / inventory mix | `primaryOperation` on bilty show (prior); registers pattern OK |
-| Enquiry                      | Index, show, conversion               | Partial                  | Booking NumericInput (prior)                                   |
-| Billing                      | Invoices, payments, archived          | **Reviewed this batch**  | Register chrome                                                |
-| Registers                    | Bilty + hire indexes                  | Reviewed                 | Filter UI                                                      |
-| Support                      | Branch / owner / admin ticket indexes | **Reviewed this batch**  | Shared register component                                      |
-| Masters / Fleet / Accounting | Index registers                       | Mostly inventory         | Already on `AppIndexPage` where migrated                       |
+Evidence: `storage/app/e2e/global-ux-certification/` + `results/latest.json` (last finalized suite: branch route sweep).
 
-## Evidence location
+## Not certified globally
 
-`storage/app/e2e/global-ux-certification/` (Playwright dashboard deep-link spec).
+**Reviewed ≠ ResponsiveCertified.** Do not mark UX-08 Done for the whole application from this inventory alone.
 
-## Not certified
+## Remaining P2 backlog
 
-Screens marked **Inventory** or reviewed only via code inspection are **not** viewport-certified. Do not mark UX-08 Done for the whole application from this inventory alone.
-
-## Remaining P2 backlog (high frequency)
-
-1. Migrate remaining `PageShell` + nested `FormSection` list pages (admin communication*, CRM leads index, direct payments index, etc.) to `AppIndexPage` where operational.
+1. Migrate remaining admin `PageShell` list pages (communication*, CRM leads index, direct payments) to `AppIndexPage` when PO prioritizes.
 2. Broader `NumericInput` on uncontrolled trip / main-challan form-post amounts.
-3. Playwright viewport passes per module (Broker settle path, Partload create chain).
+3. Playwright viewport passes per module (dynamic `{id}` routes need fixture IDs).
 4. Admin / owner audit list pages — align compact chrome with `admin/audit/index`.

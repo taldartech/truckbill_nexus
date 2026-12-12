@@ -23,7 +23,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatAmount, formatKgAsMt } from '@/lib/display-format';
+import {
+    PartloadBiltyFormActions,
+    PartloadBiltyFormSection,
+} from '@/pages/partload/bilties/partload-bilty-form-sections';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatQuantity,
+} from '@/lib/display-format';
+
+const LOAD_FILTER_ALL = '__all__';
 
 type StationOption = {
     id: string;
@@ -52,6 +62,8 @@ type Eligible = {
     freight_total: string | null;
     freight_payment_term: string | null;
     freight_payment_term_label: string | null;
+    to_station_id?: string | null;
+    is_transshipment?: boolean;
 };
 
 export type ChallanDetailForEdit = {
@@ -234,6 +246,8 @@ export default function PartloadChallanForm({
     const [remark, setRemark] = useState(challan?.remark ?? '');
     const [vehicleLabel, setVehicleLabel] = useState('');
     const [driverLabel, setDriverLabel] = useState('');
+    const [loadFilterToStationId, setLoadFilterToStationId] =
+        useState(LOAD_FILTER_ALL);
 
     const formRef = useRef<FormComponentRef>(null);
     const submitAllowed = useRef(false);
@@ -241,7 +255,7 @@ export default function PartloadChallanForm({
         null,
     );
     const [confirmOpen, setConfirmOpen] = useState(false);
-    const [dispatchOnSave, setDispatchOnSave] = useState(false);
+    // Legacy: saving a Challan places selected Bilties In Transit and persists Created.
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
@@ -386,16 +400,15 @@ export default function PartloadChallanForm({
                 : [],
     });
 
-    const openReview = (dispatch: boolean) => {
+    const openReview = () => {
         const formElement = document.getElementById(
             FORM_ID,
         ) as HTMLFormElement | null;
         if (formElement && !formElement.reportValidity()) {
             return;
         }
-        setDispatchOnSave(dispatch);
         setConfirmErrors([]);
-        setReview(buildReview(dispatch));
+        setReview(buildReview(false));
         setConfirmOpen(true);
     };
 
@@ -446,16 +459,50 @@ export default function PartloadChallanForm({
         );
     };
 
-    const eligibleIds = eligibleBilties.map((row) => row.id);
-    const allEligibleSelected =
-        eligibleIds.length > 0 &&
-        eligibleIds.every((id) => selected.includes(id));
-    const someEligibleSelected =
-        eligibleIds.some((id) => selected.includes(id)) && !allEligibleSelected;
+    const filterStationOptions = useMemo(() => {
+        const ids = new Set(
+            eligibleBilties
+                .map((row) => row.to_station_id)
+                .filter((id): id is string => Boolean(id)),
+        );
 
-    const selectAllEligible = () => {
-        setSelected(eligibleIds);
+        return stations.filter((station) => ids.has(station.id));
+    }, [eligibleBilties, stations]);
+
+    const visibleEligible = useMemo(() => {
+        if (
+            loadFilterToStationId === LOAD_FILTER_ALL ||
+            loadFilterToStationId === ''
+        ) {
+            return eligibleBilties;
+        }
+
+        return eligibleBilties.filter(
+            (row) => row.to_station_id === loadFilterToStationId,
+        );
+    }, [eligibleBilties, loadFilterToStationId]);
+
+    const visibleIds = visibleEligible.map((row) => row.id);
+    const allVisibleSelected =
+        visibleIds.length > 0 &&
+        visibleIds.every((id) => selected.includes(id));
+    const someVisibleSelected =
+        visibleIds.some((id) => selected.includes(id)) && !allVisibleSelected;
+
+    const selectAllVisible = () => {
+        setSelected((current) => [...new Set([...current, ...visibleIds])]);
     };
+
+    const loadingSummary = useMemo(() => {
+        let packages = 0;
+        let weight = 0;
+        for (const row of selectedRows) {
+            packages += numVal(row.packages);
+            weight += numVal(row.weight_kg);
+        }
+
+        return { packages, weight };
+    }, [selectedRows]);
 
     const clearEligibleSelection = () => {
         setSelected([]);
@@ -464,7 +511,7 @@ export default function PartloadChallanForm({
     const title =
         mode === 'create'
             ? 'Create Challan'
-            : `Edit Draft Challan ${challan?.challan_number ?? ''}`;
+            : `Edit Challan ${challan?.challan_number ?? ''}`;
 
     return (
         <>
@@ -490,7 +537,7 @@ export default function PartloadChallanForm({
                         id={FORM_ID}
                         action={mode === 'create' ? urls.store! : urls.update!}
                         method={mode === 'create' ? 'post' : 'patch'}
-                        className="space-y-4 p-4"
+                        className="space-y-4 p-4 sm:space-y-5"
                         options={{ preserveScroll: true }}
                         onBefore={() => {
                             if (submitAllowed.current) {
@@ -514,307 +561,208 @@ export default function PartloadChallanForm({
                     >
                         {({ errors, processing }) => (
                             <>
-                                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-                                    <div className="space-y-1">
-                                        <Label htmlFor="challan_date">
-                                            Date
-                                        </Label>
-                                        <Input
-                                            id="challan_date"
-                                            name="challan_date"
-                                            type="date"
-                                            value={challanDate}
-                                            onChange={(e) =>
-                                                setChallanDate(e.target.value)
-                                            }
-                                        />
-                                    </div>
-                                    <SearchableStationSelect
-                                        id="from_station_id"
-                                        name="from_station_id"
-                                        label="From Station"
-                                        options={stations}
-                                        value={fromStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setFromStationId(next);
-                                            reloadEligible(next, toStationId);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.from_station_id}
-                                    />
-                                    <SearchableStationSelect
-                                        id="to_station_id"
-                                        name="to_station_id"
-                                        label="To Station"
-                                        options={stations}
-                                        value={toStationId}
-                                        onValueChange={(next, option) => {
-                                            rememberStation(option);
-                                            setToStationId(next);
-                                            reloadEligible(fromStationId, next);
-                                        }}
-                                        required
-                                        createStoreUrl={
-                                            canQuickCreateStations
-                                                ? urls.stations_store
-                                                : undefined
-                                        }
-                                        error={errors.to_station_id}
-                                    />
-                                    <SearchablePartySelect
-                                        id="to_account_party_id"
-                                        name="to_account_party_id"
-                                        label="To Account (Settlement)"
-                                        options={toAccountPartyOptions}
-                                        value={toAccountPartyId}
-                                        onValueChange={setToAccountPartyId}
-                                        emptyMessage="No settlement accounts."
-                                        error={errors.to_account_party_id}
-                                    />
-                                    <div className="space-y-1 lg:col-span-2">
-                                        <SearchableVehicleSelect
-                                            id="vehicle_id"
-                                            name="vehicle_id"
-                                            label="Vehicle"
-                                            options={vehicleOptions}
-                                            searchUrl={urls.vehicles_options}
-                                            value={vehicleId}
-                                            onValueChange={(next, option) => {
-                                                setVehicleId(next);
-                                                setVehicleLabel(
-                                                    option?.registration_number ??
-                                                        '',
-                                                );
-                                                if (
-                                                    option?.primary_driver_party_id &&
-                                                    driverPartyId === ''
-                                                ) {
-                                                    setDriverPartyId(
-                                                        option.primary_driver_party_id,
-                                                    );
-                                                    setDriverLabel(
-                                                        option.primary_driver_name ??
-                                                            '',
-                                                    );
+                                <PartloadBiltyFormSection
+                                    step={1}
+                                    title="Route & Vehicle"
+                                    description="Stations, truck and driver"
+                                    accent="booking"
+                                    headRight={
+                                        <div className="space-y-1">
+                                            <Label htmlFor="challan_date">
+                                                Challan Date
+                                            </Label>
+                                            <Input
+                                                id="challan_date"
+                                                name="challan_date"
+                                                type="date"
+                                                className="h-9 w-40"
+                                                value={challanDate}
+                                                onChange={(e) =>
+                                                    setChallanDate(
+                                                        e.target.value,
+                                                    )
                                                 }
+                                            />
+                                        </div>
+                                    }
+                                >
+                                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                                        <SearchableStationSelect
+                                            id="from_station_id"
+                                            name="from_station_id"
+                                            label="From Station"
+                                            options={stations}
+                                            value={fromStationId}
+                                            onValueChange={(next, option) => {
+                                                rememberStation(option);
+                                                setFromStationId(next);
+                                                reloadEligible(
+                                                    next,
+                                                    toStationId,
+                                                );
                                             }}
                                             required
                                             createStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.vehicles_store
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
                                                     : undefined
                                             }
-                                            partiesOptionsUrl={
-                                                urls.parties_options
-                                            }
-                                            partiesStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.parties_store
-                                                    : undefined
-                                            }
-                                            allowOwnQuickCreate={
-                                                canCreateMasters &&
-                                                (permissions?.allowed_vehicle_ownerships?.includes(
-                                                    'own',
-                                                ) ??
-                                                    false)
-                                            }
-                                            allowMarketQuickCreate={
-                                                canCreateMasters &&
-                                                (permissions?.allowed_vehicle_ownerships?.includes(
-                                                    'market',
-                                                ) ??
-                                                    true)
-                                            }
-                                            emptyMessage="No vehicles in this branch."
-                                            error={errors.vehicle_id}
+                                            error={errors.from_station_id}
                                         />
-                                    </div>
-                                    <div className="space-y-1 lg:col-span-2">
-                                        <SearchablePartySelect
-                                            id="driver_party_id"
-                                            name="driver_party_id"
-                                            label="Driver"
-                                            options={driverOptions}
-                                            searchUrl={urls.parties_options}
-                                            role="driver"
-                                            value={driverPartyId}
-                                            onValueChange={setDriverPartyId}
-                                            onPartyChange={(party) =>
-                                                setDriverLabel(
-                                                    party?.name ?? '',
-                                                )
-                                            }
+                                        <SearchableStationSelect
+                                            id="to_station_id"
+                                            name="to_station_id"
+                                            label="To Station"
+                                            options={stations}
+                                            value={toStationId}
+                                            onValueChange={(next, option) => {
+                                                rememberStation(option);
+                                                setToStationId(next);
+                                                reloadEligible(
+                                                    fromStationId,
+                                                    next,
+                                                );
+                                            }}
+                                            required
                                             createStoreUrl={
-                                                canCreateMasters
-                                                    ? urls.parties_store
+                                                canQuickCreateStations
+                                                    ? urls.stations_store
                                                     : undefined
                                             }
-                                            createRole="driver"
-                                            emptyMessage="No drivers found."
-                                            error={errors.driver_party_id}
+                                            error={errors.to_station_id}
                                         />
+                                        <div className="space-y-1 lg:col-span-2">
+                                            <SearchableVehicleSelect
+                                                id="vehicle_id"
+                                                name="vehicle_id"
+                                                label="Vehicle"
+                                                options={vehicleOptions}
+                                                searchUrl={
+                                                    urls.vehicles_options
+                                                }
+                                                value={vehicleId}
+                                                onValueChange={(
+                                                    next,
+                                                    option,
+                                                ) => {
+                                                    setVehicleId(next);
+                                                    setVehicleLabel(
+                                                        option?.registration_number ??
+                                                            '',
+                                                    );
+                                                    if (
+                                                        option?.primary_driver_party_id &&
+                                                        driverPartyId === ''
+                                                    ) {
+                                                        setDriverPartyId(
+                                                            option.primary_driver_party_id,
+                                                        );
+                                                        setDriverLabel(
+                                                            option.primary_driver_name ??
+                                                                '',
+                                                        );
+                                                    }
+                                                }}
+                                                required
+                                                createStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.vehicles_store
+                                                        : undefined
+                                                }
+                                                partiesOptionsUrl={
+                                                    urls.parties_options
+                                                }
+                                                partiesStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.parties_store
+                                                        : undefined
+                                                }
+                                                allowOwnQuickCreate={
+                                                    canCreateMasters &&
+                                                    (permissions?.allowed_vehicle_ownerships?.includes(
+                                                        'own',
+                                                    ) ??
+                                                        false)
+                                                }
+                                                allowMarketQuickCreate={
+                                                    canCreateMasters &&
+                                                    (permissions?.allowed_vehicle_ownerships?.includes(
+                                                        'market',
+                                                    ) ??
+                                                        true)
+                                                }
+                                                emptyMessage="No vehicles in this branch."
+                                                error={errors.vehicle_id}
+                                            />
+                                        </div>
+                                        <div className="space-y-1 lg:col-span-2">
+                                            <SearchablePartySelect
+                                                id="driver_party_id"
+                                                name="driver_party_id"
+                                                label="Driver"
+                                                options={driverOptions}
+                                                searchUrl={urls.parties_options}
+                                                role="driver"
+                                                value={driverPartyId}
+                                                onValueChange={setDriverPartyId}
+                                                onPartyChange={(party) =>
+                                                    setDriverLabel(
+                                                        party?.name ?? '',
+                                                    )
+                                                }
+                                                createStoreUrl={
+                                                    canCreateMasters
+                                                        ? urls.parties_store
+                                                        : undefined
+                                                }
+                                                createRole="driver"
+                                                emptyMessage="No drivers found."
+                                                error={errors.driver_party_id}
+                                            />
+                                        </div>
                                     </div>
+                                </PartloadBiltyFormSection>
 
-                                    <div className="space-y-1">
-                                        <Label htmlFor="truck_freight">
-                                            Truck Freight
-                                        </Label>
-                                        <NumericInput
-                                            id="truck_freight"
-                                            name="truck_freight"
-                                            decimals={2}
-                                            value={truckFreight}
-                                            onChange={setTruckFreight}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="labour_charge">
-                                            Labour
-                                        </Label>
-                                        <NumericInput
-                                            id="labour_charge"
-                                            name="labour_charge"
-                                            decimals={2}
-                                            value={labourCharge}
-                                            onChange={setLabourCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="kat">Kat</Label>
-                                        <NumericInput
-                                            id="kat"
-                                            name="kat"
-                                            decimals={2}
-                                            value={kat}
-                                            onChange={setKat}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="home_delivery_charge">
-                                            Home Delivery
-                                        </Label>
-                                        <NumericInput
-                                            id="home_delivery_charge"
-                                            name="home_delivery_charge"
-                                            decimals={2}
-                                            value={homeDeliveryCharge}
-                                            onChange={setHomeDeliveryCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="crossing_freight">
-                                            Crossing Freight
-                                        </Label>
-                                        <NumericInput
-                                            id="crossing_freight"
-                                            name="crossing_freight"
-                                            decimals={2}
-                                            value={crossingFreight}
-                                            onChange={setCrossingFreight}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cartage_dalali_pf">
-                                            Cartage / Dalali / PF
-                                        </Label>
-                                        <NumericInput
-                                            id="cartage_dalali_pf"
-                                            name="cartage_dalali_pf"
-                                            decimals={2}
-                                            value={cartageDalaliPf}
-                                            onChange={setCartageDalaliPf}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="gst_amount">
-                                            GST Amount
-                                        </Label>
-                                        <NumericInput
-                                            id="gst_amount"
-                                            name="gst_amount"
-                                            decimals={2}
-                                            value={gstAmount}
-                                            onChange={setGstAmount}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cash_payment">
-                                            Cash Payment (+)
-                                        </Label>
-                                        <NumericInput
-                                            id="cash_payment"
-                                            name="cash_payment"
-                                            decimals={2}
-                                            value={cashPayment}
-                                            onChange={setCashPayment}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cash_received">
-                                            Cash Received (-)
-                                        </Label>
-                                        <NumericInput
-                                            id="cash_received"
-                                            name="cash_received"
-                                            decimals={2}
-                                            value={cashReceived}
-                                            onChange={setCashReceived}
-                                        />
-                                    </div>
-                                    <div className="space-y-1 md:col-span-3">
-                                        <Label htmlFor="remark">Remark</Label>
-                                        <Input
-                                            id="remark"
-                                            name="remark"
-                                            value={remark}
-                                            onChange={(e) =>
-                                                setRemark(e.target.value)
-                                            }
-                                            placeholder="Optional remark"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 text-sm sm:grid-cols-3">
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            To Pay Total
+                                <PartloadBiltyFormSection
+                                    step={2}
+                                    title="Loading Items"
+                                    description="Pending bookings and inward forward (crossing) GR lines on this challan"
+                                    accent="parties"
+                                    headRight={
+                                        <div className="space-y-1">
+                                            <Label htmlFor="load_filter_station">
+                                                Load for station
+                                            </Label>
+                                            <select
+                                                id="load_filter_station"
+                                                className="h-9 w-full min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm"
+                                                value={loadFilterToStationId}
+                                                onChange={(e) =>
+                                                    setLoadFilterToStationId(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            >
+                                                <option value={LOAD_FILTER_ALL}>
+                                                    All destinations
+                                                </option>
+                                                {filterStationOptions.map(
+                                                    (station) => (
+                                                        <option
+                                                            key={station.id}
+                                                            value={station.id}
+                                                        >
+                                                            {station.name}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
                                         </div>
-                                        <div className="font-semibold">
-                                            {formatAmount(totalsPreview.toPay)}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            Paid Total
-                                        </div>
-                                        <div className="font-semibold">
-                                            {formatAmount(totalsPreview.paid)}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div className="text-xs text-muted-foreground">
-                                            Challan TOTAL
-                                        </div>
-                                        <div className="text-base font-bold text-[#2FB36F]">
-                                            {formatAmount(
-                                                totalsPreview.netTotal,
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
+                                    }
+                                >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <Label required>
-                                            Eligible Bilties (
+                                            GR / Bilty lines (
                                             {selectedRows.length} selected)
                                         </Label>
                                         <div className="flex gap-2">
@@ -823,10 +771,10 @@ export default function PartloadChallanForm({
                                                 size="sm"
                                                 variant="outline"
                                                 disabled={
-                                                    eligibleIds.length === 0 ||
-                                                    allEligibleSelected
+                                                    visibleIds.length === 0 ||
+                                                    allVisibleSelected
                                                 }
-                                                onClick={selectAllEligible}
+                                                onClick={selectAllVisible}
                                             >
                                                 Select All
                                             </Button>
@@ -846,40 +794,52 @@ export default function PartloadChallanForm({
                                             {errors.lorry_receipt_ids}
                                         </p>
                                     ) : null}
-                                    <div className="overflow-x-auto rounded-md border">
-                                        <table className="w-full min-w-[720px] text-left text-sm">
+                                    <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
+                                        <table className="w-full min-w-[840px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
                                                     <th className="px-3 py-2">
                                                         <input
                                                             type="checkbox"
                                                             checked={
-                                                                allEligibleSelected
+                                                                allVisibleSelected
                                                             }
                                                             ref={(el) => {
                                                                 if (el) {
                                                                     el.indeterminate =
-                                                                        someEligibleSelected;
+                                                                        someVisibleSelected;
                                                                 }
                                                             }}
                                                             onChange={() => {
                                                                 if (
-                                                                    allEligibleSelected
+                                                                    allVisibleSelected
                                                                 ) {
-                                                                    clearEligibleSelection();
+                                                                    setSelected(
+                                                                        (
+                                                                            current,
+                                                                        ) =>
+                                                                            current.filter(
+                                                                                (
+                                                                                    id,
+                                                                                ) =>
+                                                                                    !visibleIds.includes(
+                                                                                        id,
+                                                                                    ),
+                                                                            ),
+                                                                    );
                                                                 } else {
-                                                                    selectAllEligible();
+                                                                    selectAllVisible();
                                                                 }
                                                             }}
                                                             disabled={
-                                                                eligibleIds.length ===
+                                                                visibleIds.length ===
                                                                 0
                                                             }
-                                                            aria-label="Select all eligible bilties"
+                                                            aria-label="Select all visible loading lines"
                                                         />
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
-                                                        Bilty
+                                                        Bilty / GR
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
                                                         Customer
@@ -888,7 +848,16 @@ export default function PartloadChallanForm({
                                                         Route
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
+                                                        Pkgs
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Weight
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
                                                         Freight
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Type
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
                                                         Term
@@ -896,19 +865,20 @@ export default function PartloadChallanForm({
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {eligibleBilties.length ===
+                                                {visibleEligible.length ===
                                                 0 ? (
                                                     <tr>
                                                         <td
-                                                            colSpan={6}
+                                                            colSpan={9}
                                                             className="px-3 py-6 text-center text-muted-foreground"
                                                         >
-                                                            No eligible Pending
-                                                            Partload Bilties.
+                                                            No eligible booking
+                                                            or crossing lines
+                                                            for this filter.
                                                         </td>
                                                     </tr>
                                                 ) : (
-                                                    eligibleBilties.map(
+                                                    visibleEligible.map(
                                                         (row) => (
                                                             <tr
                                                                 key={row.id}
@@ -959,9 +929,24 @@ export default function PartloadChallanForm({
                                                                     }
                                                                 </td>
                                                                 <td className="px-3 py-2">
+                                                                    {formatQuantity(
+                                                                        row.packages,
+                                                                    )}
+                                                                </td>
+                                                                <td className="px-3 py-2">
+                                                                    {formatKgAsMt(
+                                                                        row.weight_kg,
+                                                                    )}
+                                                                </td>
+                                                                <td className="px-3 py-2">
                                                                     {formatAmount(
                                                                         row.freight_total,
                                                                     )}
+                                                                </td>
+                                                                <td className="px-3 py-2">
+                                                                    {row.is_transshipment
+                                                                        ? 'Crossing'
+                                                                        : 'Booking'}
                                                                 </td>
                                                                 <td className="px-3 py-2">
                                                                     {row.freight_payment_term_label ??
@@ -976,40 +961,235 @@ export default function PartloadChallanForm({
                                             </tbody>
                                         </table>
                                     </div>
-                                </div>
+                                </PartloadBiltyFormSection>
 
-                                {dispatchOnSave ? (
-                                    <input
-                                        type="hidden"
-                                        name="dispatch"
-                                        value="1"
+                                <PartloadBiltyFormSection
+                                    step={3}
+                                    title="Charges & Total"
+                                    description="Freight summary, settlement charges and challan total"
+                                    accent="charges"
+                                >
+                                    <div className="grid gap-4 lg:grid-cols-2">
+                                        <dl className="space-y-2 rounded-md border bg-muted/15 p-3 text-sm">
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Total packages
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatQuantity(
+                                                        String(
+                                                            loadingSummary.packages,
+                                                        ),
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Total weight
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatKgAsMt(
+                                                        String(
+                                                            loadingSummary.weight,
+                                                        ),
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    To Pay freight
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatAmount(
+                                                        totalsPreview.toPay,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Paid / advance
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatAmount(
+                                                        totalsPreview.paid,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2 border-t pt-2">
+                                                <dt className="font-semibold">
+                                                    Challan TOTAL
+                                                </dt>
+                                                <dd className="text-base font-bold text-[#2FB36F] tabular-nums">
+                                                    {formatAmount(
+                                                        totalsPreview.netTotal,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                        <div className="grid gap-3 sm:grid-cols-2">
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="to_account_party_id"
+                                                    name="to_account_party_id"
+                                                    label="To Account (Settlement)"
+                                                    options={
+                                                        toAccountPartyOptions
+                                                    }
+                                                    value={toAccountPartyId}
+                                                    onValueChange={
+                                                        setToAccountPartyId
+                                                    }
+                                                    emptyMessage="No settlement accounts."
+                                                    error={
+                                                        errors.to_account_party_id
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="truck_freight">
+                                                    Truck Freight
+                                                </Label>
+                                                <NumericInput
+                                                    id="truck_freight"
+                                                    name="truck_freight"
+                                                    decimals={2}
+                                                    value={truckFreight}
+                                                    onChange={setTruckFreight}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="labour_charge">
+                                                    Labour
+                                                </Label>
+                                                <NumericInput
+                                                    id="labour_charge"
+                                                    name="labour_charge"
+                                                    decimals={2}
+                                                    value={labourCharge}
+                                                    onChange={setLabourCharge}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="kat">Kat</Label>
+                                                <NumericInput
+                                                    id="kat"
+                                                    name="kat"
+                                                    decimals={2}
+                                                    value={kat}
+                                                    onChange={setKat}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="home_delivery_charge">
+                                                    Home Delivery
+                                                </Label>
+                                                <NumericInput
+                                                    id="home_delivery_charge"
+                                                    name="home_delivery_charge"
+                                                    decimals={2}
+                                                    value={homeDeliveryCharge}
+                                                    onChange={
+                                                        setHomeDeliveryCharge
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="crossing_freight">
+                                                    Crossing Freight
+                                                </Label>
+                                                <NumericInput
+                                                    id="crossing_freight"
+                                                    name="crossing_freight"
+                                                    decimals={2}
+                                                    value={crossingFreight}
+                                                    onChange={
+                                                        setCrossingFreight
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="cartage_dalali_pf">
+                                                    Cartage / Dalali / PF
+                                                </Label>
+                                                <NumericInput
+                                                    id="cartage_dalali_pf"
+                                                    name="cartage_dalali_pf"
+                                                    decimals={2}
+                                                    value={cartageDalaliPf}
+                                                    onChange={
+                                                        setCartageDalaliPf
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="gst_amount">
+                                                    GST Amount
+                                                </Label>
+                                                <NumericInput
+                                                    id="gst_amount"
+                                                    name="gst_amount"
+                                                    decimals={2}
+                                                    value={gstAmount}
+                                                    onChange={setGstAmount}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="cash_payment">
+                                                    Cash Payment (+)
+                                                </Label>
+                                                <NumericInput
+                                                    id="cash_payment"
+                                                    name="cash_payment"
+                                                    decimals={2}
+                                                    value={cashPayment}
+                                                    onChange={setCashPayment}
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="cash_received">
+                                                    Cash Received (-)
+                                                </Label>
+                                                <NumericInput
+                                                    id="cash_received"
+                                                    name="cash_received"
+                                                    decimals={2}
+                                                    value={cashReceived}
+                                                    onChange={setCashReceived}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </PartloadBiltyFormSection>
+
+                                <PartloadBiltyFormSection
+                                    step={4}
+                                    title="Remark"
+                                    accent="shipment"
+                                >
+                                    <Input
+                                        id="remark"
+                                        name="remark"
+                                        value={remark}
+                                        onChange={(e) =>
+                                            setRemark(e.target.value)
+                                        }
+                                        placeholder="Optional remark"
                                     />
-                                ) : null}
-                                <div className="flex flex-wrap gap-2">
+                                </PartloadBiltyFormSection>
+
+                                <PartloadBiltyFormActions>
                                     <Button
                                         type="button"
                                         disabled={
                                             processing || selected.length === 0
                                         }
-                                        onClick={() => openReview(false)}
+                                        onClick={() => openReview()}
                                     >
                                         {mode === 'create'
-                                            ? 'Review & Save Draft'
-                                            : 'Review & Update Draft'}
+                                            ? 'Review & Save Challan'
+                                            : 'Review & Update Challan'}
                                     </Button>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        disabled={
-                                            processing || selected.length === 0
-                                        }
-                                        onClick={() => openReview(true)}
-                                    >
-                                        {mode === 'create'
-                                            ? 'Review & Dispatch'
-                                            : 'Review Update & Dispatch'}
-                                    </Button>
-                                </div>
+                                </PartloadBiltyFormActions>
                             </>
                         )}
                     </Form>

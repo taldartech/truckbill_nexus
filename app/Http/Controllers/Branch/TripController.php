@@ -1024,7 +1024,36 @@ class TripController extends Controller
             'drop_count' => $trip->drops->count(),
             'allocation_count' => $trip->allocations->count(),
             'created_at' => $trip->created_at?->timezone($timezone)->format('d-m-Y H:i'),
+            'lr_status' => $lr?->status?->value,
+            'lr_status_label' => $lr?->status?->label(),
+            'next_lr_status' => $this->nextOwnFleetLrStatus($lr?->status),
         ];
+    }
+
+    private function nextOwnFleetLrStatus(?LrStatus $status): ?string
+    {
+        return match ($status) {
+            LrStatus::Pending => LrStatus::InProgress->value,
+            LrStatus::InProgress => LrStatus::Delivered->value,
+            default => null,
+        };
+    }
+
+    private function ownFleetLrChangeStatusUrl(
+        Company $company,
+        ?LorryReceipt $lorryReceipt,
+        ?string $nextLrStatus,
+    ): ?string {
+        if ($lorryReceipt === null || $nextLrStatus === null) {
+            return null;
+        }
+
+        $capabilities = app(CompanyCapabilityResolver::class);
+        if (! $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_LR)) {
+            return null;
+        }
+
+        return route('branch.lorry-receipts.change-status', [$lorryReceipt], absolute: false);
     }
 
     /**
@@ -1213,6 +1242,9 @@ class TripController extends Controller
         Trip $trip,
         bool $maySeeFreight,
     ): array {
+        $lr = $trip->lorryReceipt;
+        $nextLrStatus = $this->nextOwnFleetLrStatus($lr?->status);
+
         return [
             'trip' => $this->detailPayload($trip, $maySeeFreight),
             'movements' => $this->movementsPayload($trip, $maySeeFreight),
@@ -1244,6 +1276,7 @@ class TripController extends Controller
                 'remove_allocation' => route('branch.trips.allocations.destroy', [$trip, 'ALLOCATION_ID'], absolute: false),
                 'dispatch' => route('branch.trips.dispatch', [$trip], absolute: false),
                 'complete' => route('branch.trips.complete', [$trip], absolute: false),
+                'change_status' => $this->ownFleetLrChangeStatusUrl($company, $lr, $nextLrStatus),
                 'add_expense' => route('branch.trips.expenses.store', [$trip], absolute: false),
                 'remove_expense' => route('branch.trips.expenses.destroy', [$trip, 'EXPENSE_ID'], absolute: false),
                 'cancel' => route('branch.trips.cancel', [$trip], absolute: false),
@@ -1326,16 +1359,14 @@ class TripController extends Controller
             }
         }
 
-        $nextLrStatus = match ($lr?->status) {
-            LrStatus::Pending => LrStatus::InProgress->value,
-            LrStatus::InProgress => LrStatus::Delivered->value,
-            default => null,
-        };
+        $nextLrStatus = $this->nextOwnFleetLrStatus($lr?->status);
         $canViewInvoice = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
             && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch);
         $canCreateInvoice = $activeInvoice === null
             && $trip->status === TripStatus::Completed
             && $lr !== null
+            && $lr->status === LrStatus::Delivered
+            && $lr->delivered_at !== null
             && $lr->billing_customer_party_id !== null
             && $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_INVOICES)
             && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_CREATE, $company, $branch);
@@ -1438,9 +1469,7 @@ class TripController extends Controller
                 'multi_point' => route('branch.trips.multi-point', [$trip], absolute: false),
                 'lr_show' => route('branch.lorry-receipts.show', [$trip->lorry_receipt_id], absolute: false),
                 'index' => route('branch.lorry-receipts.index', absolute: false),
-                'change_status' => ($lr !== null && $nextLrStatus !== null && $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_LR))
-                    ? route('branch.lorry-receipts.change-status', [$lr], absolute: false)
-                    : null,
+                'change_status' => $this->ownFleetLrChangeStatusUrl($company, $lr, $nextLrStatus),
                 'dispatch' => route('branch.trips.dispatch', [$trip], absolute: false),
                 'complete' => route('branch.trips.complete', [$trip], absolute: false),
                 'invoice_create' => $lr === null ? null : app(FtlInvoicePresentation::class)->ownFleetInvoiceCreateUrl(

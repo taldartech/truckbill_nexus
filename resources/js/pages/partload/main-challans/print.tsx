@@ -21,8 +21,8 @@ type ChildLine = {
     id: string;
     challan_number: string | null;
     to_station_name: string | null;
-    total_packages?: string;
-    total_weight_kg?: string;
+    total_packages?: string | null;
+    total_weight_kg?: string | null;
     paid_amount: string | null;
     to_pay_amount: string | null;
     labour_charge: string | null;
@@ -32,6 +32,29 @@ type ChildLine = {
     truck_freight: string | null;
     total_amount: string | null;
 };
+
+function lineAmount(value: string | null | undefined): number | null {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function sumLine(
+    lines: ChildLine[],
+    pick: (line: ChildLine) => number | null,
+): number | null {
+    let total = 0;
+    for (const line of lines) {
+        const value = pick(line);
+        if (value === null) {
+            return null;
+        }
+        total += value;
+    }
+    return total;
+}
 
 type Props = {
     company: {
@@ -64,7 +87,6 @@ type Props = {
         labour_charge: string | null;
         kat: string | null;
         home_delivery_charge: string | null;
-        other_charge: string | null;
         cash_received: string | null;
         cash_paid: string | null;
         crossing_freight?: string | null;
@@ -76,6 +98,7 @@ type Props = {
         total_weight_kg: string;
         total_amount: string | null;
         remark: string | null;
+        created_by_name?: string | null;
         lines: ChildLine[];
     };
     urls: { show: string; pdf?: string };
@@ -146,6 +169,30 @@ export default function PartloadMainChallanPrint({
     ]
         .filter(Boolean)
         .join(', ');
+    const bookingFreight = sumLine(mainChallan.lines, (line) => {
+        const paid = lineAmount(line.paid_amount);
+        const toPay = lineAmount(line.to_pay_amount);
+        if (paid === null || toPay === null) {
+            return null;
+        }
+        return paid + toPay;
+    });
+    const crossingTotal = lineAmount(mainChallan.crossing_freight);
+    const bookingPlusCrossing =
+        bookingFreight === null || crossingTotal === null
+            ? null
+            : bookingFreight + crossingTotal;
+    const chargeSubtotal = [
+        mainChallan.labour_charge,
+        mainChallan.kat,
+        mainChallan.home_delivery_charge,
+        mainChallan.truck_freight,
+    ].every((value) => value !== null)
+        ? Number(mainChallan.labour_charge ?? 0) +
+          Number(mainChallan.kat ?? 0) +
+          Number(mainChallan.home_delivery_charge ?? 0) +
+          Number(mainChallan.truck_freight ?? 0)
+        : null;
 
     return (
         <>
@@ -361,12 +408,30 @@ export default function PartloadMainChallanPrint({
                             : 'grid gap-2 text-sm md:grid-cols-4'
                     }
                 >
-                    <p>Date: {mainChallan.main_challan_date ?? '—'}</p>
-                    <p>Status: {mainChallan.status_label}</p>
-                    <p>From: {mainChallan.from_station_name ?? '—'}</p>
-                    <p>To: {mainChallan.to_station_name ?? '—'}</p>
-                    <p>Vehicle: {mainChallan.vehicle_registration ?? '—'}</p>
-                    <p>Driver: {mainChallan.driver_name ?? '—'}</p>
+                    <p>
+                        <span className="pl-lbl">Date:</span>{' '}
+                        {mainChallan.main_challan_date ?? '—'}
+                    </p>
+                    <p>
+                        <span className="pl-lbl">Truck No:</span>{' '}
+                        {mainChallan.vehicle_registration ?? '—'}
+                    </p>
+                    <p>
+                        <span className="pl-lbl">Driver:</span>{' '}
+                        {mainChallan.driver_name ?? '—'}
+                    </p>
+                    <p>
+                        <span className="pl-lbl">From:</span>{' '}
+                        {mainChallan.from_station_name ?? '—'}
+                    </p>
+                    <p>
+                        <span className="pl-lbl">To:</span>{' '}
+                        {mainChallan.to_station_name ?? '—'}
+                    </p>
+                    <p>
+                        <span className="pl-lbl">Status:</span>{' '}
+                        {mainChallan.status_label}
+                    </p>
                 </div>
 
                 <table
@@ -378,42 +443,57 @@ export default function PartloadMainChallanPrint({
                 >
                     <thead>
                         <tr>
+                            <th className="text-right">S.N.</th>
                             <th>Challan No.</th>
                             <th>To Station</th>
-                            <th>Paid Frt</th>
-                            <th>To Pay Frt</th>
-                            <th>Lab/Cro</th>
-                            <th>Kat/HD</th>
-                            {isManifest ? <th>Truck Freight</th> : null}
-                            <th>Balance Freight</th>
-                            <th>Total Booking Freight</th>
+                            <th className="text-right">Nugs</th>
+                            <th className="text-right">Weight</th>
+                            <th className="text-right">Paid Frt</th>
+                            <th className="text-right">To Pay Frt</th>
+                            <th className="text-right">Lab/Cro</th>
+                            <th className="text-right">Kat/HD</th>
+                            <th className="text-right">Balance Freight</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {mainChallan.lines.map((line) => {
+                        {mainChallan.lines.map((line, index) => {
+                            const labour = lineAmount(line.labour_charge);
+                            const crossing = lineAmount(line.crossing_freight);
+                            const kat = lineAmount(line.kat);
+                            const home = lineAmount(line.home_delivery_charge);
+                            const toPay = lineAmount(line.to_pay_amount);
                             const labCro =
-                                line.labour_charge === null &&
-                                line.crossing_freight === null
+                                labour === null || crossing === null
                                     ? null
-                                    : Number(line.labour_charge ?? 0) +
-                                      Number(line.crossing_freight ?? 0);
+                                    : labour + crossing;
                             const katHd =
-                                line.kat === null &&
-                                line.home_delivery_charge === null
+                                kat === null || home === null
                                     ? null
-                                    : Number(line.kat ?? 0) +
-                                      Number(line.home_delivery_charge ?? 0);
-                            const totalBooking =
-                                line.paid_amount === null &&
-                                line.to_pay_amount === null
+                                    : kat + home;
+                            const balance =
+                                toPay === null ||
+                                crossing === null ||
+                                labour === null ||
+                                kat === null ||
+                                home === null
                                     ? null
-                                    : Number(line.paid_amount ?? 0) +
-                                      Number(line.to_pay_amount ?? 0);
+                                    : toPay + crossing - labour - kat - home;
 
                             return (
                                 <tr key={line.id}>
+                                    <td className="text-right">{index + 1}</td>
                                     <td>{line.challan_number}</td>
                                     <td>{line.to_station_name ?? '—'}</td>
+                                    <td className="text-right">
+                                        {formatQuantity(
+                                            line.total_packages ?? '0',
+                                        )}
+                                    </td>
+                                    <td className="text-right">
+                                        {formatKgAsMt(
+                                            line.total_weight_kg ?? '0',
+                                        )}
+                                    </td>
                                     <td className="text-right">
                                         {formatAmount(line.paid_amount)}
                                     </td>
@@ -426,57 +506,98 @@ export default function PartloadMainChallanPrint({
                                     <td className="text-right">
                                         {formatAmount(katHd)}
                                     </td>
-                                    {isManifest ? (
-                                        <td className="text-right">
-                                            {formatAmount(line.truck_freight)}
-                                        </td>
-                                    ) : null}
                                     <td className="text-right">
-                                        {formatAmount(line.to_pay_amount)}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(totalBooking)}
+                                        {formatAmount(balance)}
                                     </td>
                                 </tr>
                             );
                         })}
+                        {mainChallan.lines.length === 0 ? (
+                            <tr>
+                                <td colSpan={10} className="text-center">
+                                    No challans linked.
+                                </td>
+                            </tr>
+                        ) : null}
                     </tbody>
                 </table>
 
-                <div
-                    className={
-                        legacy || isManifest
-                            ? 'pl-summary-lines'
-                            : 'grid gap-2 text-sm md:grid-cols-3'
-                    }
-                >
-                    <p>
-                        Total Packages:{' '}
-                        {formatQuantity(mainChallan.total_packages)}
-                    </p>
-                    <p>
-                        Total Weight:{' '}
-                        {formatKgAsMt(mainChallan.total_weight_kg)}
-                    </p>
-                    <p>
-                        Truck Freight: {formatAmount(mainChallan.truck_freight)}
-                    </p>
-                    <p>Paid Freight: {formatAmount(mainChallan.paid_amount)}</p>
-                    <p>
-                        To Pay Freight:{' '}
-                        {formatAmount(mainChallan.to_pay_amount)}
-                    </p>
-                    <p>
-                        Total Amount: {formatAmount(mainChallan.total_amount)}
-                    </p>
+                <div className="grid gap-3 text-sm md:grid-cols-2">
+                    <div className="space-y-1 rounded-md border p-2">
+                        <p className="flex justify-between gap-3">
+                            <span>Total Booking Freight</span>
+                            <span>{formatAmount(bookingFreight)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Total Crossing Freight</span>
+                            <span>{formatAmount(crossingTotal)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3 font-semibold">
+                            <span>Total</span>
+                            <span>{formatAmount(bookingPlusCrossing)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>GST Tax</span>
+                            <span>{formatAmount(mainChallan.gst_amount)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Cash Paid (Cartage/Dalali/PF)</span>
+                            <span>
+                                {formatAmount(mainChallan.cartage_dalali_pf)}
+                            </span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Paid Bilty</span>
+                            <span>{formatAmount(mainChallan.paid_amount)}</span>
+                        </p>
+                    </div>
+                    <div className="space-y-1 rounded-md border p-2">
+                        <p className="flex justify-between gap-3">
+                            <span>Labour</span>
+                            <span>
+                                {formatAmount(mainChallan.labour_charge)}
+                            </span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Kat</span>
+                            <span>{formatAmount(mainChallan.kat)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Home Delivery</span>
+                            <span>
+                                {formatAmount(mainChallan.home_delivery_charge)}
+                            </span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Truck Freight</span>
+                            <span>
+                                {formatAmount(mainChallan.truck_freight)}
+                            </span>
+                        </p>
+                        <p className="flex justify-between gap-3 font-semibold">
+                            <span>Total</span>
+                            <span>{formatAmount(chargeSubtotal)}</span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Cash Receive</span>
+                            <span>
+                                {formatAmount(mainChallan.cash_received)}
+                            </span>
+                        </p>
+                        <p className="flex justify-between gap-3">
+                            <span>Cash Paid</span>
+                            <span>{formatAmount(mainChallan.cash_paid)}</span>
+                        </p>
+                    </div>
                 </div>
 
-                {mainChallan.remark ? (
-                    <p className="mt-2 text-sm">
-                        <span className="pl-lbl">Remark:</span>{' '}
-                        {mainChallan.remark}
-                    </p>
-                ) : null}
+                <p className="mt-2 text-sm font-semibold">
+                    Total Amount (Rs.): {formatAmount(mainChallan.total_amount)}
+                </p>
+                <p className="text-sm">
+                    <span className="pl-lbl">Remark:</span>{' '}
+                    {mainChallan.remark?.trim() ? mainChallan.remark : '—'}
+                </p>
 
                 <footer
                     className={
@@ -486,8 +607,9 @@ export default function PartloadMainChallanPrint({
                     }
                 >
                     <div>Signature of Driver or Truck Owner</div>
+                    <div>Loaded By</div>
                     <div>
-                        Authorized Signatory ({company.name})
+                        Prepared By: {mainChallan.created_by_name ?? '—'}
                         {(legacy || isManifest) && company.signature_url ? (
                             <img
                                 src={company.signature_url}

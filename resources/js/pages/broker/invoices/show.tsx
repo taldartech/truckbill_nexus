@@ -77,6 +77,7 @@ type Props = {
         deduction_total?: string | null;
         settled_total?: string | null;
         balance_due: string | null;
+        partload_invoice_only?: boolean;
         cancellation_remark: string | null;
         lines: Array<{
             id: string;
@@ -428,7 +429,13 @@ export default function BrokerInvoiceShow({
                                     <FbCompactTable
                                         title="Invoice lines"
                                         count={invoice.lines.length}
-                                        headers={['LR', 'Memo', 'Line total']}
+                                        headers={[
+                                            'LR',
+                                            invoice.partload_invoice_only
+                                                ? 'Reference'
+                                                : 'Memo',
+                                            'Line total',
+                                        ]}
                                         empty="No LR lines on this invoice."
                                     >
                                         {invoice.lines.map((line) => (
@@ -725,31 +732,45 @@ function PaymentsPanel({
     );
     const remainingBalance = Number(invoice.balance_due ?? 0);
     const balanceKey = invoice.balance_due ?? '0';
+    const paymentCount = invoice.payments.length;
     const previousBalanceKey = useRef(balanceKey);
+    const previousPaymentCount = useRef(paymentCount);
 
-    // Form remounts when balance_due changes (key below). Inertia success
-    // callbacks on the unmounted Form are dropped, so close confirmation here.
     const [amountReceived, setAmountReceived] = useState(
         () => invoice.balance_due ?? '',
     );
     const [tdsAmount, setTdsAmount] = useState('0');
     const [deductionAmount, setDeductionAmount] = useState('0');
 
-    useEffect(() => {
-        if (previousBalanceKey.current === balanceKey) {
-            return;
-        }
-
-        previousBalanceKey.current = balanceKey;
+    const closePaymentConfirmation = () => {
         setConfirmOpen(false);
         setReceipt(null);
         setConfirmErrors([]);
         setSubmitting(false);
         submitAllowed.current = false;
-        setAmountReceived(invoice.balance_due ?? '');
-        setTdsAmount('0');
-        setDeductionAmount('0');
-    }, [balanceKey, invoice.balance_due]);
+    };
+
+    // Form remounts when balance_due changes (key below), which drops Inertia
+    // Form callbacks. Close only after a confirmed payment landed (new receipt
+    // row and/or reduced balance) — not on incidental remounts.
+    useEffect(() => {
+        const balanceChanged = previousBalanceKey.current !== balanceKey;
+        const paymentAdded = paymentCount > previousPaymentCount.current;
+
+        previousBalanceKey.current = balanceKey;
+        previousPaymentCount.current = paymentCount;
+
+        if (!balanceChanged && !paymentAdded) {
+            return;
+        }
+
+        if (paymentAdded || balanceChanged) {
+            closePaymentConfirmation();
+            setAmountReceived(invoice.balance_due ?? '');
+            setTdsAmount('0');
+            setDeductionAmount('0');
+        }
+    }, [balanceKey, paymentCount, invoice.balance_due]);
 
     const applyTdsPercent = (percent: number) => {
         const computedTds = Math.round(tdsBasis * (percent / 100) * 100) / 100;
@@ -936,10 +957,7 @@ function PaymentsPanel({
                     onStart={() => setSubmitting(true)}
                     onFinish={() => setSubmitting(false)}
                     onSuccess={() => {
-                        setConfirmOpen(false);
-                        setReceipt(null);
-                        setConfirmErrors([]);
-                        setSubmitting(false);
+                        closePaymentConfirmation();
                     }}
                     onError={(errors) => {
                         setSubmitting(false);

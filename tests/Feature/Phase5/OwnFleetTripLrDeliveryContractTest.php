@@ -4,8 +4,10 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptOperationalStatusService;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceEligibility;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
+use App\Domains\OwnFleet\Trip\TripService;
 use App\Models\BrokerInvoice;
 use App\Models\Trip;
 use App\Support\Tenant\TenantContextHolder;
@@ -111,6 +113,53 @@ test('delivered lr without completed trip remains ineligible for ownfleet ftl in
         'invoice_number' => 'LR-DEL-CONTRACT-2',
         'suggested_invoice_number' => $suggested,
     ]))->toThrow(FtlInvoiceConflictException::class);
+});
+
+test('delivering bilty after trip-only completion restores ownfleet ftl eligibility', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    $customer = tripCreateBillingCustomer($ctx);
+    $trip = tripCreatePendingTrip($ctx);
+    $lr = $trip->lorryReceipt()->firstOrFail();
+    tripAssignBillingCustomer($lr, $customer, $ctx);
+    tripFullyAllocateForInvoice($ctx, $trip);
+
+    $trips = app(TripService::class);
+    $trips->dispatch($trip, $ctx['member'], ['starting_odometer' => '1000']);
+    $trips->complete($trip->fresh(), $ctx['member'], ['ending_odometer' => '1150']);
+
+    $lrAfterTripOnly = $lr->fresh();
+    expect($lrAfterTripOnly->status)->toBe(LrStatus::Pending)
+        ->and($lrAfterTripOnly->delivered_at)->toBeNull();
+
+    $eligibility = app(FtlInvoiceEligibility::class);
+    $contexts = [LrWorkflowContext::OwnFleet];
+    $notEligible = $eligibility->eligibleReceipts(
+        $ctx['company'],
+        $ctx['branch'],
+        $customer->id,
+        $contexts,
+    );
+    expect($notEligible->pluck('id'))->not->toContain($lrAfterTripOnly->id);
+
+    $status = app(LorryReceiptOperationalStatusService::class);
+    $status->changeStatus($lrAfterTripOnly, $ctx['member'], [
+        'status' => LrStatus::InProgress->value,
+        'starting_odometer' => '1000',
+    ]);
+    $delivered = $status->changeStatus($lr->fresh(), $ctx['member'], [
+        'status' => LrStatus::Delivered->value,
+        'ending_odometer' => '1150',
+    ])->fresh();
+
+    $eligibleAfterDeliver = $eligibility->eligibleReceipts(
+        $ctx['company'],
+        $ctx['branch'],
+        $customer->id,
+        $contexts,
+    );
+    expect($eligibleAfterDeliver->pluck('id'))->toContain($delivered->id);
 });
 
 test('invoice eligible list includes delivered completed-trip lr', function () {

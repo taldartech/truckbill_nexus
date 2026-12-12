@@ -1,12 +1,16 @@
 import type { FormComponentRef } from '@inertiajs/core';
 import { Form, Head, Link } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import {
     computeDeliveryCharges,
     GST_ON_LABEL,
 } from '@/components/partload/partload-delivery-charges';
+import {
+    PartloadDeliveryReceiptBiltyContextPanel,
+    type PartloadDeliveryReceiptBiltyContext,
+} from '@/components/partload/partload-delivery-receipt-bilty-context';
 import {
     PartloadDeliveryReceiptConfirmationDialog,
     type DeliveryReceiptReview,
@@ -45,7 +49,21 @@ type Props = {
         final_amount: string | null;
         remark: string | null;
         consignee_name: string | null;
-        lr: { lr_number: string | null } | null;
+        freight_payment_term_label?: string | null;
+        inward: {
+            inward_number: string | null;
+            packages: string;
+            weight_kg: string;
+        } | null;
+        lr: {
+            lr_number: string | null;
+            consignor_name: string | null;
+            consignee_name: string | null;
+            from_station_name: string | null;
+            to_station_name: string | null;
+            packages: number | null;
+            show_url: string;
+        } | null;
     };
     gst_rate?: number;
     gst_exemption_limit?: number;
@@ -190,6 +208,30 @@ export default function PartloadDeliveryReceiptEdit({
     });
     const [originalComparable] = useState(comparableValues);
 
+    const biltyContext =
+        useMemo((): PartloadDeliveryReceiptBiltyContext | null => {
+            if (!deliveryReceipt.lr) {
+                return null;
+            }
+            return {
+                lr_number: deliveryReceipt.lr.lr_number ?? '—',
+                consignor_name: deliveryReceipt.lr.consignor_name,
+                consignee_name:
+                    deliveryReceipt.consignee_name ??
+                    deliveryReceipt.lr.consignee_name,
+                from_station_name: deliveryReceipt.lr.from_station_name,
+                to_station_name: deliveryReceipt.lr.to_station_name,
+                packages: deliveryReceipt.inward
+                    ? deliveryReceipt.inward.packages
+                    : String(deliveryReceipt.lr.packages ?? 0),
+                weight_kg: deliveryReceipt.inward?.weight_kg ?? null,
+                inward_number: deliveryReceipt.inward?.inward_number ?? null,
+                freight_payment_term_label:
+                    deliveryReceipt.freight_payment_term_label ?? null,
+                bilty_show_url: deliveryReceipt.lr.show_url,
+            };
+        }, [deliveryReceipt]);
+
     const openReview = () => {
         const formElement = document.getElementById(
             FORM_ID,
@@ -269,6 +311,9 @@ export default function PartloadDeliveryReceiptEdit({
                     >
                         {({ errors, processing }) => (
                             <>
+                                <PartloadDeliveryReceiptBiltyContextPanel
+                                    context={biltyContext}
+                                />
                                 <div className="grid gap-3 md:grid-cols-3">
                                     <div className="space-y-1">
                                         <Label htmlFor="dr_date" required>
@@ -295,29 +340,6 @@ export default function PartloadDeliveryReceiptEdit({
                                                 setHaste(e.target.value)
                                             }
                                         />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="payment_mode" required>
-                                            Payment Mode
-                                        </Label>
-                                        <select
-                                            id="payment_mode"
-                                            name="payment_mode"
-                                            value={paymentMode}
-                                            onChange={(e) =>
-                                                setPaymentMode(e.target.value)
-                                            }
-                                            className={SELECT_CLASS}
-                                        >
-                                            {paymentModeOptions.map((o) => (
-                                                <option
-                                                    key={o.value}
-                                                    value={o.value}
-                                                >
-                                                    {o.label}
-                                                </option>
-                                            ))}
-                                        </select>
                                     </div>
                                     {CHARGE_FIELDS.map((field) => (
                                         <div
@@ -415,54 +437,91 @@ export default function PartloadDeliveryReceiptEdit({
                                             }
                                         />
                                     </div>
+                                </div>
 
-                                    {needsDueFrom ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchablePartySelect
-                                                id="payment_due_from_party_id"
-                                                name="payment_due_from_party_id"
-                                                label="Payment Due From"
-                                                options={dueFromParties}
-                                                roles={[
-                                                    'customer',
-                                                    'consignee',
-                                                ]}
-                                                value={dueFromPartyId}
-                                                onValueChange={
-                                                    setDueFromPartyId
-                                                }
+                                <fieldset className="space-y-3 rounded-md border px-3 py-3">
+                                    <legend className="px-1 text-sm font-medium">
+                                        To Pay collection
+                                    </legend>
+                                    <div className="grid gap-3 md:grid-cols-3">
+                                        <div className="space-y-1">
+                                            <Label
+                                                htmlFor="payment_mode"
                                                 required
-                                                error={
-                                                    errors.payment_due_from_party_id
+                                            >
+                                                Collection mode
+                                            </Label>
+                                            <select
+                                                id="payment_mode"
+                                                name="payment_mode"
+                                                value={paymentMode}
+                                                onChange={(e) =>
+                                                    setPaymentMode(
+                                                        e.target.value,
+                                                    )
                                                 }
-                                            />
+                                                className={SELECT_CLASS}
+                                            >
+                                                {paymentModeOptions.map((o) => (
+                                                    <option
+                                                        key={o.value}
+                                                        value={o.value}
+                                                    >
+                                                        {o.label}
+                                                    </option>
+                                                ))}
+                                            </select>
                                         </div>
-                                    ) : null}
+                                        {needsDueFrom ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="payment_due_from_party_id"
+                                                    name="payment_due_from_party_id"
+                                                    label="Due from (party)"
+                                                    options={dueFromParties}
+                                                    roles={[
+                                                        'customer',
+                                                        'consignee',
+                                                    ]}
+                                                    value={dueFromPartyId}
+                                                    onValueChange={
+                                                        setDueFromPartyId
+                                                    }
+                                                    required
+                                                    error={
+                                                        errors.payment_due_from_party_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
 
-                                    {needsBankCash ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchableCombobox
-                                                id="bank_cash_account_id"
-                                                name="bank_cash_account_id"
-                                                label="Cash / Bank account"
-                                                options={bankCashAccounts.map(
-                                                    (a) => ({
-                                                        id: a.id,
-                                                        label: a.name,
-                                                    }),
-                                                )}
-                                                value={bankCashAccountId}
-                                                onValueChange={
-                                                    setBankCashAccountId
-                                                }
-                                                required
-                                                error={
-                                                    errors.bank_cash_account_id
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
+                                        {needsBankCash ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchableCombobox
+                                                    id="bank_cash_account_id"
+                                                    name="bank_cash_account_id"
+                                                    label="Cash / Bank account"
+                                                    options={bankCashAccounts.map(
+                                                        (a) => ({
+                                                            id: a.id,
+                                                            label: a.name,
+                                                        }),
+                                                    )}
+                                                    value={bankCashAccountId}
+                                                    onValueChange={
+                                                        setBankCashAccountId
+                                                    }
+                                                    required
+                                                    error={
+                                                        errors.bank_cash_account_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </fieldset>
 
+                                <div className="grid gap-3 md:grid-cols-3">
                                     <div className="space-y-1 md:col-span-3">
                                         <Label htmlFor="remark">Remark</Label>
                                         <Input

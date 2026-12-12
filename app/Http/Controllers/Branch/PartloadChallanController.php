@@ -247,8 +247,8 @@ class PartloadChallanController extends Controller
             'toAccountParty',
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
-        if ($challan->status !== PartloadChallanStatus::Draft) {
-            abort(422, 'Only Draft Challans can be edited.');
+        if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
+            abort(422, 'Only Created or In Progress Challans can be edited.');
         }
 
         $eligible = $this->challans->eligibleBilties($company, $branch);
@@ -390,22 +390,25 @@ class PartloadChallanController extends Controller
             'primaryOperation' => $primaryOperation,
             'urls' => [
                 'index' => route('branch.partload.challans.index', absolute: false),
-                'edit' => $challan->status === PartloadChallanStatus::Draft
+                'edit' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.edit', $challan, absolute: false)
                     : null,
                 'print' => route('branch.partload.challans.print', $challan, absolute: false),
-                'dispatch' => $challan->status === PartloadChallanStatus::Draft
-                    && blank($challan->partload_main_challan_id)
-                    ? route('branch.partload.challans.dispatch', $challan, absolute: false)
-                    : null,
-                'cancel' => in_array($challan->status, [PartloadChallanStatus::Draft, PartloadChallanStatus::Dispatched], true)
+                'dispatch' => null,
+                'cancel' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.cancel', $challan, absolute: false)
                     : null,
-                'create_inward' => $challan->status === PartloadChallanStatus::Dispatched
+                'create_inward' => $challan->status === PartloadChallanStatus::InProgress
                     ? route('branch.partload.inwards.store', absolute: false)
                     : null,
-                'create_inward_form' => $challan->status === PartloadChallanStatus::Dispatched
+                'create_inward_form' => $challan->status === PartloadChallanStatus::InProgress
                     ? route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false)
+                    : null,
+                'create_main_challan' => $challan->status === PartloadChallanStatus::Created
+                    && blank($challan->partload_main_challan_id)
+                    ? route('branch.partload.main-challans.create', [
+                        'partload_challan_id' => $challan->id,
+                    ], absolute: false)
                     : null,
             ],
             'communication' => app(DocumentCommunicationSummaryService::class)->forSubject(
@@ -533,9 +536,11 @@ class PartloadChallanController extends Controller
             'lr_date' => $lr->lr_date?->toDateString(),
             'billing_customer_name' => $lr->billingCustomer?->name,
             'from_station_name' => $lr->fromStation?->name,
+            'to_station_id' => $lr->to_station_id,
             'to_station_name' => $lr->toStation?->name,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
+            'is_transshipment' => (bool) ($quantities['is_transshipment'] ?? false),
             'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
@@ -570,7 +575,7 @@ class PartloadChallanController extends Controller
             ),
             'urls' => [
                 'show' => route('branch.partload.challans.show', $challan, absolute: false),
-                'edit' => $challan->status === PartloadChallanStatus::Draft
+                'edit' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.edit', $challan, absolute: false)
                     : null,
                 'print' => route('branch.partload.challans.print', $challan, absolute: false),

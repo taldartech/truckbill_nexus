@@ -1,5 +1,13 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { BookOpen, Eye, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
+import {
+    BookOpen,
+    Eye,
+    Pencil,
+    Plus,
+    Trash2,
+    Upload,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -10,6 +18,7 @@ import {
 import { BookBalanceDialog } from '@/components/broker/book-balance-dialog';
 import { MasterAuditRemarkDialog } from '@/components/masters/master-audit-remark-dialog';
 import { TablePagination } from '@/components/table-pagination';
+import { PartyBulkUploadDialog } from '@/components/masters/party-master/party-bulk-upload-dialog';
 import { PartyRoleBadges } from '@/components/masters/party-master/party-role-badges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -77,6 +86,8 @@ type Props = {
         book_balance_context?: string | null;
         book_balance_index?: string | null;
         bank_cash_store?: string | null;
+        bulk_upload_template?: string | null;
+        bulk_upload?: string | null;
     };
 };
 
@@ -109,7 +120,11 @@ export default function PartiesIndex({
     const [bookBalanceParty, setBookBalanceParty] = useState<PartyRow | null>(
         null,
     );
+    const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
     const showBookBalanceCol = bookBalance?.can_view === true;
+    const perPage = parties.meta.per_page ?? parties.data.length;
+    const serialFrom =
+        (Math.max(parties.meta.current_page, 1) - 1) * Math.max(perPage, 1) + 1;
 
     const roleLabel = (role: string) =>
         roleOptions.find((option) => option.value === role)?.label ?? role;
@@ -125,16 +140,36 @@ export default function PartiesIndex({
             <Head title="Parties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Parties"
+                    title={
+                        <span className="flex flex-col gap-0.5">
+                            <span>Manage Parties</span>
+                            <span className="text-xs font-normal text-white/85">
+                                Consignees / Customers
+                            </span>
+                        </span>
+                    }
                     toolbar={
                         permissions.can_create ? (
-                            <Link
-                                href={links.create}
-                                className="app-index-header-btn"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                Create party
-                            </Link>
+                            <span className="flex flex-wrap items-center gap-2">
+                                {links.bulk_upload &&
+                                links.bulk_upload_template ? (
+                                    <button
+                                        type="button"
+                                        className="app-index-header-btn"
+                                        onClick={() => setBulkUploadOpen(true)}
+                                    >
+                                        <Upload className="h-3.5 w-3.5" />
+                                        Bulk upload
+                                    </button>
+                                ) : null}
+                                <Link
+                                    href={links.create}
+                                    className="app-index-header-btn"
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Create party
+                                </Link>
+                            </span>
                         ) : null
                     }
                 >
@@ -255,11 +290,12 @@ export default function PartiesIndex({
                         <table className="app-index-table min-w-full">
                             <thead>
                                 <tr>
-                                    <th>Party Name</th>
+                                    <th className="w-16">Sr No.</th>
+                                    <th>Name</th>
                                     <th>Roles</th>
-                                    <th>Contact Number</th>
+                                    <th>Mobile</th>
                                     <th>Location</th>
-                                    <th>GSTIN</th>
+                                    <th>GST Number</th>
                                     {showBookBalanceCol ? (
                                         <th className="text-end">
                                             Book Balance
@@ -273,21 +309,27 @@ export default function PartiesIndex({
                                 {parties.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={showBookBalanceCol ? 8 : 7}
+                                            colSpan={showBookBalanceCol ? 9 : 8}
                                         >
                                             <p className="app-index-empty">
-                                                No parties found. Create a party
-                                                or adjust filters.
+                                                No parties found for selected
+                                                filters.
                                             </p>
                                         </td>
                                     </tr>
                                 ) : (
-                                    parties.data.map((row) => (
+                                    parties.data.map((row, index) => (
                                         <tr key={row.id}>
+                                            <td className="text-slate-600 tabular-nums">
+                                                {serialFrom + index}
+                                            </td>
                                             <td>
-                                                <div className="font-medium">
+                                                <Link
+                                                    href={`/parties/${row.id}`}
+                                                    className="font-semibold text-[#0f766e] hover:underline"
+                                                >
                                                     {row.name}
-                                                </div>
+                                                </Link>
                                                 {row.contact_person ? (
                                                     <div className="text-xs text-slate-500">
                                                         {row.contact_person}
@@ -302,7 +344,7 @@ export default function PartiesIndex({
                                                 />
                                             </td>
                                             <td className="text-slate-600">
-                                                {row.contact_number || '—'}
+                                                {row.contact_number || 'N/A'}
                                             </td>
                                             <td className="text-slate-600">
                                                 {[row.city, row.state]
@@ -310,7 +352,7 @@ export default function PartiesIndex({
                                                     .join(', ') || '—'}
                                             </td>
                                             <td className="font-mono text-xs text-slate-600">
-                                                {row.gstin || '—'}
+                                                {row.gstin || 'N/A'}
                                             </td>
                                             {showBookBalanceCol ? (
                                                 <td className="text-end font-medium tabular-nums">
@@ -505,6 +547,18 @@ export default function PartiesIndex({
                     canCreateBankCash={bookBalance.can_create_bank_cash}
                     today={bookBalance.today}
                     onRecorded={() => router.reload()}
+                />
+            ) : null}
+
+            {links.bulk_upload && links.bulk_upload_template ? (
+                <PartyBulkUploadDialog
+                    open={bulkUploadOpen}
+                    onOpenChange={setBulkUploadOpen}
+                    templateUrl={links.bulk_upload_template}
+                    uploadUrl={links.bulk_upload}
+                    onSuccess={() => {
+                        router.reload({ only: ['parties', 'flash'] });
+                    }}
                 />
             ) : null}
         </>

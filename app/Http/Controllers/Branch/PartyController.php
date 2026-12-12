@@ -15,6 +15,7 @@ use App\Domains\Master\Party\DriverTypePolicy;
 use App\Domains\Master\Party\Enums\DriverType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\Exceptions\PartyDomainException;
+use App\Domains\Master\Party\PartyBulkUploadService;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Support\MasterAccess;
@@ -49,6 +50,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Party Master Inertia UI + JSON adapters (PO-P3-UI-AUTH).
@@ -230,8 +232,58 @@ class PartyController extends Controller
                 'book_balance_context' => $mayViewBookBalance ? route('branch.broker.transporter-balances.context', absolute: false) : null,
                 'book_balance_index' => $mayViewBookBalance ? route('branch.broker.transporter-balances.index', absolute: false) : null,
                 'bank_cash_store' => $canCreateBankCash ? route('branch.bank-cash.store', absolute: false) : null,
+                'bulk_upload_template' => $permissions['can_create']
+                    ? route('branch.parties.bulk-upload.template', absolute: false)
+                    : null,
+                'bulk_upload' => $permissions['can_create']
+                    ? route('branch.parties.bulk-upload', absolute: false)
+                    : null,
             ]),
         ]);
+    }
+
+    public function bulkUploadTemplate(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        PartyBulkUploadService $bulkUpload,
+    ): StreamedResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        if (! $permissions['can_create']) {
+            abort(403, 'Not authorized to create parties.');
+        }
+
+        return $bulkUpload->downloadTemplate();
+    }
+
+    public function bulkUpload(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        PartyBulkUploadService $bulkUpload,
+    ): JsonResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        if (! $permissions['can_create']) {
+            abort(403, 'Not authorized to create parties.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt', 'extensions:csv,txt', 'max:5120'],
+        ], [
+            'file.mimes' => 'The uploaded file must be a CSV file (.csv).',
+            'file.extensions' => 'The uploaded file must be a CSV file (.csv).',
+        ]);
+
+        $result = $bulkUpload->processUpload(
+            actor: $actor,
+            company: $company,
+            branch: $branch,
+            file: $validated['file'],
+        );
+
+        return response()->json($result);
     }
 
     /**

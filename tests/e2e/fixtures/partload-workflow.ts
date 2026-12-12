@@ -263,33 +263,41 @@ export async function createAndDispatchPartloadChallan(
 ): Promise<string> {
     await fillPartloadChallanForm(page, lrNumbers);
 
-    const dispatchSave = page.getByRole('button', {
-        name: /Review & Dispatch/i,
-    });
-    if ((await dispatchSave.count()) > 0 && (await dispatchSave.isEnabled())) {
-        await dispatchSave.click();
-    } else {
-        await page
-            .getByRole('button', { name: /Review & Save Draft/i })
-            .click();
-    }
+    await page.getByRole('button', { name: /Review & Save Challan/i }).click();
     await confirmFormDialog(page);
 
     await expect(page).toHaveURL(/\/partload\/challans\/(?!create$)[^/]+$/, {
         timeout: 30_000,
     });
     const challanPath = page.url();
+    const heading = page.getByRole('heading', { name: /^Challan /i }).first();
+    const challanNumber = ((await heading.textContent()) ?? '')
+        .replace(/^Challan\s+/i, '')
+        .trim();
 
-    const dispatch = page.getByRole('button', { name: /^Dispatch$/i });
-    if ((await dispatch.count()) > 0 && (await dispatch.isEnabled())) {
-        await dispatch.first().click();
-        await confirmFormDialog(page);
-        await expect(
-            page.getByText(/Dispatched|In Transit/i).first(),
-        ).toBeVisible({
-            timeout: 20_000,
-        });
+    await page.goto('/partload/main-challans/create');
+    const pick = page
+        .locator('table tbody tr')
+        .filter({ hasText: challanNumber })
+        .locator('input[type="checkbox"][aria-label^="Select"]')
+        .first();
+    await expect(pick).toBeVisible({ timeout: 20_000 });
+    await pick.check();
+    await selectOptionAt(page, '#from_station_id', 0);
+    await selectOptionAt(page, '#to_station_id', 1);
+    await selectOptionAt(page, '#vehicle_id', 0);
+    await selectOptionAt(page, '#driver_party_id', 0);
+    const mainFreight = page.locator('#truck_freight');
+    if ((await mainFreight.count()) > 0) {
+        await mainFreight.fill('2500');
     }
+    await page
+        .getByRole('button', { name: /Review & Save Main Challan/i })
+        .click();
+    await confirmFormDialog(page);
+    await expect(page).toHaveURL(/\/partload\/main-challans\/(?!create$)[^/]+$/, {
+        timeout: 30_000,
+    });
 
     return challanPath;
 }
@@ -304,13 +312,15 @@ export async function createInwardFromChallan(
     const main = page.locator('main');
 
     // Prefer challan-scoped actions; never match the sidebar "Inward" nav link.
-    const inwardEntry = main.getByRole('link', { name: /Inward Entry/i });
+    const receiveInward = main.getByRole('link', {
+        name: /Receive Inward|Inward Entry/i,
+    });
     const createInwardButton = main.getByRole('button', {
         name: /^Create Inward$/i,
     });
 
-    if ((await inwardEntry.count()) > 0) {
-        await inwardEntry.first().click();
+    if ((await receiveInward.count()) > 0) {
+        await receiveInward.first().click();
     } else if ((await createInwardButton.count()) > 0) {
         await createInwardButton.first().click();
         const dialogConfirm = page.getByRole('button', {
@@ -346,6 +356,13 @@ export async function createInwardFromChallan(
         main.getByRole('heading', { name: /Create Inward Register/i }),
     ).toBeVisible({ timeout: 15_000 });
 
+    // Ensure lines are delivery disposition so they appear on Pending Delivery.
+    const dispositionSelects = main.getByLabel(/^Disposition /i);
+    const dispositionCount = await dispositionSelects.count();
+    for (let i = 0; i < dispositionCount; i += 1) {
+        await dispositionSelects.nth(i).selectOption('delivery');
+    }
+
     await main.getByRole('button', { name: /Review Inward Entry/i }).click();
     await expect(
         page.getByRole('button', { name: /Confirm Inward/i }),
@@ -367,22 +384,30 @@ export async function createDeliveryReceiptFromPending(
         timeout: 20_000,
     });
 
+    const uuidMatch = lrIdentifier?.match(
+        /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    );
+    const lrUuid = uuidMatch?.[0] ?? null;
     const isUuid =
         lrIdentifier !== null &&
-        /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(lrIdentifier);
-    const row = lrIdentifier
-        ? isUuid
-            ? page
-                  .locator('table tbody tr')
-                  .filter({
-                      has: page.locator(`a[href*="${lrIdentifier}"]`),
-                  })
-                  .first()
-            : page
-                  .locator('table tbody tr')
-                  .filter({ hasText: lrIdentifier })
-                  .first()
-        : page.locator('table tbody tr').first();
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            lrIdentifier,
+        );
+    const row = lrUuid
+        ? page
+              .locator('table tbody tr')
+              .filter({
+                  has: page.locator(
+                      `a[href*="lorry_receipt_id=${lrUuid}"], a[href*="${lrUuid}"]`,
+                  ),
+              })
+              .first()
+        : lrIdentifier && !isUuid
+          ? page
+                .locator('table tbody tr')
+                .filter({ hasText: lrIdentifier })
+                .first()
+          : page.locator('table tbody tr').first();
     await expect(row).toBeVisible({ timeout: 20_000 });
     await row
         .getByRole('link', { name: /Delivery|DR|Create/i })
@@ -491,6 +516,9 @@ export async function createPartloadInvoiceForLrs(
 
     await selectFtlPartloadBilties(page, lrNumbers);
 
+    await expect(page.getByTestId('ftl-review-invoice')).toBeEnabled({
+        timeout: 30_000,
+    });
     await page.getByTestId('ftl-review-invoice').click();
     const dialog = page.getByTestId('confirmation-dialog');
     await expect(dialog).toBeVisible({ timeout: 15_000 });
@@ -543,14 +571,16 @@ async function submitBrokerInvoicePayment(page: Page): Promise<void> {
                     (await confirmError.count()) > 0 &&
                     (await confirmError.isVisible())
                 ) {
-                    return `error:${(await confirmError.innerText()).trim()}`;
+                    const message = (await confirmError.innerText()).trim();
+                    throw new Error(
+                        `Payment confirmation failed: ${message || 'unknown validation error'}`,
+                    );
                 }
-                return 'open';
+                return 'pending';
             },
             { timeout: 30_000 },
         )
-        .not.toMatch(/^error:/);
-    await expect(dialog).toBeHidden({ timeout: 5_000 });
+        .toBe('hidden');
 }
 
 export async function recordPartloadInvoicePayments(
@@ -565,6 +595,14 @@ export async function recordPartloadInvoicePayments(
     const tds = page.locator('#tds_amount');
     if ((await tds.count()) > 0) {
         await tds.fill('0');
+    }
+    const deduction = page.locator('#deduction_amount');
+    if ((await deduction.count()) > 0) {
+        await deduction.fill('0');
+    }
+    const deductionReason = page.locator('#deduction_reason');
+    if ((await deductionReason.count()) > 0) {
+        await deductionReason.fill('');
     }
     await selectOptionAt(page, '#bank_cash_account_id', 0);
     await submitBrokerInvoicePayment(page);
@@ -582,6 +620,14 @@ export async function recordPartloadInvoicePayments(
     expect(remaining).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Fill Net' }).click();
+    const deductionAfterFill = page.locator('#deduction_amount');
+    if ((await deductionAfterFill.count()) > 0) {
+        await deductionAfterFill.fill('0');
+    }
+    const deductionReasonAfterFill = page.locator('#deduction_reason');
+    if ((await deductionReasonAfterFill.count()) > 0) {
+        await deductionReasonAfterFill.fill('');
+    }
     await submitBrokerInvoicePayment(page);
 
     await expect(page.getByText(/\bpaid\b/i).first()).toBeVisible({

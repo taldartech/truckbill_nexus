@@ -575,7 +575,7 @@ export default function LorryReceiptsIndex({
                             />
                             Awaiting hire
                         </label>
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto">
+                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
                             <Label
                                 htmlFor="lr-from-date"
                                 className="text-[11px] font-semibold text-slate-600"
@@ -587,10 +587,10 @@ export default function LorryReceiptsIndex({
                                 type="date"
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
-                                className="h-8 w-full min-w-0 text-xs"
+                                className="h-8 w-full text-xs"
                             />
                         </div>
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto">
+                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
                             <Label
                                 htmlFor="lr-to-date"
                                 className="text-[11px] font-semibold text-slate-600"
@@ -602,7 +602,7 @@ export default function LorryReceiptsIndex({
                                 type="date"
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
-                                className="h-8 w-full min-w-0 text-xs"
+                                className="h-8 w-full text-xs"
                             />
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">

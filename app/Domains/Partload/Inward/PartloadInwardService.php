@@ -3,6 +3,8 @@
 namespace App\Domains\Partload\Inward;
 
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
@@ -20,10 +22,12 @@ use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadChallanLine;
 use App\Models\PartloadInwardLine;
 use App\Models\PartloadInwardRegister;
+use App\Models\Station;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -39,7 +43,10 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * One Inward Register per incoming Dispatched Challan (Rules §12).
+ * Inward Registers for Partload receiving (Rules §12).
+ *
+ * Electronic path: one register per In Progress Challan FK.
+ * Manual path (legacy): typed challan_number / challan_date without FK.
  */
 final class PartloadInwardService
 {
@@ -114,7 +121,11 @@ final class PartloadInwardService
     }
 
     /**
-     * Dispatched Challans ready to be received into an Inward Register.
+     * In Progress Challans ready to be received into an Inward Register.
+     *
+     * Legacy: inward is recorded at the receiving branch. Nexus electronic path therefore
+     * includes origin-branch challans and destination-station challans for this branch
+     * (stations sharing the branch city / city_id when geography is configured).
      *
      * @return Collection<int, PartloadChallan>
      */
@@ -123,11 +134,18 @@ final class PartloadInwardService
         $this->ensureTenantMatches($company, $branch);
 
         return $this->withTenant($company, $branch, function () use ($company, $branch): Collection {
+            $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
+
             return PartloadChallan::query()
                 ->where('company_id', $company->id)
-                ->where('branch_id', $branch->id)
-                ->where('status', PartloadChallanStatus::Dispatched->value)
+                ->where('status', PartloadChallanStatus::InProgress->value)
                 ->whereNull('deleted_at')
+                ->where(function ($scope) use ($branch, $receivingStationIds): void {
+                    $scope->where('branch_id', $branch->id);
+                    if ($receivingStationIds !== []) {
+                        $scope->orWhereIn('to_station_id', $receivingStationIds);
+                    }
+                })
                 ->whereDoesntHave('inwardRegister', fn ($q) => $q->whereNull('deleted_at'))
                 ->with([
                     'fromStation',
@@ -191,7 +209,10 @@ final class PartloadInwardService
             ->where('company_id', $company->id)
             ->whereKey((string) $payload['partload_challan_id'])
             ->whereNull('deleted_at')
-            ->with(['lines' => fn ($q) => $q->whereNull('deleted_at')])
+            ->with([
+                'driver',
+                'lines' => fn ($q) => $q->whereNull('deleted_at'),
+            ])
             ->first();
 
         if ($challan === null) {
@@ -200,8 +221,15 @@ final class PartloadInwardService
             ]);
         }
 
-        if ($challan->status !== PartloadChallanStatus::Dispatched) {
-            throw new PartloadConflictException('Only Dispatched Challans can be received into an Inward Register.');
+        if ($challan->status !== PartloadChallanStatus::InProgress) {
+            throw new PartloadConflictException('Only In Progress Challans can be received into an Inward Register.');
+        }
+
+        $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
+        $mayReceive = $challan->branch_id === $branch->id
+            || ($receivingStationIds !== [] && in_array($challan->to_station_id, $receivingStationIds, true));
+        if (! $mayReceive) {
+            throw new PartloadAuthorizationException('This Challan is not eligible for Inward at the active branch.');
         }
 
         if ($challan->inwardRegister()->whereNull('deleted_at')->exists()) {
@@ -215,12 +243,10 @@ final class PartloadInwardService
         /** @var PartloadChallanLine $challanLine */
         foreach ($challan->lines as $challanLine) {
             $override = $lineOverrides->get($challanLine->lorry_receipt_id);
-            $destinationMatches = $challanLine->to_station_id === $challan->to_station_id;
-            $disposition = PartloadInwardDisposition::Delivery;
+            // Legacy resolveDisposition: delivery when line to_station matches receiving branch station set.
+            $disposition = $this->resolveDisposition($challanLine->to_station_id, $receivingStationIds, $challan->to_station_id);
             if (is_array($override) && filled($override['disposition'] ?? null)) {
                 $disposition = PartloadInwardDisposition::from((string) $override['disposition']);
-            } elseif (! $destinationMatches) {
-                $disposition = PartloadInwardDisposition::Forward;
             }
 
             $dispatchedPackages = number_format((float) $challanLine->packages, 3, '.', '');
@@ -297,10 +323,13 @@ final class PartloadInwardService
                             ? CarbonImmutable::parse((string) $payload['inward_date'])->toDateString()
                             : CompanyBusinessClock::today($company),
                         'partload_challan_id' => $challan->id,
+                        'challan_number' => $challan->challan_number,
+                        'challan_date' => $challan->challan_date?->toDateString(),
                         'from_station_id' => $challan->from_station_id,
                         'to_station_id' => $challan->to_station_id,
                         'vehicle_id' => $challan->vehicle_id,
                         'driver_party_id' => $challan->driver_party_id,
+                        'driver_name' => $challan->driver?->name,
                         'status' => 'received',
                         'remark' => filled($payload['remark'] ?? null) ? trim((string) $payload['remark']) : null,
                         'created_by_user_id' => $actor->id,
@@ -327,7 +356,7 @@ final class PartloadInwardService
                     }
 
                     $challan->forceFill([
-                        'status' => PartloadChallanStatus::Received,
+                        'status' => PartloadChallanStatus::Completed,
                     ])->save();
 
                     $this->audit->write(
@@ -354,6 +383,190 @@ final class PartloadInwardService
                 previous: $e,
             );
         }
+    }
+
+    /**
+     * Legacy-style manual Inward: typed challan meta + existing Partload Bilty lines.
+     *
+     * @param  array{
+     *     challan_number: string,
+     *     challan_date: string,
+     *     from_station_id: string,
+     *     to_station_id: string,
+     *     vehicle_id?: string|null,
+     *     driver_party_id?: string|null,
+     *     driver_name?: string|null,
+     *     inward_date?: string|null,
+     *     remark?: string|null,
+     *     lines: list<array{lorry_receipt_id: string, disposition?: string, packages: numeric-string|float|int, weight_kg: numeric-string|float|int, is_damaged?: bool, remark?: string|null}>
+     * }  $payload
+     */
+    public function createManual(Company $company, Branch $branch, User $actor, array $payload): PartloadInwardRegister
+    {
+        $this->assertEntitled($company);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE);
+        $this->ensureTenantMatches($company, $branch);
+
+        $challanNumber = trim((string) $payload['challan_number']);
+        if ($challanNumber === '') {
+            throw ValidationException::withMessages([
+                'challan_number' => 'Challan number is required for manual Inward.',
+            ]);
+        }
+
+        $fromStationId = (string) $payload['from_station_id'];
+        $toStationId = (string) $payload['to_station_id'];
+        if ($fromStationId === $toStationId) {
+            throw ValidationException::withMessages([
+                'to_station_id' => 'From and To stations must differ.',
+            ]);
+        }
+
+        $lineRows = array_values($payload['lines'] ?? []);
+        if ($lineRows === []) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one GR / Bilty line.',
+            ]);
+        }
+
+        $receivingStationIds = $this->receivingStationIdsForBranch($company, $branch);
+        $preparedLines = [];
+        foreach ($lineRows as $index => $row) {
+            $lrId = (string) ($row['lorry_receipt_id'] ?? '');
+            $lr = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->whereKey($lrId)
+                ->where('workflow_context', LrWorkflowContext::Partload->value)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($lr === null) {
+                throw ValidationException::withMessages([
+                    "lines.{$index}.lorry_receipt_id" => 'Partload Bilty was not found.',
+                ]);
+            }
+
+            if (in_array($lr->status, [LrStatus::Cancelled, LrStatus::Invoiced], true)) {
+                throw new PartloadConflictException('Cancelled or invoiced Bilties cannot be received on Inward.');
+            }
+
+            if ($lr->partloadDeliveryReceipt()->whereNull('deleted_at')->exists()) {
+                throw new PartloadConflictException('Bilty '.$lr->lr_number.' already has a Delivery Receipt.');
+            }
+
+            if ($lr->partloadInwardLines()->whereNull('deleted_at')->exists()) {
+                throw new PartloadConflictException('Bilty '.$lr->lr_number.' is already on an Inward Register.');
+            }
+
+            $packages = number_format((float) $row['packages'], 3, '.', '');
+            $weight = number_format((float) $row['weight_kg'], 3, '.', '');
+            if (bccomp($packages, '0.000', 3) !== 1 || bccomp($weight, '0.000', 3) !== 1) {
+                throw ValidationException::withMessages([
+                    'lines' => 'Received packages and weight must be greater than zero.',
+                ]);
+            }
+
+            $disposition = isset($row['disposition']) && filled($row['disposition'])
+                ? PartloadInwardDisposition::from((string) $row['disposition'])
+                : $this->resolveDisposition($lr->to_station_id, $receivingStationIds, $toStationId);
+
+            $preparedLines[] = [
+                'lorry_receipt_id' => $lr->id,
+                'packages' => $packages,
+                'weight_kg' => $weight,
+                'shortage_packages' => '0.000',
+                'shortage_weight_kg' => '0.000',
+                'is_damaged' => (bool) ($row['is_damaged'] ?? false),
+                'disposition' => $disposition,
+                'remark' => filled($row['remark'] ?? null) ? trim((string) $row['remark']) : null,
+            ];
+        }
+
+        return $this->auditedTransaction->run(function () use (
+            $company,
+            $branch,
+            $actor,
+            $payload,
+            $challanNumber,
+            $fromStationId,
+            $toStationId,
+            $preparedLines,
+        ): PartloadInwardRegister {
+            return $this->withTenant($company, $branch, function () use (
+                $company,
+                $branch,
+                $actor,
+                $payload,
+                $challanNumber,
+                $fromStationId,
+                $toStationId,
+                $preparedLines,
+            ): PartloadInwardRegister {
+                $allocation = $this->numbers->allocateNext(
+                    companyId: $company->id,
+                    documentType: DocumentNumberType::PartloadInward,
+                    scopeType: DocumentNumberScopeType::Company,
+                    branchId: null,
+                );
+
+                $inward = PartloadInwardRegister::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $company->id,
+                    'branch_id' => $branch->id,
+                    'inward_number' => $allocation['number'],
+                    'inward_date' => filled($payload['inward_date'] ?? null)
+                        ? CarbonImmutable::parse((string) $payload['inward_date'])->toDateString()
+                        : CompanyBusinessClock::today($company),
+                    'partload_challan_id' => null,
+                    'challan_number' => $challanNumber,
+                    'challan_date' => CarbonImmutable::parse((string) $payload['challan_date'])->toDateString(),
+                    'from_station_id' => $fromStationId,
+                    'to_station_id' => $toStationId,
+                    'vehicle_id' => filled($payload['vehicle_id'] ?? null) ? (string) $payload['vehicle_id'] : null,
+                    'driver_party_id' => filled($payload['driver_party_id'] ?? null) ? (string) $payload['driver_party_id'] : null,
+                    'driver_name' => filled($payload['driver_name'] ?? null) ? trim((string) $payload['driver_name']) : null,
+                    'status' => 'received',
+                    'remark' => filled($payload['remark'] ?? null) ? trim((string) $payload['remark']) : null,
+                    'created_by_user_id' => $actor->id,
+                ]);
+
+                $position = 1;
+                foreach ($preparedLines as $lineData) {
+                    PartloadInwardLine::query()->create([
+                        'id' => (string) Str::uuid(),
+                        'company_id' => $company->id,
+                        'partload_inward_register_id' => $inward->id,
+                        'lorry_receipt_id' => $lineData['lorry_receipt_id'],
+                        'partload_challan_line_id' => null,
+                        'position' => $position++,
+                        'packages' => $lineData['packages'],
+                        'weight_kg' => $lineData['weight_kg'],
+                        'shortage_packages' => $lineData['shortage_packages'],
+                        'shortage_weight_kg' => $lineData['shortage_weight_kg'],
+                        'is_damaged' => $lineData['is_damaged'],
+                        'disposition' => $lineData['disposition'],
+                        'remark' => $lineData['remark'],
+                    ]);
+                }
+
+                $this->audit->write(
+                    AuditAction::Created,
+                    PartloadInwardRegister::class,
+                    $inward->id,
+                    remark: 'Partload manual Inward Register created',
+                    before: null,
+                    after: [
+                        'inward_number' => $inward->inward_number,
+                        'challan_number' => $challanNumber,
+                    ],
+                );
+
+                $fresh = $inward->fresh(['lines']) ?? $inward;
+                app(OperationalNotificationBridge::class)->partloadInwardRecorded($company, $branch, $fresh, $actor);
+
+                return $fresh;
+            });
+        });
     }
 
     private function assertEntitled(Company $company): void
@@ -386,6 +599,65 @@ final class PartloadInwardService
         if ($branch->company_id !== $company->id) {
             throw new PartloadDomainException('Branch does not belong to company.');
         }
+    }
+
+    /**
+     * Station ids that represent this branch as a receiving location.
+     * Prefer city_id match to owner stations; fall back to case-insensitive city name.
+     *
+     * @return list<string>
+     */
+    private function receivingStationIdsForBranch(Company $company, Branch $branch): array
+    {
+        $query = Station::query()
+            ->where('owner_user_id', $company->owner_user_id)
+            ->where('is_active', true)
+            ->whereNull('deleted_at');
+
+        if (filled($branch->city_id)) {
+            $query->where('city_id', $branch->city_id);
+        } elseif (filled($branch->city)) {
+            $query->whereRaw('LOWER(city) = ?', [mb_strtolower(trim((string) $branch->city))]);
+        } else {
+            return [];
+        }
+
+        return $query->pluck('id')->map(static fn ($id): string => (string) $id)->all();
+    }
+
+    public function defaultDispositionForLine(
+        Company $company,
+        Branch $branch,
+        ?string $lineToStationId,
+        ?string $challanToStationId,
+    ): PartloadInwardDisposition {
+        return $this->resolveDisposition(
+            $lineToStationId,
+            $this->receivingStationIdsForBranch($company, $branch),
+            $challanToStationId,
+        );
+    }
+
+    /**
+     * @param  list<string>  $receivingStationIds
+     */
+    private function resolveDisposition(
+        ?string $lineToStationId,
+        array $receivingStationIds,
+        ?string $challanToStationId,
+    ): PartloadInwardDisposition {
+        if ($lineToStationId !== null && $lineToStationId !== '' && $receivingStationIds !== []) {
+            return in_array($lineToStationId, $receivingStationIds, true)
+                ? PartloadInwardDisposition::Delivery
+                : PartloadInwardDisposition::Forward;
+        }
+
+        // Fallback when branch has no geography-linked stations: compare to challan header destination.
+        if ($lineToStationId !== null && $challanToStationId !== null && $lineToStationId !== $challanToStationId) {
+            return PartloadInwardDisposition::Forward;
+        }
+
+        return PartloadInwardDisposition::Delivery;
     }
 
     /**

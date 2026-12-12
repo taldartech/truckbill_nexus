@@ -34,8 +34,12 @@ Use `Search and select {field}...` (customer, consignor, transporter, truck, goo
 ## Coverage applied this batch
 
 - All `SearchablePartySelect` / `SearchableVehicleSelect` / `SearchableCombobox` call sites inherit the new header Add + preload behaviour.
-- Operational conversions to searchable wrappers: Partload stations, enquiry goods/package/vehicle type, OwnFleet route-stop stations, broker payment mode, challan settlement party.
+- Operational conversions to searchable wrappers: Partload stations, enquiry goods/package/vehicle type, OwnFleet route-stop stations, broker payment mode, challan settlement party, **accounting GL ledger lines** (`SearchableLedgerSelect`).
 - Quick Add Control call sites updated to header-row `label` prop.
+
+## Exception audit
+
+Full categorized inventory: `docs/implementation/GLOBAL_SEARCHABLE_SELECT_EXCEPTION_AUDIT.md` (HEAD `dbee74d5`, 2026-12-11).
 
 ## Justified native Select exceptions
 

@@ -8,6 +8,10 @@ import {
 } from '@/components/masters/quick-create-bank-cash-sheet';
 import { computeDeliveryCharges } from '@/components/partload/partload-delivery-charges';
 import {
+    PartloadDeliveryReceiptBiltyContextPanel,
+    type PartloadDeliveryReceiptBiltyContext,
+} from '@/components/partload/partload-delivery-receipt-bilty-context';
+import {
     PartloadDeliveryReceiptConfirmationDialog,
     type DeliveryReceiptReview,
 } from '@/components/partload/partload-delivery-receipt-dialogs';
@@ -30,13 +34,11 @@ type PartyOption = {
     contact_number?: string | null;
 };
 
-type GrSource = {
+type GrSource = PartloadDeliveryReceiptBiltyContext & {
     key: string;
     label: string;
     lorry_receipt_id: string;
     partload_inward_line_id: string | null;
-    lr_number: string;
-    consignee_name: string | null;
     freight: string | null;
 };
 
@@ -50,6 +52,7 @@ type Props = {
     } | null;
     partload_inward_line_id: string | null;
     gr_sources?: GrSource[];
+    biltyContext?: PartloadDeliveryReceiptBiltyContext | null;
     gst_rate?: number;
     gst_exemption_limit?: number;
     paymentModeOptions: Array<{ value: string; label: string }>;
@@ -74,6 +77,7 @@ export default function PartloadDeliveryReceiptCreate({
     lorryReceipt,
     partload_inward_line_id: initialInwardLineId,
     gr_sources = [],
+    biltyContext: initialBiltyContext = null,
     gst_rate = 0,
     gst_exemption_limit = 0,
     paymentModeOptions,
@@ -117,6 +121,20 @@ export default function PartloadDeliveryReceiptCreate({
     const [dueFromPartyId, setDueFromPartyId] = useState('');
     const [bankCashQuickCreateOpen, setBankCashQuickCreateOpen] =
         useState(false);
+    const [grSourceKey, setGrSourceKey] = useState('');
+    const [biltyContext, setBiltyContext] =
+        useState<PartloadDeliveryReceiptBiltyContext | null>(
+            initialBiltyContext,
+        );
+
+    const grOptions: ComboboxOption[] = useMemo(
+        () =>
+            gr_sources.map((src) => ({
+                id: src.key,
+                label: src.label,
+            })),
+        [gr_sources],
+    );
 
     const needsBankCash = paymentMode === 'cash' || paymentMode === 'bank';
     const needsDueFrom = paymentMode === 'due';
@@ -197,11 +215,23 @@ export default function PartloadDeliveryReceiptCreate({
         if (!key) {
             return;
         }
+        setGrSourceKey(key);
         const matched = gr_sources.find((s) => s.key === key);
         if (matched) {
             setSelectedLrId(matched.lorry_receipt_id);
             setInwardLineId(matched.partload_inward_line_id ?? '');
             setFreight(matched.freight ?? '0.00');
+            setBiltyContext({
+                lr_number: matched.lr_number,
+                consignor_name: matched.consignor_name,
+                consignee_name: matched.consignee_name,
+                from_station_name: matched.from_station_name,
+                to_station_name: matched.to_station_name,
+                packages: matched.packages,
+                weight_kg: matched.weight_kg,
+                inward_number: matched.inward_number,
+                freight_payment_term_label: matched.freight_payment_term_label,
+            });
         }
         if (urls.gr_lookup) {
             try {
@@ -217,6 +247,18 @@ export default function PartloadDeliveryReceiptCreate({
                             body.data.partload_inward_line_id ?? '',
                         );
                         setFreight(body.data.freight ?? '0.00');
+                        setBiltyContext({
+                            lr_number: body.data.lr_number ?? '—',
+                            consignor_name: body.data.consignor_name,
+                            consignee_name: body.data.consignee_name,
+                            from_station_name: body.data.from_station_name,
+                            to_station_name: body.data.to_station_name,
+                            packages: body.data.packages,
+                            weight_kg: body.data.weight_kg,
+                            inward_number: body.data.inward_number,
+                            freight_payment_term_label:
+                                body.data.freight_payment_term_label,
+                        });
                     }
                 }
             } catch {
@@ -249,20 +291,24 @@ export default function PartloadDeliveryReceiptCreate({
                         ) : null
                     }
                 >
-                    {lorryReceipt ? (
-                        <p className="px-4 pt-3 text-sm text-muted-foreground">
-                            {[
-                                lorryReceipt.billing_customer_name
-                                    ? `Customer ${lorryReceipt.billing_customer_name}`
-                                    : null,
-                                lorryReceipt.consignee_name
-                                    ? `Consignee ${lorryReceipt.consignee_name}`
-                                    : null,
-                            ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                        </p>
-                    ) : null}
+                    <div className="px-4 pt-3">
+                        <PartloadDeliveryReceiptBiltyContextPanel
+                            context={
+                                biltyContext ??
+                                (lorryReceipt
+                                    ? {
+                                          lr_number:
+                                              lorryReceipt.lr_number ?? '—',
+                                          consignee_name:
+                                              lorryReceipt.consignee_name,
+                                          billing_customer_name:
+                                              lorryReceipt.billing_customer_name,
+                                          freight_payment_term_label: null,
+                                      }
+                                    : null)
+                            }
+                        />
+                    </div>
 
                     <Form
                         ref={formRef}
@@ -294,33 +340,19 @@ export default function PartloadDeliveryReceiptCreate({
                         {({ errors, processing }) => (
                             <>
                                 {!lorryReceipt && gr_sources.length > 0 ? (
-                                    <div className="space-y-1">
-                                        <Label htmlFor="gr_source">
-                                            Select GR / Bilty
-                                        </Label>
-                                        <select
-                                            id="gr_source"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            onChange={(e) =>
-                                                void handleGrSelect(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            defaultValue=""
-                                        >
-                                            <option value="">
-                                                Select pending GR…
-                                            </option>
-                                            {gr_sources.map((src) => (
-                                                <option
-                                                    key={src.key}
-                                                    value={src.key}
-                                                >
-                                                    {src.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                    <SearchableCombobox
+                                        id="gr_source"
+                                        name="gr_source"
+                                        label="Select inward GR line / Bilty"
+                                        options={grOptions}
+                                        value={grSourceKey}
+                                        onValueChange={(key) =>
+                                            void handleGrSelect(key)
+                                        }
+                                        placeholder="Search pending inward or local bilty…"
+                                        emptyMessage="No pending delivery GR lines."
+                                        required
+                                    />
                                 ) : null}
 
                                 <input
@@ -359,41 +391,6 @@ export default function PartloadDeliveryReceiptCreate({
                                                 setHaste(e.target.value)
                                             }
                                         />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="payment_mode" required>
-                                            Payment Mode
-                                        </Label>
-                                        <select
-                                            id="payment_mode"
-                                            name="payment_mode"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={paymentMode}
-                                            onChange={(event) => {
-                                                const next = event.target.value;
-                                                setPaymentMode(next);
-                                                if (next !== 'due') {
-                                                    setDueFromPartyId('');
-                                                }
-                                            }}
-                                        >
-                                            {paymentModeOptions.map(
-                                                (option) => (
-                                                    <option
-                                                        key={option.value}
-                                                        value={option.value}
-                                                    >
-                                                        {option.label}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                        {errors.payment_mode ? (
-                                            <p className="text-sm text-destructive">
-                                                {errors.payment_mode}
-                                            </p>
-                                        ) : null}
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="freight">Freight</Label>
@@ -550,73 +547,127 @@ export default function PartloadDeliveryReceiptCreate({
                                             onChange={setLessAmount}
                                         />
                                     </div>
-                                    {needsDueFrom ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchablePartySelect
-                                                id="payment_due_from_party_id"
-                                                name="payment_due_from_party_id"
-                                                label="Payment Due From"
-                                                options={dueFromParties}
-                                                searchUrl={urls.parties_options}
-                                                roles={[
-                                                    'customer',
-                                                    'consignee',
-                                                ]}
-                                                value={dueFromPartyId}
-                                                onValueChange={
-                                                    setDueFromPartyId
-                                                }
-                                                onPartyChange={(party) =>
-                                                    setDueFromName(
-                                                        party?.name ?? '',
-                                                    )
-                                                }
-                                                required
-                                                createStoreUrl={
-                                                    permissions?.can_create_party
-                                                        ? urls.parties_store
-                                                        : undefined
-                                                }
-                                                createRole="customer"
-                                                emptyMessage="No customers or consignees found."
-                                                error={
-                                                    errors.payment_due_from_party_id
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
-                                    {needsBankCash ? (
-                                        <div className="space-y-1 md:col-span-2">
-                                            <SearchableCombobox
-                                                id="bank_cash_account_id"
-                                                name="bank_cash_account_id"
-                                                label="Cash / Bank account"
-                                                options={accountOptions}
-                                                value={bankCashAccountId}
-                                                onValueChange={
-                                                    setBankCashAccountId
-                                                }
-                                                required
-                                                placeholder="Search account…"
-                                                emptyMessage="No bank/cash accounts in this branch."
-                                                error={
-                                                    errors.bank_cash_account_id
-                                                }
-                                                addAction={
-                                                    canQuickCreateBankCash
-                                                        ? {
-                                                              label: 'Add',
-                                                              onClick: () =>
-                                                                  setBankCashQuickCreateOpen(
-                                                                      true,
-                                                                  ),
-                                                          }
-                                                        : undefined
-                                                }
-                                            />
-                                        </div>
-                                    ) : null}
                                 </div>
+
+                                <fieldset className="space-y-3 rounded-md border px-3 py-3">
+                                    <legend className="px-1 text-sm font-medium">
+                                        To Pay collection
+                                    </legend>
+                                    <p className="text-xs text-muted-foreground">
+                                        Choose how delivery freight is collected
+                                        when the bilty term is To Pay. Paid
+                                        bilties should not be re-collected here.
+                                    </p>
+                                    <div className="grid gap-3 md:grid-cols-3">
+                                        <div className="space-y-1 sm:col-span-1 md:col-span-3">
+                                            <Label
+                                                htmlFor="payment_mode"
+                                                required
+                                            >
+                                                Collection mode
+                                            </Label>
+                                            <select
+                                                id="payment_mode"
+                                                name="payment_mode"
+                                                required
+                                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                value={paymentMode}
+                                                onChange={(event) => {
+                                                    const next =
+                                                        event.target.value;
+                                                    setPaymentMode(next);
+                                                    if (next !== 'due') {
+                                                        setDueFromPartyId('');
+                                                    }
+                                                }}
+                                            >
+                                                {paymentModeOptions.map(
+                                                    (option) => (
+                                                        <option
+                                                            key={option.value}
+                                                            value={option.value}
+                                                        >
+                                                            {option.label}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                            {errors.payment_mode ? (
+                                                <p className="text-sm text-destructive">
+                                                    {errors.payment_mode}
+                                                </p>
+                                            ) : null}
+                                        </div>
+                                        {needsDueFrom ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="payment_due_from_party_id"
+                                                    name="payment_due_from_party_id"
+                                                    label="Due from (party)"
+                                                    options={dueFromParties}
+                                                    searchUrl={
+                                                        urls.parties_options
+                                                    }
+                                                    roles={[
+                                                        'customer',
+                                                        'consignee',
+                                                    ]}
+                                                    value={dueFromPartyId}
+                                                    onValueChange={
+                                                        setDueFromPartyId
+                                                    }
+                                                    onPartyChange={(party) =>
+                                                        setDueFromName(
+                                                            party?.name ?? '',
+                                                        )
+                                                    }
+                                                    required
+                                                    createStoreUrl={
+                                                        permissions?.can_create_party
+                                                            ? urls.parties_store
+                                                            : undefined
+                                                    }
+                                                    createRole="customer"
+                                                    emptyMessage="No customers or consignees found."
+                                                    error={
+                                                        errors.payment_due_from_party_id
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
+                                        {needsBankCash ? (
+                                            <div className="space-y-1 md:col-span-2">
+                                                <SearchableCombobox
+                                                    id="bank_cash_account_id"
+                                                    name="bank_cash_account_id"
+                                                    label="Cash / Bank account"
+                                                    options={accountOptions}
+                                                    value={bankCashAccountId}
+                                                    onValueChange={
+                                                        setBankCashAccountId
+                                                    }
+                                                    required
+                                                    placeholder="Search account…"
+                                                    emptyMessage="No bank/cash accounts in this branch."
+                                                    error={
+                                                        errors.bank_cash_account_id
+                                                    }
+                                                    addAction={
+                                                        canQuickCreateBankCash
+                                                            ? {
+                                                                  label: 'Add',
+                                                                  onClick: () =>
+                                                                      setBankCashQuickCreateOpen(
+                                                                          true,
+                                                                      ),
+                                                              }
+                                                            : undefined
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
+                                    </div>
+                                </fieldset>
 
                                 <div className="rounded border bg-muted/30 px-3 py-2 text-sm">
                                     Estimated GST ({formatPercent(gst_rate)}):{' '}

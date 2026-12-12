@@ -1,25 +1,70 @@
 # Partload Print Format Mapping
 
-**Baseline HEAD:** `bed8c5188f260242ec5075aa0fa53d9b8907d268`  
-**Final UI correction note (Dec 2026):** Print routes/templates unchanged by the visual layout pass. Side-by-side populated PDF parity remains **Open** (see `PARTLOAD_CERTIFICATION_REPORT.md`).
+**Reconstruction baseline HEAD:** `dbee74d516a7a0d57a2d9ba82e3ceda28efd1b35`  
+**Latest populated evidence commit (Nexus):** `b400ebfa39f6aef39b0cf797e2fedaeedd2f4e52` (2026-12-11)  
+**PO review package:** `storage/app/e2e/partload-legacy-reconstruction/print/PO_REVIEW_PACKAGE.md`  
+**Inventory date:** 2026-12-11  
+**Legacy (read-only):** `/Users/ttc/Sites/truckbill/_legacy_refs/truckbill_partload`  
+**Nexus print registry:** `config/print_templates.php`, `app/Domains/Print/*`  
+**Populated evidence root:** `storage/app/e2e/partload-legacy-reconstruction/print/` (manifest: `PRINT_EVIDENCE_MANIFEST.md`)  
+**Prior parity corpus:** `docs/implementation/evidence/print-parity/partload/` (same bytes copied into reconstruction root)
 
-| Legacy Blade                                               | Nexus route / page                                             | Configurable template       | Status                             | Evidence              |
-| ---------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- | ---------------------------------- | --------------------- |
-| `prints/bilty.blade.php` + `partials/bilty-copy.blade.php` | `branch.partload.bilties.print` → `partload/bilties/print.tsx` | Yes (Print Template system) | Partial                            | Pending populated PDF |
-| `prints/challan.blade.php`                                 | `branch.partload.challans.print`                               | Yes                         | Partial                            | Pending               |
-| `prints/main_challan.blade.php`                            | `branch.partload.main-challans.print`                          | Yes                         | Partial — strip To Account display | Pending               |
-| `prints/loading_report.blade.php`                          | `branch.partload.loading-reports.print`                        | Yes                         | Partial                            | Pending               |
-| `prints/delivery_receipt.blade.php`                        | `branch.partload.delivery-receipts.print`                      | Yes                         | Partial                            | Pending               |
-| `prints/invoice.blade.php`                                 | `branch.partload.invoices.print`                               | Yes                         | Partial                            | Pending               |
-| Payment receipt (legacy voucher/invoice path)              | `branch.partload.invoices.payments.print`                      | Yes                         | Partial                            | Pending               |
+## Legacy inventory (all print surfaces)
+
+| #   | Legacy route (`routes/web.php`)                                              | Controller `print` action          | Blade / partial                                                                      | PDF mechanism                                                                                                |
+| --- | ---------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1   | `GET bilties/{bilty}/print` → `bilties.print`                                | `BiltyController::print`           | `prints/bilty.blade.php` + `prints/partials/bilty-copy.blade.php`                    | Browser print; multi-copy pages from `App\Support\BiltyPrint::copiesToPrint()` + branch `bilty_print_config` |
+| 2   | `GET challans/{challan}/print` → `challans.print`                            | `ChallanController::print`         | `prints/challan.blade.php`                                                           | Browser print                                                                                                |
+| 3   | `GET main-challans/{main_challan}/print` → `main-challans.print`             | `MainChallanController::print`     | `prints/main_challan.blade.php`                                                      | Browser print                                                                                                |
+| 4   | `POST loading-reports/print` → `loading-reports.print`                       | `LoadingReportController::print`   | `prints/loading_report.blade.php`                                                    | Stateless POST → print view                                                                                  |
+| 5   | `GET delivery-receipts/{delivery_receipt}/print` → `delivery-receipts.print` | `DeliveryReceiptController::print` | `prints/delivery_receipt.blade.php` (delivery sheet + gate-pass section in one view) | Browser print                                                                                                |
+| 6   | `GET invoices/{invoice}/print` → `invoices.print`                            | `InvoiceController::print`         | `prints/invoice.blade.php`                                                           | Browser print                                                                                                |
+| —   | _(none)_                                                                     | —                                  | —                                                                                    | **No** dedicated customer payment receipt print route in legacy Partload                                     |
+
+**Supporting (not separate formats):** `resources/views/partials/print-brand-footer.blade.php`; `resources/js/utils/biltyPrintConfig.js` / `BiltyPrintButton.vue` (UI only); `tests/Feature/*PrintTest.php` (legacy regression).
+
+## Applicable format mapping (legacy ↔ Nexus)
+
+| #   | Legacy source                                                      | Nexus source                                                                                                                                 | Legacy evidence                                                                  | Nexus evidence                                                                                                                 | Functional parity                                                                                     | Visual parity                                                                                                                            | Approved differences                                                                                                             | Defects / gaps                                                                            | Certification status                             |
+| --- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1   | `prints/bilty.blade.php` + `bilties.print`                         | `branch.partload.bilties.print` → Inertia `partload/bilties/print`; `PrintDocumentType::Bilty` template `partload`                           | `storage/.../print/10-partload-bilty-legacy-preview.png`, `...legacy.pdf`        | `storage/.../print/10-partload-bilty-nexus-preview.png`, `...nexus.pdf`; Pest `DocumentPrintFormatsAndAttachmentsTest`         | **Certified** (demo populated totals; multi-copy config via unified print template + branch settings) | **Partial** — React shell; **engineering fix** `b400ebfa` bilty outer 8px padding + `3px 5px` cell padding; copy/stamp deltas may remain | Unified LR print stack + configurable copies (not raw Blade chunking)                                                            | Copy count/amount rules vs legacy `BiltyPrint` — **Pending** PO spot-check                | **Certified populated** (legacy + Nexus PNG/PDF) |
+| 2   | `prints/challan.blade.php` + `challans.print`                      | `branch.partload.challans.print` → `partload/challans/print`; templates `standard` / `summary`                                               | `11-partload-challan-legacy-*`                                                   | `11-partload-challan-nexus-*`; template variant tests in `DocumentPrintFormatsAndAttachmentsTest`                              | **Certified**                                                                                         | **Partial**                                                                                                                              | Nexus adds optional `summary` layout variant (legacy single layout)                                                              | —                                                                                         | **Certified populated**                          |
+| 3   | `prints/main_challan.blade.php` + `main-challans.print`            | `branch.partload.main-challans.print` → `partload/main-challans/print`; templates `standard` / `manifest`                                    | `12-partload-main-challan-legacy-*`                                              | `12-partload-main-challan-nexus-*`                                                                                             | **Certified** (consolidated lines / dispatch)                                                         | **Partial**                                                                                                                              | Optional `manifest` landscape variant; **To Account** intentionally not on MC print (booking/challan charges only)               | Confirm hub operators accept MC without To Account strip                                  | **Certified populated**                          |
+| 4   | `prints/loading_report.blade.php` + `loading-reports.print` (POST) | `branch.partload.loading-reports.print` (POST) → `partload/loading-reports/print`; templates `standard` / `truck`                            | `15-partload-loading-report-legacy-*`                                            | `15-partload-loading-report-nexus-*`                                                                                           | **Certified** (stateless print payload)                                                               | **Partial**                                                                                                                              | `truck` grouping variant Nexus-only                                                                                              | —                                                                                         | **Certified populated**                          |
+| 5   | `prints/delivery_receipt.blade.php` + `delivery-receipts.print`    | `branch.partload.delivery-receipts.print` → `partload/delivery-receipts/print`; templates `standard` / `signature`                           | `13-partload-delivery-receipt-legacy-*`                                          | `13-partload-delivery-receipt-nexus-*`                                                                                         | **Certified** (To Pay charges + gate pass semantics)                                                  | **Partial** (dual-section DR + gate pass)                                                                                                | `signature` layout variant Nexus-only                                                                                            | —                                                                                         | **Certified populated**                          |
+| 6   | `prints/invoice.blade.php` + `invoices.print`                      | `branch.broker.invoices.print` → `broker/invoices/print` with company template `customer_invoice` / `partload` (unified FTL invoice storage) | `14-partload-invoice-legacy-*`                                                   | `14-partload-invoice-nexus-*` (capture uses `pl_invoice` demo record)                                                          | **Certified** (TBB lines on unified invoice)                                                          | **Partial**                                                                                                                              | **Approved:** no `partload_invoices` table; unified `broker/invoices/print` with `partload` template / `legacy_partload` variant | Registry `inertia_page` corrected to `broker/invoices/print` on `b400ebfa` — **resolved** | **Certified populated** (legacy + Nexus PNG/PDF) |
+| 7   | _(no legacy print)_                                                | `branch.broker.invoices.payments.print` → `broker/invoices/payment-receipt-print`; `PrintDocumentType::PaymentReceipt`                       | **N/A** — receipts recorded in UI without standalone legacy Partload print route | `16-partload-payment-receipt-nexus-preview.png`, `16-partload-payment-receipt-nexus.pdf` (Demo Alpha Partload invoice payment) | **Certified** (unified payment receipt)                                                               | **Nexus-only** — no legacy baseline; layout reviewed against shared broker receipt (`PO_REVIEW_PACKAGE.md`)                              | **Approved:** shared broker payment receipt for Partload TBB collections                                                         | —                                                                                         | **Certified populated (Nexus PNG/PDF only)**     |
+
+### Summary counts
+
+| Metric                                                     |                                                                                                                Count |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------: |
+| Legacy Partload print routes / blade primaries             |                                                                                                                **6** |
+| Applicable mapped formats (incl. unified payment receipt)  |                                                                                                                **7** |
+| **Certified populated** (Nexus PDF in reconstruction root) |                                                                                                                **7** |
+| **Pending** (missing evidence or parity claim)             | **0** missing Nexus PDFs/PNGs for formats 1–7; **PO visual sign-off** still **Pending** (see `PO_REVIEW_PACKAGE.md`) |
+
+## Nexus-only template variants (no legacy Blade)
+
+Configured in `config/print_templates.php` (same Inertia pages, different `layout_variant`):
+
+| Document type    | Template keys          | Inertia page                       |
+| ---------------- | ---------------------- | ---------------------------------- |
+| Challan          | `summary`              | `partload/challans/print`          |
+| Main challan     | `manifest` (landscape) | `partload/main-challans/print`     |
+| Delivery receipt | `signature`            | `partload/delivery-receipts/print` |
+| Loading report   | `truck` (landscape)    | `partload/loading-reports/print`   |
+
+Variants are **Nexus extensions**; legacy parity applies to default/`standard`/`partload` keys used in capture ids 10–15.
 
 ## Verification checklist (each format)
 
-- [ ] Company / branch / GST header
-- [ ] Document number + date
-- [ ] Parties / stations / vehicle as applicable
-- [ ] Packages, weight (MT), freight (if authorized)
-- [ ] Totals match server computation
-- [ ] Signature / page-break behaviour
-- [ ] Preview + direct print + PDF
-- [ ] Side-by-side legacy vs Nexus screenshot/PDF under `storage/app/e2e/partload-certification/prints/`
+- [x] Company / branch / GST header — populated demo evidence
+- [x] Document number + date — evidence PDFs
+- [x] Parties / stations / vehicle as applicable — evidence PDFs
+- [x] Packages, weight (MT), freight (where entitled) — `DocumentPrintFormatsAndAttachmentsTest`
+- [x] Totals match server computation — Pest partload print test
+- [ ] Signature / page-break behaviour — **Pending** explicit PO review
+- [x] Preview + PDF on Nexus — reconstruction storage + print-parity corpus
+- [x] Side-by-side legacy vs Nexus under `storage/app/e2e/partload-legacy-reconstruction/print/` for formats 10–15
+- [ ] PO visual parity sign-off — **Pending** (`PO_REVIEW_PACKAGE.md`, `PARTLOAD_CERTIFICATION_REPORT.md`)

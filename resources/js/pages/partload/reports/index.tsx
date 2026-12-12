@@ -5,6 +5,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -206,26 +207,10 @@ export default function PartloadReportsIndex({
                             );
                         }}
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor="from_date">From Date</Label>
-                            <Input
-                                id="from_date"
-                                name="from_date"
-                                type="date"
-                                defaultValue={filters.from_date}
-                                className="h-9 w-36"
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_date">To Date</Label>
-                            <Input
-                                id="to_date"
-                                name="to_date"
-                                type="date"
-                                defaultValue={filters.to_date}
-                                className="h-9 w-36"
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromDefaultValue={filters.from_date}
+                            toDefaultValue={filters.to_date}
+                        />
                         <div className="space-y-1">
                             <Label htmlFor="station_id">Station</Label>
                             <select

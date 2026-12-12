@@ -7,6 +7,7 @@ import {
     type AccountingPostingReview,
 } from '@/components/accounting/accounting-confirmation-dialogs';
 import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
+import { SearchableLedgerSelect } from '@/components/accounting/searchable-ledger-select';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -189,40 +190,19 @@ export default function AccountingOpeningBalanceCreate({
                                             className="grid gap-3 rounded-md border border-border/70 p-3 md:grid-cols-4"
                                         >
                                             <div className="space-y-1 md:col-span-2">
-                                                <Label
-                                                    htmlFor={`opening-line-ledger-${index}`}
-                                                    required
-                                                >
-                                                    Ledger
-                                                </Label>
-                                                <select
+                                                <SearchableLedgerSelect
                                                     id={`opening-line-ledger-${index}`}
                                                     name={`lines[${index}][gl_ledger_id]`}
-                                                    required
-                                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                    label="Ledger"
+                                                    ledgers={ledgers}
                                                     value={line.gl_ledger_id}
-                                                    onChange={(event) =>
+                                                    onValueChange={(value) =>
                                                         updateLine(index, {
-                                                            gl_ledger_id:
-                                                                event.target
-                                                                    .value,
+                                                            gl_ledger_id: value,
                                                         })
                                                     }
-                                                >
-                                                    <option value="">
-                                                        Select ledger
-                                                    </option>
-                                                    {ledgers.map((ledger) => (
-                                                        <option
-                                                            key={ledger.id}
-                                                            value={ledger.id}
-                                                        >
-                                                            {ledger.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <InputError
-                                                    message={
+                                                    required
+                                                    error={
                                                         errors[
                                                             `lines.${index}.gl_ledger_id`
                                                         ]

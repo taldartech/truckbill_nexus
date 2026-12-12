@@ -470,6 +470,7 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
     $hubStation = Station::factory()->create([
         'owner_user_id' => $ctx['owner']->id,
         'name' => 'Hub Surat',
+        'city' => 'Surat',
     ]);
 
     $branch2 = Branch::query()->create([
@@ -584,6 +585,17 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
         'truck_freight' => '1800.00',
         'dispatch' => true,
     ]);
+    $challan2 = partloadMoveChallanInProgress($ctx, $challan2);
+
+    $destinationBranch = $ctx['branch']->fresh();
+    if (! filled($destinationBranch?->city) && $destinationBranch?->city_id === null) {
+        $destinationBranch->forceFill(['city' => 'Pune'])->save();
+    }
+    $ctx['branch']->refresh();
+    $ctx['toStation']->forceFill([
+        'city' => $ctx['branch']->city,
+        'city_id' => $ctx['branch']->city_id,
+    ])->save();
 
     // Destination Inward at Branch 1 (Delivery disposition)
     $destInward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [

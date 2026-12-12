@@ -53,14 +53,12 @@ import {
     parseNumeric,
 } from '@/lib/operational-weight';
 import {
-    LrfActions,
-    LrfInnerPanel,
-    LrfPage,
-    LrfPartyCard,
-    LrfPartyMetaGrid,
-    LrfRouteConnector,
-    LrfSection,
-} from '@/pages/branch/lorry-receipts/lr-form-sections';
+    PartloadBiltyFormActions,
+    PartloadBiltyFormPage,
+    PartloadBiltyFormSection,
+    PartloadBiltySubPanel,
+    PartloadPartyMeta,
+} from '@/pages/partload/bilties/partload-bilty-form-sections';
 
 type Option = { value: string; label: string };
 type NamedOption = {
@@ -190,12 +188,11 @@ const BILTY_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'toStation', label: 'To Station' },
     { key: 'consignor', label: 'Consignor' },
     { key: 'consignee', label: 'Consignee' },
-    { key: 'billingCustomer', label: 'Billing Customer' },
     { key: 'gstLiability', label: 'GST Liability' },
     { key: 'grNumber', label: 'GR No.' },
     { key: 'clientInvoiceNumber', label: 'Client Invoice No.' },
     { key: 'declaredValue', label: 'Declared Value' },
-    { key: 'referenceBy', label: 'Reference By' },
+    { key: 'deliveryAt', label: 'Delivery At' },
     { key: 'ewayBills', label: 'E-Way Bills' },
     { key: 'charges', label: 'Additional Charges' },
     { key: 'advance', label: 'Less Advance Received' },
@@ -232,6 +229,14 @@ function findParty(
         return null;
     }
     return list.find((item) => item.id === id) ?? null;
+}
+
+function resolvePartloadBillingCustomerPartyId(
+    paymentTerm: string,
+    consignorPartyId: string,
+    consigneePartyId: string,
+): string {
+    return paymentTerm === 'to_pay' ? consigneePartyId : consignorPartyId;
 }
 
 function splitInitialCharges(charges: ChargeRow[] | undefined) {
@@ -343,13 +348,6 @@ export default function PartloadBiltyForm({
     const [consigneePartyId, setConsigneePartyId] = useState(
         bilty?.consignee_party_id ?? '',
     );
-    const [billingCustomerId, setBillingCustomerId] = useState(
-        bilty?.billing_customer_party_id ?? '',
-    );
-    const [billingManuallyEdited, setBillingManuallyEdited] = useState(
-        mode === 'edit',
-    );
-
     const [consignorParty, setConsignorParty] = useState<PartyOption | null>(
         () =>
             findParty(formOptions.consignors ?? [], bilty?.consignor_party_id),
@@ -358,13 +356,6 @@ export default function PartloadBiltyForm({
         () =>
             findParty(formOptions.consignees ?? [], bilty?.consignee_party_id),
     );
-    const [billingParty, setBillingParty] = useState<PartyOption | null>(() =>
-        findParty(
-            formOptions.billingCustomers ?? [],
-            bilty?.billing_customer_party_id,
-        ),
-    );
-
     const [goods, setGoods] = useState<BiltyGoodsRow[]>(() =>
         bilty ? mapGoodsFromReceipt(bilty.goods) : [emptyBiltyGoods()],
     );
@@ -421,10 +412,18 @@ export default function PartloadBiltyForm({
             ? normalizeEditableDecimal(bilty.goods_value, 2)
             : '',
     );
-    const [referenceByPartyId, setReferenceByPartyId] = useState(
-        bilty?.reference_by_party_id ?? '',
-    );
-    const [referenceBy, setReferenceBy] = useState(bilty?.reference_by ?? '');
+    const [deliveryAt, setDeliveryAt] = useState(() => {
+        if (bilty?.reference_by_party_id) {
+            return '';
+        }
+
+        return bilty?.reference_by ?? '';
+    });
+    const [paidReceivedMode, setPaidReceivedMode] = useState<
+        '' | 'cash' | 'bank'
+    >('');
+    const [paidReceivedBankAccountId, setPaidReceivedBankAccountId] =
+        useState('');
     const [ewayBills, setEwayBills] = useState<EwbRow[]>(() =>
         bilty?.eway_bills?.length
             ? bilty.eway_bills.map((ewb) => ({
@@ -448,29 +447,17 @@ export default function PartloadBiltyForm({
         rowIndex: number;
     } | null>(null);
 
-    // Auto-sync Billing Customer from Consignor (Paid) or Consignee (To Pay / FOC) unless manually chosen.
+    const bankCashAccounts = formOptions.bankCashAccounts ?? [];
+    const bankAccounts = bankCashAccounts.filter(
+        (account) => account.account_type.toLowerCase() === 'bank',
+    );
+
     useEffect(() => {
-        if (billingManuallyEdited) {
-            return;
+        if (paymentTerm !== 'paid') {
+            setPaidReceivedMode('');
+            setPaidReceivedBankAccountId('');
         }
-        if (paymentTerm === 'paid' && consignorPartyId) {
-            setBillingCustomerId(consignorPartyId);
-            setBillingParty(consignorParty);
-        } else if (
-            (paymentTerm === 'to_pay' || paymentTerm === 'foc') &&
-            consigneePartyId
-        ) {
-            setBillingCustomerId(consigneePartyId);
-            setBillingParty(consigneeParty);
-        }
-    }, [
-        billingManuallyEdited,
-        consigneeParty,
-        consigneePartyId,
-        consignorParty,
-        consignorPartyId,
-        paymentTerm,
-    ]);
+    }, [paymentTerm]);
 
     const applyPartyChargeDefaults = (party: PartyOption | null) => {
         if (!party) {
@@ -650,9 +637,6 @@ export default function PartloadBiltyForm({
         if (!consigneePartyId) {
             next.consignee_party_id = 'Consignee is required.';
         }
-        if (!billingCustomerId) {
-            next.billing_customer_party_id = 'Billing Customer is required.';
-        }
         if (summary.advance > 0 && !advancePaymentMode) {
             next.advance_payment_mode =
                 'Select Cash or Bank for Less Advance Received.';
@@ -689,6 +673,11 @@ export default function PartloadBiltyForm({
 
     const submitPayload = (saveAndPrint: boolean) => {
         const target = mode === 'create' ? urls.store! : urls.update!;
+        const billingCustomerPartyId = resolvePartloadBillingCustomerPartyId(
+            paymentTerm,
+            consignorPartyId,
+            consigneePartyId,
+        );
         const payload = {
             number_mode: mode === 'create' ? numberMode : undefined,
             lr_number:
@@ -700,7 +689,7 @@ export default function PartloadBiltyForm({
             to_station_id: toStationId,
             consignor_party_id: consignorPartyId,
             consignee_party_id: consigneePartyId,
-            billing_customer_party_id: billingCustomerId,
+            billing_customer_party_id: billingCustomerPartyId,
             freight_payment_term: paymentTerm,
             gst_liability_by: gstLiabilityBy,
             less_advance_received:
@@ -710,8 +699,8 @@ export default function PartloadBiltyForm({
             goods_value: goodsValue.trim() || null,
             external_gr_number: externalGrNumber.trim() || null,
             client_invoice_number: clientInvoiceNumber.trim() || null,
-            reference_by_party_id: referenceByPartyId || null,
-            reference_by: referenceBy.trim() || null,
+            reference_by_party_id: null,
+            reference_by: deliveryAt.trim() || null,
             save_and_print: saveAndPrint,
             goods: goods.map((row) => ({
                 goods_type_id: row.goods_type_id || null,
@@ -754,17 +743,23 @@ export default function PartloadBiltyForm({
         stations.find((s) => s.id === fromStationId)?.name ?? '—';
     const toStationName =
         stations.find((s) => s.id === toStationId)?.name ?? '—';
-    const billingPartyName =
-        billingParty?.name ??
-        findParty(
-            [
-                ...(formOptions.billingCustomers ?? []),
-                ...(formOptions.consignors ?? []),
-                ...(formOptions.consignees ?? []),
-            ],
-            billingCustomerId,
-        )?.name ??
-        '—';
+    const payerPartyName = (() => {
+        const payerId = resolvePartloadBillingCustomerPartyId(
+            paymentTerm,
+            consignorPartyId,
+            consigneePartyId,
+        );
+
+        return (
+            findParty(
+                [
+                    ...(formOptions.consignors ?? []),
+                    ...(formOptions.consignees ?? []),
+                ],
+                payerId,
+            )?.name ?? '—'
+        );
+    })();
 
     const goodsTypeName = (row: BiltyGoodsRow): string =>
         goodsTypes.find((type) => type.id === row.goods_type_id)?.name ??
@@ -784,12 +779,11 @@ export default function PartloadBiltyForm({
             toStation: toStationName,
             consignor: consignorParty?.name ?? '',
             consignee: consigneeParty?.name ?? '',
-            billingCustomer: billingPartyName,
             gstLiability: gstLiabilityBy,
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
             declaredValue: goodsValue.trim() ? formatAmount(goodsValue) : '',
-            referenceBy: referenceBy.trim(),
+            deliveryAt: deliveryAt.trim(),
             ewayBills: ewayBills
                 .map((ewb) => ewb.ewb_number.trim())
                 .filter(Boolean)
@@ -846,7 +840,7 @@ export default function PartloadBiltyForm({
                 biltyNumber: bilty?.lr_number ?? '',
                 biltyDate: lrDate,
                 paymentTerm,
-                billingCustomer: billingPartyName,
+                billingCustomer: payerPartyName,
                 from: fromStationName,
                 to: toStationName,
                 total,
@@ -863,8 +857,8 @@ export default function PartloadBiltyForm({
                     : 'Auto-generated on save',
             biltyDate: lrDate,
             paymentTerm,
-            billingCustomer: billingPartyName,
-            referenceBy: referenceBy.trim(),
+            billingCustomer: payerPartyName,
+            referenceBy: deliveryAt.trim(),
             consignor: consignorParty?.name ?? '—',
             consignee: consigneeParty?.name ?? '—',
             from: fromStationName,
@@ -937,7 +931,7 @@ export default function PartloadBiltyForm({
                         : `Edit Partload Bilty ${bilty?.lr_number ?? ''}`
                 }
             />
-            <LrfPage
+            <PartloadBiltyFormPage
                 title={
                     mode === 'create'
                         ? 'Add Partload Bilty'
@@ -957,16 +951,102 @@ export default function PartloadBiltyForm({
             >
                 <form onSubmit={handleOpenConfirm} className="w-full space-y-3">
                     {/* 1. Booking */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={1}
                         title="Booking"
-                        description="Payment, route, bilty number & date"
-                        tone="receipt"
+                        description="Payment type, stations and bilty identity"
+                        accent="booking"
+                        headRight={
+                            <div className="flex flex-wrap items-end gap-3">
+                                <div className="min-w-[10rem] space-y-1">
+                                    <Label
+                                        htmlFor="lr_number"
+                                        className="text-xs"
+                                        required={
+                                            mode === 'create' &&
+                                            numberMode === 'manual'
+                                        }
+                                    >
+                                        Bilty Number
+                                    </Label>
+                                    {mode === 'create' ? (
+                                        <div className="flex gap-1.5">
+                                            <select
+                                                className="h-9 w-[6.5rem] shrink-0 rounded-md border border-input bg-background px-2 text-sm"
+                                                value={numberMode}
+                                                onChange={(e) =>
+                                                    setNumberMode(
+                                                        e.target.value as
+                                                            | 'auto'
+                                                            | 'manual',
+                                                    )
+                                                }
+                                                aria-label="Number mode"
+                                            >
+                                                <option value="auto">
+                                                    Auto
+                                                </option>
+                                                <option value="manual">
+                                                    Manual
+                                                </option>
+                                            </select>
+                                            {numberMode === 'manual' ? (
+                                                <Input
+                                                    id="lr_number"
+                                                    value={lrNumber}
+                                                    onChange={(e) =>
+                                                        setLrNumber(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Enter Bilty#"
+                                                    required
+                                                    className="h-9"
+                                                />
+                                            ) : (
+                                                <Input
+                                                    value="Auto"
+                                                    readOnly
+                                                    disabled
+                                                    className="h-9"
+                                                />
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <Input
+                                            value={bilty?.lr_number ?? ''}
+                                            readOnly
+                                            disabled
+                                            className="h-9"
+                                        />
+                                    )}
+                                    <InputError message={errors.lr_number} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label
+                                        htmlFor="lr_date"
+                                        className="text-xs"
+                                    >
+                                        Date
+                                    </Label>
+                                    <Input
+                                        id="lr_date"
+                                        type="date"
+                                        className="h-9"
+                                        value={lrDate}
+                                        onChange={(e) =>
+                                            setLrDate(e.target.value)
+                                        }
+                                    />
+                                    <InputError message={errors.lr_date} />
+                                </div>
+                            </div>
+                        }
                     >
-                        <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
+                        <div className="grid gap-3 md:grid-cols-3">
                             <div className="space-y-1">
                                 <Label htmlFor="freight_payment_term">
-                                    Payment Term
+                                    Payment
                                 </Label>
                                 <select
                                     id="freight_payment_term"
@@ -986,6 +1066,67 @@ export default function PartloadBiltyForm({
                                     ))}
                                 </select>
                             </div>
+
+                            {paymentTerm === 'paid' &&
+                            bankCashAccounts.length > 0 ? (
+                                <div className="space-y-1">
+                                    <Label htmlFor="paid_received_mode">
+                                        Received in
+                                    </Label>
+                                    <select
+                                        id="paid_received_mode"
+                                        className={fieldClass}
+                                        value={paidReceivedMode}
+                                        onChange={(e) => {
+                                            const next = e.target.value as
+                                                | ''
+                                                | 'cash'
+                                                | 'bank';
+                                            setPaidReceivedMode(next);
+                                            if (next !== 'bank') {
+                                                setPaidReceivedBankAccountId(
+                                                    '',
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <option value="">Select</option>
+                                        <option value="cash">Cash</option>
+                                        <option value="bank">Bank</option>
+                                    </select>
+                                    {paidReceivedMode === 'bank' &&
+                                    bankAccounts.length > 0 ? (
+                                        <select
+                                            id="paid_received_bank_account_id"
+                                            className={`${fieldClass} mt-1`}
+                                            value={paidReceivedBankAccountId}
+                                            onChange={(e) =>
+                                                setPaidReceivedBankAccountId(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        >
+                                            <option value="">
+                                                Select bank account
+                                            </option>
+                                            {bankAccounts.map((account) => (
+                                                <option
+                                                    key={account.id}
+                                                    value={account.id}
+                                                >
+                                                    {account.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : null}
+                                    <p className="text-xs text-muted-foreground">
+                                        Received-in selection is shown for
+                                        legacy parity; it is not saved on the
+                                        bilty until booking payment fields
+                                        exist.
+                                    </p>
+                                </div>
+                            ) : null}
 
                             <SearchableStationSelect
                                 id="from_station_id"
@@ -1024,95 +1165,18 @@ export default function PartloadBiltyForm({
                                 }
                                 error={errors.to_station_id}
                             />
-
-                            <div className="space-y-1">
-                                <Label
-                                    htmlFor="lr_number"
-                                    required={
-                                        mode === 'create' &&
-                                        numberMode === 'manual'
-                                    }
-                                >
-                                    Bilty Number
-                                </Label>
-                                {mode === 'create' ? (
-                                    <div className="flex gap-1.5">
-                                        <select
-                                            className="h-9 w-[6.5rem] shrink-0 rounded-md border border-input bg-background px-2 text-sm"
-                                            value={numberMode}
-                                            onChange={(e) =>
-                                                setNumberMode(
-                                                    e.target.value as
-                                                        | 'auto'
-                                                        | 'manual',
-                                                )
-                                            }
-                                            aria-label="Number mode"
-                                        >
-                                            <option value="auto">Auto</option>
-                                            <option value="manual">
-                                                Manual
-                                            </option>
-                                        </select>
-                                        {numberMode === 'manual' ? (
-                                            <Input
-                                                id="lr_number"
-                                                value={lrNumber}
-                                                onChange={(e) =>
-                                                    setLrNumber(e.target.value)
-                                                }
-                                                placeholder="Enter Bilty#"
-                                                required
-                                            />
-                                        ) : (
-                                            <Input
-                                                value="Auto"
-                                                readOnly
-                                                disabled
-                                            />
-                                        )}
-                                    </div>
-                                ) : (
-                                    <Input
-                                        value={bilty?.lr_number ?? ''}
-                                        readOnly
-                                        disabled
-                                    />
-                                )}
-                                <InputError message={errors.lr_number} />
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label htmlFor="lr_date">Bilty Date</Label>
-                                <Input
-                                    id="lr_date"
-                                    type="date"
-                                    value={lrDate}
-                                    onChange={(e) => setLrDate(e.target.value)}
-                                />
-                                <InputError message={errors.lr_date} />
-                            </div>
                         </div>
-
-                        {fromStationId && toStationId ? (
-                            <div className="mt-3">
-                                <LrfRouteConnector
-                                    routeHint={`${fromStationName} → ${toStationName}`}
-                                    ready
-                                />
-                            </div>
-                        ) : null}
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 2. Parties */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={2}
                         title="Parties"
-                        description="Consignor, consignee & billing customer"
-                        tone="route"
+                        description="Consignor and consignee"
+                        accent="parties"
                     >
-                        <div className="grid items-stretch gap-3 md:grid-cols-3">
-                            <LrfPartyCard badgeTone="from">
+                        <div className="grid items-start gap-4 md:grid-cols-2">
+                            <div className="space-y-1">
                                 <SearchablePartySelect
                                     id="consignor_party_id"
                                     name="consignor_party_id"
@@ -1137,8 +1201,7 @@ export default function PartloadBiltyForm({
                                 <InputError
                                     message={errors.consignor_party_id}
                                 />
-                                <LrfPartyMetaGrid
-                                    columns={2}
+                                <PartloadPartyMeta
                                     items={[
                                         {
                                             label: 'State',
@@ -1160,9 +1223,9 @@ export default function PartloadBiltyForm({
                                         },
                                     ]}
                                 />
-                            </LrfPartyCard>
+                            </div>
 
-                            <LrfPartyCard badgeTone="to">
+                            <div className="space-y-1">
                                 <SearchablePartySelect
                                     id="consignee_party_id"
                                     name="consignee_party_id"
@@ -1187,8 +1250,7 @@ export default function PartloadBiltyForm({
                                 <InputError
                                     message={errors.consignee_party_id}
                                 />
-                                <LrfPartyMetaGrid
-                                    columns={2}
+                                <PartloadPartyMeta
                                     items={[
                                         {
                                             label: 'State',
@@ -1210,67 +1272,16 @@ export default function PartloadBiltyForm({
                                         },
                                     ]}
                                 />
-                            </LrfPartyCard>
-
-                            <LrfPartyCard badgeTone="to">
-                                <SearchablePartySelect
-                                    id="billing_customer_party_id"
-                                    name="billing_customer_party_id"
-                                    label="Billing Customer"
-                                    required
-                                    options={formOptions.billingCustomers ?? []}
-                                    value={billingCustomerId}
-                                    onValueChange={(id) => {
-                                        setBillingManuallyEdited(true);
-                                        setBillingCustomerId(id);
-                                    }}
-                                    onPartyChange={(opt) => {
-                                        setBillingParty(opt);
-                                        applyPartyChargeDefaults(opt);
-                                    }}
-                                    searchUrl={urls.parties_options}
-                                    role="customer"
-                                    createStoreUrl={urls.parties_store}
-                                    createHref={urls.parties_create}
-                                    createLabel="Add"
-                                    createRole="customer"
-                                />
-                                <InputError
-                                    message={errors.billing_customer_party_id}
-                                />
-                                <LrfPartyMetaGrid
-                                    columns={2}
-                                    items={[
-                                        {
-                                            label: 'State',
-                                            value: billingParty?.state ?? '—',
-                                        },
-                                        {
-                                            label: 'City',
-                                            value: billingParty?.city ?? '—',
-                                        },
-                                        {
-                                            label: 'Mobile',
-                                            value:
-                                                billingParty?.contact_number ??
-                                                '—',
-                                        },
-                                        {
-                                            label: 'GSTIN',
-                                            value: billingParty?.gstin ?? '—',
-                                        },
-                                    ]}
-                                />
-                            </LrfPartyCard>
+                            </div>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 3. Goods */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={3}
                         title="Goods"
                         description="Line items, packing, weight and freight"
-                        tone="goods"
+                        accent="goods"
                     >
                         <div className="space-y-3">
                             {goods.map((row, index) => {
@@ -1731,14 +1742,14 @@ export default function PartloadBiltyForm({
                                 + Add Goods Row
                             </Button>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 4. Charges & Total */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={4}
                         title="Charges & Total"
-                        description="Freight, extra charges, GST, advance and net amount"
-                        tone="goods"
+                        description="Freight, extras and payable amount"
+                        accent="charges"
                     >
                         <div className="grid gap-4 lg:grid-cols-12">
                             <div className="space-y-2 lg:col-span-7">
@@ -1818,13 +1829,13 @@ export default function PartloadBiltyForm({
                                     </div>
                                 </div>
 
-                                <LrfInnerPanel
+                                <PartloadBiltySubPanel
                                     title="Addon Charges"
+                                    description="Optional — add particulars and amount"
                                     action={
-                                        <Button
+                                        <button
                                             type="button"
-                                            size="sm"
-                                            variant="outline"
+                                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
                                             onClick={() =>
                                                 setAddonCharges((curr) => [
                                                     ...curr,
@@ -1836,7 +1847,7 @@ export default function PartloadBiltyForm({
                                             }
                                         >
                                             + Add
-                                        </Button>
+                                        </button>
                                     }
                                 >
                                     {addonCharges.length === 0 ? (
@@ -1922,7 +1933,7 @@ export default function PartloadBiltyForm({
                                             ))}
                                         </div>
                                     )}
-                                </LrfInnerPanel>
+                                </PartloadBiltySubPanel>
                             </div>
 
                             <div className="space-y-3 rounded-lg border bg-muted/20 p-4 lg:col-span-5">
@@ -2034,19 +2045,19 @@ export default function PartloadBiltyForm({
                                 </div>
                             </div>
                         </div>
-                    </LrfSection>
+                    </PartloadBiltyFormSection>
 
                     {/* 5. Shipment Details */}
-                    <LrfSection
+                    <PartloadBiltyFormSection
                         step={5}
                         title="Shipment Details"
-                        description="Marka, invoice, declared value, reference by and e-way bills"
-                        tone="optional"
+                        description="Marka, delivery, weight, invoice and e-way bills"
+                        accent="shipment"
                     >
                         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                             <div className="space-y-1">
                                 <Label htmlFor="external_gr_number">
-                                    Private Marka / Ref GR
+                                    Private Marka
                                 </Label>
                                 <Input
                                     id="external_gr_number"
@@ -2083,45 +2094,19 @@ export default function PartloadBiltyForm({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <SearchablePartySelect
-                                    id="reference_by_party_id"
-                                    name="reference_by_party_id"
-                                    label="Reference By"
-                                    options={
-                                        bilty?.reference_by_party_id
-                                            ? [
-                                                  {
-                                                      id: bilty.reference_by_party_id,
-                                                      name:
-                                                          bilty.reference_by_party_name ??
-                                                          bilty.reference_by_party_id,
-                                                  },
-                                              ]
-                                            : []
+                                <Label htmlFor="delivery_at">Delivery At</Label>
+                                <Input
+                                    id="delivery_at"
+                                    value={deliveryAt}
+                                    onChange={(e) =>
+                                        setDeliveryAt(e.target.value)
                                     }
-                                    value={referenceByPartyId}
-                                    onValueChange={(next) => {
-                                        setReferenceByPartyId(next);
-                                        if (next === '') {
-                                            setReferenceBy('');
-                                        }
-                                    }}
-                                    searchUrl={urls.parties_options}
-                                    role="general_vendor"
-                                    roles={[
-                                        'general_vendor',
-                                        'customer',
-                                        'transporter',
-                                    ]}
-                                    createStoreUrl={urls.parties_store}
-                                    createHref={urls.parties_create}
-                                    createLabel="Add"
-                                    createRole="customer"
+                                    placeholder="Door delivery / location"
                                 />
                             </div>
                         </div>
 
-                        <LrfInnerPanel
+                        <PartloadBiltySubPanel
                             title="E-Way Bills"
                             action={
                                 <Button
@@ -2229,10 +2214,10 @@ export default function PartloadBiltyForm({
                                     ))}
                                 </div>
                             )}
-                        </LrfInnerPanel>
-                    </LrfSection>
+                        </PartloadBiltySubPanel>
+                    </PartloadBiltyFormSection>
 
-                    <LrfActions>
+                    <PartloadBiltyFormActions>
                         <Button variant="outline" asChild>
                             <Link href={urls.index}>Cancel</Link>
                         </Button>
@@ -2245,9 +2230,9 @@ export default function PartloadBiltyForm({
                                 ? 'Review & Save Bilty'
                                 : 'Review & Update Bilty'}
                         </Button>
-                    </LrfActions>
+                    </PartloadBiltyFormActions>
                 </form>
-            </LrfPage>
+            </PartloadBiltyFormPage>
 
             <PartloadBiltyConfirmationDialog
                 open={confirmOpen}

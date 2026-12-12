@@ -36,13 +36,33 @@ type EligibleChallan = {
     lines: ChallanLine[];
 };
 
+type ManualBilty = {
+    id: string;
+    lr_number: string | null;
+    consignor_name: string | null;
+    consignee_name: string | null;
+    from_station_name: string | null;
+    to_station_id: string | null;
+    to_station_name: string | null;
+    packages: string;
+    weight_kg: string;
+    default_disposition: 'delivery' | 'forward';
+};
+
+type StationOption = { id: string; name: string };
+
 type Props = {
     preselectedChallanId: string | null;
+    entryMode?: 'electronic' | 'manual';
     eligibleChallans: EligibleChallan[];
+    stationOptions?: StationOption[];
+    manualEligibleBilties?: ManualBilty[];
     urls: {
         index: string;
         store: string;
         in_transit: string;
+        create_electronic?: string;
+        create_manual?: string;
     };
 };
 
@@ -57,9 +77,13 @@ type LineFormState = {
 
 export default function PartloadInwardsCreate({
     preselectedChallanId,
+    entryMode = 'electronic',
     eligibleChallans,
+    stationOptions = [],
+    manualEligibleBilties = [],
     urls,
 }: Props) {
+    const [mode, setMode] = useState<'electronic' | 'manual'>(entryMode);
     const initialChallanId =
         preselectedChallanId &&
         eligibleChallans.some((c) => c.id === preselectedChallanId)
@@ -67,6 +91,27 @@ export default function PartloadInwardsCreate({
             : (eligibleChallans[0]?.id ?? '');
 
     const [challanId, setChallanId] = useState(initialChallanId);
+    const [typedChallanNumber, setTypedChallanNumber] = useState('');
+    const [typedChallanDate, setTypedChallanDate] = useState(
+        new Date().toISOString().slice(0, 10),
+    );
+    const [fromStationId, setFromStationId] = useState(
+        stationOptions[0]?.id ?? '',
+    );
+    const [toStationId, setToStationId] = useState(
+        stationOptions[1]?.id ?? stationOptions[0]?.id ?? '',
+    );
+    const [driverName, setDriverName] = useState('');
+    const [selectedManualIds, setSelectedManualIds] = useState<string[]>([]);
+
+    useEffect(() => {
+        if (
+            preselectedChallanId &&
+            eligibleChallans.some((c) => c.id === preselectedChallanId)
+        ) {
+            setChallanId(preselectedChallanId);
+        }
+    }, [preselectedChallanId, eligibleChallans]);
     const [inwardDate, setInwardDate] = useState(
         new Date().toISOString().slice(0, 10),
     );
@@ -121,11 +166,16 @@ export default function PartloadInwardsCreate({
             remark: '',
         };
 
+    const selectedManualBilties = useMemo(
+        () =>
+            manualEligibleBilties.filter((bilty) =>
+                selectedManualIds.includes(bilty.id),
+            ),
+        [manualEligibleBilties, selectedManualIds],
+    );
+
     const openReview = (event: FormEvent) => {
         event.preventDefault();
-        if (!activeChallan) {
-            return;
-        }
         const formElement = document.getElementById(
             'partload-inward-form',
         ) as HTMLFormElement | null;
@@ -133,6 +183,58 @@ export default function PartloadInwardsCreate({
             return;
         }
         setConfirmErrors([]);
+
+        if (mode === 'manual') {
+            if (selectedManualBilties.length === 0) {
+                setConfirmErrors([
+                    'Select at least one Bilty for manual Inward.',
+                ]);
+                return;
+            }
+            const fromName =
+                stationOptions.find((s) => s.id === fromStationId)?.name ?? '—';
+            const toName =
+                stationOptions.find((s) => s.id === toStationId)?.name ?? '—';
+            setReview({
+                challanNumber: typedChallanNumber.trim(),
+                inwardDate,
+                from: fromName,
+                to: toName,
+                vehicle: '—',
+                driver: driverName.trim() || '—',
+                remark: remark.trim(),
+                lines: selectedManualBilties.map((bilty) => {
+                    const state = lineStates[bilty.id] ?? {
+                        lorry_receipt_id: bilty.id,
+                        disposition: bilty.default_disposition,
+                        packages: bilty.packages,
+                        weight_kg: bilty.weight_kg,
+                        is_damaged: false,
+                        remark: '',
+                    };
+
+                    return {
+                        id: bilty.id,
+                        biltyNumber: bilty.lr_number ?? '—',
+                        consignee: bilty.consignee_name,
+                        to: bilty.to_station_name,
+                        dispatchedPackages: Number(bilty.packages) || 0,
+                        dispatchedWeightKg: Number(bilty.weight_kg) || 0,
+                        receivedPackages: Number(state.packages) || 0,
+                        receivedWeightKg: Number(state.weight_kg) || 0,
+                        damaged: state.is_damaged,
+                        disposition: state.disposition,
+                        note: state.remark.trim(),
+                    };
+                }),
+            });
+            setConfirmOpen(true);
+            return;
+        }
+
+        if (!activeChallan) {
+            return;
+        }
         setReview({
             challanNumber: activeChallan.challan_number,
             inwardDate,
@@ -163,6 +265,48 @@ export default function PartloadInwardsCreate({
     };
 
     const submit = () => {
+        if (mode === 'manual') {
+            router.post(
+                urls.store,
+                {
+                    challan_number: typedChallanNumber.trim(),
+                    challan_date: typedChallanDate,
+                    from_station_id: fromStationId,
+                    to_station_id: toStationId,
+                    driver_name: driverName.trim() || undefined,
+                    inward_date: inwardDate || undefined,
+                    remark: remark || undefined,
+                    lines: selectedManualBilties.map((bilty) => {
+                        const state = lineStates[bilty.id] ?? {
+                            lorry_receipt_id: bilty.id,
+                            disposition: bilty.default_disposition,
+                            packages: bilty.packages,
+                            weight_kg: bilty.weight_kg,
+                            is_damaged: false,
+                            remark: '',
+                        };
+
+                        return {
+                            lorry_receipt_id: bilty.id,
+                            disposition: state.disposition,
+                            packages: state.packages,
+                            weight_kg: state.weight_kg,
+                            is_damaged: state.is_damaged,
+                            remark: state.remark,
+                        };
+                    }),
+                },
+                {
+                    onStart: () => setSubmitting(true),
+                    onFinish: () => setSubmitting(false),
+                    onSuccess: () => setConfirmOpen(false),
+                    onError: (errors) =>
+                        setConfirmErrors([...new Set(Object.values(errors))]),
+                },
+            );
+            return;
+        }
+
         if (!activeChallan) {
             return;
         }
@@ -217,9 +361,259 @@ export default function PartloadInwardsCreate({
                         onSubmit={openReview}
                         className="space-y-4 p-4"
                     >
-                        {eligibleChallans.length === 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    mode === 'electronic'
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                onClick={() => setMode('electronic')}
+                                disabled={eligibleChallans.length === 0}
+                            >
+                                From In Progress Challan
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={
+                                    mode === 'manual' ? 'default' : 'outline'
+                                }
+                                onClick={() => setMode('manual')}
+                            >
+                                Manual (typed Challan)
+                            </Button>
+                        </div>
+
+                        {mode === 'manual' ? (
+                            <div className="space-y-4">
+                                <p className="text-sm text-muted-foreground">
+                                    Legacy-compatible path: type the arriving
+                                    Challan number and date, then select Bilties
+                                    received at this Branch.
+                                </p>
+                                <div className="grid gap-3 md:grid-cols-3">
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="challan_number"
+                                            required
+                                        >
+                                            Challan No.
+                                        </Label>
+                                        <Input
+                                            id="challan_number"
+                                            value={typedChallanNumber}
+                                            onChange={(e) =>
+                                                setTypedChallanNumber(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            required
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="challan_date" required>
+                                            Challan Date
+                                        </Label>
+                                        <Input
+                                            id="challan_date"
+                                            type="date"
+                                            value={typedChallanDate}
+                                            onChange={(e) =>
+                                                setTypedChallanDate(
+                                                    e.target.value,
+                                                )
+                                            }
+                                            required
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="inward_date" required>
+                                            Inward Date
+                                        </Label>
+                                        <Input
+                                            id="inward_date"
+                                            type="date"
+                                            value={inwardDate}
+                                            onChange={(e) =>
+                                                setInwardDate(e.target.value)
+                                            }
+                                            required
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="from_station_id"
+                                            required
+                                        >
+                                            From Station
+                                        </Label>
+                                        <select
+                                            id="from_station_id"
+                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                            value={fromStationId}
+                                            onChange={(e) =>
+                                                setFromStationId(e.target.value)
+                                            }
+                                            required
+                                        >
+                                            {stationOptions.map((station) => (
+                                                <option
+                                                    key={station.id}
+                                                    value={station.id}
+                                                >
+                                                    {station.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="to_station_id" required>
+                                            To Station
+                                        </Label>
+                                        <select
+                                            id="to_station_id"
+                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                            value={toStationId}
+                                            onChange={(e) =>
+                                                setToStationId(e.target.value)
+                                            }
+                                            required
+                                        >
+                                            {stationOptions.map((station) => (
+                                                <option
+                                                    key={station.id}
+                                                    value={station.id}
+                                                >
+                                                    {station.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="driver_name">
+                                            Driver Name
+                                        </Label>
+                                        <Input
+                                            id="driver_name"
+                                            value={driverName}
+                                            onChange={(e) =>
+                                                setDriverName(e.target.value)
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label required>Select Bilties</Label>
+                                    {manualEligibleBilties.length === 0 ? (
+                                        <p className="text-sm text-muted-foreground">
+                                            No eligible Partload Bilties are
+                                            available for manual Inward.
+                                        </p>
+                                    ) : (
+                                        <div className="max-h-64 space-y-2 overflow-y-auto rounded-md border p-2">
+                                            {manualEligibleBilties.map(
+                                                (bilty) => {
+                                                    const checked =
+                                                        selectedManualIds.includes(
+                                                            bilty.id,
+                                                        );
+                                                    return (
+                                                        <label
+                                                            key={bilty.id}
+                                                            className="flex items-start gap-2 rounded-md border p-2 text-sm"
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                className="mt-1"
+                                                                checked={
+                                                                    checked
+                                                                }
+                                                                onChange={() => {
+                                                                    setSelectedManualIds(
+                                                                        (
+                                                                            prev,
+                                                                        ) =>
+                                                                            checked
+                                                                                ? prev.filter(
+                                                                                      (
+                                                                                          id,
+                                                                                      ) =>
+                                                                                          id !==
+                                                                                          bilty.id,
+                                                                                  )
+                                                                                : [
+                                                                                      ...prev,
+                                                                                      bilty.id,
+                                                                                  ],
+                                                                    );
+                                                                    setLineStates(
+                                                                        (
+                                                                            prev,
+                                                                        ) => ({
+                                                                            ...prev,
+                                                                            [bilty.id]:
+                                                                                prev[
+                                                                                    bilty
+                                                                                        .id
+                                                                                ] ?? {
+                                                                                    lorry_receipt_id:
+                                                                                        bilty.id,
+                                                                                    disposition:
+                                                                                        bilty.default_disposition,
+                                                                                    packages:
+                                                                                        String(
+                                                                                            Math.round(
+                                                                                                Number(
+                                                                                                    bilty.packages,
+                                                                                                ) ||
+                                                                                                    0,
+                                                                                            ),
+                                                                                        ),
+                                                                                    weight_kg:
+                                                                                        bilty.weight_kg,
+                                                                                    is_damaged: false,
+                                                                                    remark: '',
+                                                                                },
+                                                                        }),
+                                                                    );
+                                                                }}
+                                                            />
+                                                            <span>
+                                                                <span className="font-medium">
+                                                                    {bilty.lr_number ??
+                                                                        '—'}
+                                                                </span>
+                                                                <span className="text-muted-foreground">
+                                                                    {' '}
+                                                                    ·{' '}
+                                                                    {bilty.from_station_name ??
+                                                                        '—'}{' '}
+                                                                    →{' '}
+                                                                    {bilty.to_station_name ??
+                                                                        '—'}
+                                                                </span>
+                                                            </span>
+                                                        </label>
+                                                    );
+                                                },
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="flex justify-end gap-2">
+                                    <Button type="submit" disabled={submitting}>
+                                        Review & Create
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : eligibleChallans.length === 0 ? (
                             <p className="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-                                No Dispatched Challans are awaiting Inward.
+                                No In Progress Challans are awaiting Inward. Use
+                                Manual (typed Challan) for legacy-style
+                                receiving.
                             </p>
                         ) : (
                             <>
@@ -229,7 +623,7 @@ export default function PartloadInwardsCreate({
                                             htmlFor="partload_challan_id"
                                             required
                                         >
-                                            Dispatched Challan
+                                            In Progress Challan
                                         </Label>
                                         <select
                                             id="partload_challan_id"
@@ -498,6 +892,7 @@ export default function PartloadInwardsCreate({
                                                                         <select
                                                                             className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                                             required
+                                                                            aria-label={`Disposition ${line.lr_number ?? line.lorry_receipt_id}`}
                                                                             value={
                                                                                 st?.disposition ??
                                                                                 line.default_disposition
@@ -519,11 +914,13 @@ export default function PartloadInwardsCreate({
                                                                             }
                                                                         >
                                                                             <option value="delivery">
-                                                                                Pending
                                                                                 Delivery
+                                                                                (receive
+                                                                                locally)
                                                                             </option>
                                                                             <option value="forward">
-                                                                                Forwarding
+                                                                                Forward
+                                                                                (transship)
                                                                             </option>
                                                                         </select>
                                                                     </td>

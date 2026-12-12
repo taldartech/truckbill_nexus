@@ -4,6 +4,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,6 +39,7 @@ type Props = {
             from_station_name: string | null;
             to_station_name: string | null;
             vehicle_registration: string | null;
+            driver_name?: string | null;
             challan_count: number;
             total_amount: string | null;
             urls: { show: string; edit?: string | null; print?: string | null };
@@ -113,24 +115,12 @@ export default function PartloadMainChallansIndex({
                                 placeholder="Main Challan#, Vehicle, Driver"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="from_date">From</Label>
-                            <Input
-                                id="from_date"
-                                name="from_date"
-                                type="date"
-                                defaultValue={filters.from_date ?? ''}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_date">To</Label>
-                            <Input
-                                id="to_date"
-                                name="to_date"
-                                type="date"
-                                defaultValue={filters.to_date ?? ''}
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromLabel="From"
+                            toLabel="To"
+                            fromDefaultValue={filters.from_date ?? ''}
+                            toDefaultValue={filters.to_date ?? ''}
+                        />
                         {filterOptions?.vehicles ? (
                             <div className="space-y-1">
                                 <Label htmlFor="vehicle_id">Vehicle</Label>
@@ -207,7 +197,7 @@ export default function PartloadMainChallansIndex({
                                         Route
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Vehicle
+                                        Vehicle & Driver
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Challans
@@ -245,7 +235,13 @@ export default function PartloadMainChallansIndex({
                                             {row.to_station_name}
                                         </td>
                                         <td className="px-3 py-2">
-                                            {row.vehicle_registration}
+                                            <div className="font-medium">
+                                                {row.vehicle_registration ??
+                                                    '—'}
+                                            </div>
+                                            <div className="text-xs text-muted-foreground">
+                                                {row.driver_name ?? '—'}
+                                            </div>
                                         </td>
                                         <td className="px-3 py-2">
                                             {row.challan_count}
@@ -315,7 +311,15 @@ export default function PartloadMainChallansIndex({
                     <TablePagination
                         baseUrl={urls.index}
                         meta={mainChallans.meta}
-                        query={{ status: filters.status || undefined }}
+                        query={{
+                            status: filters.status || undefined,
+                            search: filters.search || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            from_station_id:
+                                filters.from_station_id || undefined,
+                        }}
                     />
                 </AppIndexListCard>
             </AppIndexPage>

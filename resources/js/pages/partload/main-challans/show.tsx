@@ -11,7 +11,11 @@ import {
 } from '@/components/partload/partload-main-challan-dialogs';
 import { Button } from '@/components/ui/button';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatAmount } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatQuantity,
+} from '@/lib/display-format';
 
 type Props = {
     permissions: {
@@ -43,6 +47,7 @@ type Props = {
         to_pay_amount: string | null;
         total_amount: string | null;
         remark: string | null;
+        created_by_name?: string | null;
         lines: Array<{
             id: string;
             challan_number: string | null;
@@ -56,6 +61,7 @@ type Props = {
             total_weight_kg: string;
             to_pay_amount: string | null;
             paid_amount: string | null;
+            total_amount: string | null;
             urls: { show: string | null };
         }>;
     };
@@ -137,7 +143,7 @@ export default function PartloadMainChallanShow({
                             </Button>
                             {urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.edit}>Edit Draft</Link>
+                                    <Link href={urls.edit}>Edit</Link>
                                 </Button>
                             ) : null}
                             {urls.print ? (
@@ -157,98 +163,212 @@ export default function PartloadMainChallanShow({
                         </div>
                     }
                 >
-                    <div className="grid gap-3 p-4 text-sm md:grid-cols-3">
-                        <div>
-                            <div className="text-muted-foreground">Date</div>
-                            <div className="font-medium">
-                                {formatDisplayDate(
-                                    mainChallan.main_challan_date,
-                                )}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Status</div>
-                            <div className="font-medium">
-                                {mainChallan.status_label}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Route</div>
-                            <div className="font-medium">
-                                {mainChallan.from_station_name} →{' '}
-                                {mainChallan.to_station_name}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Vehicle</div>
-                            <div className="font-medium">
-                                {mainChallan.vehicle_registration}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Driver</div>
-                            <div className="font-medium">
-                                {mainChallan.driver_name}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Total</div>
-                            <div className="font-medium">
-                                {formatAmount(mainChallan.total_amount)}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="overflow-x-auto border-t">
-                        <table className="w-full min-w-[720px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
-                                <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Challan
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Route
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Vehicle
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Status
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {mainChallan.lines.map((line) => (
-                                    <tr
-                                        key={line.id}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="px-3 py-2">
-                                            {line.urls.show ? (
-                                                <Link
-                                                    href={line.urls.show}
-                                                    className="text-primary hover:underline"
-                                                >
-                                                    {line.challan_number}
-                                                </Link>
-                                            ) : (
-                                                line.challan_number
-                                            )}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.from_station_name} →{' '}
-                                            {line.to_station_name}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.vehicle_registration}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.challan_status_label ?? '—'}
-                                        </td>
-                                    </tr>
+                    <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                        <div className="space-y-4">
+                            <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                                {(
+                                    [
+                                        [
+                                            'Date',
+                                            formatDisplayDate(
+                                                mainChallan.main_challan_date,
+                                            ),
+                                        ],
+                                        [
+                                            'From Station',
+                                            mainChallan.from_station_name ??
+                                                '—',
+                                        ],
+                                        [
+                                            'To Station',
+                                            mainChallan.to_station_name ?? '—',
+                                        ],
+                                        [
+                                            'Truck Number',
+                                            mainChallan.vehicle_registration ??
+                                                '—',
+                                        ],
+                                        [
+                                            'Driver',
+                                            mainChallan.driver_name ?? '—',
+                                        ],
+                                        ['Status', mainChallan.status_label],
+                                        [
+                                            'Remark',
+                                            mainChallan.remark?.trim()
+                                                ? mainChallan.remark
+                                                : '—',
+                                        ],
+                                    ] as const
+                                ).map(([label, value]) => (
+                                    <div key={label}>
+                                        <dt className="text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd className="font-medium">{value}</dd>
+                                    </div>
                                 ))}
-                            </tbody>
-                        </table>
+                            </dl>
+                            <div className="overflow-x-auto rounded-md border">
+                                <table className="w-full min-w-[760px] text-left text-sm">
+                                    <thead className="border-b text-muted-foreground">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">
+                                                #
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Challan No
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Date
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                From Station
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                To Station
+                                            </th>
+                                            <th className="px-3 py-2 text-right font-medium">
+                                                Packages
+                                            </th>
+                                            <th className="px-3 py-2 text-right font-medium">
+                                                Weight
+                                            </th>
+                                            <th className="px-3 py-2 text-right font-medium">
+                                                Amount
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {mainChallan.lines.map(
+                                            (line, index) => (
+                                                <tr
+                                                    key={line.id}
+                                                    className="border-b last:border-0"
+                                                >
+                                                    <td className="px-3 py-2">
+                                                        {index + 1}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {line.urls.show ? (
+                                                            <Link
+                                                                href={
+                                                                    line.urls
+                                                                        .show
+                                                                }
+                                                                className="text-primary hover:underline"
+                                                            >
+                                                                {
+                                                                    line.challan_number
+                                                                }
+                                                            </Link>
+                                                        ) : (
+                                                            line.challan_number
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {formatDisplayDate(
+                                                            line.challan_date,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {line.from_station_name ??
+                                                            '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {line.to_station_name ??
+                                                            '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right tabular-nums">
+                                                        {formatQuantity(
+                                                            line.total_packages,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right tabular-nums">
+                                                        {formatKgAsMt(
+                                                            line.total_weight_kg,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right tabular-nums">
+                                                        {formatAmount(
+                                                            line.total_amount,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                        {mainChallan.lines.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    className="px-3 py-6 text-muted-foreground"
+                                                    colSpan={8}
+                                                >
+                                                    No challans loaded
+                                                </td>
+                                            </tr>
+                                        ) : null}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <aside className="space-y-2 rounded-md border bg-muted/15 p-3 text-sm">
+                            <h2 className="font-semibold">Charges & Total</h2>
+                            <dl className="space-y-1.5">
+                                {(
+                                    [
+                                        [
+                                            'Crossing Freight',
+                                            mainChallan.crossing_freight,
+                                        ],
+                                        [
+                                            'Truck Freight',
+                                            mainChallan.truck_freight,
+                                        ],
+                                        ['Labour', mainChallan.labour_charge],
+                                        ['Kat', mainChallan.kat],
+                                        [
+                                            'Home Delivery',
+                                            mainChallan.home_delivery_charge,
+                                        ],
+                                        [
+                                            'Cartage/Dalali/PF',
+                                            mainChallan.cartage_dalali_pf,
+                                        ],
+                                        ['GST', mainChallan.gst_amount],
+                                        [
+                                            'Cash Received',
+                                            mainChallan.cash_received,
+                                        ],
+                                        ['Cash Paid', mainChallan.cash_paid],
+                                        ['To Pay', mainChallan.to_pay_amount],
+                                        ['Paid', mainChallan.paid_amount],
+                                    ] as const
+                                ).map(([label, value]) => (
+                                    <div
+                                        key={label}
+                                        className="flex justify-between gap-3"
+                                    >
+                                        <dt className="text-muted-foreground">
+                                            {label}
+                                        </dt>
+                                        <dd className="tabular-nums">
+                                            {formatAmount(value)}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            <div className="flex justify-between gap-3 border-t pt-2 font-semibold">
+                                <span>Total Amount</span>
+                                <span className="tabular-nums">
+                                    {formatAmount(mainChallan.total_amount)}
+                                </span>
+                            </div>
+                            {mainChallan.created_by_name ? (
+                                <p className="pt-2 text-xs text-muted-foreground">
+                                    Prepared by {mainChallan.created_by_name}
+                                </p>
+                            ) : null}
+                        </aside>
                     </div>
 
                     {urls.cancel && permissions.can_cancel ? (
@@ -286,7 +406,7 @@ export default function PartloadMainChallanShow({
                         homeDeliveryCharge: amount(
                             mainChallan.home_delivery_charge,
                         ),
-                        otherCharge: amount(mainChallan.other_charge),
+                        otherCharge: null,
                         cashPaid: amount(mainChallan.cash_paid),
                         cashReceived: amount(mainChallan.cash_received),
                         cartageDalaliPf: amount(mainChallan.cartage_dalali_pf),

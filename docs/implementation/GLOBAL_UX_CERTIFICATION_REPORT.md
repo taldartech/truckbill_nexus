@@ -1,66 +1,90 @@
 # Global UX Certification Report (Cumulative)
 
-**Initial HEAD (this assignment):** `9c358c96337cc7be668fbc84088a4efa4bf74423`  
-**CI #230:** https://github.com/taldartech/truckbill_nexus/actions/runs/48543038376  
-**Assignment:** Final Global UX Completion, Responsive Certification & CI #230 Recovery  
-**Verdict:** **LOCALLY PARTIAL** — CI #230 Pest root causes fixed and verified on PG/MySQL; payment remount race + Quick Add markers landed; NumericInput controlled/uncontrolled completed; Partload Main Challan contextual actions on Challan workspace; responsive framework + high-frequency matrix evidence; full remaining ~175 screen browser certification and clean Partload Playwright re-run against a healthy local server remain open.
+## Final Gap Closure Batch (11 December 2026)
 
-## Scope delivered (this batch)
+**Baseline:** `1e474806` (= `origin/main`). **Open PRs:** 0.
 
-| Area                     | Result                                                                |
-| ------------------------ | --------------------------------------------------------------------- |
-| CI #230 Pest eligibility | Fixtures aligned to TBB-only Partload invoice rule (rules preserved)  |
-| CI #230 payment dialog   | Close confirmation when `balance_due` changes after Form remount      |
-| CI #230 Quick Add layout | `data-quick-add-control` on goods/package; assertion updated          |
-| NumericInput             | Controlled + uncontrolled; app-wide monetary/count migration          |
-| Partload Main Challan    | `PartloadPrimaryOperationResolver`; Challan show/index CTAs           |
-| Responsive framework     | `tests/e2e/certification/global-ux/` + high-frequency matrix evidence |
-| Workflow measurement     | Baseline worktree estimates + after Playwright metrics documented     |
-| Screen inventory         | Reconciled **215** routed screens; ~40 reviewed groups cumulative     |
+| Deliverable                  | Result                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| Product screen static review | **215/215** (`product-screen-inventory.json`)                                                    |
+| Fleet Phase 10 Playwright    | **5/5** local (with NumericInput testids)                                                        |
+| Partload Playwright          | **10/10** local (reconfirmed with Fleet in same run: 15/15)                                      |
+| Global UX sweeps             | High-frequency 6/6; panel 40/41; branch-static 101/106; **148** unique layout paths              |
+| Partload print formats       | **7/7** populated Nexus PDFs mapped; visual PO sign-off Partial                                  |
+| Workflow measurements        | **4 measured** journeys; OwnFleet settlement measurement blocked (FTL eligibility)               |
+| Remote CI #232               | Partload job **pass**; Fleet job **fail** on tip before locator fix — re-verify after push by PO |
 
-## Counts (cumulative)
+**Initial HEAD (prior assignment):** `9c358c96337cc7be668fbc84088a4efa4bf74423`  
+**Inventory HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13`  
+**Assignment:** Final Global UX screen inventory completion (215 product ledger)  
+**Verdict:** **LOCALLY PARTIAL** — full static review complete for all **215** product screens; **BrowserVerified** full matrix on **6** surfaces; **148** deduped GET paths layout-sweep certified (representative viewports) on 2026-12-11 demo; full **ResponsiveCertified** matrix per product screen and remote CI on tip remain open.
 
-| Inventory / Review            |       Previous |                                           This Batch |                     Cumulative |                    Pending |
-| ----------------------------- | -------------: | ---------------------------------------------------: | -----------------------------: | -------------------------: |
-| Page files inventoried        |            234 |                                                    0 |                            234 |                          — |
-| Routed screens                |           ~206 |                                   **215** reconciled |                        **215** |                          — |
-| Screens reviewed              |            ~30 |                     ~10 new groups (no double-count) |                        **~40** |                   **~175** |
-| Screens corrected             |            ~16 | ~8 shared/register + challan CTA + NumericInput lift |                        **~24** |                          — |
-| Responsive certified          | Dashboard only |              High-frequency 6 screens × 10 viewports |                        Partial |          Full route matrix |
-| NumericInput                  |        Partial |                 Controlled + uncontrolled completion | Complete for applicable fields | Documented exceptions only |
-| Searchable Select / Quick Add |        Partial |       Goods/package control markers + layout asserts |               Partial→stronger |       Full exception audit |
-| Contextual actions            |        Partial |                    Main Challan on Challan workspace |              Stronger Partload |     Broker/OwnFleet polish |
+## Scope delivered (cumulative)
 
-## Verification
+| Area                           | Result                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| CI #230 Pest eligibility       | Fixtures aligned to TBB-only Partload invoice rule (rules preserved)                                          |
+| NumericInput                   | Controlled + uncontrolled; native `type="number"` eliminated on pages (see `GLOBAL_UI_COMPONENT_STANDARD.md`) |
+| Partload legacy reconstruction | Hub model, bilty/challan/inward/DR, unified TBB invoicing                                                     |
+| Responsive framework           | `tests/e2e/certification/global-ux/` + high-frequency matrix evidence                                         |
+| **Screen inventory**           | **`product-screen-inventory.json`** — **215/215** reviewed at least once                                      |
+| Searchable select audit        | `GLOBAL_SEARCHABLE_SELECT_EXCEPTION_AUDIT.md` + accounting ledger fix                                         |
+| Billing / support corrections  | Invoices, archived, payments registers; shared branch/owner tickets; admin ticket index                       |
 
-| Check                                       | Result                                                                                          |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| CI #230 Pest (PG `:5433`)                   | **PASS** focused Comprehensive Financial + OperationalGapClosure + Main Challan                 |
-| Eight-worker PG filter                      | **PASS**                                                                                        |
-| MySQL `:3307` focused                       | **PASS** (11 tests / 110 assertions)                                                            |
-| `npm run types:check` / `vp check` / Pint   | **PASS**                                                                                        |
-| High-frequency responsive matrix            | **6/6 pass** (system Chrome + demo)                                                             |
-| Partload Playwright recovered specs (local) | **Blocked by local server goto/branch-entry timeouts** — not the CI #230 dialog-stuck signature |
-| `composer ci:preflight`                     | See acceptance report                                                                           |
-| Remote CI                                   | Not claimed green until PO push                                                                 |
-| Phase 11                                    | Not started                                                                                     |
+## Counts (exact — single ledger)
+
+| Inventory / Review                                 | Previous | This Batch |                   Cumulative |  Pending |
+| -------------------------------------------------- | -------: | ---------: | ---------------------------: | -------: |
+| Page files inventoried                             |      235 |          — |                      **235** |        — |
+| Product screen ledger                              |      215 |          — |                      **215** |        — |
+| Screens statically reviewed                        |  **~42** |    **173** |                      **215** |    **0** |
+| Reviewed (no change required)                      |        — |          — |                      **186** |        — |
+| Corrected                                          |  **~32** |    **+9**† |                       **23** |        — |
+| BrowserVerified (full matrix)                      |        1 |     **+5** |                        **6** |        — |
+| LayoutSweepVerified (route GET, 3 vp)              |        — |  **+148**‡ |                **148** paths | **132**§ |
+| ResponsiveCertified (full matrix / product screen) |  Partial |          — | **6** (BrowserVerified only) | **209**¶ |
+| GET routes (e2e inventory)                         |  313/280 |          — |                  **313/280** |          |
+
+† This batch landed billing register `AppIndexPage`, support shared index, LR/Partload Quick Add polish (see `corrections[]` in JSON).  
+‡ **23** = rows with `review_status: Corrected` in `product-screen-inventory.json` (machine count, not additive to Reviewed).  
+§ **132** ≈ `280 − 148` page-capable GET routes without layout-sweep evidence in the 2026-12-11 run (groups deferred: dynamic, authenticated-static, download, fragment, public, plus 6 skipped paths in executed sweeps).  
+¶ **209** = `215 − 6` product ledger rows without **full** viewport matrix; static **Reviewed** ≠ browser certified.
+
+### Playwright execution (2026-12-11, local demo)
+
+| Suite                              | Tests | Result                        | Evidence                                               |
+| ---------------------------------- | ----: | ----------------------------- | ------------------------------------------------------ |
+| `global-ux-high-frequency.spec.ts` |     6 | **PASS**                      | `results/high-frequency-2026-12-11T06-33-15-568Z.json` |
+| `global-ux-panel-sweep.spec.ts`    |     2 | **PASS** (40 routes, 1 skip)  | `results/panel-sweep-2026-12-11T06-34-24-286Z.json`    |
+| `global-ux-route-sweep.spec.ts`    |     1 | **PASS** (101 routes, 5 skip) | `results/route-sweep-2026-12-11T06-35-24-936Z.json`    |
+| Summary manifest                   |     — | —                             | `sweep-execution-2026-12-11.json`                      |
+
+Env: `E2E_REQUIRE_DEMO=1`, `PLAYWRIGHT_SKIP_WEBSERVER=1`, `PLAYWRIGHT_USE_SYSTEM_CHROME=1`, `http://localhost:8000`.
+
+## Verification (this batch)
+
+| Check                           | Result                                   |
+| ------------------------------- | ---------------------------------------- |
+| `product-screen-inventory.json` | **215** rows; `reviewSummary` reconciles |
+| `npm run types:check`           | **PASS**                                 |
+| Phase 11                        | **Not started**                          |
 
 ## Evidence
 
-- `docs/implementation/CI_230_RECOVERY_REGISTER.md`
-- `storage/app/e2e/global-ux-certification/` (high-frequency layouts + results JSON)
-- `storage/app/e2e/ux-before-after/`
-- `docs/implementation/UX_BEFORE_AFTER_COMPARISON.md`
+- `tests/e2e/certification/global-ux/product-screen-inventory.json`
+- `tests/e2e/certification/global-ux/screen-inventory-summary.json`
 - `docs/implementation/RESPONSIVE_UI_SCREEN_INVENTORY.md`
+- `docs/implementation/GLOBAL_SEARCHABLE_SELECT_EXCEPTION_AUDIT.md`
+- `storage/app/e2e/global-ux-certification/` (high-frequency layouts)
 
 ## Remaining limitations
 
-1. **~175 routed screens** lack per-screen browser visual certification (code/register reviews only for most).
-2. **Partload Playwright local re-run** hit environment timeouts (`page.goto` / branch entry) — CI #230 root causes fixed in code; green job needs healthy demo server or remote CI.
-3. **Full branch-static route sweep** still expensive (~15–25 min); dynamic/owner/admin personas not fully swept.
-4. **Broker/OwnFleet/Partload full settle click reductions** largely estimated; attention-path clicks measured; no false 25% full-path claim.
-5. **Remote Actions** green requires PO push of final HEAD.
+1. **209** product screens lack per-screen **full-matrix** **ResponsiveCertified** evidence (`215 − 6` BrowserVerified); **148** routes have representative layout sweeps only.
+2. Route groups **not executed** this session: **102** `dynamic`, **32** `authenticated-static`, **27** `download`, **6** `fragment`, **5** `public`, **1** `public-auth`.
+3. **Owner settings path:** `/owner/settings` is a **legacy 301** to `/management/settings` (no page). Canonical sweep target: **`/management/company/settings`** with `management.company` context — updated in `global-ux-panel-sweep.spec.ts`.
+4. **Dynamic routes:** fixture registry `tests/e2e/certification/global-ux/fixtures/` + `php artisan e2e:export-certification-route-fixtures` → **89** resolved, **8** blocked, **5** N/A (**102** templates). Opt-in sweep: `GLOBAL_UX_DYNAMIC_SWEEP=1` (`npm run test:e2e:global-ux:dynamic`); full 10-viewport: `GLOBAL_UX_ROUTE_SWEEP_FULL_VIEWPORTS=1`.
+5. **Skipped** within static sweeps: 5 branch-static (export/context/logo/signature/asset-history) — unchanged.
+6. Admin communication / CRM leads / direct payments indexes still on `PageShell` — acceptable; migration is P2.
+7. Remote CI green requires PO push — **no push performed**.
 
-## Commits
-
-Listed in the final acceptance report (local only; no push).
+**No push performed.**

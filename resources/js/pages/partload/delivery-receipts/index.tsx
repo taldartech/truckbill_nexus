@@ -4,6 +4,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,7 @@ type DrRow = {
     id: string;
     dr_number: string;
     dr_date: string | null;
+    haste: string | null;
     lr_number: string | null;
     consignee_name: string | null;
     destination_name: string | null;
@@ -55,7 +57,7 @@ type Props = {
             per_page: number;
         };
     };
-    urls: { index: string; create: string };
+    urls: { index: string; create: string; pending_delivery?: string };
 };
 
 export default function PartloadDeliveryReceiptsIndex({
@@ -72,17 +74,26 @@ export default function PartloadDeliveryReceiptsIndex({
                 <AppIndexListCard
                     title="Delivery Receipts"
                     toolbar={
-                        permissions.can_create ? (
-                            <Button
-                                asChild
-                                size="sm"
-                                className="bg-[#2FB36F] text-white hover:bg-[#279960]"
-                            >
-                                <Link href={urls.create}>
-                                    Create Delivery Receipt
-                                </Link>
-                            </Button>
-                        ) : null
+                        <div className="flex flex-wrap items-center gap-2">
+                            {urls.pending_delivery ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={urls.pending_delivery}>
+                                        Pending Delivery
+                                    </Link>
+                                </Button>
+                            ) : null}
+                            {permissions.can_create ? (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                >
+                                    <Link href={urls.create}>
+                                        Create Delivery Receipt
+                                    </Link>
+                                </Button>
+                            ) : null}
+                        </div>
                     }
                 >
                     <AppIndexFilters
@@ -116,26 +127,15 @@ export default function PartloadDeliveryReceiptsIndex({
                                 name="search"
                                 defaultValue={filters.search}
                                 placeholder="DR#, Bilty#, Consignee, Haste"
+                                className="h-9"
                             />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="from_date">From</Label>
-                            <Input
-                                id="from_date"
-                                name="from_date"
-                                type="date"
-                                defaultValue={filters.from_date}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_date">To</Label>
-                            <Input
-                                id="to_date"
-                                name="to_date"
-                                type="date"
-                                defaultValue={filters.to_date}
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromLabel="From"
+                            toLabel="To"
+                            fromDefaultValue={filters.from_date}
+                            toDefaultValue={filters.to_date}
+                        />
                         <div className="space-y-1">
                             <Label htmlFor="consignee_party_id">
                                 Consignee
@@ -144,7 +144,7 @@ export default function PartloadDeliveryReceiptsIndex({
                                 id="consignee_party_id"
                                 name="consignee_party_id"
                                 defaultValue={filters.consignee_party_id}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                                className="h-9 w-full min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm"
                             >
                                 <option value="">All</option>
                                 {filterOptions.consignees.map((c) => (
@@ -154,7 +154,7 @@ export default function PartloadDeliveryReceiptsIndex({
                                 ))}
                             </select>
                         </div>
-                        <Button type="submit" variant="outline" className="h-9">
+                        <Button type="submit" className="h-9">
                             Apply
                         </Button>
                     </AppIndexFilters>
@@ -185,10 +185,13 @@ export default function PartloadDeliveryReceiptsIndex({
                                         Weight
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Payment Type
+                                        Haste
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Collection
+                                        Freight term
+                                    </th>
+                                    <th className="px-3 py-2 font-medium">
+                                        To Pay collection
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Status
@@ -202,7 +205,7 @@ export default function PartloadDeliveryReceiptsIndex({
                                 {deliveryReceipts.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={11}
+                                            colSpan={12}
                                             className="px-3 py-8 text-center text-muted-foreground"
                                         >
                                             No Delivery Receipts match these
@@ -241,7 +244,15 @@ export default function PartloadDeliveryReceiptsIndex({
                                             <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatKgAsMt(row.weight_kg)}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td
+                                                className="max-w-[8rem] truncate px-3 py-2"
+                                                title={row.haste ?? undefined}
+                                            >
+                                                {row.haste?.trim()
+                                                    ? row.haste
+                                                    : '—'}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
                                                 {row.freight_payment_term_label ??
                                                     '—'}
                                             </td>

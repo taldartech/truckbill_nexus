@@ -152,7 +152,7 @@ final class PartloadChallanService
     }
 
     /**
-     * Update a Draft Partload Challan (route, vehicle, driver, charges, selected Bilties).
+     * Update a Created or In Progress Partload Challan (route, vehicle, driver, charges, selected Bilties).
      *
      * @param  array{
      *     challan_date?: string|null,
@@ -212,8 +212,6 @@ final class PartloadChallanService
             ]);
         }
 
-        $dispatch = (bool) ($payload['dispatch'] ?? false);
-
         try {
             return $this->auditedTransaction->run(function () use (
                 $challan,
@@ -226,7 +224,6 @@ final class PartloadChallanService
                 $vehicle,
                 $driverId,
                 $lrIds,
-                $dispatch,
             ): PartloadChallan {
                 return $this->withTenant($company, $branch, function () use (
                     $challan,
@@ -239,15 +236,14 @@ final class PartloadChallanService
                     $vehicle,
                     $driverId,
                     $lrIds,
-                    $dispatch,
                 ): PartloadChallan {
                     $locked = PartloadChallan::query()
                         ->whereKey($challan->id)
                         ->lockForUpdate()
                         ->firstOrFail();
 
-                    if ($locked->status !== PartloadChallanStatus::Draft) {
-                        throw new PartloadConflictException('Only Draft Challans can be edited.');
+                    if (! in_array($locked->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
+                        throw new PartloadConflictException('Only Created or In Progress Challans can be edited.');
                     }
 
                     $before = [
@@ -255,13 +251,25 @@ final class PartloadChallanService
                         'line_count' => $locked->lines()->whereNull('deleted_at')->count(),
                     ];
 
-                    // Soft-remove existing draft lines before checking updated bilty selection.
+                    $previousLrIds = PartloadChallanLine::query()
+                        ->where('partload_challan_id', $locked->id)
+                        ->whereNull('deleted_at')
+                        ->pluck('lorry_receipt_id');
+
                     PartloadChallanLine::query()
                         ->where('partload_challan_id', $locked->id)
                         ->whereNull('deleted_at')
                         ->update(['deleted_at' => now()]);
 
-                    $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds);
+                    $removedLrIds = $previousLrIds->diff($lrIds)->values();
+                    if ($removedLrIds->isNotEmpty()) {
+                        LorryReceipt::query()
+                            ->whereIn('id', $removedLrIds)
+                            ->where('status', LrStatus::InProgress->value)
+                            ->update(['status' => LrStatus::Pending->value]);
+                    }
+
+                    $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds, allowReleasedInTransit: true);
                     $lineSnapshots = $this->buildLineSnapshots($bilties);
                     $aggregates = $this->aggregateLines($lineSnapshots);
                     $amounts = $this->normalizeHeaderAmounts($payload);
@@ -326,11 +334,10 @@ final class PartloadChallanService
                         ],
                     );
 
-                    if ($dispatch) {
-                        return $this->dispatchWithinTenant($locked->fresh(['lines']) ?? $locked, $actor);
-                    }
+                    $fresh = $locked->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
+                    $this->applyTransitSideEffects($fresh, $actor);
 
-                    return $locked->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
+                    return $fresh->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $fresh;
                 });
             });
         } catch (UniqueConstraintViolationException $e) {
@@ -359,11 +366,7 @@ final class PartloadChallanService
             ->whereNull('deleted_at')
             ->whereHas('challan', function (Builder $query): void {
                 $query->whereNull('deleted_at')
-                    ->whereIn('status', [
-                        PartloadChallanStatus::Draft->value,
-                        PartloadChallanStatus::Dispatched->value,
-                        PartloadChallanStatus::Received->value,
-                    ]);
+                    ->whereIn('status', PartloadChallanStatus::occupyingValues());
             })
             ->pluck('lorry_receipt_id');
 
@@ -392,15 +395,12 @@ final class PartloadChallanService
 
         $pending = $pendingBuilder->limit(200)->get();
 
-        $activeOnDraftOrDispatchedIds = PartloadChallanLine::query()
+        $activeOpenLoadingIds = PartloadChallanLine::query()
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->whereHas('challan', function (Builder $query): void {
                 $query->whereNull('deleted_at')
-                    ->whereIn('status', [
-                        PartloadChallanStatus::Draft->value,
-                        PartloadChallanStatus::Dispatched->value,
-                    ]);
+                    ->whereIn('status', PartloadChallanStatus::openLoadingValues());
             })
             ->pluck('lorry_receipt_id');
 
@@ -428,18 +428,14 @@ final class PartloadChallanService
                 'fromStation',
                 'toStation',
                 'goodsRows',
-                'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', [
-                    PartloadChallanStatus::Draft->value,
-                    PartloadChallanStatus::Dispatched->value,
-                    PartloadChallanStatus::Received->value,
-                ])),
+                'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', PartloadChallanStatus::occupyingValues())),
                 'partloadInwardLines' => fn ($q) => $q->whereNull('deleted_at')->with('inwardRegister')->orderByDesc('created_at'),
             ])
             ->orderBy('lr_date')
             ->orderBy('lr_number');
 
-        if ($activeOnDraftOrDispatchedIds->isNotEmpty()) {
-            $transshipBuilder->whereNotIn('id', $activeOnDraftOrDispatchedIds->all());
+        if ($activeOpenLoadingIds->isNotEmpty()) {
+            $transshipBuilder->whereNotIn('id', $activeOpenLoadingIds->all());
         }
 
         if (filled($toStationId)) {
@@ -571,7 +567,6 @@ final class PartloadChallanService
         }
 
         $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds);
-        $dispatch = (bool) ($payload['dispatch'] ?? false);
 
         try {
             return $this->auditedTransaction->run(function () use (
@@ -584,7 +579,6 @@ final class PartloadChallanService
                 $vehicle,
                 $driverId,
                 $bilties,
-                $dispatch,
             ): PartloadChallan {
                 return $this->withTenant($company, $branch, function () use (
                     $company,
@@ -596,7 +590,6 @@ final class PartloadChallanService
                     $vehicle,
                     $driverId,
                     $bilties,
-                    $dispatch,
                 ): PartloadChallan {
                     $allocation = $this->numbers->allocateNext(
                         companyId: $company->id,
@@ -626,7 +619,7 @@ final class PartloadChallanService
                         'vehicle_id' => $vehicle->id,
                         'driver_party_id' => $driverId,
                         'ownership_mode' => $vehicle->ownership,
-                        'status' => PartloadChallanStatus::Draft,
+                        'status' => PartloadChallanStatus::Created,
                         'truck_freight' => $amounts['truck_freight'],
                         'labour_charge' => $amounts['labour_charge'],
                         'kat' => $amounts['kat'],
@@ -676,15 +669,9 @@ final class PartloadChallanService
                         ],
                     );
 
-                    if ($dispatch) {
-                        $dispatched = $this->dispatchWithinTenant($challan->fresh(['lines']), $actor);
-                        app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $dispatched, $actor);
-
-                        return $dispatched;
-                    }
-
                     $fresh = $challan->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver'])
                         ?? $challan;
+                    $fresh = $this->applyTransitSideEffects($fresh, $actor);
                     app(OperationalNotificationBridge::class)->partloadChallanCreated($company, $branch, $fresh, $actor);
 
                     return $fresh;
@@ -747,8 +734,8 @@ final class PartloadChallanService
                     return $locked;
                 }
 
-                if ($locked->status === PartloadChallanStatus::Received) {
-                    throw new PartloadConflictException('Received Challans cannot be cancelled.');
+                if ($locked->status === PartloadChallanStatus::Completed) {
+                    throw new PartloadConflictException('Completed Challans cannot be cancelled.');
                 }
 
                 if ($locked->inwardRegister()->whereNull('deleted_at')->exists()) {
@@ -757,7 +744,7 @@ final class PartloadChallanService
 
                 $before = ['status' => $locked->status->value];
 
-                if ($locked->status === PartloadChallanStatus::Dispatched) {
+                if (in_array($locked->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
                     $lineLrIds = PartloadChallanLine::query()
                         ->where('partload_challan_id', $locked->id)
                         ->whereNull('deleted_at')
@@ -817,6 +804,44 @@ final class PartloadChallanService
         });
     }
 
+    /**
+     * Legacy save places Bilties In Transit immediately. Status stays Created until a Main Challan
+     * moves the Challan to In Progress. Accounting posts once, on the first operational save.
+     */
+    private function applyTransitSideEffects(PartloadChallan $challan, User $actor): PartloadChallan
+    {
+        $locked = PartloadChallan::query()
+            ->whereKey($challan->id)
+            ->lockForUpdate()
+            ->with('lines')
+            ->firstOrFail();
+
+        $alreadyPosted = $locked->dispatched_at !== null;
+        if (! $alreadyPosted) {
+            $locked->forceFill(['dispatched_at' => now()])->save();
+        }
+
+        $lrIds = $locked->lines->whereNull('deleted_at')->pluck('lorry_receipt_id');
+        if ($lrIds->isNotEmpty()) {
+            LorryReceipt::query()
+                ->whereIn('id', $lrIds)
+                ->where('status', LrStatus::Pending->value)
+                ->update(['status' => LrStatus::InProgress->value]);
+        }
+
+        $fresh = $locked->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
+        if (! $alreadyPosted) {
+            $this->accounting->postPartloadChallanDispatched($fresh, $actor);
+            $dispatchCompany = Company::query()->find($fresh->company_id);
+            $dispatchBranch = Branch::query()->find($fresh->branch_id);
+            if ($dispatchCompany !== null && $dispatchBranch !== null) {
+                app(OperationalNotificationBridge::class)->partloadChallanDispatched($dispatchCompany, $dispatchBranch, $fresh, $actor);
+            }
+        }
+
+        return $fresh;
+    }
+
     private function dispatchWithinTenant(PartloadChallan $challan, User $actor, bool $fromMain = false): PartloadChallan
     {
         $locked = PartloadChallan::query()
@@ -825,62 +850,26 @@ final class PartloadChallanService
             ->with('lines')
             ->firstOrFail();
 
-        if ($locked->status === PartloadChallanStatus::Dispatched
-            || $locked->status === PartloadChallanStatus::Received) {
+        if (in_array($locked->status, [PartloadChallanStatus::InProgress, PartloadChallanStatus::Completed], true)) {
             return $locked;
         }
 
-        if ($locked->status !== PartloadChallanStatus::Draft) {
-            throw new PartloadConflictException('Only Draft Challans can be dispatched.');
+        if ($locked->status === PartloadChallanStatus::Cancelled) {
+            throw new PartloadConflictException('Cancelled Challans cannot be dispatched.');
         }
 
         if (filled($locked->partload_main_challan_id) && ! $fromMain) {
-            throw new PartloadConflictException('Challan is on a Main Challan; dispatch the Main Challan instead.');
+            return $locked;
         }
 
-        if ($locked->lines->whereNull('deleted_at')->isEmpty()) {
-            throw new PartloadConflictException('Cannot dispatch a Challan without Bilty lines.');
-        }
-
-        $before = ['status' => $locked->status->value];
-
-        $locked->forceFill([
-            'status' => PartloadChallanStatus::Dispatched,
-            'dispatched_at' => now(),
-        ])->save();
-
-        $lrIds = $locked->lines->whereNull('deleted_at')->pluck('lorry_receipt_id');
-        LorryReceipt::query()
-            ->whereIn('id', $lrIds)
-            ->where('status', LrStatus::Pending->value)
-            ->update(['status' => LrStatus::InProgress->value]);
-
-        $this->audit->write(
-            AuditAction::Updated,
-            PartloadChallan::class,
-            $locked->id,
-            remark: 'Partload Challan dispatched',
-            before: $before,
-            after: ['status' => PartloadChallanStatus::Dispatched->value],
-        );
-
-        $dispatched = $locked->fresh(['lines', 'fromStation', 'toStation', 'vehicle', 'driver']) ?? $locked;
-        $this->accounting->postPartloadChallanDispatched($dispatched, $actor);
-
-        $dispatchCompany = Company::query()->find($dispatched->company_id);
-        $dispatchBranch = Branch::query()->find($dispatched->branch_id);
-        if ($dispatchCompany !== null && $dispatchBranch !== null) {
-            app(OperationalNotificationBridge::class)->partloadChallanDispatched($dispatchCompany, $dispatchBranch, $dispatched, $actor);
-        }
-
-        return $dispatched;
+        return $this->applyTransitSideEffects($locked, $actor);
     }
 
     /**
      * @param  list<string>  $lrIds
      * @return Collection<int, LorryReceipt>
      */
-    private function loadEligibleBiltiesForCreate(Company $company, Branch $branch, array $lrIds): Collection
+    private function loadEligibleBiltiesForCreate(Company $company, Branch $branch, array $lrIds, bool $allowReleasedInTransit = false): Collection
     {
         $bilties = LorryReceipt::query()
             ->where('company_id', $company->id)
@@ -890,11 +879,7 @@ final class PartloadChallanService
             ->with([
                 'goodsRows',
                 'partloadDeliveryReceipt',
-                'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', [
-                    PartloadChallanStatus::Draft->value,
-                    PartloadChallanStatus::Dispatched->value,
-                    PartloadChallanStatus::Received->value,
-                ])),
+                'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', PartloadChallanStatus::occupyingValues())),
                 'partloadInwardLines' => fn ($q) => $q->whereNull('deleted_at')->with('inwardRegister')->orderByDesc('created_at'),
             ])
             ->get();
@@ -939,6 +924,21 @@ final class PartloadChallanService
                 && $this->isTransshippableAtBranch($bilty, $branch)
             ) {
                 continue;
+            }
+
+            if (
+                $allowReleasedInTransit
+                && $bilty->status === LrStatus::InProgress
+                && $bilty->partloadDeliveryReceipt === null
+                && $bilty->partloadChallanLines->isEmpty()
+            ) {
+                continue;
+            }
+
+            if ($bilty->partloadChallanLines->isNotEmpty()) {
+                throw new PartloadConflictException(
+                    "Bilty {$bilty->lr_number} is already loaded on an active Challan.",
+                );
             }
 
             throw ValidationException::withMessages([

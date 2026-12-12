@@ -80,6 +80,26 @@
 
 .freight-bookings-index
     .app-index-filters--legacy
+    .broker-filter-control[type='date'],
+.freight-bookings-index
+    .app-index-filters--legacy
+    input.broker-filter-control[type='date'] {
+    box-sizing: border-box;
+    min-width: 14rem;
+    max-width: 100%;
+    padding-inline-end: 0.5rem;
+}
+
+.freight-bookings-index
+    .app-index-filters--legacy
+    .broker-filter-control[type='date']::-webkit-calendar-picker-indicator {
+    flex-shrink: 0;
+    opacity: 1;
+    cursor: pointer;
+}
+
+.freight-bookings-index
+    .app-index-filters--legacy
     .broker-filter-control--search {
     min-width: 10rem;
 }

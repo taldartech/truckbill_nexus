@@ -5,6 +5,12 @@
     font-family: Arial, Helvetica, ui-sans-serif, system-ui, sans-serif;
     font-size: 11px;
     line-height: 1.35;
+    box-sizing: border-box;
+}
+
+/* Legacy Partload bilty prints body padding (see legacy `prints/bilty.blade.php`). */
+.print-layout-legacy_partload:not(:has(.pl-outer-layout)) {
+    padding: 8px;
 }
 
 .print-layout-legacy_partload .pl-outer-layout {
@@ -270,6 +276,11 @@
     font-size: 11px;
     line-height: 1.4;
     border: 1px solid #000;
+}
+
+.print-layout-legacy_partload .pl-bi-sheet .pl-print-table th,
+.print-layout-legacy_partload .pl-bi-sheet .pl-print-table td {
+    padding: 3px 5px;
 }
 
 .print-layout-legacy_partload .pl-bi-party-name {

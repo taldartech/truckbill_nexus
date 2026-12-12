@@ -66,23 +66,6 @@ class PartloadPrimaryOperationResolver
         }
 
         if (
-            $invoice === null
-            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
-            && $lr->delivered_at !== null
-            && $lr->billing_customer_party_id !== null
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
-        ) {
-            return [
-                'kind' => 'create_invoice',
-                'label' => 'Create Invoice',
-                'url' => route('branch.ftl-invoices.create', [
-                    'billing_customer_party_id' => $lr->billing_customer_party_id,
-                ], absolute: false),
-            ];
-        }
-
-        if (
             ! $hasDeliveryReceipt
             && $hasInward
             && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS)
@@ -97,22 +80,8 @@ class PartloadPrimaryOperationResolver
             ];
         }
 
-        if (
-            $challan !== null
-            && in_array($challan->status, [PartloadChallanStatus::Dispatched, PartloadChallanStatus::Received], true)
-            && ! $hasInward
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
-        ) {
-            return [
-                'kind' => 'create_inward',
-                'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', absolute: false),
-            ];
-        }
-
-        if ($challan !== null && $challan->status === PartloadChallanStatus::Draft) {
-            $mainOperation = $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
+        if ($challan !== null && filled($challan->partload_main_challan_id)) {
+            $mainOperation = $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
             if ($mainOperation !== null) {
                 return $mainOperation;
             }
@@ -120,13 +89,29 @@ class PartloadPrimaryOperationResolver
 
         if (
             $challan !== null
-            && $challan->status === PartloadChallanStatus::Draft
+            && $challan->status === PartloadChallanStatus::InProgress
+            && ! $hasInward
+            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
+            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
+        ) {
+            return [
+                'kind' => 'create_inward',
+                'label' => 'Receive Inward',
+                'url' => route('branch.partload.inwards.create', [
+                    'challan_id' => $challan->id,
+                ], absolute: false),
+            ];
+        }
+
+        if (
+            $challan !== null
+            && $challan->status === PartloadChallanStatus::Created
             && $this->capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
             && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW)
         ) {
             return [
-                'kind' => 'dispatch_challan',
-                'label' => 'Open Challan / Dispatch',
+                'kind' => 'view_challan',
+                'label' => 'Open Challan',
                 'url' => route('branch.partload.challans.show', [$challan], absolute: false),
             ];
         }
@@ -144,6 +129,24 @@ class PartloadPrimaryOperationResolver
                     'from_station_id' => $lr->from_station_id,
                     'to_station_id' => $lr->to_station_id,
                 ]), absolute: false),
+            ];
+        }
+
+        // Legacy: TBB may be invoiced without a Delivered status write; prefer ops CTAs above when pending.
+        $invoicePartyId = $lr->billing_customer_party_id ?? $lr->consignor_party_id;
+        if (
+            $invoice === null
+            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
+            && $invoicePartyId !== null
+            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
+            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
+        ) {
+            return [
+                'kind' => 'create_invoice',
+                'label' => 'Create Invoice',
+                'url' => route('branch.ftl-invoices.create', [
+                    'billing_customer_party_id' => $invoicePartyId,
+                ], absolute: false),
             ];
         }
 
@@ -179,8 +182,12 @@ class PartloadPrimaryOperationResolver
 
         $hasInward = $challan->inwardRegister !== null;
 
+        if (filled($challan->partload_main_challan_id)) {
+            return $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
+        }
+
         if (
-            $challan->status === PartloadChallanStatus::Dispatched
+            $challan->status === PartloadChallanStatus::InProgress
             && ! $hasInward
             && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
             && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
@@ -192,34 +199,13 @@ class PartloadPrimaryOperationResolver
             ];
         }
 
-        if ($challan->status === PartloadChallanStatus::Draft) {
-            $mainOperation = $this->mainChallanOperationForDraftChallan($challan, $actor, $company, $branch);
-            if ($mainOperation !== null) {
-                return $mainOperation;
-            }
-
-            if (
-                blank($challan->partload_main_challan_id)
-                && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_MAIN_CHALLANS)
-                && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE)
-            ) {
-                return [
-                    'kind' => 'create_main_challan',
-                    'label' => 'Create Main Challan',
-                    'url' => route('branch.partload.main-challans.create', [
-                        'partload_challan_id' => $challan->id,
-                    ], absolute: false),
-                ];
-            }
-        }
-
         return null;
     }
 
     /**
      * @return array{kind: string, label: string, url: string}|null
      */
-    private function mainChallanOperationForDraftChallan(
+    private function mainChallanOperationForChallan(
         PartloadChallan $challan,
         User $actor,
         Company $company,
@@ -241,10 +227,10 @@ class PartloadPrimaryOperationResolver
             return null;
         }
 
-        if ($main->status === PartloadMainChallanStatus::Draft) {
+        if ($main->status === PartloadMainChallanStatus::Created) {
             return [
                 'kind' => 'open_main_challan',
-                'label' => 'Open Main Challan / Dispatch',
+                'label' => 'Open Main Challan',
                 'url' => route('branch.partload.main-challans.show', [$main], absolute: false),
             ];
         }

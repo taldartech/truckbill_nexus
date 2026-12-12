@@ -455,6 +455,8 @@ export default function JobCardShow({
                                         partForm.setData('quantity', value)
                                     }
                                     required
+                                    data-testid="job-card-part-qty"
+                                    aria-label="Issue part quantity"
                                 />
                             </div>
                             <InputError message={partForm.errors.quantity} />

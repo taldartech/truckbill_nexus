@@ -35,17 +35,23 @@ import {
     submitTripCreateFromLr,
 } from '../fixtures/ownfleet-workflow';
 import {
+    activateUxJourneyMeter,
+    assertUxJourneyMeterSelfTest,
     collectUxJourneyMetrics,
+    loadMergedUxMeasurements,
     startUxJourneyMeter,
-    writeUxMeasurements,
-    type UxJourneyMeasurement,
+    writeUxMeasurementRow,
 } from '../fixtures/ux-journey-metrics';
 
-const measurements: UxJourneyMeasurement[] = [];
-
-test.describe.configure({ mode: 'serial' });
+test.describe('UX journey meter self-test', () => {
+    test('DOM counters match known interaction pattern', async ({ page }) => {
+        await assertUxJourneyMeterSelfTest(page);
+    });
+});
 
 test.describe('UX workflow interaction measurement (after tree)', () => {
+    test.describe.configure({ mode: 'parallel' });
+
     test.beforeAll(() => {
         test.skip(
             process.env.E2E_REQUIRE_DEMO !== '1',
@@ -53,11 +59,8 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         );
     });
 
-    test.afterEach(() => {
-        if (measurements.length === 0) {
-            return;
-        }
-        writeUxMeasurements('measurements-after.json', measurements);
+    test.afterAll(() => {
+        loadMergedUxMeasurements();
     });
 
     test('4 — Awaiting Lorry Hire (dashboard → filtered register)', async ({
@@ -74,10 +77,11 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         });
         test.skip((await awaiting.count()) === 0, 'No broker attention card.');
 
+        await activateUxJourneyMeter(page);
         await awaiting.first().click();
         await expect(page).toHaveURL(/lorry-receipts/);
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'awaiting_lorry_hire',
@@ -85,9 +89,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
                 meter.startedAt,
                 meter.inertiaVisits,
                 meter.networkRequests,
-                [
-                    'Segment starts after login; includes branch entry navigation.',
-                ],
+                ['Measurement starts on dashboard; one attention-card click.'],
             ),
         );
     });
@@ -104,10 +106,11 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const openHires = page.getByRole('link', { name: /Open Lorry Hires/i });
         test.skip((await openHires.count()) === 0, 'No open hires card.');
 
+        await activateUxJourneyMeter(page);
         await openHires.first().click();
         await expect(page).toHaveURL(/lorry-hires/);
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'open_lorry_hires',
@@ -115,9 +118,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
                 meter.startedAt,
                 meter.inertiaVisits,
                 meter.networkRequests,
-                [
-                    'Segment starts after login; includes branch entry navigation.',
-                ],
+                ['Measurement starts on dashboard; one attention-card click.'],
             ),
         );
     });
@@ -134,6 +135,8 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
 
         const trigger = page.locator('#billing_customer_party_id-trigger');
         await expect(trigger).toBeVisible({ timeout: 20_000 });
+
+        await activateUxJourneyMeter(page);
         await trigger.click();
         const add = page
             .locator('#billing_customer_party_id-trigger')
@@ -147,7 +150,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
             await page.keyboard.press('Escape');
         }
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'master_quick_add',
@@ -170,6 +173,8 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const meter = await startUxJourneyMeter(page);
 
         await loginAndEnterBrokerBranch(page);
+        await activateUxJourneyMeter(page);
+
         const lr = await createBrokerLrViaUi(
             page,
             `UX measure broker ${runId}`,
@@ -184,7 +189,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         expect(invoiceNumber.length).toBeGreaterThan(0);
         await recordBrokerInvoicePayments(page, '5000');
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'broker_settlement',
@@ -206,6 +211,8 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const meter = await startUxJourneyMeter(page);
 
         await loginAndEnterOwnFleetBranch(page);
+        await activateUxJourneyMeter(page);
+
         const lr = await createOwnFleetLrViaUi(
             page,
             `UX measure ownfleet ${runId}`,
@@ -225,7 +232,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         );
         await recordTripInvoicePayments(page, '5000');
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'ownfleet_settlement',
@@ -246,6 +253,8 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const meter = await startUxJourneyMeter(page);
 
         await loginAndEnterPartloadBranch(page);
+        await activateUxJourneyMeter(page);
+
         const lr = await createPartloadLrViaUi(
             page,
             `UX measure partload ${runId}`,
@@ -258,7 +267,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         await createPartloadInvoiceForLrs(page, [lr.lrNumber!]);
         await recordPartloadInvoicePayments(page, '2500');
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'partload_settlement',
@@ -284,9 +293,11 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const lr = await createBrokerLrViaUi(page, `UX invoice only ${runId}`);
         const hire = await createLorryHireFromLr(page);
         await markDeliveredFromHire(page, hire.hirePath);
+
+        await activateUxJourneyMeter(page);
         await createBrokerCustomerInvoice(page, lr.lrNumber!);
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'invoice_creation',
@@ -295,7 +306,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
                 meter.inertiaVisits,
                 meter.networkRequests,
                 [
-                    'Includes setup LR+hire+deliver before FTL invoice screen; not invoice form alone.',
+                    'Counters from FTL invoice step only; LR+hire+deliver setup excluded.',
                 ],
             ),
         );
@@ -313,9 +324,11 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const hire = await createLorryHireFromLr(page);
         await markDeliveredFromHire(page, hire.hirePath);
         await createBrokerCustomerInvoice(page, lr.lrNumber!);
+
+        await activateUxJourneyMeter(page);
         await recordBrokerInvoicePayments(page, '3000');
 
-        measurements.push(
+        writeUxMeasurementRow(
             await collectUxJourneyMetrics(
                 page,
                 'customer_payment',
@@ -324,7 +337,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
                 meter.inertiaVisits,
                 meter.networkRequests,
                 [
-                    'Includes invoice setup; payment segment is receive-payment dialog + confirmation.',
+                    'Counters from receive-payment segment only; invoice setup excluded.',
                 ],
             ),
         );

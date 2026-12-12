@@ -88,4 +88,25 @@ export default async function globalSetup(): Promise<void> {
     process.env.E2E_BROKER_JOURNEY_BRANCH_ID = fixture.branch_id;
     process.env.E2E_USER_EMAIL = fixture.email;
     process.env.E2E_USER_PASSWORD = fixture.password;
+
+    // Opt-in only: default CI Playwright must not depend on certification fixture export.
+    if (process.env.GLOBAL_UX_DYNAMIC_SWEEP === '1') {
+        try {
+            execFileSync(
+                'php',
+                ['artisan', 'e2e:export-certification-route-fixtures'],
+                {
+                    cwd: root,
+                    stdio: ['ignore', 'pipe', 'pipe'],
+                    timeout: 120_000,
+                    env: e2eProcessEnv(),
+                },
+            );
+        } catch (error: unknown) {
+            const err = error as { stderr?: string; stdout?: string };
+            throw new Error(
+                `e2e:export-certification-route-fixtures failed:\n${err.stderr ?? ''}\n${err.stdout ?? ''}`,
+            );
+        }
+    }
 }

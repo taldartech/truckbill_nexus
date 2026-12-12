@@ -14,7 +14,7 @@ enum PartloadFreightPaymentTerm: string
         return match ($this) {
             self::Paid => 'Paid',
             self::ToPay => 'To Pay',
-            self::ToBeBilled => 'To Be Billed',
+            self::ToBeBilled => 'TBB',
             self::Foc => 'FOC',
         };
     }

@@ -337,7 +337,7 @@ final class AccountingReconciliationService
         $agentChallanRev = '0.00';
         PartloadChallan::query()
             ->where('company_id', $company->id)
-            ->whereIn('status', [PartloadChallanStatus::Dispatched->value, PartloadChallanStatus::Received->value])
+            ->whereIn('status', PartloadChallanStatus::occupyingValues())
             ->whereNotNull('to_account_party_id')
             ->whereNull('deleted_at')
             ->get(['to_pay_amount', 'crossing_freight'])
@@ -350,7 +350,7 @@ final class AccountingReconciliationService
             });
         PartloadMainChallan::query()
             ->where('company_id', $company->id)
-            ->where('status', PartloadMainChallanStatus::Dispatched->value)
+            ->whereIn('status', [PartloadMainChallanStatus::Created->value, PartloadMainChallanStatus::Dispatched->value])
             ->whereNotNull('to_account_party_id')
             ->whereNull('deleted_at')
             ->get(['to_pay_amount', 'crossing_freight'])
@@ -421,7 +421,7 @@ final class AccountingReconciliationService
         $challanCost = '0.00';
         PartloadChallan::query()
             ->where('company_id', $company->id)
-            ->whereIn('status', [PartloadChallanStatus::Dispatched->value, PartloadChallanStatus::Received->value])
+            ->whereIn('status', PartloadChallanStatus::occupyingValues())
             ->whereNull('deleted_at')
             ->get([
                 'to_account_party_id',
@@ -454,7 +454,7 @@ final class AccountingReconciliationService
         $mainChallanCost = '0.00';
         PartloadMainChallan::query()
             ->where('company_id', $company->id)
-            ->where('status', PartloadMainChallanStatus::Dispatched->value)
+            ->whereIn('status', [PartloadMainChallanStatus::Created->value, PartloadMainChallanStatus::Dispatched->value])
             ->whereNull('deleted_at')
             ->get([
                 'to_account_party_id',

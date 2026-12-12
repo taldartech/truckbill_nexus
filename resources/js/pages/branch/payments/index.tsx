@@ -3,10 +3,14 @@ import { Eye, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
+import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
-import { PageShell } from '@/components/page-shell';
 import { MetricCard } from '@/components/ui/metric-card';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
@@ -91,57 +95,59 @@ export default function PaymentsIndex({ payments }: Props) {
     return (
         <>
             <Head title="Customer Invoice Receipts" />
-            <PageShell
-                title="Customer Invoice Receipts"
-                description="Receipts against customer invoices (Own Fleet and Broker). Transporter voucher payments remain under Broker → Voucher Payments."
-            >
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <MetricCard
-                        label="Payments"
-                        value={payments.length}
-                        tone="blue"
-                    />
-                    <MetricCard
-                        label="Settlement total"
-                        value={
-                            Number.isFinite(settlementTotal)
-                                ? formatAmount(settlementTotal)
-                                : '—'
-                        }
-                        tone="green"
-                    />
-                </div>
-
-                <ResponsiveDataTable
-                    caption="Invoice payments"
-                    columns={columns}
-                    rows={payments}
-                    rowKey={(row) => row.id}
-                    emptyTitle="No payments recorded"
-                    emptyDescription="Record a payment from a customer invoice."
-                    actions={(row) => (
-                        <div className="flex items-center gap-1">
-                            <AppIconAction
-                                icon={Eye}
-                                label="View invoice"
-                                href={
-                                    row.invoice_show_url ??
-                                    `/trip-invoices/${row.invoice_id}`
-                                }
-                                variant="info"
+            <AppIndexPage>
+                <AppIndexListCard title="Customer Invoice Receipts">
+                    <AppIndexFilters
+                        onSubmit={(event) => event.preventDefault()}
+                    >
+                        <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <MetricCard
+                                label="Payments"
+                                value={payments.length}
+                                tone="blue"
                             />
-                            {row.receipt_print_url ? (
-                                <AppIconAction
-                                    icon={Printer}
-                                    label="Print receipt"
-                                    href={row.receipt_print_url}
-                                    variant="outline"
-                                />
-                            ) : null}
+                            <MetricCard
+                                label="Settlement total"
+                                value={
+                                    Number.isFinite(settlementTotal)
+                                        ? formatAmount(settlementTotal)
+                                        : '—'
+                                }
+                                tone="green"
+                            />
                         </div>
-                    )}
-                />
-            </PageShell>
+                    </AppIndexFilters>
+                    <ResponsiveDataTable
+                        caption="Invoice payments"
+                        columns={columns}
+                        rows={payments}
+                        rowKey={(row) => row.id}
+                        emptyTitle="No payments recorded"
+                        emptyDescription="Record a payment from a customer invoice."
+                        actions={(row) => (
+                            <div className="flex items-center gap-1">
+                                <AppIconAction
+                                    icon={Eye}
+                                    label="View invoice"
+                                    href={
+                                        row.invoice_show_url ??
+                                        `/trip-invoices/${row.invoice_id}`
+                                    }
+                                    variant="info"
+                                />
+                                {row.receipt_print_url ? (
+                                    <AppIconAction
+                                        icon={Printer}
+                                        label="Print receipt"
+                                        href={row.receipt_print_url}
+                                        variant="outline"
+                                    />
+                                ) : null}
+                            </div>
+                        )}
+                    />
+                </AppIndexListCard>
+            </AppIndexPage>
         </>
     );
 }

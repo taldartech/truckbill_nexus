@@ -600,7 +600,7 @@ function SingleLorryReceiptPrint({
                 printTemplate={printTemplate}
                 className={
                     isLegacyPartload
-                        ? 'mx-auto max-w-5xl p-6 print:max-w-none print:p-0'
+                        ? 'mx-auto max-w-[980px] print:max-w-none'
                         : isLegacyModern
                           ? 'mx-auto max-w-4xl p-6 print:max-w-none print:p-0'
                           : 'mx-auto max-w-4xl space-y-8 p-6 print:p-0'

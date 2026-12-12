@@ -1,13 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Eye, Filter, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
-import { FormSection } from '@/components/form-section';
-import { PageShell } from '@/components/page-shell';
+import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
@@ -154,6 +157,20 @@ export default function ArchivedInvoicesIndex({
         [permissions.can_view_freight],
     );
 
+    const applyFilters = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        router.get(
+            urls.index,
+            {
+                q: q.trim() || undefined,
+                customer_id: customerId || undefined,
+                source: source || undefined,
+                payment_status: paymentStatus || undefined,
+            },
+            { preserveState: true, replace: true },
+        );
+    };
+
     const resetFilters = () => {
         setQ('');
         setCustomerId('');
@@ -165,36 +182,21 @@ export default function ArchivedInvoicesIndex({
     return (
         <>
             <Head title="Archived Invoices" />
-            <PageShell
-                title="Archived Invoices"
-                description="Read-only record of deleted customer invoices."
-                actions={
-                    <Button asChild variant="outline" className="gap-2">
-                        <Link href={urls.active_index}>
-                            <ArrowLeft className="size-4" />
+            <AppIndexPage>
+                <AppIndexListCard
+                    title="Archived Invoices"
+                    toolbar={
+                        <Link
+                            href={urls.active_index}
+                            className="app-index-header-btn gap-1"
+                        >
+                            <ArrowLeft className="size-3.5" aria-hidden />
                             Back to Invoices
                         </Link>
-                    </Button>
-                }
-            >
-                <FormSection title="Filters">
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            router.get(
-                                urls.index,
-                                {
-                                    q: q.trim() || undefined,
-                                    customer_id: customerId || undefined,
-                                    source: source || undefined,
-                                    payment_status: paymentStatus || undefined,
-                                },
-                                { preserveState: true, replace: true },
-                            );
-                        }}
-                        className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
-                    >
-                        <div className="space-y-2">
+                    }
+                >
+                    <AppIndexFilters onSubmit={applyFilters}>
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="archived-inv-q">
                                 Search invoice no.
                             </Label>
@@ -204,7 +206,7 @@ export default function ArchivedInvoicesIndex({
                                 onChange={(e) => setQ(e.target.value)}
                             />
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full min-w-[12rem] space-y-1 sm:w-52">
                             <SearchablePartySelect
                                 id="archived-inv-customer"
                                 name="customer_id"
@@ -217,7 +219,7 @@ export default function ArchivedInvoicesIndex({
                                 emptyMessage="No eligible Customers in this branch."
                             />
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="archived-inv-source">Source</Label>
                             <select
                                 id="archived-inv-source"
@@ -233,7 +235,7 @@ export default function ArchivedInvoicesIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-2">
+                        <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="archived-inv-payment-status">
                                 Payment status
                             </Label>
@@ -249,8 +251,8 @@ export default function ArchivedInvoicesIndex({
                         <div className="flex items-end gap-2">
                             <Button
                                 type="submit"
-                                variant="secondary"
-                                className="gap-2"
+                                size="sm"
+                                className="h-9 gap-2"
                             >
                                 <Filter className="size-4" />
                                 Apply
@@ -258,44 +260,43 @@ export default function ArchivedInvoicesIndex({
                             <Button
                                 type="button"
                                 variant="outline"
+                                size="sm"
+                                className="h-9 gap-2"
                                 onClick={resetFilters}
-                                className="gap-2"
                             >
                                 <RotateCcw className="size-4" />
                                 Reset
                             </Button>
                         </div>
-                    </form>
-                </FormSection>
-
-                <ResponsiveDataTable
-                    caption="Archived invoices"
-                    columns={columns}
-                    rows={invoices.data}
-                    rowKey={(row) => `${row.source}:${row.id}`}
-                    emptyTitle="No archived invoices"
-                    emptyDescription="Deleted customer invoices will appear here."
-                    actions={(row) => (
-                        <AppIconAction
-                            icon={Eye}
-                            label="View archived invoice"
-                            href={row.urls.show}
-                            variant="info"
-                        />
-                    )}
-                />
-
-                <TablePagination
-                    baseUrl={urls.index}
-                    meta={invoices.meta}
-                    query={{
-                        q: filters.q || undefined,
-                        customer_id: filters.customer_id || undefined,
-                        source: filters.source || undefined,
-                        payment_status: filters.payment_status || undefined,
-                    }}
-                />
-            </PageShell>
+                    </AppIndexFilters>
+                    <ResponsiveDataTable
+                        caption="Archived invoices"
+                        columns={columns}
+                        rows={invoices.data}
+                        rowKey={(row) => `${row.source}:${row.id}`}
+                        emptyTitle="No archived invoices"
+                        emptyDescription="Deleted customer invoices will appear here."
+                        actions={(row) => (
+                            <AppIconAction
+                                icon={Eye}
+                                label="View archived invoice"
+                                href={row.urls.show}
+                                variant="info"
+                            />
+                        )}
+                    />
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={invoices.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            customer_id: filters.customer_id || undefined,
+                            source: filters.source || undefined,
+                            payment_status: filters.payment_status || undefined,
+                        }}
+                    />
+                </AppIndexListCard>
+            </AppIndexPage>
         </>
     );
 }

@@ -31,7 +31,16 @@ function Input({
         "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
         type === "number" &&
           "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
-        className
+        // Native date fields need room for the value + calendar indicator.
+        // Prefer DateInput for filter bars; this keeps stray type="date" usable.
+        type === "date" &&
+          // Native date controls need block layout + visible overflow.
+          // Base `flex` / `overflow: clip` clips the calendar-picker indicator.
+          "block shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+        className,
+        // Keep last so callers cannot shrink / clip date fields.
+        // 14rem fits locale dd/mm/yyyy + calendar indicator without clipping.
+        type === "date" && "block min-w-[14rem] max-w-full overflow-visible",
       )}
       {...props}
     />
