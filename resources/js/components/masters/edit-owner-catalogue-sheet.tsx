@@ -39,6 +39,7 @@ type Props = {
     item: CatalogueItem | null;
     updateUrl: string;
     usesCode?: boolean;
+    nameReadOnly?: boolean;
 };
 
 type Draft = {
@@ -54,6 +55,7 @@ export function EditOwnerCatalogueSheet({
     item,
     updateUrl,
     usesCode = false,
+    nameReadOnly = false,
 }: Props) {
     const label = singularMasterLabel(pageTitle);
     const [draft, setDraft] = useState<Draft>({
@@ -218,6 +220,8 @@ export function EditOwnerCatalogueSheet({
                                 <Input
                                     id="edit-catalogue-name"
                                     value={draft.name}
+                                    readOnly={nameReadOnly}
+                                    disabled={nameReadOnly}
                                     onChange={(event) =>
                                         setDraft((current) => ({
                                             ...current,

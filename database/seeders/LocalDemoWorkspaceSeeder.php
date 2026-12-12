@@ -1540,6 +1540,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Driver Allowance');
         $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Loading / Unloading');
         $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Repairs & Maintenance');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'RTO');
         $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Other');
         $tyre = $this->ensureDemoTyreLayout($owner, $company);
 

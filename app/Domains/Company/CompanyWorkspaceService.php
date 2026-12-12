@@ -10,6 +10,7 @@ use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Master\BankCash\BankCashAccountService;
+use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Lifecycle\SubscriptionTrialService;
 use App\Models\Branch;
@@ -17,6 +18,7 @@ use App\Models\BranchAssignment;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\CompanyMembership;
+use App\Models\OwnerCatalogueItem;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
 use App\Support\Audit\AuditAction;
@@ -136,6 +138,7 @@ final class CompanyWorkspaceService
 
             // First-company trial only; subsequent companies return null (Rules §15).
             $this->trials->startFirstCompanyTrial($owner, $company->refresh());
+            $this->ensureDefaultExpenseCategories($owner);
 
             return $company->refresh();
         });
@@ -888,5 +891,41 @@ final class CompanyWorkspaceService
             ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
             ->whereBetween('invoice_date', [$fyStart, $fyEnd])
             ->exists();
+    }
+
+    /**
+     * Seed default OwnFleet expense categories for a newly onboarded owner (idempotent).
+     */
+    private function ensureDefaultExpenseCategories(User $owner): void
+    {
+        $defaults = [
+            'Fuel',
+            'Toll / FASTag',
+            'Driver Allowance',
+            'Loading / Unloading',
+            'Repairs & Maintenance',
+            'RTO',
+            'Other',
+        ];
+
+        foreach ($defaults as $index => $name) {
+            $exists = OwnerCatalogueItem::withTrashed()
+                ->where('owner_user_id', $owner->id)
+                ->where('catalogue_type', OwnerCatalogueType::ExpenseCategory->value)
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+                ->exists();
+
+            if ($exists) {
+                continue;
+            }
+
+            OwnerCatalogueItem::create([
+                'owner_user_id' => $owner->id,
+                'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
+                'name' => $name,
+                'is_active' => true,
+                'sort_order' => $index,
+            ]);
+        }
     }
 }
