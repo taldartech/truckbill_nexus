@@ -72,7 +72,7 @@ export default function OwnerDashboard({
             >
                 <section
                     aria-label="Company overview"
-                    className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                    className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
                 >
                     <MetricCard
                         label="Accessible branches"

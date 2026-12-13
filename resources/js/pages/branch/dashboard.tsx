@@ -146,9 +146,9 @@ export default function BranchDashboard({
                 }
             >
                 {ownFleet?.entitled ? (
-                    <section className="mb-6 space-y-3">
+                    <section className="mb-4 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-base font-semibold text-slate-800">
+                            <h2 className="text-sm font-semibold text-foreground">
                                 OwnFleet — attention
                             </h2>
                             {ownFleet.links.bilty_register ? (
@@ -210,9 +210,9 @@ export default function BranchDashboard({
                     broker.can_view_vouchers ||
                     broker.links.lorry_hires ||
                     broker.links.vouchers) ? (
-                    <section className="mb-6 space-y-3">
+                    <section className="mb-4 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-base font-semibold text-slate-800">
+                            <h2 className="text-sm font-semibold text-foreground">
                                 Broker — attention
                             </h2>
                             <div className="flex flex-wrap gap-2">

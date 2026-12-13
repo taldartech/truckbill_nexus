@@ -78,7 +78,7 @@ export default function OwnerHome({
             <Head title="Owner · Dashboard" />
             <OwnerPageHeader
                 title={`${greeting}, ${owner_name}`}
-                description="Owner control panel — company register, branch footprint, subscriptions, and audit at a glance. Select a company card to manage settings or enter operations."
+                description="Companies, branches, subscriptions, and items that need attention. Open a company to manage it or enter operations."
                 actions={
                     <>
                         <Button asChild variant="outline">
@@ -97,7 +97,7 @@ export default function OwnerHome({
             >
                 <section
                     aria-label="Summary"
-                    className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                    className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
                 >
                     <MetricCard
                         label="Companies"
