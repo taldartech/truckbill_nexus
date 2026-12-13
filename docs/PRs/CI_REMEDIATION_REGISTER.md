@@ -97,7 +97,7 @@ Phase 11 was not started.
 
 `ComprehensiveSecurityAuditRegressionTest` SEC-001 already expects `net_settlement_amount` and `dr_cr_label` to be missing, and it passed locally. CI #250 failed because the print payload still included `to_account_party_name`.
 
-Local verification on port 5433: print + `LegacyPartloadAccountingParityTest` **19 passed** (707 assertions); SEC-001 **1 passed** (211 assertions). Larastan on the two PHP files: **0 errors**.
+Local verification on port 5433: print + `LegacyPartloadAccountingParityTest` **19 passed** (707 assertions); SEC-001 **1 passed** (211 assertions). Larastan on the two PHP files: **0 errors**. Correction commit: `7627fa04`.
 
 Absolute **no-push**. Remote CI stays red until the Product Owner publishes this commit.
 
