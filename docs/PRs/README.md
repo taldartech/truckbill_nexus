@@ -2,31 +2,43 @@
 
 Permanent review knowledge base for TruckBill Nexus open-PR integrations.
 
-**Campaign:** 13 December 2026 — Review and merge all eligible open PRs  
-**Initial HEAD:** `714ee0106b3f6cd38d6971f7ce50d6ffba4aa2f7`  
-**Policy:** CI alone does not block merge of correct implementations; genuine implementation defects stay open for the original developer. Absolute **no-push**.
+**Campaign A:** 13 December 2026 — Review and merge all eligible open PRs  
+**Campaign B:** 13 December 2026 — PO-authorized reviewer-led corrections for remaining open PRs (#11, #12, #13, #15)
+
+| Moment                                            | HEAD                                       |
+| ------------------------------------------------- | ------------------------------------------ |
+| Campaign A start                                  | `714ee0106b3f6cd38d6971f7ce50d6ffba4aa2f7` |
+| Campaign B start (verified remote main)           | `c679477a013e92c000042925e92d59914a5ea400` |
+| After local PR #11–#15 integration + print format | `3d4888a1026d6d35f8b2dcbab0c081e2df0e3e8c` |
+
+**Policy (Campaign B):** Product Owner lifted the restriction against correcting developer-owned PRs for this assignment. Correct defects, verify, and merge into local `main`. Absolute **no-push**. Do not start Phase 11. Do not rewrite published history.
 
 ## Open PR census — 13 December 2026
 
-| Census moment                                 |        Open PRs | Action                          |
-| --------------------------------------------- | --------------: | ------------------------------- |
-| Assignment start (`714ee010` = `origin/main`) | **5** (#11–#15) | Review all; merge eligible only |
+| Census moment            |                                    Open PRs | Action                                  |
+| ------------------------ | ------------------------------------------: | --------------------------------------- |
+| Campaign A (`714ee010`)  |                             **5** (#11–#15) | Merge only correct; keep defective open |
+| After Campaign A         | **4** (#11, #12, #13, #15) + #14 integrated | —                                       |
+| Campaign B authorization |                             **4** remaining | Reviewer-led fix + local integrate      |
 
-Remote: `gh pr list --state open` → #11, #12, #13, #14, #15.
+Remote GitHub PRs may still show **open** until the Product Owner publishes. Local integration does **not** close GitHub PRs.
 
 ## Ownership policy
 
-Genuine implementation defects remain the original developer’s responsibility. Do not merge a defective PR and correct it with reviewer commits. Absolute **no-push** remains for this agent workflow.
+| Campaign          | Rule                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| A                 | Genuine defects stay with the original developer; do not merge defective then rewrite               |
+| B (PO authorized) | Reviewer corrects #11/#12/#13/#15 in temporary integrate branches, verifies, merges to local `main` |
 
-## Open / reviewed PRs — 13 December 2026
+## Integration register — Campaign B
 
-|  PR | Developer        | Implementation Issues                                                                | CI Issues                                 | Verification              | Verdict                                           | Merge SHA  |
-| --: | ---------------- | ------------------------------------------------------------------------------------ | ----------------------------------------- | ------------------------- | ------------------------------------------------- | ---------- |
-|  11 | charujain123-web | Zero-total invoice without voucher; GST-only edit skips ledger revise; print footing | Stale-base Wayfinder / seeder (unrelated) | Diff review               | **Changes Required — Keep Open**                  | —          |
-|  12 | charujain123-web | Abbreviated FTL headers; E-Way labels/layout; global scrollbar                       | Stale-base (rebase needed)                | Diff review               | **Changes Required — Keep Open**                  | —          |
-|  13 | TTC-Rohit        | Fuel seed unique collision; soft-delete restore; broken RTO protection test          | Introduced mysql/format failures          | Local PG after correction | **Approved and integrated (local)**               | `8ff97357` |
-|  14 | app/dependabot   | _(none)_                                                                             | Playwright Partload baseline outstanding  | Diff + local merge        | **Approved & Integrated — CI Issues Outstanding** | `61553a30` |
-|  15 | TTC-Rohit        | Branch hierarchy, DR print, null bilty config, and `$withFreight` corrected locally  | Format + stale-base on the original PR    | Local PG after correction | **Approved and integrated (local)**               | `20d13e74` |
+|  PR | Original HEAD         | Findings resolved                                                                                        | Verification                                   | Integration SHA | Status                 |
+| --: | --------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------- | ---------------------- |
+|  11 | `1d4a8696`            | Zero-total reject; GST snapshot revise; print footing once                                               | InvoiceDeductionsTest 17; related invoice 26   | `abe68b50`      | **Locally integrated** |
+|  12 | `da8a50be`            | Full FTL headers; E-Way labels/layout; scrollbar removed; Partload reconstruction preserved              | types:check; vp check                          | `909b140f`      | **Locally integrated** |
+|  13 | `fcef46cc`            | Idempotent owner defaults; no soft-delete restore; Fuel/RTO `system_key` protection; tests aligned       | 34 tests / 623 assertions (PG `:5433`)         | `8ff97357`      | **Locally integrated** |
+|  14 | Dependabot setup-node | _(none — Campaign A)_                                                                                    | Diff + merge                                   | `61553a30`      | **Locally integrated** |
+|  15 | `47c91877`            | Branch→Company→System hierarchy; DR print kept; bilty Branch context; `$hideFreight`; Chrome/logo harden | Print + LegacyParity + PDF suites (PG `:5433`) | `20d13e74`      | **Locally integrated** |
 
 ## Previously integrated (historical)
 
@@ -42,20 +54,27 @@ Genuine implementation defects remain the original developer’s responsibility.
 |   3 | charujain123-web | Approved and Integrated          | `cba3e34e`                           | [3.md](./3.md)   |
 |   4 | charujain123-web | Approved and Integrated          | `d80b5da4`                           | [4.md](./4.md)   |
 
-## Dependency map (13 December)
+## Dependency map (Campaign B)
 
 ```text
-#14  merged locally — setup-node 7.2.0 (`61553a30`)
-#11  keep open — invoice deductions financial blockers
-#12  keep open — UI follow-up after #10; rebase onto main first
-#13  integrated locally — `8ff97357` with corrective commit `52b1e9d6`
-#15  integrated locally — `20d13e74` with corrective commits `bf1d8438`, `1bfab8ee`, `3656f680`
+#14  already on main — setup-node 7.2.0 (`61553a30`)
+#11  integrated locally — `abe68b50` + `c6739112` / `2ff0cae8`
+#12  integrated locally — `909b140f` + `aa12f4bb` / `88c98005`
+#13  integrated locally — `8ff97357` + `52b1e9d6`
+#15  integrated locally — `20d13e74` + `bf1d8438` / `1bfab8ee` / `3656f680`
 ```
+
+Preferred order was #11 → #12 → #13 → #15 (print last so financial/operational surfaces settle first). Order was followed.
 
 ## CI remediation
 
 See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md).
 
-## Post-integration preflight (13 December 2026)
+## Preflight notes
 
-`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` — **exit 0** after local merge of PR #14 (`61553a30`) and docs commit. Disposable PostgreSQL restored on `:5433` for this run.
+| Moment                                                      | Command                                         | Result     |
+| ----------------------------------------------------------- | ----------------------------------------------- | ---------- |
+| Campaign A post-#14                                         | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` | exit **0** |
+| Campaign B after #11–#15 + Larastan/TS + Partload e2e fixes | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` | exit **0** |
+
+Remote GitHub PR closure and remote CI re-run require Product Owner publication. Absolute **no-push**. Phase 11 was not started.

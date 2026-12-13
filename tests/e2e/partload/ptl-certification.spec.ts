@@ -92,8 +92,14 @@ test.describe('Partload PTL certification', () => {
         await expect(page.getByText(/Partload Bilties/i).first()).toBeVisible({
             timeout: 20_000,
         });
+        // Reconstructed legacy register uses Consignor / Consignee (not a
+        // separate Customer column). Billing customer remains derived from the
+        // payment term (TBB/Paid → Consignor; To Pay → Consignee).
         await expect(
-            page.getByRole('columnheader', { name: /^Customer$/i }),
+            page.getByRole('columnheader', { name: /^Consignor$/i }),
+        ).toBeVisible();
+        await expect(
+            page.getByRole('columnheader', { name: /^Consignee$/i }),
         ).toBeVisible();
     });
 

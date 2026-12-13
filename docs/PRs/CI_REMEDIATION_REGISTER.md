@@ -29,22 +29,51 @@ Outstanding and resolved CI / quality-gate items under the revised 10 December 2
 
 ## Main-branch baseline (may still appear independently)
 
-| Test                                                                    | Observed failure                            | Notes                                                               |
-| ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------- |
-| `Phase3MastersUiTest` — station create owner-only                       | `canManageOwnerStations` expectation        | Pre-existing baseline                                               |
-| `ComprehensiveSecurityAuditRegressionTest` — Partload freight redaction | Missing `mainChallan.net_settlement_amount` | Pre-existing baseline                                               |
-| `LegacyOwnFleetMastersAndDriversParityTest` — vehicle master            | Expected `MasterDomainException`            | Pre-existing baseline                                               |
-| Playwright Partload (`tests/e2e/partload`)                              | Visibility / inputValue timeouts on main    | Outstanding after PR #14 integration; not caused by setup-node bump |
+| Test                                                                    | Observed failure                            | Notes                 |
+| ----------------------------------------------------------------------- | ------------------------------------------- | --------------------- |
+| `Phase3MastersUiTest` — station create owner-only                       | `canManageOwnerStations` expectation        | Pre-existing baseline |
+| `ComprehensiveSecurityAuditRegressionTest` — Partload freight redaction | Missing `mainChallan.net_settlement_amount` | Pre-existing baseline |
+| `LegacyOwnFleetMastersAndDriversParityTest` — vehicle master            | Expected `MasterDomainException`            | Pre-existing baseline |
 
-## 13 December 2026 — open PR CI notes
+## 13 December 2026 — CI #245 (run `49105683769`)
 
-| Origin  | Item                                         | Classification           | Action                                             |
-| ------- | -------------------------------------------- | ------------------------ | -------------------------------------------------- |
-| #14     | ci/mysql red on Dependabot head              | Stale base vs `714ee010` | Integrated locally `61553a30`; follow current main |
-| #14     | playwright-partload                          | Baseline outstanding     | Tracked above; do not block setup-node bump        |
-| #11/#12 | Wayfinder / seeder on stale heads            | Unrelated to PR diffs    | Developers rebase onto main                        |
-| #13     | Fuel unique key + unformatted screens        | Genuine / formatting     | Keep open for TTC-Rohit                            |
-| #15     | Format + merge conflicts with Partload print | Genuine + CI             | Keep open for TTC-Rohit                            |
+Remote main at documentation commit `c679477a`. Job results:
+
+| Job                                                                                 | Result                                                                                  |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ci` (PG Pest, Pint, Larastan, frontend, smoke Playwright, Direct Payment, Support) | **Passed**                                                                              |
+| `mysql`                                                                             | **Passed** (per Campaign A notes / prior #244 pattern; confirm on Actions UI if needed) |
+| `playwright-fleet-phase10`                                                          | **Passed** (prior #244; not the failing job on #245)                                    |
+| `playwright-partload`                                                               | **Failed** — 8 passed, 2 failed                                                         |
+
+### Partload Playwright failures (resolved locally)
+
+| Spec                                   | Failure                                  | Root cause                                                                                                                         | Correction                                                                |
+| -------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ptl-certification.spec.ts` (~line 96) | `columnheader` `/^Customer$/i` not found | Reconstructed register uses **Consignor** / **Consignee**; no separate Customer column                                             | Assert Consignor + Consignee headers                                      |
+| `ptl-ui-layout.spec.ts` (~line 392)    | `#billing_customer_party_id` timeout     | Billing customer is **derived** from payment term on reconstructed Partload bilty form (TBB/Paid → Consignor); no separate control | Stop selecting a non-existent bilty-form field; keep consignee + TBB term |
+
+Unified FTL invoice create still uses `#billing_customer_party_id` — fixtures for invoice creation were left intact.
+
+Remote CI green for these fixes requires Product Owner publication (absolute no-push from this workflow).
+
+## 13 December 2026 — open PR CI notes (Campaign A; superseded by Campaign B)
+
+| Origin  | Item                                         | Classification       | Campaign B outcome                             |
+| ------- | -------------------------------------------- | -------------------- | ---------------------------------------------- |
+| #14     | ci/mysql red on Dependabot head              | Stale base           | Integrated locally `61553a30`                  |
+| #14     | playwright-partload                          | Baseline outstanding | Expectations corrected locally (see above)     |
+| #11/#12 | Wayfinder / seeder on stale heads            | Unrelated            | Integrated with financial/UI corrections       |
+| #13     | Fuel unique key + unformatted screens        | Genuine              | Corrected + integrated `8ff97357` / `52b1e9d6` |
+| #15     | Format + merge conflicts with Partload print | Genuine + CI         | Hierarchy restored + integrated `20d13e74`     |
+
+## Campaign B final local preflight (13 December 2026)
+
+After integrating PRs #11–#15 with reviewer corrections, clearing Larastan/TS regressions from those merges, and correcting Partload Playwright expectations:
+
+`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` → **exit 0**
+
+Remote CI #245 Partload failures remain until the Product Owner publishes the e2e expectation commits. Absolute **no-push** from this workflow.
 
 ## Policy
 

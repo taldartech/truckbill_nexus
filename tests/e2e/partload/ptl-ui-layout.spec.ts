@@ -112,11 +112,9 @@ async function assertQuickAddAligned(
 }
 
 async function assertPartyAddNotOverlappingLabel(page: Page): Promise<void> {
-    for (const id of [
-        'consignor_party_id',
-        'consignee_party_id',
-        'billing_customer_party_id',
-    ]) {
+    // Partload bilty form has Consignor / Consignee only. Billing customer is
+    // derived from the selected payment term (no separate control).
+    for (const id of ['consignor_party_id', 'consignee_party_id']) {
         const labelRow = page.locator(
             `[data-searchable-combobox-label-row="${id}"]`,
         );
@@ -379,6 +377,8 @@ test.describe('Partload final UI layout', () => {
         expect(consignorAfterQuickAdd || fromAfterQuickAdd).not.toBe('');
 
         // Complete remaining fields on the same form (preserve Quick Add selections).
+        // TBB derives billing customer from Consignor — there is no separate
+        // #billing_customer_party_id control on the reconstructed Partload form.
         await page
             .locator('#freight_payment_term')
             .selectOption('tbb')
@@ -387,13 +387,8 @@ test.describe('Partload final UI layout', () => {
                     .locator('#freight_payment_term')
                     .selectOption({ label: /To Be Billed|TBB/i });
             });
-        for (const selector of [
-            '#consignee_party_id',
-            '#billing_customer_party_id',
-        ]) {
-            if ((await page.locator(selector).inputValue()) === '') {
-                await selectOptionAt(page, selector, 0);
-            }
+        if ((await page.locator('#consignee_party_id').inputValue()) === '') {
+            await selectOptionAt(page, '#consignee_party_id', 0);
         }
         if ((await page.locator('#to_station_id').inputValue()) === '') {
             await selectOptionAt(page, '#to_station_id', 1).catch(async () => {
