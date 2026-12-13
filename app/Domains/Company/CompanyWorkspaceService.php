@@ -10,6 +10,7 @@ use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Master\BankCash\BankCashAccountService;
+use App\Domains\Master\Catalogue\DefaultExpenseCategoryCatalogue;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Lifecycle\SubscriptionTrialService;
 use App\Models\Branch;
@@ -43,6 +44,7 @@ final class CompanyWorkspaceService
         private readonly BankCashAccountService $bankCash = new BankCashAccountService,
         private readonly MasterDataVisibilityResolver $masterVisibility = new MasterDataVisibilityResolver,
         private readonly GeographyLookupService $geography = new GeographyLookupService,
+        private readonly DefaultExpenseCategoryCatalogue $expenseCategories = new DefaultExpenseCategoryCatalogue,
     ) {}
 
     /**
@@ -136,6 +138,7 @@ final class CompanyWorkspaceService
 
             // First-company trial only; subsequent companies return null (Rules §15).
             $this->trials->startFirstCompanyTrial($owner, $company->refresh());
+            $this->expenseCategories->ensureForCompany($company);
 
             return $company->refresh();
         });

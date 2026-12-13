@@ -9,12 +9,10 @@ use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\LorryReceiptOperationalStatusService;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
-use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\CustomerWebSession;
 use App\Models\LorryReceipt;
-use App\Models\OwnerCatalogueItem;
 use App\Models\TripExpense;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -52,13 +50,7 @@ test('trip expense can be edited inline and recalculates trip profitability', fu
     tripActivate($ctx['company'], $ctx['branch']);
     $trip = tripCreatePendingTrip($ctx);
 
-    $toll = OwnerCatalogueItem::factory()->create([
-        'owner_user_id' => $ctx['owner']->id,
-        'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
-        'name' => 'Toll / FASTag',
-        'code' => 'TOLL',
-        'is_active' => true,
-    ]);
+    $toll = tripOwnerExpenseCategory($ctx, 'Toll / FASTag');
 
     $expense = app(TripExpenseService::class)->add($trip, $ctx['member'], [
         'expense_category_id' => $toll->id,

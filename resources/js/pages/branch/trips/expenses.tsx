@@ -6,7 +6,6 @@ import {
     FileText,
     Fuel,
     Package,
-    Plus,
     Receipt,
     Route,
     SlidersHorizontal,
@@ -55,6 +54,10 @@ import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { LrfPage } from '@/pages/branch/lorry-receipts/lr-form-sections';
 import { formatAmount, formatPercent, formatRate } from '@/lib/display-format';
+import {
+    expenseCategoryIsFuel,
+    expenseCategorySystemKey,
+} from '@/lib/expense-category';
 import { cn } from '@/lib/utils';
 
 type ExpenseRow = {
@@ -63,6 +66,7 @@ type ExpenseRow = {
     expense_date_iso?: string | null;
     expense_category_id?: string | null;
     category_name: string | null;
+    category_system_key?: string | null;
     amount: string;
     is_diesel: boolean;
     diesel_litres: string | null;
@@ -171,7 +175,11 @@ type TripSummary = {
 };
 
 type FormOptions = {
-    expense_categories: Array<{ id: string; name: string }>;
+    expense_categories: Array<{
+        id: string;
+        name: string;
+        system_key?: string | null;
+    }>;
     vendors?: Array<{ id: string; name: string }>;
     drivers?: Array<{ id: string; name: string }>;
     payment_modes: Array<{ id: string; name: string }>;
@@ -276,66 +284,6 @@ function todayIsoLocal(): string {
 
     return `${y}-${m}-${d}`;
 }
-
-type QuickExpensePreset = {
-    key: string;
-    label: string;
-    pillClass: string;
-    icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-    isDiesel: boolean;
-    patterns: RegExp[];
-};
-
-const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
-    {
-        key: 'diesel',
-        label: 'Diesel',
-        pillClass: 'quick-pill--diesel',
-        icon: Fuel,
-        isDiesel: true,
-        patterns: [/\bdiesel\b/i, /\bfuel\b/i],
-    },
-    {
-        key: 'fastag',
-        label: 'Toll / FASTag',
-        pillClass: 'quick-pill--fastag',
-        icon: Receipt,
-        isDiesel: false,
-        patterns: [/fastag/i, /\btoll\b/i],
-    },
-    {
-        key: 'allowance',
-        label: 'Driver Allowance',
-        pillClass: 'quick-pill--allowance',
-        icon: UserRound,
-        isDiesel: false,
-        patterns: [/allowance/i, /bhatta/i, /driver/i],
-    },
-    {
-        key: 'loading',
-        label: 'Loading / Unloading',
-        pillClass: 'quick-pill--loading',
-        icon: Package,
-        isDiesel: false,
-        patterns: [/loading/i, /unloading/i, /labour/i],
-    },
-    {
-        key: 'repair',
-        label: 'Repairs & Maintenance',
-        pillClass: 'quick-pill--repair',
-        icon: Wrench,
-        isDiesel: false,
-        patterns: [/repair/i, /maint/i],
-    },
-    {
-        key: 'other',
-        label: 'Other',
-        pillClass: 'quick-pill--other',
-        icon: Plus,
-        isDiesel: false,
-        patterns: [/^other$/i, /\bmisc\b/i],
-    },
-];
 
 function expenseTableHeaders(mutable: boolean): string[] {
     const headers = [
@@ -444,7 +392,7 @@ export default function TripExpensesWorkspace({
             urls.update_expense.replace('EXPENSE_ID', expenseToEdit.id),
             {
                 ...editExpenseState,
-                is_diesel: expenseToEdit.is_diesel,
+                is_diesel: editIsDiesel,
                 payment_mode_id: editExpenseState.payment_mode_id || null,
                 paid_from_bank_cash_account_id:
                     editExpenseState.paid_from_bank_cash_account_id || null,
@@ -503,14 +451,130 @@ export default function TripExpensesWorkspace({
         return (litres * rate).toFixed(2);
     }, [dieselLitresInput, dieselRateInput]);
 
-    const applyQuickPreset = (preset: QuickExpensePreset): void => {
-        setIsDiesel(preset.isDiesel);
-        const matched = expenseCategories.find((cat) =>
-            preset.patterns.some((pattern) => pattern.test(cat.name)),
-        );
-        if (matched) {
-            setExpenseCategoryId(matched.id);
+    const sortedExpenseCategories = useMemo(() => {
+        const rank = (category: (typeof expenseCategories)[number]): number => {
+            if (expenseCategoryIsFuel(category)) {
+                return 0;
+            }
+            if (category.name.trim().toLowerCase() === 'other') {
+                return 2;
+            }
+
+            return 1;
+        };
+
+        return [...expenseCategories].sort((a, b) => rank(a) - rank(b));
+    }, [expenseCategories]);
+
+    const editCategoryChoices = useMemo(() => {
+        if (
+            expenseToEdit?.expense_category_id &&
+            !expenseCategories.some(
+                (category) => category.id === expenseToEdit.expense_category_id,
+            )
+        ) {
+            return [
+                {
+                    id: expenseToEdit.expense_category_id,
+                    name: expenseToEdit.category_name ?? 'Previous category',
+                    system_key: expenseToEdit.category_system_key ?? null,
+                },
+                ...expenseCategories,
+            ];
         }
+
+        return expenseCategories;
+    }, [expenseCategories, expenseToEdit]);
+
+    const editIsDiesel = useMemo(() => {
+        if (!editExpenseState) {
+            return false;
+        }
+        const selected = editCategoryChoices.find(
+            (category) => category.id === editExpenseState.expense_category_id,
+        );
+
+        return selected
+            ? expenseCategoryIsFuel(selected)
+            : Boolean(expenseToEdit?.is_diesel);
+    }, [editCategoryChoices, editExpenseState, expenseToEdit]);
+
+    const handleSelectExpenseCategory = (categoryId: string): void => {
+        setExpenseCategoryId(categoryId);
+        const matched = expenseCategories.find((c) => c.id === categoryId);
+        const nextIsDiesel =
+            matched !== undefined && expenseCategoryIsFuel(matched);
+        setIsDiesel(nextIsDiesel);
+        if (!nextIsDiesel) {
+            setDieselLitresInput('');
+            setDieselRateInput('');
+        }
+    };
+
+    const categoryCapsuleIcon = (category: {
+        name: string;
+        system_key?: string | null;
+    }): ComponentType<{ className?: string }> => {
+        const key = expenseCategorySystemKey(category);
+        const lower = category.name.trim().toLowerCase();
+        if (key === 'fuel') {
+            return Fuel;
+        }
+        if (key === 'rto') {
+            return FileText;
+        }
+        if (lower.includes('toll') || lower.includes('fastag')) {
+            return Route;
+        }
+        if (lower.includes('driver') || lower.includes('allowance')) {
+            return UserRound;
+        }
+        if (lower.includes('loading') || lower.includes('unloading')) {
+            return Package;
+        }
+        if (lower.includes('repair') || lower.includes('maintenance')) {
+            return Wrench;
+        }
+        if (lower === 'other') {
+            return Receipt;
+        }
+        return Wallet;
+    };
+
+    const categoryCapsuleClass = (
+        category: { name: string; system_key?: string | null },
+        index: number,
+    ): string => {
+        const key = expenseCategorySystemKey(category);
+        const lower = category.name.trim().toLowerCase();
+        if (key === 'fuel') {
+            return 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100';
+        }
+        if (key === 'rto') {
+            return 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100';
+        }
+        if (lower.includes('toll') || lower.includes('fastag')) {
+            return 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100';
+        }
+        if (lower.includes('driver') || lower.includes('allowance')) {
+            return 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100';
+        }
+        if (lower.includes('loading') || lower.includes('unloading')) {
+            return 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100';
+        }
+        if (lower.includes('repair') || lower.includes('maintenance')) {
+            return 'border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100';
+        }
+        if (lower === 'other') {
+            return 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100';
+        }
+        const palette = [
+            'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100',
+            'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100',
+            'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100',
+            'border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100',
+        ];
+        return palette[index % palette.length];
     };
 
     const routeLabel = useMemo(() => {
@@ -1185,26 +1249,37 @@ export default function TripExpensesWorkspace({
                             {mutable ? (
                                 <div className="rounded-xl border border-slate-200 bg-white p-3">
                                     <div
-                                        className="quick-pills-wrap"
+                                        className="mb-3"
                                         role="group"
-                                        aria-label="Quick expense types"
+                                        aria-label="Expense categories"
                                     >
-                                        <div className="quick-pills">
-                                            {QUICK_EXPENSE_PRESETS.map(
-                                                (preset) => {
-                                                    const Icon = preset.icon;
+                                        <div className="flex [scrollbar-width:thin] items-center gap-1.5 overflow-x-auto pb-1.5">
+                                            {sortedExpenseCategories.map(
+                                                (category, index) => {
+                                                    const isSelected =
+                                                        expenseCategoryId ===
+                                                        category.id;
+                                                    const Icon =
+                                                        categoryCapsuleIcon(
+                                                            category,
+                                                        );
 
                                                     return (
                                                         <button
-                                                            key={preset.key}
+                                                            key={category.id}
                                                             type="button"
                                                             className={cn(
-                                                                'quick-pill',
-                                                                preset.pillClass,
+                                                                'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-all',
+                                                                categoryCapsuleClass(
+                                                                    category,
+                                                                    index,
+                                                                ),
+                                                                isSelected &&
+                                                                    'ring-2 ring-slate-900 ring-offset-1',
                                                             )}
                                                             onClick={() =>
-                                                                applyQuickPreset(
-                                                                    preset,
+                                                                handleSelectExpenseCategory(
+                                                                    category.id,
                                                                 )
                                                             }
                                                         >
@@ -1213,7 +1288,7 @@ export default function TripExpensesWorkspace({
                                                                 aria-hidden
                                                             />
                                                             <span>
-                                                                {preset.label}
+                                                                {category.name}
                                                             </span>
                                                         </button>
                                                     );
@@ -1261,7 +1336,7 @@ export default function TripExpensesWorkspace({
                                                 className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
                                                 value={expenseCategoryId}
                                                 onChange={(event) =>
-                                                    setExpenseCategoryId(
+                                                    handleSelectExpenseCategory(
                                                         event.target.value,
                                                     )
                                                 }
@@ -1269,7 +1344,7 @@ export default function TripExpensesWorkspace({
                                                 <option value="" disabled>
                                                     Select category
                                                 </option>
-                                                {expenseCategories.map(
+                                                {sortedExpenseCategories.map(
                                                     (category) => (
                                                         <option
                                                             key={category.id}
@@ -2293,7 +2368,7 @@ export default function TripExpensesWorkspace({
                                 }
                                 className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                             >
-                                {expenseCategories.map((c) => (
+                                {editCategoryChoices.map((c) => (
                                     <option key={c.id} value={c.id}>
                                         {c.name}
                                     </option>
@@ -2319,7 +2394,7 @@ export default function TripExpensesWorkspace({
                                 className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                             />
                         </div>
-                        {expenseToEdit.is_diesel ? (
+                        {editIsDiesel ? (
                             <>
                                 <div className="space-y-1">
                                     <Label htmlFor="edit_diesel_litres">
@@ -2488,17 +2563,27 @@ export default function TripExpensesWorkspace({
                     title="Expense Category"
                     storeUrl={urls.expense_categories_store}
                     onCreated={(item: QuickCreatedCatalogueItem) => {
+                        const created = {
+                            id: item.id,
+                            name: item.name,
+                            system_key: item.system_key ?? null,
+                        };
                         setExpenseCategories((current) => {
-                            if (current.some((entry) => entry.id === item.id)) {
+                            if (
+                                current.some((entry) => entry.id === created.id)
+                            ) {
                                 return current;
                             }
 
-                            return [
-                                ...current,
-                                { id: item.id, name: item.name },
-                            ];
+                            return [...current, created];
                         });
-                        setExpenseCategoryId(item.id);
+                        setExpenseCategoryId(created.id);
+                        const nextIsDiesel = expenseCategoryIsFuel(created);
+                        setIsDiesel(nextIsDiesel);
+                        if (!nextIsDiesel) {
+                            setDieselLitresInput('');
+                            setDieselRateInput('');
+                        }
                         setExpenseCategoryQuickCreateOpen(false);
                     }}
                 />

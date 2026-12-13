@@ -84,7 +84,7 @@ class TripExpense extends Model
     /** @return BelongsTo<OwnerCatalogueItem, $this> */
     public function category(): BelongsTo
     {
-        return $this->belongsTo(OwnerCatalogueItem::class, 'expense_category_id');
+        return $this->belongsTo(OwnerCatalogueItem::class, 'expense_category_id')->withTrashed();
     }
 
     /** @return BelongsTo<PaymentMode, $this> */

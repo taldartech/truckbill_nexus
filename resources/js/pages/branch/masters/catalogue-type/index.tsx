@@ -3,6 +3,11 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     AppIndexFilters,
     AppIndexListCard,
     AppIndexPage,
@@ -15,12 +20,14 @@ import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isProtectedExpenseCategory } from '@/lib/expense-category';
 import { addMasterActionLabel, singularMasterLabel } from '@/lib/master-labels';
 
 type Item = {
     id: string;
     code?: string | null;
     name: string;
+    system_key?: string | null;
     is_active: boolean;
     sort_order: number;
 };
@@ -208,19 +215,57 @@ export default function CatalogueTypeIndex({
                                                                 }
                                                             />
                                                         ) : null}
-                                                        {canDelete ? (
-                                                            <AppIconAction
-                                                                icon={Trash2}
-                                                                label={`Delete ${singularLabel}`}
-                                                                type="button"
-                                                                variant="destructive"
-                                                                onClick={() =>
-                                                                    setDeleteItem(
-                                                                        item,
-                                                                    )
-                                                                }
-                                                            />
-                                                        ) : null}
+                                                        {canDelete
+                                                            ? (() => {
+                                                                  const isProtectedCategory =
+                                                                      catalogue.type ===
+                                                                          'expense_category' &&
+                                                                      isProtectedExpenseCategory(
+                                                                          item,
+                                                                      );
+
+                                                                  return isProtectedCategory ? (
+                                                                      <Tooltip>
+                                                                          <TooltipTrigger
+                                                                              asChild
+                                                                          >
+                                                                              <span className="inline-flex cursor-not-allowed">
+                                                                                  <AppIconAction
+                                                                                      icon={
+                                                                                          Trash2
+                                                                                      }
+                                                                                      label="Can't delete this category"
+                                                                                      type="button"
+                                                                                      variant="destructive"
+                                                                                      className="pointer-events-none"
+                                                                                      disabled
+                                                                                  />
+                                                                              </span>
+                                                                          </TooltipTrigger>
+                                                                          <TooltipContent>
+                                                                              Can&apos;t
+                                                                              delete
+                                                                              this
+                                                                              category
+                                                                          </TooltipContent>
+                                                                      </Tooltip>
+                                                                  ) : (
+                                                                      <AppIconAction
+                                                                          icon={
+                                                                              Trash2
+                                                                          }
+                                                                          label={`Delete ${singularLabel}`}
+                                                                          type="button"
+                                                                          variant="destructive"
+                                                                          onClick={() =>
+                                                                              setDeleteItem(
+                                                                                  item,
+                                                                              )
+                                                                          }
+                                                                      />
+                                                                  );
+                                                              })()
+                                                            : null}
                                                     </div>
                                                 </td>
                                             ) : null}
@@ -264,6 +309,11 @@ export default function CatalogueTypeIndex({
                     }}
                     pageTitle={catalogue.title}
                     item={editItem}
+                    nameReadOnly={
+                        catalogue.type === 'expense_category' &&
+                        editItem !== null &&
+                        isProtectedExpenseCategory(editItem)
+                    }
                     updateUrl={
                         editItem ? `/catalogues/${editItem.id}` : '/catalogues'
                     }

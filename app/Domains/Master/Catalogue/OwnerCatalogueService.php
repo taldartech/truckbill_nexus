@@ -3,6 +3,7 @@
 namespace App\Domains\Master\Catalogue;
 
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
+use App\Domains\Master\Catalogue\Enums\ProtectedExpenseCategory;
 use App\Domains\Master\Exceptions\MasterDomainException;
 use App\Domains\Master\Support\MasterAccess;
 use App\Models\Branch;
@@ -66,6 +67,7 @@ final class OwnerCatalogueService
                         'id' => (string) Str::uuid(),
                         'owner_user_id' => $company->owner_user_id,
                         'catalogue_type' => $type->value,
+                        'system_key' => $this->systemKeyForNewExpenseCategory($company, $type, $name),
                         'code' => $code,
                         'name' => $name,
                         'attributes' => $attributes['attributes'] ?? null,
@@ -112,11 +114,19 @@ final class OwnerCatalogueService
             return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $item, $attributes, $remark): OwnerCatalogueItem {
                 return $this->access->withTenant($actor, $company, $branch, function () use ($company, $item, $attributes, $remark): OwnerCatalogueItem {
                     $before = $item->toArray();
+                    unset($attributes['system_key']);
+                    $this->bindProtectedSystemKey($item);
+                    $protected = $this->protectedExpenseCategory($item);
 
                     if (array_key_exists('name', $attributes)) {
                         $name = trim((string) $attributes['name']);
                         if ($name === '') {
                             throw ValidationException::withMessages(['name' => 'Name is required.']);
+                        }
+                        if ($protected !== null && $name !== $protected->displayName()) {
+                            throw ValidationException::withMessages([
+                                'name' => "The {$protected->displayName()} expense category cannot be renamed.",
+                            ]);
                         }
                         $type = OwnerCatalogueType::from($item->catalogue_type);
                         $this->assertUniqueName($company, $type, $name, $item);
@@ -151,6 +161,13 @@ final class OwnerCatalogueService
         $branch = $this->access->resolveActorBranch($actor, $company);
         $this->access->assertCanDelete($actor, $company, $branch);
 
+        $protected = $this->protectedExpenseCategory($item);
+        if ($protected !== null) {
+            throw ValidationException::withMessages([
+                'catalogue' => "The {$protected->displayName()} expense category cannot be deleted.",
+            ]);
+        }
+
         $this->auditedTransaction->run(function () use ($actor, $company, $branch, $item, $remark): void {
             $this->access->withTenant($actor, $company, $branch, function () use ($item, $remark): void {
                 $before = $item->toArray();
@@ -166,6 +183,62 @@ final class OwnerCatalogueService
                 );
             });
         });
+    }
+
+    private function protectedExpenseCategory(OwnerCatalogueItem $item): ?ProtectedExpenseCategory
+    {
+        if ($item->catalogue_type !== OwnerCatalogueType::ExpenseCategory->value) {
+            return null;
+        }
+
+        $stored = ProtectedExpenseCategory::tryFrom((string) $item->system_key);
+        if ($stored !== null) {
+            return $stored;
+        }
+
+        return ProtectedExpenseCategory::fromDisplayName((string) $item->name);
+    }
+
+    private function bindProtectedSystemKey(OwnerCatalogueItem $item): void
+    {
+        $protected = $this->protectedExpenseCategory($item);
+        if ($protected === null || $item->system_key === $protected->value) {
+            return;
+        }
+
+        $heldByOther = OwnerCatalogueItem::query()
+            ->where('owner_user_id', $item->owner_user_id)
+            ->where('catalogue_type', OwnerCatalogueType::ExpenseCategory->value)
+            ->where('system_key', $protected->value)
+            ->whereKeyNot($item->id)
+            ->exists();
+
+        if ($heldByOther) {
+            return;
+        }
+
+        $item->system_key = $protected->value;
+    }
+
+    private function systemKeyForNewExpenseCategory(Company $company, OwnerCatalogueType $type, string $name): ?string
+    {
+        if ($type !== OwnerCatalogueType::ExpenseCategory) {
+            return null;
+        }
+
+        $protected = ProtectedExpenseCategory::fromDisplayName($name);
+        if ($protected === null) {
+            return null;
+        }
+
+        $held = OwnerCatalogueItem::query()
+            ->where('owner_user_id', $company->owner_user_id)
+            ->where('catalogue_type', $type->value)
+            ->where('system_key', $protected->value)
+            ->lockForUpdate()
+            ->exists();
+
+        return $held ? null : $protected->value;
     }
 
     /**

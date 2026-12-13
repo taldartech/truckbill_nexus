@@ -67,13 +67,7 @@ test('own fleet trip profit follows agreed freight minus recorded diesel and tol
     $trip = tripCreatePendingTrip($ctx);
 
     $expenses = app(TripExpenseService::class);
-    $fuel = OwnerCatalogueItem::factory()->create([
-        'owner_user_id' => $ctx['owner']->id,
-        'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
-        'name' => 'Fuel',
-        'code' => 'FUEL2',
-        'is_active' => true,
-    ]);
+    $fuel = tripOwnerExpenseCategory($ctx, 'Fuel');
     $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuel->id,
         'expense_date' => tripCompanyToday($ctx),

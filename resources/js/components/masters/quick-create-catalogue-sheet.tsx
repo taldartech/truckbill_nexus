@@ -19,6 +19,7 @@ export type QuickCreatedCatalogueItem = {
     id: string;
     name: string;
     code?: string | null;
+    system_key?: string | null;
 };
 
 type Draft = {
@@ -58,6 +59,7 @@ function parseCreatedItem(json: unknown): QuickCreatedCatalogueItem | null {
         id: payload.data.id,
         name: payload.data.name,
         code: payload.data.code ?? null,
+        system_key: payload.data.system_key ?? null,
     };
 }
 
