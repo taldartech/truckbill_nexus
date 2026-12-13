@@ -20,13 +20,13 @@ use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\Role;
-use App\Support\Files\StoredFile;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
 use App\Support\Audit\AuditEntry;
 use App\Support\Files\Exceptions\FileNotAvailableException;
 use App\Support\Files\Exceptions\FileValidationException;
 use App\Support\Files\PrivateFileService;
+use App\Support\Files\StoredFile;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -304,6 +304,7 @@ class OwnerBranchesController extends Controller
             'gstin' => ['nullable', 'string', 'max:15'],
             'gst_rate_id' => ['nullable', 'uuid', 'exists:gst_rates,id'],
             'gst_exemption_limit' => ['nullable', 'numeric', 'min:0'],
+            'bilty_print_config' => ['nullable', 'array'],
             'use_company_logo' => ['sometimes', 'boolean'],
             'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_logo' => ['sometimes', 'boolean'],
@@ -335,6 +336,9 @@ class OwnerBranchesController extends Controller
         ];
         if (array_key_exists('gst_exemption_limit', $validated)) {
             $attributes['gst_exemption_limit'] = $validated['gst_exemption_limit'];
+        }
+        if (array_key_exists('bilty_print_config', $validated)) {
+            $attributes['bilty_print_config'] = $validated['bilty_print_config'];
         }
         $attributes = array_merge($attributes, $this->resolveBranchLogoAttributes($request, $company, $validated, $branch));
 
@@ -672,6 +676,7 @@ class OwnerBranchesController extends Controller
             'gstin' => $branch->gstin,
             'gst_rate_id' => $branch->gst_rate_id,
             'gst_exemption_limit' => $branch->gst_exemption_limit !== null ? (string) $branch->gst_exemption_limit : null,
+            'bilty_print_config' => $branch->bilty_print_config,
             'effective_gstin' => $effective->gstin,
             'status' => $branch->isActive() ? 'Active' : 'Deactivated',
             'created_at' => $branch->created_at?->toIso8601String(),

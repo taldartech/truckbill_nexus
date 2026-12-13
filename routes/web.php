@@ -298,12 +298,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.print-configuration.save-all');
     Route::post('/management/print-configuration/set-all-default', [OwnerPrintTemplatesController::class, 'setAllDefault'])
         ->name('owner.print-configuration.set-all-default');
+    Route::post('/management/print-configuration/reset', [OwnerPrintTemplatesController::class, 'reset'])
+        ->name('owner.print-configuration.reset');
     Route::match(['get', 'post'], '/management/print-configuration/preview', [OwnerPrintTemplatesController::class, 'preview'])
         ->name('owner.print-configuration.preview');
     Route::get('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'show'])
         ->name('owner.companies.print-templates');
     Route::post('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'store'])
         ->name('owner.companies.print-templates.store');
+    Route::post('/management/companies/{company}/print-templates/reset', [OwnerPrintTemplatesController::class, 'resetForCompany'])
+        ->name('owner.companies.print-templates.reset');
     Route::get('/management/companies/{company}/communication-settings', [OwnerCommunicationSettingsController::class, 'index'])
         ->name('owner.communication-settings.index');
     Route::post('/management/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])

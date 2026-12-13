@@ -8,9 +8,10 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\PrintTemplateConfiguration;
+use Illuminate\Support\Collection;
 
 /**
- * Resolution hierarchy: company configuration -> system default.
+ * Resolution hierarchy: branch override -> company configuration -> system default.
  */
 final class PrintTemplateResolver
 {
@@ -48,6 +49,7 @@ final class PrintTemplateResolver
      *         show_freight: bool
      *     }>,
      *     copy_count: int,
+     *     copies_source: string,
      *     resolution: string
      * }
      */
@@ -61,51 +63,78 @@ final class PrintTemplateResolver
         $document = $this->registry->document($type);
         $fallbackKey = $systemDefaultKey ?? $document['default'];
 
-        $configRow = PrintTemplateConfiguration::query()
+        $applyBranch = $branch !== null && ($document['branch_overridable'] ?? true);
+        $rows = PrintTemplateConfiguration::query()
             ->where('company_id', $company->id)
-            ->where('document_type', $type)
-            ->first();
+            ->whereIn('document_type', $this->configurationLookupTypes($type))
+            ->where(function ($query) use ($branch, $applyBranch): void {
+                $query->whereNull('branch_id');
+                if ($applyBranch && $branch !== null) {
+                    $query->orWhere('branch_id', $branch->id);
+                }
+            })
+            ->get();
 
-        if ($configRow === null && in_array($type, [
-            PrintDocumentType::BrokerBilty->value,
-            PrintDocumentType::OwnfleetBilty->value,
-            PrintDocumentType::PartloadBilty->value,
-        ], true)) {
-            $configRow = PrintTemplateConfiguration::query()
-                ->where('company_id', $company->id)
-                ->where('document_type', PrintDocumentType::Bilty->value)
-                ->first();
+        $branchRow = $applyBranch && $branch !== null
+            ? $this->preferredRow($rows, $type, $branch->id)
+            : null;
+        $companyRow = $this->preferredRow($rows, $type, null);
+        $resolution = $branchRow !== null
+            ? 'branch_override'
+            : ($companyRow !== null ? 'company_default' : 'system_default');
+        $templateKey = $branchRow->template_key ?? $companyRow->template_key ?? $fallbackKey;
+
+        $definition = $this->registry->templateDefinition($type, $templateKey);
+        $definitionType = $type;
+        if ($definition === null && $this->isWorkflowBilty($type)) {
+            $legacyDefinition = $this->registry->templateDefinition(PrintDocumentType::Bilty->value, $templateKey);
+            if ($legacyDefinition !== null) {
+                $definition = $legacyDefinition;
+                $definitionType = PrintDocumentType::Bilty->value;
+            }
         }
 
-        $templateKey = $configRow?->template_key ?? $fallbackKey;
-        $resolution = $configRow !== null ? 'company_default' : 'system_default';
-
-        if (! $this->entitlement->templateVisible($company, $type, $templateKey)) {
+        if ($definition === null || ! $this->entitlement->templateVisible($company, $definitionType, $templateKey)) {
             $templateKey = $this->firstEntitledTemplateKey($company, $document, $fallbackKey);
             $resolution = 'system_default';
+            $branchRow = null;
+            $companyRow = null;
+            $definition = $this->resolveTemplateDefinition($type, $document, $templateKey);
         }
 
-        $definition = $this->resolveTemplateDefinition($type, $document, $templateKey);
         $templateKey = $definition['key'];
+        $paperSource = $this->firstRowWithString($branchRow, $companyRow, 'paper_size');
+        $orientationSource = $this->firstRowWithString($branchRow, $companyRow, 'orientation');
+        $optionsSource = $this->firstRowWithArray($branchRow, $companyRow, 'options');
 
         $paperSize = $definition['paper_size'];
-        if ($configRow !== null && is_string($configRow->paper_size)) {
-            $candidatePaper = strtoupper($configRow->paper_size);
+        if ($paperSource !== null) {
+            $candidatePaper = strtoupper((string) $paperSource->paper_size);
             if (in_array($candidatePaper, $definition['supported_paper_sizes'], true)) {
                 $paperSize = $candidatePaper;
             }
         }
 
         $orientation = $definition['orientation'];
-        if ($configRow !== null && is_string($configRow->orientation)) {
-            $candidateOrientation = strtolower($configRow->orientation);
+        if ($orientationSource !== null) {
+            $candidateOrientation = strtolower((string) $orientationSource->orientation);
             if (in_array($candidateOrientation, $definition['supported_orientations'], true)) {
                 $orientation = $candidateOrientation;
             }
         }
 
+        $copiesPayload = null;
+        $copiesSource = 'system_default';
+        if ($branchRow !== null && is_array($branchRow->copies)) {
+            $copiesPayload = $branchRow->copies;
+            $copiesSource = 'branch_configuration';
+        } elseif ($companyRow !== null && is_array($companyRow->copies)) {
+            $copiesPayload = $companyRow->copies;
+            $copiesSource = 'company_configuration';
+        }
+
         $copies = $document['supports_copy_config']
-            ? $this->mergeCopies($document['copy_types'], $configRow?->copies)
+            ? $this->mergeCopies($document['copy_types'], $copiesPayload)
             : $this->mergeCopies($document['copy_types'], null);
         $enabledCopies = array_values(array_filter($copies, fn (array $copy): bool => $copy['enabled']));
         $supportsCopyConfig = (bool) $document['supports_copy_config'];
@@ -129,13 +158,14 @@ final class PrintTemplateResolver
             'supports_freight_visibility' => $supportsFreight,
             'any_copy_allows_freight' => $anyCopyAllowsFreight,
             'options' => [
-                'show_invocation' => (bool) ($configRow?->options['show_invocation'] ?? true),
-                'show_logo_watermark' => (bool) ($configRow?->options['show_logo_watermark'] ?? true),
-                'show_company_logo' => (bool) ($configRow?->options['show_company_logo'] ?? true),
+                'show_invocation' => (bool) ($optionsSource?->options['show_invocation'] ?? true),
+                'show_logo_watermark' => (bool) ($optionsSource?->options['show_logo_watermark'] ?? true),
+                'show_company_logo' => (bool) ($optionsSource?->options['show_company_logo'] ?? true),
             ],
             'copies' => $copies,
             'enabled_copies' => $enabledCopies,
             'copy_count' => count($enabledCopies),
+            'copies_source' => $copiesSource,
             'resolution' => $resolution,
         ];
     }
@@ -279,6 +309,83 @@ final class PrintTemplateResolver
             'supported_orientations' => ['portrait'],
             'preview_tone' => 'slate',
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    /**
+     * @return list<string>
+     */
+    private function configurationLookupTypes(string $type): array
+    {
+        if (! $this->isWorkflowBilty($type)) {
+            return [$type];
+        }
+
+        return [$type, PrintDocumentType::Bilty->value];
+    }
+
+    private function isWorkflowBilty(string $type): bool
+    {
+        return in_array($type, [
+            PrintDocumentType::BrokerBilty->value,
+            PrintDocumentType::OwnfleetBilty->value,
+            PrintDocumentType::PartloadBilty->value,
+        ], true);
+    }
+
+    /**
+     * Prefer the requested document type, then a legacy generic bilty row at the same scope.
+     *
+     * @param  Collection<int, PrintTemplateConfiguration>  $rows
+     */
+    private function preferredRow(Collection $rows, string $type, ?string $branchId): ?PrintTemplateConfiguration
+    {
+        $scoped = $rows->filter(function (PrintTemplateConfiguration $row) use ($branchId): bool {
+            return $branchId === null
+                ? $row->branch_id === null
+                : $row->branch_id === $branchId;
+        });
+
+        $specific = $scoped->firstWhere('document_type', $type);
+        if ($specific instanceof PrintTemplateConfiguration) {
+            return $specific;
+        }
+
+        if (! $this->isWorkflowBilty($type)) {
+            return null;
+        }
+
+        $legacy = $scoped->firstWhere('document_type', PrintDocumentType::Bilty->value);
+
+        return $legacy instanceof PrintTemplateConfiguration ? $legacy : null;
+    }
+
+    private function firstRowWithString(?PrintTemplateConfiguration $branchRow, ?PrintTemplateConfiguration $companyRow, string $attribute): ?PrintTemplateConfiguration
+    {
+        if ($branchRow !== null && is_string($branchRow->getAttribute($attribute)) && $branchRow->getAttribute($attribute) !== '') {
+            return $branchRow;
+        }
+
+        if ($companyRow !== null && is_string($companyRow->getAttribute($attribute)) && $companyRow->getAttribute($attribute) !== '') {
+            return $companyRow;
+        }
+
+        return null;
+    }
+
+    private function firstRowWithArray(?PrintTemplateConfiguration $branchRow, ?PrintTemplateConfiguration $companyRow, string $attribute): ?PrintTemplateConfiguration
+    {
+        if ($branchRow !== null && is_array($branchRow->getAttribute($attribute))) {
+            return $branchRow;
+        }
+
+        if ($companyRow !== null && is_array($companyRow->getAttribute($attribute))) {
+            return $companyRow;
+        }
+
+        return null;
     }
 
     /**

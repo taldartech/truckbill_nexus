@@ -22,6 +22,7 @@ enum PrintDocumentType: string
     case DeliveryReceipt = 'delivery_receipt';
     case DriverSettlement = 'driver_settlement';
     case AccountingVoucher = 'accounting_voucher';
+    case TripInvoice = 'trip_invoice';
     case LoadingReport = 'loading_report';
     case JobCard = 'job_card';
     case JobCardTaskSheet = 'job_card_task_sheet';

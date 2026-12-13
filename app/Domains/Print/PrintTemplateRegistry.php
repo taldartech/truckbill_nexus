@@ -19,6 +19,7 @@ final class PrintTemplateRegistry
      *     description: string,
      *     default: string,
      *     is_report: bool,
+     *     branch_overridable: bool,
      *     supports_copy_config: bool,
      *     supports_freight_visibility: bool,
      *     copy_types: list<array{
@@ -60,6 +61,7 @@ final class PrintTemplateRegistry
                 'description' => (string) ($row['description'] ?? ''),
                 'default' => (string) ($row['default'] ?? 'standard'),
                 'is_report' => $isReport,
+                'branch_overridable' => (bool) ($row['branch_overridable'] ?? true),
                 'supports_copy_config' => (bool) ($row['supports_copy_config'] ?? false),
                 'supports_freight_visibility' => (bool) ($row['supports_freight_visibility'] ?? false),
                 'copy_types' => $this->normalizeCopyTypes($row['copy_types'] ?? []),
@@ -77,6 +79,7 @@ final class PrintTemplateRegistry
      *     description: string,
      *     default: string,
      *     is_report: bool,
+     *     branch_overridable: bool,
      *     supports_copy_config: bool,
      *     supports_freight_visibility: bool,
      *     copy_types: list<array{

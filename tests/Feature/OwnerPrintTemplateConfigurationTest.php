@@ -50,13 +50,13 @@ test('owner can configure company print template, paper size, orientation, copie
         EnforceWebSessionPolicy::class,
     ]);
 
-    // Excludes reports (11 transactional documents across Broker/OwnFleet/Partload)
     $this->get(route('owner.print-configuration.index', ['company' => $company->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/print-templates/index')
             ->where('mode', 'single')
-            ->has('documents', 11));
+            ->has('branchOptions')
+            ->has('documents', 15));
 
     $this->post(route('owner.print-configuration.store'), [
         'company' => $company->id,
@@ -80,6 +80,37 @@ test('owner can configure company print template, paper size, orientation, copie
         ->and($resolved['copy_count'])->toBe(3)
         ->and($resolved['any_copy_allows_freight'])->toBeTrue()
         ->and($resolved['resolution'])->toBe('company_default');
+
+    expect(PrintTemplateConfiguration::query()->where('company_id', $company->id)->count())->toBe(1);
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $owner,
+        $company,
+        $branch,
+        PrintDocumentType::BrokerBilty->value,
+        'standard',
+    );
+
+    expect($resolver->resolve($company, $branch, PrintDocumentType::BrokerBilty)['template_key'])
+        ->toBe('standard')
+        ->and($resolver->resolve($company, $branch, PrintDocumentType::BrokerBilty)['resolution'])
+        ->toBe('branch_override')
+        ->and($resolver->resolve($company, null, PrintDocumentType::BrokerBilty)['template_key'])
+        ->toBe('compact')
+        ->and($resolver->resolve($company, null, PrintDocumentType::BrokerBilty)['resolution'])
+        ->toBe('company_default');
+
+    app(PrintTemplateConfigurationService::class)->reset(
+        $owner,
+        $company,
+        $branch,
+        PrintDocumentType::BrokerBilty->value,
+    );
+
+    expect($resolver->resolve($company, $branch, PrintDocumentType::BrokerBilty)['template_key'])
+        ->toBe('compact')
+        ->and($resolver->resolve($company, $branch, PrintDocumentType::BrokerBilty)['resolution'])
+        ->toBe('company_default');
 
     expect(PrintTemplateConfiguration::query()->where('company_id', $company->id)->count())->toBe(1);
 });

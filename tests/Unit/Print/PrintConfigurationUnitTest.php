@@ -33,8 +33,8 @@ test('print template registry excludes reports when requested and normalizes cop
     $allDocs = $registry->documents(excludeReports: false);
     $nonReportDocs = $registry->documents(excludeReports: true);
 
-    expect(count($allDocs))->toBe(14)
-        ->and(count($nonReportDocs))->toBe(13)
+    expect(count($allDocs))->toBe(16)
+        ->and(count($nonReportDocs))->toBe(15)
         ->and(collect($nonReportDocs)->pluck('type')->all())->not->toContain(PrintDocumentType::LoadingReport->value);
 
     foreach ([

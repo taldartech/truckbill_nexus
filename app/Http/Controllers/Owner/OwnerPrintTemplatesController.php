@@ -10,6 +10,7 @@ use App\Domains\Print\DocumentSamplePreviewService;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
+use App\Models\Branch;
 use App\Models\Company;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,19 +55,25 @@ class OwnerPrintTemplatesController extends Controller
         }
 
         $companyOptions = $this->panel->ownedCompanyFilterOptions($user);
+        $branch = $selectedCompany !== null
+            ? $this->branchForCompany($selectedCompany, $request->query('branch'))
+            : null;
 
         $documents = $selectedCompany !== null
-            ? $this->templates->presentCompanyConfiguration($selectedCompany)
+            ? $this->templates->presentCompanyConfiguration($selectedCompany, $branch)
             : $this->templates->presentAllCompaniesConfiguration($user);
 
         return Inertia::render('owner/print-templates/index', [
             'mode' => $selectedCompany !== null ? 'single' : 'all',
             'company' => $selectedCompany !== null ? $this->companyPayload($selectedCompany) : null,
+            'branch' => $branch === null ? null : ['id' => $branch->id, 'name' => $branch->name],
+            'branchOptions' => $selectedCompany !== null ? $this->branchOptions($selectedCompany) : [],
             'companyOptions' => $companyOptions,
             'documents' => $documents,
             'links' => [
                 'index' => route('owner.print-configuration.index'),
                 'store' => route('owner.print-configuration.store'),
+                'reset' => route('owner.print-configuration.reset'),
                 'save_all' => route('owner.print-configuration.save-all'),
                 'set_all_default' => route('owner.print-configuration.set-all-default'),
                 'preview' => route('owner.print-configuration.preview'),
@@ -79,15 +86,19 @@ class OwnerPrintTemplatesController extends Controller
     public function show(Request $request, Company $company): Response
     {
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access);
+        $branch = $this->branchForCompany($company, $request->query('branch'));
 
         return Inertia::render('owner/print-templates/index', [
             'mode' => 'single',
             'company' => $this->companyPayload($company),
+            'branch' => $branch === null ? null : ['id' => $branch->id, 'name' => $branch->name],
+            'branchOptions' => $this->branchOptions($company),
             'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
-            'documents' => $this->templates->presentCompanyConfiguration($company),
+            'documents' => $this->templates->presentCompanyConfiguration($company, $branch),
             'links' => [
-                'index' => route('owner.print-configuration.index'),
+                'index' => route('owner.print-configuration.index', ['company' => $company->id]),
                 'store' => route('owner.companies.print-templates.store', ['company' => $company]),
+                'reset' => route('owner.companies.print-templates.reset', ['company' => $company]),
                 'save_all' => route('owner.print-configuration.save-all'),
                 'set_all_default' => route('owner.print-configuration.set-all-default'),
                 'preview' => route('owner.print-configuration.preview'),
@@ -118,10 +129,13 @@ class OwnerPrintTemplatesController extends Controller
 
             $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
 
+            $branch = $this->branchForCompany($company, $validated['branch_id'] ?? null);
+
             try {
                 $this->templates->save(
                     owner: $user,
                     company: $company,
+                    branch: $branch,
                     documentType: $validated['document_type'],
                     templateKey: $validated['template_key'],
                     paperSize: $validated['paper_size'] ?? null,
@@ -134,11 +148,22 @@ class OwnerPrintTemplatesController extends Controller
             }
 
             return redirect()
-                ->route('owner.print-configuration.index', ['company' => $company->id])
-                ->with('success', "Print configuration saved for {$company->name}.");
+                ->route('owner.print-configuration.index', array_filter([
+                    'company' => $company->id,
+                    'branch' => $branch?->id,
+                ]))
+                ->with('success', $branch === null
+                    ? "Print configuration saved for {$company->name}."
+                    : "Branch print override saved for {$branch->name}.");
         }
 
         try {
+            if (filled($validated['branch_id'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'branch_id' => 'Branch overrides are saved for one company at a time.',
+                ]);
+            }
+
             $result = $this->templates->saveForAllCompanies(
                 owner: $user,
                 documentType: $validated['document_type'],
@@ -168,11 +193,13 @@ class OwnerPrintTemplatesController extends Controller
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
 
         $validated = $this->validateSavePayload($request, requireScopeField: false);
+        $branch = $this->branchForCompany($company, $validated['branch_id'] ?? null);
 
         try {
             $this->templates->save(
                 owner: $user,
                 company: $company,
+                branch: $branch,
                 documentType: $validated['document_type'],
                 templateKey: $validated['template_key'],
                 paperSize: $validated['paper_size'] ?? null,
@@ -185,8 +212,13 @@ class OwnerPrintTemplatesController extends Controller
         }
 
         return redirect()
-            ->route('owner.companies.print-templates', ['company' => $company])
-            ->with('success', 'Print configuration saved.');
+            ->route('owner.companies.print-templates', array_filter([
+                'company' => $company,
+                'branch' => $branch?->id,
+            ]))
+            ->with('success', $branch === null
+                ? 'Print configuration saved.'
+                : 'Branch print override saved.');
     }
 
     public function setAllDefault(Request $request): RedirectResponse
@@ -233,6 +265,7 @@ class OwnerPrintTemplatesController extends Controller
 
         $validated = $request->validate([
             'company' => ['nullable', 'uuid'],
+            'branch_id' => ['nullable', 'uuid'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.document_type' => ['required', 'string', 'max:64'],
             'items.*.template_key' => ['required', 'string', 'max:64'],
@@ -261,15 +294,19 @@ class OwnerPrintTemplatesController extends Controller
             }
 
             $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+            $branch = $this->branchForCompany($company, $validated['branch_id'] ?? null);
 
             try {
-                $savedCount = $this->templates->saveAllForCompany($user, $company, $validated['items']);
+                $savedCount = $this->templates->saveAllForCompany($user, $company, $validated['items'], $branch);
             } catch (InvalidArgumentException $e) {
                 throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
             }
 
             return redirect()
-                ->route('owner.print-configuration.index', ['company' => $company->id])
+                ->route('owner.print-configuration.index', array_filter([
+                    'company' => $company->id,
+                    'branch' => $branch?->id,
+                ]))
                 ->with('success', "Saved {$savedCount} document configurations for {$company->name}.");
         }
 
@@ -406,10 +443,102 @@ class OwnerPrintTemplatesController extends Controller
             'options.show_company_logo' => ['nullable', 'boolean'],
         ];
 
+        $rules['branch_id'] = ['nullable', 'uuid'];
+
         if ($requireScopeField) {
             $rules['company'] = ['nullable', 'uuid'];
         }
 
         return $request->validate($rules);
+    }
+
+    public function resetForCompany(Request $request, Company $company): RedirectResponse
+    {
+        return $this->resetScoped($request, $company);
+    }
+
+    public function reset(Request $request): RedirectResponse
+    {
+        return $this->resetScoped($request, null);
+    }
+
+    private function resetScoped(Request $request, ?Company $company): RedirectResponse
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $routeCompany = $request->route('company');
+        if ($company === null && $routeCompany instanceof Company) {
+            $company = $routeCompany;
+        } elseif ($company === null && is_string($routeCompany) && $routeCompany !== '') {
+            $company = Company::query()->whereKey($routeCompany)->whereNull('deleted_at')->first();
+        }
+
+        if (! $company instanceof Company) {
+            $companyId = $request->input('company');
+            $company = is_string($companyId)
+                ? Company::query()->where('owner_user_id', $user->id)->whereKey($companyId)->whereNull('deleted_at')->first()
+                : null;
+        }
+
+        if (! $company instanceof Company) {
+            throw ValidationException::withMessages(['company' => 'Invalid company selection.']);
+        }
+
+        $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+
+        $validated = $request->validate([
+            'document_type' => ['required', 'string', 'max:64'],
+            'branch_id' => ['nullable', 'uuid'],
+        ]);
+        $branch = $this->branchForCompany($company, $validated['branch_id'] ?? null);
+        $this->templates->reset($user, $company, $branch, $validated['document_type']);
+
+        $redirectParams = array_filter([
+            'company' => $company->id,
+            'branch' => $branch?->id,
+        ]);
+
+        return redirect()
+            ->route('owner.print-configuration.index', $redirectParams)
+            ->with('success', $branch === null
+                ? 'Print configuration reset to the system default.'
+                : 'Branch override removed. This document now inherits the company configuration.');
+    }
+
+    private function branchForCompany(Company $company, mixed $branchId): ?Branch
+    {
+        if (! is_string($branchId) || $branchId === '') {
+            return null;
+        }
+
+        $branch = Branch::query()
+            ->whereKey($branchId)
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if ($branch === null) {
+            throw ValidationException::withMessages(['branch_id' => 'Invalid branch.']);
+        }
+
+        return $branch;
+    }
+
+    /**
+     * @return list<array{id: string, name: string}>
+     */
+    private function branchOptions(Company $company): array
+    {
+        return Branch::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Branch $row): array => [
+                'id' => $row->id,
+                'name' => $row->name,
+            ])
+            ->values()
+            ->all();
     }
 }

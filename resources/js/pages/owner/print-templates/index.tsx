@@ -41,6 +41,7 @@ type DocumentRow = {
     label: string;
     description: string;
     default_template: string;
+    branch_overridable?: boolean;
     supports_copy_config: boolean;
     supports_freight_visibility: boolean;
     templates: TemplateOption[];
@@ -79,11 +80,14 @@ type DraftState = {
 type Props = {
     mode: 'single' | 'all';
     company: { id: string; name: string; status: string } | null;
+    branch?: { id: string; name: string } | null;
+    branchOptions?: Array<{ id: string; name: string }>;
     companyOptions: Array<{ id: string; name: string }>;
     documents: DocumentRow[];
     links: {
         index: string;
         store: string;
+        reset?: string;
         save_all: string;
         set_all_default: string;
         preview: string;
@@ -98,9 +102,33 @@ type FlashPageProps = {
 };
 
 const RESOLUTION_LABEL: Record<string, string> = {
-    company_default: 'Company configured',
+    branch_override: 'Branch override',
+    company_default: 'Inherited from company',
     system_default: 'System default',
 };
+
+function resolutionLabel(
+    resolution: string,
+    branchSelected: boolean,
+): string {
+    if (!branchSelected && resolution === 'company_default') {
+        return 'Company configuration';
+    }
+
+    if (!branchSelected && resolution === 'branch_override') {
+        return 'Branch override';
+    }
+
+    if (branchSelected && resolution === 'company_default') {
+        return 'Inherited from company';
+    }
+
+    if (branchSelected && resolution === 'system_default') {
+        return 'Inherited from system default';
+    }
+
+    return RESOLUTION_LABEL[resolution] ?? resolution;
+}
 
 function initialDraft(doc: DocumentRow): DraftState {
     return {
@@ -161,6 +189,8 @@ function isDraftEqual(a: DraftState, b: DraftState): boolean {
 export default function OwnerPrintTemplatesIndex({
     mode,
     company,
+    branch = null,
+    branchOptions = [],
     companyOptions,
     documents,
     links,
@@ -211,6 +241,21 @@ export default function OwnerPrintTemplatesIndex({
         router.get(
             links.index,
             nextCompanyId !== '' ? { company: nextCompanyId } : {},
+            { preserveState: false, replace: true },
+        );
+    };
+
+    const handleBranchChange = (nextBranchId: string) => {
+        if (!company) {
+            return;
+        }
+
+        router.get(
+            links.index,
+            {
+                company: company.id,
+                ...(nextBranchId !== '' ? { branch: nextBranchId } : {}),
+            },
             { preserveState: false, replace: true },
         );
     };
@@ -299,6 +344,9 @@ export default function OwnerPrintTemplatesIndex({
             links.store,
             {
                 ...(company ? { company: company.id } : {}),
+                ...(branch && doc.branch_overridable !== false
+                    ? { branch_id: branch.id }
+                    : {}),
                 document_type: doc.document_type,
                 template_key: draft.template_key,
                 paper_size: draft.paper_size,
@@ -347,6 +395,7 @@ export default function OwnerPrintTemplatesIndex({
             links.save_all,
             {
                 ...(company ? { company: company.id } : {}),
+                ...(branch ? { branch_id: branch.id } : {}),
                 items: documents.map((doc) => {
                     const draft = getDraft(doc);
                     return {
@@ -506,9 +555,35 @@ export default function OwnerPrintTemplatesIndex({
                         <p className="text-xs text-muted-foreground">
                             {mode === 'all'
                                 ? 'Bulk mode: only common compatible templates are shown. Saving overwrites applicable companies.'
-                                : 'Single company mode: changes apply only to the selected company.'}
+                                : branch
+                                  ? `Branch override for ${branch.name}. Documents without an override inherit the company configuration, then the system default.`
+                                  : 'Company configuration. Branch overrides, when set, take priority for that branch.'}
                         </p>
                     </div>
+                    {company && mode === 'single' ? (
+                        <div className="min-w-[220px] flex-1 space-y-2">
+                            <Label htmlFor="branch-scope">Branch context</Label>
+                            <select
+                                id="branch-scope"
+                                value={branch?.id ?? ''}
+                                onChange={(event) =>
+                                    handleBranchChange(event.target.value)
+                                }
+                                className="flex h-9 w-full max-w-md rounded-md border border-input bg-transparent px-3 text-sm"
+                            >
+                                <option value="">Company configuration</option>
+                                {branchOptions.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                        {option.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <p className="text-xs text-muted-foreground">
+                                Choose a branch to view inherited settings or
+                                save an override.
+                            </p>
+                        </div>
+                    ) : null}
                     {canManage && documents.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-2 pt-6">
                             <Button
@@ -595,12 +670,11 @@ export default function OwnerPrintTemplatesIndex({
                                                     </>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">
-                                                        {RESOLUTION_LABEL[
+                                                        {resolutionLabel(
                                                             doc.resolved
-                                                                .resolution
-                                                        ] ??
-                                                            doc.resolved
-                                                                .resolution}
+                                                                .resolution,
+                                                            branch !== null,
+                                                        )}
                                                     </span>
                                                 )}
                                             </div>
@@ -622,7 +696,53 @@ export default function OwnerPrintTemplatesIndex({
                                             ) : null}
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            {canManage && isDocDirty(doc) ? (
+                                            {canManage &&
+                                            links.reset &&
+                                            mode === 'single' &&
+                                            ((branch &&
+                                                doc.resolved.resolution ===
+                                                    'branch_override') ||
+                                                (!branch &&
+                                                    doc.resolved.resolution ===
+                                                        'company_default')) ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    disabled={visit.processing}
+                                                    onClick={() =>
+                                                        visit.submit(
+                                                            'post',
+                                                            links.reset,
+                                                            {
+                                                                ...(company
+                                                                    ? {
+                                                                          company: company.id,
+                                                                      }
+                                                                    : {}),
+                                                                ...(branch
+                                                                    ? {
+                                                                          branch_id:
+                                                                              branch.id,
+                                                                      }
+                                                                    : {}),
+                                                                document_type:
+                                                                    doc.document_type,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    {branch
+                                                        ? 'Reset to inherited'
+                                                        : 'Reset to system'}
+                                                </Button>
+                                            ) : null}
+                                            {canManage &&
+                                            isDocDirty(doc) &&
+                                            !(
+                                                branch &&
+                                                doc.branch_overridable === false
+                                            ) ? (
                                                 <Button
                                                     type="button"
                                                     size="sm"

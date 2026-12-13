@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Print;
 
-use App\Domains\Print\Enums\PrintDocumentType;
-
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\PrintTemplateConfiguration;
 use App\Models\User;
@@ -25,6 +24,7 @@ final class PrintTemplateConfigurationService
     public function save(
         User $owner,
         Company $company,
+        ?Branch $branch,
         string $documentType,
         string $templateKey,
         ?string $paperSize = null,
@@ -33,10 +33,11 @@ final class PrintTemplateConfigurationService
         ?array $options = null,
     ): PrintTemplateConfiguration {
         $this->assertOwner($owner, $company);
+        $this->assertBranchBelongs($company, $branch);
 
         $document = $this->registry->document($documentType);
-        if ($document['is_report']) {
-            throw new InvalidArgumentException('Reports cannot be configured in Print Configuration.');
+        if ($branch !== null && ! $document['branch_overridable']) {
+            throw new InvalidArgumentException('This document type cannot be overridden per branch.');
         }
 
         $template = $this->registry->templateDefinition($documentType, $templateKey);
@@ -58,13 +59,14 @@ final class PrintTemplateConfigurationService
             throw new InvalidArgumentException("Orientation [{$resolvedOrientation}] is not supported by the selected template.");
         }
 
-        $normalizedCopies = $document['supports_copy_config']
+        $normalizedCopies = $document['supports_copy_config'] && $copies !== null
             ? $this->validateAndNormalizeCopies($document, $copies)
             : null;
 
         return PrintTemplateConfiguration::query()->updateOrCreate(
             [
                 'company_id' => $company->id,
+                'branch_id' => $branch?->id,
                 'document_type' => $documentType,
             ],
             [
@@ -79,6 +81,27 @@ final class PrintTemplateConfigurationService
                 ] : null,
             ],
         );
+    }
+
+    public function reset(
+        User $owner,
+        Company $company,
+        ?Branch $branch,
+        string $documentType,
+    ): void {
+        $this->assertOwner($owner, $company);
+        $this->assertBranchBelongs($company, $branch);
+        $this->registry->document($documentType);
+
+        PrintTemplateConfiguration::query()
+            ->where('company_id', $company->id)
+            ->where('document_type', $documentType)
+            ->when(
+                $branch === null,
+                fn ($query) => $query->whereNull('branch_id'),
+                fn ($query) => $query->where('branch_id', $branch->id),
+            )
+            ->delete();
     }
 
     /**
@@ -142,6 +165,7 @@ final class PrintTemplateConfigurationService
                 $this->save(
                     owner: $owner,
                     company: $company,
+                    branch: null,
                     documentType: $documentType,
                     templateKey: $templateKey,
                     paperSize: $paperSize,
@@ -167,11 +191,11 @@ final class PrintTemplateConfigurationService
     {
         $this->assertOwner($owner, $company);
 
-        $nonReportTypes = array_column($this->registry->documents(excludeReports: true), 'type');
+        $documentTypes = array_column($this->registry->documents(), 'type');
 
         PrintTemplateConfiguration::query()
             ->where('company_id', $company->id)
-            ->whereIn('document_type', $nonReportTypes)
+            ->whereIn('document_type', $documentTypes)
             ->delete();
     }
 
@@ -190,12 +214,12 @@ final class PrintTemplateConfigurationService
             return 0;
         }
 
-        $nonReportTypes = array_column($this->registry->documents(excludeReports: true), 'type');
+        $documentTypes = array_column($this->registry->documents(), 'type');
 
-        DB::transaction(function () use ($companyIds, $nonReportTypes): void {
+        DB::transaction(function () use ($companyIds, $documentTypes): void {
             PrintTemplateConfiguration::query()
                 ->whereIn('company_id', $companyIds)
-                ->whereIn('document_type', $nonReportTypes)
+                ->whereIn('document_type', $documentTypes)
                 ->delete();
         });
 
@@ -213,15 +237,23 @@ final class PrintTemplateConfigurationService
      *     copies?: list<array{key: string, enabled: bool, show_freight?: bool}>|null
      * }>  $items
      */
-    public function saveAllForCompany(User $owner, Company $company, array $items): int
+    public function saveAllForCompany(User $owner, Company $company, array $items, ?Branch $branch = null): int
     {
         $this->assertOwner($owner, $company);
+        $this->assertBranchBelongs($company, $branch);
 
-        DB::transaction(function () use ($owner, $company, $items): void {
+        $saved = 0;
+        DB::transaction(function () use ($owner, $company, $branch, $items, &$saved): void {
             foreach ($items as $item) {
+                $document = $this->registry->document($item['document_type']);
+                if ($branch !== null && ! $document['branch_overridable']) {
+                    continue;
+                }
+
                 $this->save(
                     owner: $owner,
                     company: $company,
+                    branch: $branch,
                     documentType: $item['document_type'],
                     templateKey: $item['template_key'],
                     paperSize: $item['paper_size'] ?? null,
@@ -229,10 +261,11 @@ final class PrintTemplateConfigurationService
                     copies: $item['copies'] ?? null,
                     options: $item['options'] ?? null,
                 );
+                $saved++;
             }
         });
 
-        return count($items);
+        return $saved;
     }
 
     /**
@@ -277,15 +310,12 @@ final class PrintTemplateConfigurationService
     /**
      * @return list<array<string, mixed>>
      */
-    public function presentCompanyConfiguration(Company $company): array
+    public function presentCompanyConfiguration(Company $company, ?Branch $branch = null): array
     {
         $resolver = app(PrintTemplateResolver::class);
         $rows = [];
 
-        foreach ($this->registry->documents(excludeReports: true) as $document) {
-            if ($document['type'] === PrintDocumentType::DriverSettlement->value) {
-                continue;
-            }
+        foreach ($this->registry->documents() as $document) {
             if (! $this->entitlement->documentVisible($company, $document['type'])) {
                 continue;
             }
@@ -303,12 +333,13 @@ final class PrintTemplateConfigurationService
                 continue;
             }
 
-            $resolved = $resolver->resolve($company, null, $document['type']);
+            $resolved = $resolver->resolve($company, $branch, $document['type']);
 
             $rows[] = [
                 'document_type' => $document['type'],
                 'label' => $document['label'],
                 'description' => $document['description'],
+                'branch_overridable' => $document['branch_overridable'],
                 'default_template' => $document['default'],
                 'supports_copy_config' => $document['supports_copy_config'],
                 'supports_freight_visibility' => $document['supports_freight_visibility'],
@@ -344,10 +375,7 @@ final class PrintTemplateConfigurationService
         $resolver = app(PrintTemplateResolver::class);
         $rows = [];
 
-        foreach ($this->registry->documents(excludeReports: true) as $document) {
-            if ($document['type'] === PrintDocumentType::DriverSettlement->value) {
-                continue;
-            }
+        foreach ($this->registry->documents() as $document) {
             $applicableCompanies = $companies->filter(
                 fn (Company $company): bool => $this->entitlement->documentVisible($company, $document['type']),
             )->values();
@@ -458,6 +486,7 @@ final class PrintTemplateConfigurationService
                 'document_type' => $document['type'],
                 'label' => $document['label'],
                 'description' => $document['description'],
+                'branch_overridable' => $document['branch_overridable'],
                 'default_template' => $document['default'],
                 'supports_copy_config' => $document['supports_copy_config'],
                 'supports_freight_visibility' => $document['supports_freight_visibility'],
@@ -544,6 +573,17 @@ final class PrintTemplateConfigurationService
     {
         if ((int) $company->owner_user_id !== (int) $owner->id) {
             abort(403, 'You do not own this company.');
+        }
+    }
+
+    private function assertBranchBelongs(Company $company, ?Branch $branch): void
+    {
+        if ($branch === null) {
+            return;
+        }
+
+        if ((string) $branch->company_id !== (string) $company->id) {
+            abort(404);
         }
     }
 }
