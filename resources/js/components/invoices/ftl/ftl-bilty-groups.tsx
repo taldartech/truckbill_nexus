@@ -73,7 +73,7 @@ function GoodsBreakdown({
     canViewFreight: boolean;
 }) {
     return (
-        <div className="overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto">
             <table
                 className="w-full max-w-3xl min-w-[28rem] text-xs"
                 aria-label={`Goods of Bilty ${bilty.lr_number}`}
@@ -185,19 +185,23 @@ function BiltyRow({
                 <td className="px-2 py-1.5 whitespace-nowrap">
                     <span className="font-medium">{bilty.lr_number}</span>
                 </td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     <DisplayDate value={bilty.lr_date} />
                 </td>
                 <td className="px-2 py-1.5 whitespace-nowrap">
                     {bilty.vehicle_number ?? '—'}
                 </td>
-                <td className="px-2 py-1.5">{bilty.from ?? '—'}</td>
-                <td className="px-2 py-1.5">{bilty.to ?? '—'}</td>
-                <td className="px-2 py-1.5">
+                <td className="px-2 py-1.5 whitespace-nowrap">
+                    {bilty.from ?? '—'}
+                </td>
+                <td className="px-2 py-1.5 whitespace-nowrap">
+                    {bilty.to ?? '—'}
+                </td>
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     {hasBreakdown ? (
                         <button
                             type="button"
-                            className="inline-flex items-center gap-0.5 font-medium text-[#2D8CFF] hover:underline"
+                            className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-[#2D8CFF] hover:underline"
                             aria-expanded={expanded}
                             aria-controls={breakdownId}
                             onClick={() => setExpanded((open) => !open)}
@@ -302,7 +306,7 @@ function BiltyGroupTable({
 
     return (
         <section
-            className="overflow-hidden rounded-lg border border-border"
+            className="max-w-full min-w-0 overflow-hidden rounded-lg border border-border"
             aria-label={isNoPod ? 'NO POD' : `Memo ${group.label}`}
             data-testid="ftl-bilty-group"
             data-group-label={group.label}
@@ -352,7 +356,7 @@ function BiltyGroupTable({
                     </span>
                 ) : null}
             </header>
-            <div className="overflow-x-auto">
+            <div className="min-w-0 overflow-x-auto">
                 <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
                     <caption className="sr-only">
                         {isNoPod
