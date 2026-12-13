@@ -358,17 +358,6 @@ export function FtlInvoiceSummary({
                 items={ftlSummaryItems(totals, canViewFreight)}
                 testId="ftl-summary-cards"
             />
-            {totals.deductions_exceed_total ? (
-                <p
-                    role="alert"
-                    data-testid="ftl-deductions-exceed-warning"
-                    className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-                >
-                    <CircleAlert className="size-4 shrink-0" aria-hidden />
-                    Deductions exceed the invoice total. Reduce deductions so
-                    the final invoice amount is not negative.
-                </p>
-            ) : null}
             {canViewFreight ? (
                 <div
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-[#2D8CFF] bg-[#2D8CFF]/5 px-4 py-3"

@@ -275,14 +275,8 @@ function InvoiceWorkspace({
         (count, group) => count + group.bilties.length,
         0,
     );
-    const deductionsExceedTotal = Boolean(
-        preview.totals?.deductions_exceed_total,
-    );
     const reviewReady =
-        selected.size > 0 &&
-        preview.totals !== null &&
-        !preview.loading &&
-        !deductionsExceedTotal;
+        selected.size > 0 && preview.totals !== null && !preview.loading;
 
     const review = () => {
         const missing: Record<string, string> = {};
@@ -545,14 +539,14 @@ function InvoiceWorkspace({
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     Detention, demurrage and other invoice-level
-                                    charges (Rules §10). Separate from Bilty
-                                    additional charges.
+                                    charges are included in GST (Rules §10).
+                                    Separate from Bilty additional charges.
                                 </p>
                                 {charges.map((charge, index) => (
                                     <div
                                         key={index}
                                         data-testid="ftl-invoice-charge-row"
-                                        className="mt-2 grid gap-2 md:grid-cols-[1fr_1.5fr_1fr_1fr_auto]"
+                                        className="mt-2 grid gap-2 md:grid-cols-[1fr_1.5fr_1fr_auto]"
                                     >
                                         <select
                                             data-testid="ftl-invoice-charge-type"
@@ -622,39 +616,6 @@ function InvoiceWorkspace({
                                                 )
                                             }
                                         />
-                                        <select
-                                            data-testid="ftl-invoice-charge-tax-treatment"
-                                            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                            value={
-                                                charge.tax_treatment ??
-                                                'taxable'
-                                            }
-                                            onChange={(event) =>
-                                                setCharges((prev) =>
-                                                    prev.map((row, idx) =>
-                                                        idx === index
-                                                            ? {
-                                                                  ...row,
-                                                                  tax_treatment:
-                                                                      event
-                                                                          .target
-                                                                          .value ===
-                                                                      'non_taxable'
-                                                                          ? 'non_taxable'
-                                                                          : 'taxable',
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }
-                                        >
-                                            <option value="taxable">
-                                                Taxable (Before GST)
-                                            </option>
-                                            <option value="non_taxable">
-                                                Non-taxable (After GST)
-                                            </option>
-                                        </select>
                                         <Button
                                             type="button"
                                             variant="ghost"
@@ -696,17 +657,15 @@ function InvoiceWorkspace({
                                     </Button>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    Invoice-level discounts, rebates or
-                                    deductions. Taxable deductions reduce the
-                                    taxable value before GST; non-taxable
-                                    deductions reduce the final amount after
-                                    GST.
+                                    Invoice-level discounts and deductions
+                                    reduce the taxable value before GST. Invoice
+                                    TDS and round-off stay separate.
                                 </p>
                                 {deductions.map((deduction, index) => (
                                     <div
                                         key={index}
                                         data-testid="ftl-invoice-deduction-row"
-                                        className="mt-2 grid gap-2 md:grid-cols-[1.5fr_1fr_1fr_auto]"
+                                        className="mt-2 grid gap-2 md:grid-cols-[1.5fr_1fr_auto]"
                                     >
                                         <Input
                                             data-testid="ftl-invoice-deduction-description"
@@ -747,36 +706,6 @@ function InvoiceWorkspace({
                                                 )
                                             }
                                         />
-                                        <select
-                                            data-testid="ftl-invoice-deduction-tax-treatment"
-                                            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                            value={deduction.tax_treatment}
-                                            onChange={(event) =>
-                                                setDeductions((prev) =>
-                                                    prev.map((row, idx) =>
-                                                        idx === index
-                                                            ? {
-                                                                  ...row,
-                                                                  tax_treatment:
-                                                                      event
-                                                                          .target
-                                                                          .value ===
-                                                                      'non_taxable'
-                                                                          ? 'non_taxable'
-                                                                          : 'taxable',
-                                                              }
-                                                            : row,
-                                                    ),
-                                                )
-                                            }
-                                        >
-                                            <option value="taxable">
-                                                Taxable (Before GST)
-                                            </option>
-                                            <option value="non_taxable">
-                                                Non-taxable (After GST)
-                                            </option>
-                                        </select>
                                         <Button
                                             type="button"
                                             variant="ghost"

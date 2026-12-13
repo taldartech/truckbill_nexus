@@ -499,10 +499,7 @@ export function FtlInvoiceConfirmationDialog({
                         {
                             key: 'tax_treatment',
                             header: 'Tax Treatment',
-                            render: (row: FtlCharge) =>
-                                row.tax_treatment === 'non_taxable'
-                                    ? 'Non-taxable (After GST)'
-                                    : 'Taxable (Before GST)',
+                            render: () => 'Before GST',
                         },
                         ...(canViewFreight
                             ? [
@@ -540,10 +537,7 @@ export function FtlInvoiceConfirmationDialog({
                         {
                             key: 'tax_treatment',
                             header: 'Tax Treatment',
-                            render: (row: FtlDeduction) =>
-                                row.tax_treatment === 'non_taxable'
-                                    ? 'Non-taxable (After GST)'
-                                    : 'Taxable (Before GST)',
+                            render: () => 'Before GST',
                         },
                         ...(canViewFreight
                             ? [

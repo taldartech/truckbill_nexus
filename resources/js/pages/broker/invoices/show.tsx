@@ -81,19 +81,17 @@ type Props = {
         balance_due: string | null;
         partload_invoice_only?: boolean;
         cancellation_remark: string | null;
-        invoice_charges?: Array<{
-            id?: string;
-            charge_type: string;
-            description: string;
-            amount: string;
-            tax_treatment?: string;
-        }>;
-        invoice_deductions?: Array<{
-            id?: string;
-            description: string;
-            amount: string;
-            tax_treatment: string;
-        }>;
+        tax_footing?: {
+            reconciles: boolean;
+            grand_total: string | null;
+            rows: Array<{
+                key: string;
+                kind: string;
+                label: string;
+                amount: string | null;
+                rate?: string | null;
+            }>;
+        };
         lines: Array<{
             id: string;
             lr_number: string;
@@ -386,158 +384,24 @@ export default function BrokerInvoiceShow({
 
                             <FbDetailCard title="Tax Breakup">
                                 <FbInfoGrid>
-                                    {Number(
-                                        invoice.additional_charges_total ?? 0,
-                                    ) > 0 ? (
-                                        <FbInfoItem
-                                            label="Invoice Charges"
-                                            value={formatAmount(
-                                                invoice.additional_charges_total ??
-                                                    '0.00',
-                                            )}
-                                        />
-                                    ) : null}
-                                    {Number(
-                                        invoice.invoice_deductions_total ?? 0,
-                                    ) > 0 ? (
-                                        <FbInfoItem
-                                            label="Invoice Deductions / Discounts"
-                                            value={`-${formatAmount(
-                                                invoice.invoice_deductions_total ??
-                                                    '0.00',
-                                            )}`}
-                                        />
-                                    ) : null}
-                                    <FbInfoItem
-                                        label="Base Amount (Taxable)"
-                                        value={formatAmount(
-                                            invoice.taxable_total,
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`CGST${invoice.cgst_rate ? ` (${formatPercent(invoice.cgst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.cgst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`SGST${invoice.sgst_rate ? ` (${formatPercent(invoice.sgst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.sgst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`IGST${invoice.igst_rate ? ` (${formatPercent(invoice.igst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.igst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label="Total GST"
-                                        value={formatAmount(invoice.gst_amount)}
-                                    />
-                                    <FbInfoItem
-                                        label="Net Amount (After GST)"
-                                        value={formatAmount(
-                                            invoice.invoice_total,
-                                        )}
-                                        accent
-                                    />
+                                    {(invoice.tax_footing?.rows ?? []).map(
+                                        (row) => (
+                                            <FbInfoItem
+                                                key={row.key}
+                                                label={
+                                                    row.rate
+                                                        ? `${row.label} (${formatPercent(row.rate)})`
+                                                        : row.label
+                                                }
+                                                value={formatAmount(row.amount)}
+                                                accent={
+                                                    row.kind === 'grand_total'
+                                                }
+                                            />
+                                        ),
+                                    )}
                                 </FbInfoGrid>
                             </FbDetailCard>
-
-                            {(invoice.invoice_charges?.length ?? 0) > 0 ||
-                            (invoice.invoice_deductions?.length ?? 0) > 0 ? (
-                                <FbDetailCard title="Invoice Charges & Deductions">
-                                    <div className="space-y-3 px-4 py-3 text-sm">
-                                        {(invoice.invoice_charges?.length ??
-                                            0) > 0 ? (
-                                            <div>
-                                                <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">
-                                                    Add-on Charges
-                                                </p>
-                                                <div className="divide-y divide-border/60 rounded-md border">
-                                                    {invoice.invoice_charges?.map(
-                                                        (charge, idx) => (
-                                                            <div
-                                                                key={
-                                                                    charge.id ??
-                                                                    idx
-                                                                }
-                                                                className="flex items-center justify-between gap-2 px-3 py-1.5"
-                                                            >
-                                                                <span>
-                                                                    {
-                                                                        charge.description
-                                                                    }{' '}
-                                                                    <span className="text-xs text-muted-foreground">
-                                                                        (
-                                                                        {
-                                                                            charge.charge_type
-                                                                        }
-                                                                        {' · '}
-                                                                        {charge.tax_treatment ===
-                                                                        'non_taxable'
-                                                                            ? 'After GST'
-                                                                            : 'Before GST'}
-                                                                        )
-                                                                    </span>
-                                                                </span>
-                                                                <span className="font-medium tabular-nums">
-                                                                    {formatAmount(
-                                                                        charge.amount,
-                                                                    )}
-                                                                </span>
-                                                            </div>
-                                                        ),
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ) : null}
-                                        {(invoice.invoice_deductions?.length ??
-                                            0) > 0 ? (
-                                            <div>
-                                                <p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">
-                                                    Deductions / Discounts
-                                                </p>
-                                                <div className="divide-y divide-border/60 rounded-md border">
-                                                    {invoice.invoice_deductions?.map(
-                                                        (deduction, idx) => (
-                                                            <div
-                                                                key={
-                                                                    deduction.id ??
-                                                                    idx
-                                                                }
-                                                                className="flex items-center justify-between gap-2 px-3 py-1.5"
-                                                            >
-                                                                <span>
-                                                                    {
-                                                                        deduction.description
-                                                                    }{' '}
-                                                                    <span className="text-xs text-muted-foreground">
-                                                                        (
-                                                                        {deduction.tax_treatment ===
-                                                                        'non_taxable'
-                                                                            ? 'After GST'
-                                                                            : 'Before GST'}
-                                                                        )
-                                                                    </span>
-                                                                </span>
-                                                                <span className="font-medium text-destructive tabular-nums">
-                                                                    -
-                                                                    {formatAmount(
-                                                                        deduction.amount,
-                                                                    )}
-                                                                </span>
-                                                            </div>
-                                                        ),
-                                                    )}
-                                                </div>
-                                            </div>
-                                        ) : null}
-                                    </div>
-                                </FbDetailCard>
-                            ) : null}
 
                             <DetailTabs
                                 tabs={[

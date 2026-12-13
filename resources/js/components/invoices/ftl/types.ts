@@ -60,8 +60,6 @@ export type FtlTotals = {
     invoice_charges_total: string | null;
     invoice_deductions_total?: string | null;
     taxable_deductions_total?: string | null;
-    non_taxable_deductions_total?: string | null;
-    deductions_exceed_total?: boolean;
     deduction_total: string | null;
     taxable_total: string | null;
     invoice_tds_rate_percent: string | null;
@@ -118,11 +116,11 @@ export type FtlCharge = {
     charge_type: string;
     description: string;
     amount: string;
-    tax_treatment?: 'taxable' | 'non_taxable';
+    tax_treatment?: 'taxable';
 };
 
 export type FtlDeduction = {
     description: string;
     amount: string;
-    tax_treatment: 'taxable' | 'non_taxable';
+    tax_treatment: 'taxable';
 };
