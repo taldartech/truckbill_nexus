@@ -87,13 +87,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         'code' => 'DIESEL',
         'is_active' => true,
     ]);
-    $fastag = OwnerCatalogueItem::factory()->create([
-        'owner_user_id' => $owner->id,
-        'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
-        'name' => 'Toll / FASTag',
-        'code' => 'FASTAG',
-        'is_active' => true,
-    ]);
+    $fastag = tripOwnerExpenseCategory($ctx, 'Toll / FASTag');
 
     $expenses = app(TripExpenseService::class);
     $expenses->add($trip, $ctx['member'], [

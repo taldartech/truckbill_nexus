@@ -39,6 +39,7 @@ use App\Domains\Enquiry\EnquiryConversionService;
 use App\Domains\Enquiry\EnquiryQuotationService;
 use App\Domains\Enquiry\EnquiryService;
 use App\Domains\Geography\GeographyLookupService;
+use App\Domains\Master\Catalogue\DefaultExpenseCategoryCatalogue;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
@@ -1283,6 +1284,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
             }
         }
 
+        app(DefaultExpenseCategoryCatalogue::class)->ensureForCompany($company);
+
         return $company->refresh();
     }
 
@@ -1535,13 +1538,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $goods = $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo');
         $package = $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Bag');
         $this->ensureCatalogue($owner, OwnerCatalogueType::DocumentType, 'PAN Card', 'PAN');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Fuel');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Toll / FASTag');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Driver Allowance');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Loading / Unloading');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Repairs & Maintenance');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'RTO');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::ExpenseCategory, 'Other');
+        app(DefaultExpenseCategoryCatalogue::class)->ensureForCompany($company);
         $tyre = $this->ensureDemoTyreLayout($owner, $company);
 
         return ['truck' => $truck, 'tyre' => $tyre, 'goods' => $goods, 'package' => $package];

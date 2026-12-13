@@ -253,6 +253,10 @@ class CatalogueController extends Controller
             'sort_order' => $item->sort_order,
         ];
 
+        if ($type === OwnerCatalogueType::ExpenseCategory) {
+            $payload['system_key'] = $item->system_key;
+        }
+
         if ($type->usesCode()) {
             $payload['code'] = $item->code;
         } elseif ($forJson) {

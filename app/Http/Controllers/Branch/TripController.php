@@ -1121,7 +1121,7 @@ class TripController extends Controller
     }
 
     /**
-     * @return array<int, array{id: string, name: string}>
+     * @return array<int, array{id: string, name: string, system_key: string|null}>
      */
     private function expenseCategoryOptions(Company $company): array
     {
@@ -1131,10 +1131,11 @@ class TripController extends Controller
             ->where('is_active', true)
             ->whereNull('deleted_at')
             ->orderBy('name')
-            ->get(['id', 'name'])
+            ->get(['id', 'name', 'system_key'])
             ->map(fn (OwnerCatalogueItem $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
+                'system_key' => $item->system_key,
             ])
             ->values()
             ->all();
@@ -1182,6 +1183,7 @@ class TripController extends Controller
             'expense_date_iso' => $expense->expense_date->toDateString(),
             'expense_category_id' => $expense->expense_category_id,
             'category_name' => $expense->category?->name,
+            'category_system_key' => $expense->category?->system_key,
             'amount' => $this->freightPresentation->presentAmount($expense->amount, $maySeeFreight),
             'is_diesel' => (bool) $expense->is_diesel,
             'diesel_litres' => $expense->diesel_litres,

@@ -5,14 +5,12 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
-use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\TripMovementService;
 use App\Models\BankCashAccount;
 use App\Models\CustomerWebSession;
 use App\Models\DocumentAttachment;
-use App\Models\OwnerCatalogueItem;
 use App\Models\TripExpense;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -75,13 +73,7 @@ test('expense store redirects to dedicated expenses workspace and persists diese
     tripActivate($ctx['company'], $ctx['branch']);
     $trip = tripCreatePendingTrip($ctx);
 
-    $fuel = OwnerCatalogueItem::factory()->create([
-        'owner_user_id' => $ctx['owner']->id,
-        'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
-        'name' => 'Fuel',
-        'code' => 'FUEL-WS',
-        'is_active' => true,
-    ]);
+    $fuel = tripOwnerExpenseCategory($ctx, 'Fuel');
 
     $this->flushSession();
     $this->actingAs($ctx['member']);

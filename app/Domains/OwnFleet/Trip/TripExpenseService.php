@@ -5,6 +5,7 @@ namespace App\Domains\OwnFleet\Trip;
 use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
+use App\Domains\Master\Catalogue\Enums\ProtectedExpenseCategory;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
@@ -101,7 +102,7 @@ final class TripExpenseService
 
         $company = Company::query()->findOrFail($trip->company_id);
         $branch = Branch::query()->findOrFail($trip->branch_id);
-        $normalized = $this->normalizePayload($company, $branch, $payload);
+        $normalized = $this->normalizePayload($company, $branch, $payload, $expense->expense_category_id);
 
         return $this->auditedTransaction->run(function () use ($trip, $actor, $company, $branch, $expense, $normalized): TripExpense {
             return $this->withTenant($company, $branch, function () use ($trip, $actor, $company, $expense, $normalized): TripExpense {
@@ -393,11 +394,11 @@ final class TripExpenseService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function normalizePayload(Company $company, Branch $branch, array $payload): array
+    private function normalizePayload(Company $company, Branch $branch, array $payload, ?string $currentCategoryId = null): array
     {
-        $isDiesel = (bool) ($payload['is_diesel'] ?? false);
         $categoryId = (string) ($payload['expense_category_id'] ?? '');
-        $this->assertExpenseCategory($company, $categoryId);
+        $category = $this->resolveExpenseCategory($company, $categoryId, $currentCategoryId);
+        $isDiesel = $this->expenseIsDiesel($category, (bool) ($payload['is_diesel'] ?? false));
 
         $date = trim((string) ($payload['expense_date'] ?? ''));
         if ($date === '') {
@@ -544,21 +545,46 @@ final class TripExpenseService
         }
     }
 
-    private function assertExpenseCategory(Company $company, string $categoryId): void
+    private function resolveExpenseCategory(Company $company, string $categoryId, ?string $currentCategoryId = null): OwnerCatalogueItem
     {
-        $exists = OwnerCatalogueItem::query()
-            ->whereKey($categoryId)
-            ->where('owner_user_id', $company->owner_user_id)
-            ->where('catalogue_type', OwnerCatalogueType::ExpenseCategory->value)
-            ->where('is_active', true)
-            ->whereNull('deleted_at')
-            ->exists();
+        $category = $categoryId === ''
+            ? null
+            : OwnerCatalogueItem::withTrashed()
+                ->whereKey($categoryId)
+                ->where('owner_user_id', $company->owner_user_id)
+                ->where('catalogue_type', OwnerCatalogueType::ExpenseCategory->value)
+                ->first();
 
-        if (! $exists) {
+        $keepsHistoricalCategory = $currentCategoryId !== null && $categoryId === $currentCategoryId;
+        $selectable = $category !== null
+            && ! $category->trashed()
+            && $category->is_active;
+
+        if ($category === null || (! $selectable && ! $keepsHistoricalCategory)) {
             throw ValidationException::withMessages([
                 'expense_category_id' => 'Expense category is not available.',
             ]);
         }
+
+        return $category;
+    }
+
+    private function expenseIsDiesel(OwnerCatalogueItem $category, bool $requested): bool
+    {
+        $protected = ProtectedExpenseCategory::tryFrom((string) $category->system_key)
+            ?? ProtectedExpenseCategory::fromDisplayName((string) $category->name);
+
+        if ($protected === ProtectedExpenseCategory::Fuel) {
+            return true;
+        }
+
+        if ($protected === ProtectedExpenseCategory::Rto && $requested) {
+            throw ValidationException::withMessages([
+                'is_diesel' => 'RTO expenses cannot be recorded as diesel.',
+            ]);
+        }
+
+        return $protected === ProtectedExpenseCategory::Rto ? false : $requested;
     }
 
     private function assertCanEdit(Trip $trip, User $actor): void

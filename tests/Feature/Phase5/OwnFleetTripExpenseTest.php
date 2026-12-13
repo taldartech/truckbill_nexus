@@ -27,13 +27,7 @@ test('diesel amount is litres times rate and profit excludes gst using lr freigh
     tripActivate($ctx['company'], $ctx['branch']);
     $trip = tripCreatePendingTrip($ctx);
 
-    $fuel = OwnerCatalogueItem::factory()->create([
-        'owner_user_id' => $ctx['owner']->id,
-        'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
-        'name' => 'Fuel',
-        'code' => 'FUEL',
-        'is_active' => true,
-    ]);
+    $fuel = tripOwnerExpenseCategory($ctx, 'Fuel');
     $toll = OwnerCatalogueItem::factory()->create([
         'owner_user_id' => $ctx['owner']->id,
         'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,

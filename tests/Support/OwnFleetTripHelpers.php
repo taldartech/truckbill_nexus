@@ -518,6 +518,28 @@ if (! function_exists('tripFullyAllocateForInvoice')) {
     }
 }
 
+if (! function_exists('tripOwnerExpenseCategory')) {
+    function tripOwnerExpenseCategory(array $ctx, string $name): OwnerCatalogueItem
+    {
+        $existing = OwnerCatalogueItem::query()
+            ->where('owner_user_id', $ctx['owner']->id)
+            ->where('catalogue_type', OwnerCatalogueType::ExpenseCategory->value)
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->first();
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        return OwnerCatalogueItem::factory()->create([
+            'owner_user_id' => $ctx['owner']->id,
+            'catalogue_type' => OwnerCatalogueType::ExpenseCategory->value,
+            'name' => $name,
+            'is_active' => true,
+        ]);
+    }
+}
+
 if (! function_exists('tripEnsureCompanyGstSnapshot')) {
     function tripEnsureCompanyGstSnapshot(Company $company): void
     {

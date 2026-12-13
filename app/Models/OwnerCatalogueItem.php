@@ -22,6 +22,7 @@ class OwnerCatalogueItem extends Model
         'id',
         'owner_user_id',
         'catalogue_type',
+        'system_key',
         'code',
         'name',
         'attributes',
