@@ -114,11 +114,11 @@ if (! function_exists('partloadWorkspace')) {
 }
 
 if (! function_exists('partloadCreateBilty')) {
-function partloadCreateBilty(array $ctx, PartloadFreightPaymentTerm $term = PartloadFreightPaymentTerm::ToPay): LorryReceipt
-{
-    $freight = $term === PartloadFreightPaymentTerm::Foc ? 0 : 1500;
+    function partloadCreateBilty(array $ctx, PartloadFreightPaymentTerm $term = PartloadFreightPaymentTerm::ToPay): LorryReceipt
+    {
+        $freight = $term === PartloadFreightPaymentTerm::Foc ? 0 : 1500;
 
-    return app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        return app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
             'workflow_context' => LrWorkflowContext::Partload->value,
             'lr_date' => tripCompanyToday($ctx),
             'from_station_id' => $ctx['fromStation']->id,
