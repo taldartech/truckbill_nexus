@@ -2,7 +2,7 @@
 
 **Slice:** Owner + Internal Audit Logs (enterprise MVP)  
 **Automated status:** Pest suites green for isolation, redaction, atomicity, export coverage, and change diff  
-**Browser status:** **Pending** — parent agent to run AUD-01…AUD-10
+**Browser status:** **Passed** — Chromium Playwright `tests/e2e/audit/aud-01-10.spec.ts` (14 December 2026)
 
 ## Automated evidence
 
@@ -14,24 +14,27 @@
 | Export beyond one page + formula neutralization + secret absence | `tests/Feature/AuditExportCoverageTest.php`                             | Pass   |
 | Legacy Owner audit parity smoke                                  | `tests/LegacyParity/Broker/LegacyBrokerAuditAndDashboardParityTest.php` | Pass   |
 
-## Browser checklist (pending parent)
+## Browser checklist (executed)
 
-| ID     | Journey                                                                   | Status  |
-| ------ | ------------------------------------------------------------------------- | ------- |
-| AUD-01 | Owner opens Audit, applies company + date filters                         | Pending |
-| AUD-02 | Owner opens detail drawer/page and sees Field/Previous/Revised            | Pending |
-| AUD-03 | Owner Reset Filters clears query state                                    | Pending |
-| AUD-04 | Owner Export CSV downloads matching rows beyond first page                | Pending |
-| AUD-05 | Owner cannot see other owner’s company rows                               | Pending |
-| AUD-06 | Internal with view opens Platform Audit                                   | Pending |
-| AUD-07 | Internal without view gets 403                                            | Pending |
-| AUD-08 | Internal export denied without export permission                          | Pending |
-| AUD-09 | Party / Bilty / Voucher “View Audit History” deep-link lands with filters | Pending |
-| AUD-10 | Redacted secrets never visible in UI detail or export                     | Pending |
+| ID      | Journey                                                                    | Status |
+| ------- | -------------------------------------------------------------------------- | ------ |
+| AUD-01  | Owner opens Audit, applies company + date filters                          | Passed |
+| AUD-02  | Owner opens detail drawer/page and sees Field/Previous/Revised             | Passed |
+| AUD-03  | Owner Reset Filters clears query state                                     | Passed |
+| AUD-04  | Owner Export CSV downloads matching rows beyond first page                 | Passed |
+| AUD-05  | Owner cannot see other owner’s company rows                                | Passed |
+| AUD-06  | Internal with view opens Platform Audit                                    | Passed |
+| AUD-07  | Internal without view gets 403                                             | Passed |
+| AUD-08  | Internal export denied without export permission                           | Passed |
+| AUD-09  | Party / Bilty / Voucher “View Audit History” deep-link lands with filters  | Passed |
+| AUD-10  | Redacted secrets never visible in UI detail or export                      | Passed |
+| AUD-OPS | Create party, edit with remark, cancel delete without remark, inspect logs | Passed |
+
+Evidence: `storage/app/e2e/audit-certification/`. Demo persona `audit.viewonly@demo.test`.
 
 ## Residual gaps
 
 - Historical audit rows lack enriched module/record_number until rewritten by new mutations (nullable by design).
 - Not every domain mutation is audited (see coverage matrix).
-- Browser certification not yet executed in this subagent turn.
+- Browser certification executed; AUD-01…10 and AUD-OPS Passed.
 - Granular Internal financial/platform permission codes deferred; field redaction used instead.
