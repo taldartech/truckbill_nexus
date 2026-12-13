@@ -35,7 +35,7 @@ export function AppIndexListCard({
     return (
         <div
             className={cn(
-                'app-index-list-card overflow-hidden rounded-xl border border-[#e5e7eb] bg-white shadow-[0_2px_8px_rgba(0,0,0,0.04)]',
+                'app-index-list-card overflow-hidden rounded-lg border border-[#e5e7eb] bg-white shadow-none',
                 className,
             )}
         >
