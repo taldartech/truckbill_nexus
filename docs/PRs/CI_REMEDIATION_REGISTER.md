@@ -75,6 +75,32 @@ After integrating PRs #11–#15 with reviewer corrections, clearing Larastan/TS 
 
 Remote CI #245 Partload failures remain until the Product Owner publishes the e2e expectation commits. Absolute **no-push** from this workflow.
 
+## 13 December 2026 — CI #250 (run `49121747461`)
+
+Remote main at `5edcd672`. The Product Owner estimate “#246-ish” is this run: Actions run number **250**.
+
+| Job                                    | Result                             |
+| -------------------------------------- | ---------------------------------- |
+| `playwright-partload`                  | **Passed**                         |
+| `playwright-fleet-phase10`             | **Passed**                         |
+| `ci` (PostgreSQL Feature+LegacyParity) | **Failed** — 3 tests (2152 passed) |
+| `mysql` LegacyParity                   | **Failed** — 1 test (531 passed)   |
+
+Phase 11 was not started.
+
+### Failures and correction
+
+| Test                                                              | Failure                                                                                                                                                | Root cause                                                                                                                                                                                                                    | Correction                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UnifiedDocumentRenderingAndAttachmentTest` (two cases)           | `ErrorException` reading property `name` on null in `DocumentPrintAttachmentService.php` lines 390 and 763                                             | `?:` reads on nullable invoice destination and voucher route stations after nullsafe removal. The same builders also walked vehicle, transporter, hire, bank/cash account, and `goodsRows` when the lorry receipt was missing | Skip `goodsRows` when the lorry receipt is null. Use `?->` on relations that may be null. Keep direct `->` with `??` where Larastan reports `nullsafe.neverNull`. Invoice lines still eager-load `lorryReceipt.goodsRows`, `lorryReceipt.vehicle`, and `lorryReceipt.toStation` |
+| `LegacyPartloadAccountingParityTest` 01101 (PostgreSQL and MySQL) | `mainChallan.to_account_party_name` present; test expects it missing, along with `dr_cr_label` and `net_settlement_amount`, while `total_amount` stays | Print reused `detailPayload`, which still sends the settlement party name                                                                                                                                                     | `printPresentation()` drops those three keys for print only. Show, edit, and the index row still include `to_account_party_name`. Those screens do not render To Account or Cr/Dr. The cloned print sheet prints the amount without “Dr/Cr To” when no pay-by name is passed    |
+
+`ComprehensiveSecurityAuditRegressionTest` SEC-001 already expects `net_settlement_amount` and `dr_cr_label` to be missing, and it passed locally. CI #250 failed because the print payload still included `to_account_party_name`.
+
+Local verification on port 5433: print + `LegacyPartloadAccountingParityTest` **19 passed** (707 assertions); SEC-001 **1 passed** (211 assertions). Larastan on the two PHP files: **0 errors**.
+
+Absolute **no-push**. Remote CI stays red until the Product Owner publishes this commit.
+
 ## Policy
 
 Do not delete, skip, or weaken CI gates to manufacture green results. Absolute no-push remains unless the Product Owner pushes.

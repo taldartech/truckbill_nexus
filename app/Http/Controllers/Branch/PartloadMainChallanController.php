@@ -398,7 +398,6 @@ class PartloadMainChallanController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
-        $main->loadMissing(['toAccountParty']);
 
         return $this->renderPrintPage(
             'partload/main-challans/print',
@@ -428,7 +427,7 @@ class PartloadMainChallanController extends Controller
                 'permissions' => [
                     'can_view_freight' => $maySeeFreight,
                 ],
-                'mainChallan' => $this->detailPayload($main, $maySeeFreight),
+                'mainChallan' => $this->printPresentation($main, $maySeeFreight),
                 'urls' => [
                     'show' => route('branch.partload.main-challans.show', $main, absolute: false),
                     'pdf' => route('branch.documents.pdf', ['partload_main_challan', $main->id], absolute: false),
@@ -539,6 +538,24 @@ class PartloadMainChallanController extends Controller
             'cash_paid' => $this->freightPresentation->presentAmount($challan->cash_payment, $maySeeFreight),
             'gst_amount' => $this->freightPresentation->presentAmount($challan->gst_amount, $maySeeFreight),
         ];
+    }
+
+    /**
+     * Print omits To Account and Cr/Dr settlement fields removed from the Main Challan print view.
+     * Show and edit keep the operational settlement party name.
+     *
+     * @return array<string, mixed>
+     */
+    private function printPresentation(PartloadMainChallan $main, bool $maySeeFreight): array
+    {
+        $payload = $this->detailPayload($main, $maySeeFreight);
+        unset(
+            $payload['to_account_party_name'],
+            $payload['dr_cr_label'],
+            $payload['net_settlement_amount'],
+        );
+
+        return $payload;
     }
 
     /**

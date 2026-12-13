@@ -284,7 +284,9 @@ export function PartloadChallanSheet({
                     <div>
                         <strong>Total Amount (Rs.) :-</strong>{' '}
                         {totalAmount !== null
-                            ? `${Math.abs(netAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${drCr} To ${payByName || '—'}`
+                            ? payByName === undefined
+                                ? fmtMoney(totalAmount)
+                                : `${Math.abs(netAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${drCr} To ${payByName || '—'}`
                             : '—'}
                     </div>
                     {deliveryAt !== undefined ? (

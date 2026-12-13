@@ -81,7 +81,6 @@ type Props = {
         to_station_name: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
-        to_account_party_name?: string | null;
         prepared_by?: string | null;
         truck_freight: string | null;
         labour_charge: string | null;
@@ -234,7 +233,6 @@ export default function PartloadMainChallanPrint({
                         cashReceived={mainChallan.cash_received}
                         cashPaid={mainChallan.cash_paid}
                         totalAmount={mainChallan.total_amount}
-                        payByName={mainChallan.to_account_party_name}
                         remark={mainChallan.remark}
                         preparedBy={mainChallan.prepared_by}
                     >
