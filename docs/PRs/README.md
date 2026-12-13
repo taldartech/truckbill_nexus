@@ -55,3 +55,7 @@ Genuine implementation defects remain the original developer’s responsibility.
 ## CI remediation
 
 See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md).
+
+## Post-integration preflight (13 December 2026)
+
+`NEXUS_TEST_DB_PORT=5433 composer ci:preflight` — **exit 0** after local merge of PR #14 (`61553a30`) and docs commit. Disposable PostgreSQL restored on `:5433` for this run.
