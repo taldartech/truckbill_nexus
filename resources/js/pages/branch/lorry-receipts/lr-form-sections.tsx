@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { Package } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { financialToneClass } from '@/lib/financial-tone';
@@ -44,12 +45,12 @@ export function LrfPage({
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="lrf-page__toolbar-title">{title}</h1>
                         {backHref ? (
-                            <a
+                            <Link
                                 href={backHref}
                                 className="lrf-toolbar-back-btn inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50"
                             >
                                 ← {backLabel}
-                            </a>
+                            </Link>
                         ) : null}
                     </div>
                     {subtitle ? (

@@ -1,22 +1,22 @@
 /* Lorry Receipt create — UX-optimized, trip-create aligned */
 .lrf-page {
-    --radius: 12px;
+    --radius: 8px;
     --border: var(--brand-border, #e2e8f0);
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow: none;
     --primary: #0d6efd;
     --success: #198754;
     --warning: #fd7e14;
     --text: var(--brand-text-primary, #334155);
     --muted: var(--brand-text-muted, #64748b);
-    --fs-title: 0.9rem;
+    --fs-title: 0.875rem;
     --fs-desc: 0.72rem;
     --fs-label: 0.78rem;
     --fs-input: 0.875rem;
-    --input-h: 40px;
+    --input-h: 36px;
     width: 100%;
     max-width: min(1400px, 100%);
     margin: 0 auto;
-    padding: 20px 16px 40px;
+    padding: 12px 12px 24px;
     color: var(--text);
     font-size: var(--fs-input);
 }
@@ -37,8 +37,8 @@
 
 .lrf-page__toolbar-title {
     margin: 0;
-    font-size: 1.125rem;
-    font-weight: 750;
+    font-size: 1rem;
+    font-weight: 700;
     color: #0f172a;
     letter-spacing: -0.01em;
 }
@@ -84,7 +84,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
-    margin-bottom: 14px;
+    margin-bottom: 10px;
     overflow: visible;
 }
 
@@ -92,22 +92,22 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 11px 16px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
-    background: linear-gradient(135deg, #e7f1ff 0%, #f8f9fa 100%);
-    gap: 12px;
-    min-height: 56px;
+    background: #eff6ff;
+    gap: 10px;
+    min-height: 44px;
     border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .lrf-section__head--green {
-    background: linear-gradient(135deg, #d1e7dd 0%, #f8f9fa 100%);
-    border-bottom-color: #badbcc;
+    background: #ecfdf3;
+    border-bottom-color: #bbf7d0;
 }
 
 .lrf-section__head--summary {
-    background: linear-gradient(135deg, #fff3e0 0%, #f8f9fa 100%);
-    border-bottom-color: #ffd8a8;
+    background: #fff7ed;
+    border-bottom-color: #fed7aa;
 }
 
 .d-left {
@@ -143,7 +143,7 @@
 }
 
 .lrf-section__body {
-    padding: 14px 16px 16px;
+    padding: 10px 12px 12px;
 }
 
 .lrf-section__head-left {
