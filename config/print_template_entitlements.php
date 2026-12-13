@@ -18,6 +18,9 @@ use App\Domains\Print\Enums\PrintDocumentType;
 return [
     'documents' => [
         PrintDocumentType::Bilty->value => ['broker', 'ownfleet', 'partload'],
+        PrintDocumentType::BrokerBilty->value => ['broker'],
+        PrintDocumentType::OwnfleetBilty->value => ['ownfleet'],
+        PrintDocumentType::PartloadBilty->value => ['partload'],
         PrintDocumentType::LorryHire->value => ['broker'],
         PrintDocumentType::VoucherPayment->value => ['broker'],
         PrintDocumentType::MemoPod->value => ['broker'],
@@ -39,9 +42,13 @@ return [
         ],
         PrintDocumentType::CustomerInvoice->value => [
             'partload' => ['partload'],
+            'broker_classic' => ['broker', 'ownfleet', 'partload'],
         ],
         PrintDocumentType::PaymentReceipt->value => [
             'delivery' => ['partload'],
+        ],
+        PrintDocumentType::DeliveryReceipt->value => [
+            'partload_delivery_receipt' => ['partload'],
         ],
     ],
 ];

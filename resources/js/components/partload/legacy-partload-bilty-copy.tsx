@@ -58,11 +58,13 @@ type LorryReceipt = {
     consignee_gstin?: string | null;
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
+    private_marka?: string | null;
     goods_value: string | null;
     goods: GoodsRow[];
     eway_bills: EwayBill[];
     additional_charges: AdditionalCharge[];
     freight_total: string;
+    less_advance_received?: string | null;
 };
 
 type Company = {
@@ -160,21 +162,38 @@ function buildChargeLines(
         return [{ label: 'Total Freight', amount: '' }];
     }
 
-    const lines: Array<{ label: string; amount: string }> = [
-        { label: 'Freight', amount: formatAmount(lorryReceipt.freight_total) },
-    ];
-
-    for (const charge of lorryReceipt.additional_charges) {
+    const lines: Array<{ label: string; amount: string }> = [];
+    const freight = Number.parseFloat(lorryReceipt.freight_total || '0');
+    if (freight !== 0) {
         lines.push({
-            label: charge.description,
-            amount: formatAmount(charge.amount),
+            label: 'Total Freight',
+            amount: formatAmount(lorryReceipt.freight_total),
         });
     }
 
-    if (gstSummary && !gstSummary.exempted) {
+    for (const charge of lorryReceipt.additional_charges) {
+        if (Number.parseFloat(charge.amount || '0') !== 0) {
+            lines.push({
+                label: charge.description,
+                amount: formatAmount(charge.amount),
+            });
+        }
+    }
+
+    if (gstSummary && !gstSummary.exempted && gstSummary.gst_amount !== 0) {
         lines.push({
             label: `GST (${gstSummary.gst_rate_percent}%)`,
             amount: formatAmount(String(gstSummary.gst_amount)),
+        });
+    }
+
+    const lessAdvance = Number.parseFloat(
+        lorryReceipt.less_advance_received || '0',
+    );
+    if (lessAdvance !== 0) {
+        lines.push({
+            label: 'Less Advance Received',
+            amount: formatAmount(String(lessAdvance)),
         });
     }
 
@@ -190,16 +209,22 @@ function netAmount(
         return '';
     }
 
-    if (gstSummary && !gstSummary.exempted) {
-        return formatAmount(String(gstSummary.grand_total));
-    }
-
     const additional = lorryReceipt.additional_charges.reduce(
         (sum, row) => sum + Number.parseFloat(row.amount || '0'),
         0,
     );
     const freight = Number.parseFloat(lorryReceipt.freight_total || '0');
-    const total = freight + additional;
+    const chargesTotal = freight + additional;
+    const gstInTotal =
+        gstSummary &&
+        !gstSummary.exempted &&
+        gstSummary.gst_liability_by === 'Transporter'
+            ? gstSummary.gst_amount
+            : 0;
+    const lessAdvance = Number.parseFloat(
+        lorryReceipt.less_advance_received || '0',
+    );
+    const total = Math.round((chargesTotal + gstInTotal - lessAdvance) * 100) / 100;
 
     return formatAmount(String(total));
 }
@@ -234,8 +259,11 @@ export function LegacyPartloadBiltyCopy({
     const gstin = branch.gstin || company.gstin || '';
 
     return (
-        <div className="pl-bilty-copy" data-copy-label={copy.label}>
-            <div className="pl-bi-sheet">
+        <div
+            className="pl-bilty-copy flex flex-col border border-black bg-white p-1"
+            data-copy-label={copy.label}
+        >
+            <div className="pl-bi-sheet min-h-0 flex-1">
                 <div className="pl-bi-fixed-top">
                     <table className="pl-print-table pl-bi-header">
                         <tbody>
@@ -259,11 +287,22 @@ export function LegacyPartloadBiltyCopy({
                                         )}
                                     </div>
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td
+                                    style={{
+                                        textAlign: 'right',
+                                        paddingRight: 0,
+                                    }}
+                                >
                                     <div className="pl-bi-doc-title">
                                         Bilty / Tax Invoice
                                     </div>
-                                    <div className="pl-bi-payment-box">
+                                    <div
+                                        className="pl-bi-payment-box"
+                                        style={{
+                                            marginLeft: 'auto',
+                                            marginRight: 0,
+                                        }}
+                                    >
                                         {paymentStamp}
                                     </div>
                                 </td>
@@ -453,11 +492,17 @@ export function LegacyPartloadBiltyCopy({
                     <table className="pl-print-table">
                         <tbody>
                             <tr>
-                                <td>
+                                <td style={{ width: '55%' }}>
+                                    <span className="pl-lbl">
+                                        Private Marka:
+                                    </span>{' '}
+                                    {lorryReceipt.private_marka ?? ''}
+                                </td>
+                                <td style={{ width: '22.5%' }}>
                                     <span className="pl-lbl">Invoice No:</span>{' '}
                                     {lorryReceipt.client_invoice_number ?? ''}
                                 </td>
-                                <td style={{ width: '45%' }}>
+                                <td style={{ width: '22.5%' }}>
                                     <span className="pl-lbl">
                                         Declared Value:
                                     </span>{' '}
@@ -467,7 +512,7 @@ export function LegacyPartloadBiltyCopy({
                                 </td>
                             </tr>
                             <tr>
-                                <td colSpan={2}>
+                                <td style={{ width: '40%' }}>
                                     <span className="pl-lbl">Delivery At:</span>{' '}
                                     <strong>
                                         {lorryReceipt.to_text ??
@@ -475,8 +520,6 @@ export function LegacyPartloadBiltyCopy({
                                             '—'}
                                     </strong>
                                 </td>
-                            </tr>
-                            <tr>
                                 <td colSpan={2}>
                                     <span className="pl-lbl">E-Way Bill:</span>{' '}
                                     {ewayBillText(lorryReceipt.eway_bills)}
@@ -487,14 +530,67 @@ export function LegacyPartloadBiltyCopy({
                     <table className="pl-print-table">
                         <tbody>
                             <tr>
-                                <td style={{ width: '60%', fontSize: '10px' }}>
-                                    GSTIN: {gstin}
+                                <td
+                                    style={{
+                                        width: '60%',
+                                        fontSize: '8.5px',
+                                        lineHeight: 1.35,
+                                    }}
+                                >
+                                    <div>
+                                        1. Goods are transported at the
+                                        owner&apos;s risk, unless otherwise
+                                        agreed in writing.
+                                    </div>
+                                    <div>
+                                        2. The transporter shall not be
+                                        responsible for any loss, damage,
+                                        shortage, leakage, breakage, or delay
+                                        caused by circumstances beyond its
+                                        control.
+                                    </div>
+                                    <div>
+                                        3. The consignor is responsible for the
+                                        correct description, quantity, weight,
+                                        value, packing, and documentation of the
+                                        goods.
+                                    </div>
+                                    <div>
+                                        4. Any applicable GST, freight,
+                                        loading/unloading, detention, cartage,
+                                        or other charges shall be payable as
+                                        mentioned in the bilty.
+                                    </div>
+                                    <div>
+                                        5. Delivery will be made against proper
+                                        identification/authorization and subject
+                                        to applicable transport documents.
+                                    </div>
+                                    <div>
+                                        6. Any claim regarding shortage or
+                                        damage must be reported to the
+                                        transporter at the time of delivery.
+                                    </div>
+                                    <div>
+                                        7. Disputes, if any, shall be subject to
+                                        the jurisdiction of the
+                                        transporter&apos;s registered office.
+                                    </div>
+                                    <div>
+                                        8. This bilty is subject to the terms
+                                        and conditions of the transporter.
+                                    </div>
                                 </td>
                                 <td
                                     className="text-right"
-                                    style={{ fontWeight: 700 }}
+                                    style={{
+                                        fontWeight: 700,
+                                        verticalAlign: 'bottom',
+                                    }}
                                 >
-                                    For {company.name}
+                                    <div style={{ marginTop: '24px' }}>
+                                        For : {company.name}
+                                    </div>
                                     {company.signature_url ? (
                                         <img
                                             src={company.signature_url}
@@ -515,11 +611,11 @@ export function LegacyPartloadBiltyCopy({
                         <div className="pl-copy-label text-left">
                             {copy.label}
                         </div>
-                        <div className="pl-managed-by text-right">
-                            Digitally managed by TruckBill (www.truckbill.in)
-                        </div>
                     </div>
                 </div>
+            </div>
+            <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
+                Digitally Managed by TruckBill (www.truckbill.in)
             </div>
         </div>
     );

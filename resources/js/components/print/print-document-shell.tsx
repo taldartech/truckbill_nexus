@@ -17,6 +17,13 @@ export function PrintDocumentShell({
     printTemplate,
     className,
 }: Props) {
+    const paperSize = printTemplate?.paper_size;
+    const orientation = printTemplate?.orientation;
+    const pageRule =
+        paperSize || orientation
+            ? `@media print { @page { size: ${paperSize ?? 'A4'} ${orientation ?? 'portrait'}; } }`
+            : null;
+
     return (
         <div
             className={cn(
@@ -25,6 +32,7 @@ export function PrintDocumentShell({
             )}
             {...printLayoutDataAttributes(printTemplate)}
         >
+            {pageRule ? <style>{pageRule}</style> : null}
             {children}
         </div>
     );

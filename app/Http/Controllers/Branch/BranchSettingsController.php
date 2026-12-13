@@ -112,12 +112,16 @@ class BranchSettingsController extends Controller
             abort(403, 'Branch Panel access denied.');
         }
 
-        if ($company->logo_file_id === null) {
+        $fileId = (! $branch->use_company_logo && $branch->logo_file_id !== null)
+            ? $branch->logo_file_id
+            : $company->logo_file_id;
+
+        if ($fileId === null) {
             abort(404, 'Company logo is not configured.');
         }
 
-        $file = StoredFile::query()->find($company->logo_file_id);
-        if ($file === null || $file->company_id !== $company->id) {
+        $file = StoredFile::query()->find($fileId);
+        if ($file === null || $file->company_id !== $company->id || ! $this->isPrintImageMime($file->mime_type)) {
             abort(404, 'Company logo file not found.');
         }
 
@@ -126,5 +130,10 @@ class BranchSettingsController extends Controller
         } catch (FileNotAvailableException) {
             abort(404, 'Company logo file unavailable.');
         }
+    }
+
+    private function isPrintImageMime(mixed $mime): bool
+    {
+        return in_array((string) $mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true);
     }
 }

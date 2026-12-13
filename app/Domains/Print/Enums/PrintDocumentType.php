@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domains\Print\Enums;
 
+use App\Domains\Consignment\Enums\LrWorkflowContext;
+
 enum PrintDocumentType: string
 {
     case Bilty = 'bilty';
+    case BrokerBilty = 'broker_bilty';
+    case OwnfleetBilty = 'ownfleet_bilty';
+    case PartloadBilty = 'partload_bilty';
     case LorryHire = 'lorry_hire';
     case VoucherPayment = 'voucher_payment';
     case MemoPod = 'memo_pod';
@@ -27,4 +32,13 @@ enum PrintDocumentType: string
     case StockTransfer = 'stock_transfer';
     case StockAdjustment = 'stock_adjustment';
     case VehicleAssetStatement = 'vehicle_asset_statement';
+
+    public static function forLrWorkflowContext(?LrWorkflowContext $context): self
+    {
+        return match ($context) {
+            LrWorkflowContext::OwnFleet => self::OwnfleetBilty,
+            LrWorkflowContext::Partload => self::PartloadBilty,
+            default => self::BrokerBilty,
+        };
+    }
 }

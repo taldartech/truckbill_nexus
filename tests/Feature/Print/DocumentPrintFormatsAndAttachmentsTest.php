@@ -147,7 +147,7 @@ test('broker operational documents resolve templates, branch overrides, and rend
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/lorry-receipts/print')
-            ->where('printTemplate.template_key', 'standard')
+            ->where('printTemplate.template_key', 'broker_classic')
             ->where('printTemplate.resolution', 'system_default'));
 
     // Memo / POD renders broker/deliveries/memo-print cleanly (not lorry-hires/print)

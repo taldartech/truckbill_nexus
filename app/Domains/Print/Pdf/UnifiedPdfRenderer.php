@@ -1117,6 +1117,20 @@ final class UnifiedPdfRenderer
                 'solidHeader' => true,
                 'compact' => false,
             ],
+            'ownfleet_bilty', 'ownfleet_modern' => [
+                'primary' => [0.12, 0.23, 0.54],
+                'soft' => [0.93, 0.95, 0.99],
+                'border' => [0.12, 0.23, 0.54],
+                'solidHeader' => true,
+                'compact' => false,
+            ],
+            'broker_classic', 'broker_challan_hindi', 'broker_challan_english' => [
+                'primary' => [0.10, 0.10, 0.10],
+                'soft' => [0.96, 0.96, 0.96],
+                'border' => [0.15, 0.15, 0.15],
+                'solidHeader' => false,
+                'compact' => false,
+            ],
             'legacy_compact', 'compact', 'print_compact' => [
                 'primary' => [0.18, 0.22, 0.28],
                 'soft' => [0.95, 0.96, 0.97],

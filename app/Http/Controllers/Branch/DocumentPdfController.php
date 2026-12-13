@@ -37,6 +37,10 @@ final class DocumentPdfController extends Controller
             $previewKey = trim($request->string('template')->toString());
         }
 
+        $withFreight = $request->has('with_freight')
+            ? $request->boolean('with_freight')
+            : null;
+
         try {
             $rendered = $attachments->renderForDownload(
                 company: $company,
@@ -45,6 +49,7 @@ final class DocumentPdfController extends Controller
                 subjectId: $subjectId,
                 actor: $actor,
                 previewTemplateKey: $previewKey !== '' ? $previewKey : null,
+                withFreight: $withFreight,
             );
         } catch (DocumentPrintException $exception) {
             $status = match ($exception->reasonCode) {

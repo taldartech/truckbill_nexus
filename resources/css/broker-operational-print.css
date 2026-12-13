@@ -1,7 +1,7 @@
 .broker-op-print {
     max-width: 210mm;
     margin: 0 auto;
-    padding: 8mm;
+    padding: 6mm;
     color: #0f172a;
     font-size: 11px;
     line-height: 1.35;
@@ -69,6 +69,6 @@
 
 @media print {
     .broker-op-print {
-        padding: 0;
+        padding: 6mm;
     }
 }

@@ -40,6 +40,10 @@ type OwnerBranchesShowProps = {
         id: string;
         name: string;
         contact_number: string | null;
+        use_company_logo?: boolean;
+        has_logo?: boolean;
+        logo_url?: string | null;
+        company_logo_url?: string | null;
         is_head_office: boolean;
         address: string | null;
         state: string | null;
@@ -149,6 +153,9 @@ export default function OwnerBranchesShow({
     const [branchName, setBranchName] = useState(branch.name);
     const [contactNumber, setContactNumber] = useState(
         branch.contact_number ?? '',
+    );
+    const [useCompanyLogo, setUseCompanyLogo] = useState<boolean>(
+        branch.use_company_logo ?? true,
     );
     const [isHeadOffice, setIsHeadOffice] = useState(
         branch.is_head_office ? '1' : '0',
@@ -507,6 +514,113 @@ export default function OwnerBranchesShow({
                                                 errors?.contact_number
                                             }
                                         />
+                                    </div>
+                                    <div className="space-y-3 rounded-lg border border-border p-4 md:col-span-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <p className="text-sm font-medium">
+                                                    Branch logo
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Use the company logo or
+                                                    upload a branch-specific
+                                                    logo for printed documents.
+                                                </p>
+                                            </div>
+                                            <label className="flex items-center gap-2 text-sm font-medium">
+                                                <input
+                                                    type="hidden"
+                                                    name="use_company_logo"
+                                                    value={
+                                                        useCompanyLogo
+                                                            ? '1'
+                                                            : '0'
+                                                    }
+                                                />
+                                                <input
+                                                    type="checkbox"
+                                                    checked={useCompanyLogo}
+                                                    onChange={(event) =>
+                                                        setUseCompanyLogo(
+                                                            event.target
+                                                                .checked,
+                                                        )
+                                                    }
+                                                    className="rounded border-input"
+                                                />
+                                                Same as company logo
+                                            </label>
+                                        </div>
+
+                                        {useCompanyLogo ? (
+                                            branch.company_logo_url ? (
+                                                <div className="space-y-1.5">
+                                                    <p className="text-xs font-medium text-muted-foreground">
+                                                        Using company logo
+                                                    </p>
+                                                    <div className="inline-block rounded-md border border-border bg-background p-2">
+                                                        <img
+                                                            src={
+                                                                branch.company_logo_url
+                                                            }
+                                                            alt="Company logo"
+                                                            className="max-h-16 object-contain"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <p className="text-xs text-muted-foreground">
+                                                    No company logo configured.
+                                                </p>
+                                            )
+                                        ) : (
+                                            <div className="grid gap-4 sm:grid-cols-2">
+                                                <div className="space-y-2">
+                                                    <Label htmlFor="branch_logo_file">
+                                                        Branch logo (PNG, JPG,
+                                                        WEBP)
+                                                    </Label>
+                                                    <Input
+                                                        id="branch_logo_file"
+                                                        name="logo_file"
+                                                        type="file"
+                                                        accept="image/png,image/jpeg,image/webp"
+                                                    />
+                                                    <InputError
+                                                        message={
+                                                            formErrors.logo_file ??
+                                                            errors?.logo_file
+                                                        }
+                                                    />
+                                                </div>
+                                                {branch.has_logo &&
+                                                branch.logo_url ? (
+                                                    <div className="space-y-2">
+                                                        <p className="text-xs font-medium text-muted-foreground">
+                                                            Current branch logo
+                                                        </p>
+                                                        <div className="rounded-md border border-border bg-background p-2">
+                                                            <img
+                                                                src={
+                                                                    branch.logo_url
+                                                                }
+                                                                alt="Branch logo"
+                                                                className="max-h-16 object-contain"
+                                                            />
+                                                        </div>
+                                                        <label className="flex items-center gap-2 text-xs">
+                                                            <input
+                                                                type="checkbox"
+                                                                name="remove_logo"
+                                                                value="1"
+                                                                className="rounded border-input"
+                                                            />
+                                                            Remove current logo
+                                                        </label>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="head_office" required>
