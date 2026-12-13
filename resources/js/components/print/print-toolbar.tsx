@@ -19,7 +19,6 @@ export function PrintToolbar({
     secondaryHref,
     secondaryLabel,
     printLabel = 'Print',
-    templateName,
     pdfDownloadUrl,
 }: Props) {
     return (

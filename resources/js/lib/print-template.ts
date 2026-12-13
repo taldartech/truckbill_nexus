@@ -82,9 +82,7 @@ export function supportsMultiCopyPerPage(
     }
 
     const paperSize = (printTemplate.paper_size ?? 'A4').toUpperCase();
-    const orientation = (
-        printTemplate.orientation ?? 'portrait'
-    ).toLowerCase();
+    const orientation = (printTemplate.orientation ?? 'portrait').toLowerCase();
     const variant = printTemplate.layout_variant ?? printTemplate.template_key;
 
     const compactTwoUpTemplates = new Set([

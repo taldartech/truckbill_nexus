@@ -107,10 +107,7 @@ const RESOLUTION_LABEL: Record<string, string> = {
     system_default: 'System default',
 };
 
-function resolutionLabel(
-    resolution: string,
-    branchSelected: boolean,
-): string {
+function resolutionLabel(resolution: string, branchSelected: boolean): string {
     if (!branchSelected && resolution === 'company_default') {
         return 'Company configuration';
     }
@@ -264,7 +261,8 @@ export default function OwnerPrintTemplatesIndex({
         drafts[doc.document_type] ?? initialDraft(doc);
 
     const isDocDirty = (doc: DocumentRow): boolean =>
-        Boolean(doc.is_mixed) || !isDraftEqual(getDraft(doc), initialDraft(doc));
+        Boolean(doc.is_mixed) ||
+        !isDraftEqual(getDraft(doc), initialDraft(doc));
 
     const hasAnyDirtyDoc = useMemo(
         () => documents.some((doc) => isDocDirty(doc)),
@@ -380,7 +378,9 @@ export default function OwnerPrintTemplatesIndex({
         for (const doc of documents) {
             const draft = getDraft(doc);
             if (doc.supports_copy_config) {
-                const enabledCount = draft.copies.filter((c) => c.enabled).length;
+                const enabledCount = draft.copies.filter(
+                    (c) => c.enabled,
+                ).length;
                 if (enabledCount < 1) {
                     setLocalError(
                         `At least one applicable copy must be selected for ${doc.label}.`,
@@ -612,8 +612,8 @@ export default function OwnerPrintTemplatesIndex({
 
                 {documents.length === 0 ? (
                     <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                        No printable transactional documents are available for the
-                        current company selection.
+                        No printable transactional documents are available for
+                        the current company selection.
                     </div>
                 ) : (
                     <div className="grid gap-6">
@@ -717,7 +717,8 @@ export default function OwnerPrintTemplatesIndex({
                                                             {
                                                                 ...(company
                                                                     ? {
-                                                                          company: company.id,
+                                                                          company:
+                                                                              company.id,
                                                                       }
                                                                     : {}),
                                                                 ...(branch
@@ -769,7 +770,7 @@ export default function OwnerPrintTemplatesIndex({
 
                                     <div className="mt-4 space-y-5">
                                         <div>
-                                            <Label className="mb-2 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                            <Label className="mb-2 block text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                                 Print Template
                                             </Label>
                                             <div className="grid gap-3 md:grid-cols-3">
@@ -913,7 +914,7 @@ export default function OwnerPrintTemplatesIndex({
                                             </div>
 
                                             <div className="flex h-9 items-center">
-                                                <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                                                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
                                                     <input
                                                         type="checkbox"
                                                         checked={
@@ -952,72 +953,74 @@ export default function OwnerPrintTemplatesIndex({
                                             'partload_bilingual' ? (
                                             <div className="mt-4 flex flex-wrap gap-6 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-sm">
                                                 <label className="flex items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={
-                                                        draft.options
-                                                            ?.show_invocation ??
-                                                        true
-                                                    }
-                                                    disabled={!canManage}
-                                                    onChange={(e) =>
-                                                        updateDraft(
-                                                            doc,
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                options: {
-                                                                    ...prev.options,
-                                                                    show_invocation:
-                                                                        e.target
-                                                                            .checked,
-                                                                },
-                                                            }),
-                                                        )
-                                                    }
-                                                    className="size-4 rounded border-input"
-                                                />
-                                                <span>
-                                                    Show Invocation (।। श्री
-                                                    गणेशाय नमः ।। &amp; ।। ॐ
-                                                    श्री सतनाम साक्षी ।।)
-                                                </span>
-                                            </label>
-                                            <label className="flex items-center gap-2">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={
-                                                        draft.options
-                                                            ?.show_logo_watermark ??
-                                                        true
-                                                    }
-                                                    disabled={!canManage}
-                                                    onChange={(e) =>
-                                                        updateDraft(
-                                                            doc,
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                options: {
-                                                                    ...prev.options,
-                                                                    show_logo_watermark:
-                                                                        e.target
-                                                                            .checked,
-                                                                },
-                                                            }),
-                                                        )
-                                                    }
-                                                    className="size-4 rounded border-input"
-                                                />
-                                                <span>
-                                                    Show Logo as Watermark
-                                                </span>
-                                            </label>
-                                        </div>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={
+                                                            draft.options
+                                                                ?.show_invocation ??
+                                                            true
+                                                        }
+                                                        disabled={!canManage}
+                                                        onChange={(e) =>
+                                                            updateDraft(
+                                                                doc,
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    options: {
+                                                                        ...prev.options,
+                                                                        show_invocation:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                }),
+                                                            )
+                                                        }
+                                                        className="size-4 rounded border-input"
+                                                    />
+                                                    <span>
+                                                        Show Invocation (।। श्री
+                                                        गणेशाय नमः ।। &amp; ।। ॐ
+                                                        श्री सतनाम साक्षी ।।)
+                                                    </span>
+                                                </label>
+                                                <label className="flex items-center gap-2">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={
+                                                            draft.options
+                                                                ?.show_logo_watermark ??
+                                                            true
+                                                        }
+                                                        disabled={!canManage}
+                                                        onChange={(e) =>
+                                                            updateDraft(
+                                                                doc,
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    options: {
+                                                                        ...prev.options,
+                                                                        show_logo_watermark:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    },
+                                                                }),
+                                                            )
+                                                        }
+                                                        className="size-4 rounded border-input"
+                                                    />
+                                                    <span>
+                                                        Show Logo as Watermark
+                                                    </span>
+                                                </label>
+                                            </div>
                                         ) : null}
 
-                                    {doc.supports_copy_config ? (
+                                        {doc.supports_copy_config ? (
                                             <div>
                                                 <div className="mb-2 flex items-center justify-between">
-                                                    <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                                    <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                                         Copy Types &amp; Freight
                                                         Visibility
                                                     </Label>
@@ -1027,98 +1030,102 @@ export default function OwnerPrintTemplatesIndex({
                                                     </span>
                                                 </div>
                                                 <div className="divide-y divide-border rounded-lg border border-border">
-                                                    {draft.copies.map((copy) => (
-                                                        <div
-                                                            key={copy.key}
-                                                            className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm"
-                                                        >
-                                                            <label className="flex items-center gap-2.5">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={
-                                                                        copy.enabled
-                                                                    }
-                                                                    disabled={
-                                                                        !canManage ||
-                                                                        (copy.enabled &&
-                                                                            enabledCopies.length <=
-                                                                                1)
-                                                                    }
-                                                                    onChange={() =>
-                                                                        toggleCopyEnabled(
-                                                                            doc,
-                                                                            copy.key,
-                                                                        )
-                                                                    }
-                                                                    className="size-4 rounded border-input"
-                                                                />
-                                                                <span className="font-medium">
-                                                                    {copy.label}
-                                                                </span>
-                                                            </label>
-
-                                                            {doc.supports_freight_visibility ? (
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="text-xs text-muted-foreground">
-                                                                        Show
-                                                                        Freight:
+                                                    {draft.copies.map(
+                                                        (copy) => (
+                                                            <div
+                                                                key={copy.key}
+                                                                className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm"
+                                                            >
+                                                                <label className="flex items-center gap-2.5">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={
+                                                                            copy.enabled
+                                                                        }
+                                                                        disabled={
+                                                                            !canManage ||
+                                                                            (copy.enabled &&
+                                                                                enabledCopies.length <=
+                                                                                    1)
+                                                                        }
+                                                                        onChange={() =>
+                                                                            toggleCopyEnabled(
+                                                                                doc,
+                                                                                copy.key,
+                                                                            )
+                                                                        }
+                                                                        className="size-4 rounded border-input"
+                                                                    />
+                                                                    <span className="font-medium">
+                                                                        {
+                                                                            copy.label
+                                                                        }
                                                                     </span>
-                                                                    <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                !canManage ||
-                                                                                !copy.enabled
-                                                                            }
-                                                                            onClick={() => {
-                                                                                if (
-                                                                                    !copy.show_freight
-                                                                                ) {
-                                                                                    toggleCopyFreight(
-                                                                                        doc,
-                                                                                        copy.key,
-                                                                                    );
+                                                                </label>
+
+                                                                {doc.supports_freight_visibility ? (
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="text-xs text-muted-foreground">
+                                                                            Show
+                                                                            Freight:
+                                                                        </span>
+                                                                        <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={
+                                                                                    !canManage ||
+                                                                                    !copy.enabled
                                                                                 }
-                                                                            }}
-                                                                            className={cn(
-                                                                                'rounded px-2 py-0.5 font-medium transition',
-                                                                                copy.show_freight
-                                                                                    ? 'bg-background text-foreground shadow-xs'
-                                                                                    : 'text-muted-foreground',
-                                                                            )}
-                                                                        >
-                                                                            Yes
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                !canManage ||
-                                                                                !copy.enabled
-                                                                            }
-                                                                            onClick={() => {
-                                                                                if (
+                                                                                onClick={() => {
+                                                                                    if (
+                                                                                        !copy.show_freight
+                                                                                    ) {
+                                                                                        toggleCopyFreight(
+                                                                                            doc,
+                                                                                            copy.key,
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                                className={cn(
+                                                                                    'rounded px-2 py-0.5 font-medium transition',
                                                                                     copy.show_freight
-                                                                                ) {
-                                                                                    toggleCopyFreight(
-                                                                                        doc,
-                                                                                        copy.key,
-                                                                                    );
+                                                                                        ? 'bg-background text-foreground shadow-xs'
+                                                                                        : 'text-muted-foreground',
+                                                                                )}
+                                                                            >
+                                                                                Yes
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={
+                                                                                    !canManage ||
+                                                                                    !copy.enabled
                                                                                 }
-                                                                            }}
-                                                                            className={cn(
-                                                                                'rounded px-2 py-0.5 font-medium transition',
-                                                                                !copy.show_freight
-                                                                                    ? 'bg-background text-foreground shadow-xs'
-                                                                                    : 'text-muted-foreground',
-                                                                            )}
-                                                                        >
-                                                                            No
-                                                                        </button>
+                                                                                onClick={() => {
+                                                                                    if (
+                                                                                        copy.show_freight
+                                                                                    ) {
+                                                                                        toggleCopyFreight(
+                                                                                            doc,
+                                                                                            copy.key,
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                                className={cn(
+                                                                                    'rounded px-2 py-0.5 font-medium transition',
+                                                                                    !copy.show_freight
+                                                                                        ? 'bg-background text-foreground shadow-xs'
+                                                                                        : 'text-muted-foreground',
+                                                                                )}
+                                                                            >
+                                                                                No
+                                                                            </button>
+                                                                        </div>
                                                                     </div>
-                                                                </div>
-                                                            ) : null}
-                                                        </div>
-                                                    ))}
+                                                                ) : null}
+                                                            </div>
+                                                        ),
+                                                    )}
                                                 </div>
                                             </div>
                                         ) : null}
@@ -1202,9 +1209,7 @@ export default function OwnerPrintTemplatesIndex({
                     visit.submit(
                         'post',
                         links.set_all_default,
-                        {
-                            ...(company ? { company: company.id } : {}),
-                        },
+                        company ? { company: company.id } : {},
                         {
                             onSuccess: () => setConfirmSetAllDefault(false),
                         },

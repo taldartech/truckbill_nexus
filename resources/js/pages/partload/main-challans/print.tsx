@@ -391,238 +391,284 @@ export default function PartloadMainChallanPrint({
                 ) : (
                     <>
                         <PartloadLegacyCompanyHeader
-                    company={company}
-                    branch={branch}
-                    documentTitle={
-                        isManifest
-                            ? 'HUB MANIFEST — MAIN CHALLAN'
-                            : 'MAIN CHALLAN'
-                    }
-                    subtitle={`Main Challan No. ${mainChallan.main_challan_number}`}
-                />
+                            company={company}
+                            branch={branch}
+                            documentTitle={
+                                isManifest
+                                    ? 'HUB MANIFEST — MAIN CHALLAN'
+                                    : 'MAIN CHALLAN'
+                            }
+                            subtitle={`Main Challan No. ${mainChallan.main_challan_number}`}
+                        />
 
-                <div
-                    className={
-                        legacy || isManifest
-                            ? 'pl-meta-grid pl-meta-grid--4'
-                            : 'grid gap-2 text-sm md:grid-cols-4'
-                    }
-                >
-                    <p>
-                        <span className="pl-lbl">Date:</span>{' '}
-                        {mainChallan.main_challan_date ?? '—'}
-                    </p>
-                    <p>
-                        <span className="pl-lbl">Truck No:</span>{' '}
-                        {mainChallan.vehicle_registration ?? '—'}
-                    </p>
-                    <p>
-                        <span className="pl-lbl">Driver:</span>{' '}
-                        {mainChallan.driver_name ?? '—'}
-                    </p>
-                    <p>
-                        <span className="pl-lbl">From:</span>{' '}
-                        {mainChallan.from_station_name ?? '—'}
-                    </p>
-                    <p>
-                        <span className="pl-lbl">To:</span>{' '}
-                        {mainChallan.to_station_name ?? '—'}
-                    </p>
-                    <p>
-                        <span className="pl-lbl">Status:</span>{' '}
-                        {mainChallan.status_label}
-                    </p>
-                </div>
+                        <div
+                            className={
+                                legacy || isManifest
+                                    ? 'pl-meta-grid pl-meta-grid--4'
+                                    : 'grid gap-2 text-sm md:grid-cols-4'
+                            }
+                        >
+                            <p>
+                                <span className="pl-lbl">Date:</span>{' '}
+                                {mainChallan.main_challan_date ?? '—'}
+                            </p>
+                            <p>
+                                <span className="pl-lbl">Truck No:</span>{' '}
+                                {mainChallan.vehicle_registration ?? '—'}
+                            </p>
+                            <p>
+                                <span className="pl-lbl">Driver:</span>{' '}
+                                {mainChallan.driver_name ?? '—'}
+                            </p>
+                            <p>
+                                <span className="pl-lbl">From:</span>{' '}
+                                {mainChallan.from_station_name ?? '—'}
+                            </p>
+                            <p>
+                                <span className="pl-lbl">To:</span>{' '}
+                                {mainChallan.to_station_name ?? '—'}
+                            </p>
+                            <p>
+                                <span className="pl-lbl">Status:</span>{' '}
+                                {mainChallan.status_label}
+                            </p>
+                        </div>
 
-                <table
-                    className={
-                        legacy || isManifest
-                            ? 'pl-print-table pl-print-table--compact'
-                            : 'w-full text-left text-sm'
-                    }
-                >
-                    <thead>
-                        <tr>
-                            <th className="text-right">S.N.</th>
-                            <th>Challan No.</th>
-                            <th>To Station</th>
-                            <th className="text-right">Nugs</th>
-                            <th className="text-right">Weight</th>
-                            <th className="text-right">Paid Frt</th>
-                            <th className="text-right">To Pay Frt</th>
-                            <th className="text-right">Lab/Cro</th>
-                            <th className="text-right">Kat/HD</th>
-                            <th className="text-right">Balance Freight</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {mainChallan.lines.map((line, index) => {
-                            const labour = lineAmount(line.labour_charge);
-                            const crossing = lineAmount(line.crossing_freight);
-                            const kat = lineAmount(line.kat);
-                            const home = lineAmount(line.home_delivery_charge);
-                            const toPay = lineAmount(line.to_pay_amount);
-                            const labCro =
-                                labour === null || crossing === null
-                                    ? null
-                                    : labour + crossing;
-                            const katHd =
-                                kat === null || home === null
-                                    ? null
-                                    : kat + home;
-                            const balance =
-                                toPay === null ||
-                                crossing === null ||
-                                labour === null ||
-                                kat === null ||
-                                home === null
-                                    ? null
-                                    : toPay + crossing - labour - kat - home;
-
-                            return (
-                                <tr key={line.id}>
-                                    <td className="text-right">{index + 1}</td>
-                                    <td>{line.challan_number}</td>
-                                    <td>{line.to_station_name ?? '—'}</td>
-                                    <td className="text-right">
-                                        {formatQuantity(
-                                            line.total_packages ?? '0',
-                                        )}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatKgAsMt(
-                                            line.total_weight_kg ?? '0',
-                                        )}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(line.paid_amount)}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(line.to_pay_amount)}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(labCro)}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(katHd)}
-                                    </td>
-                                    <td className="text-right">
-                                        {formatAmount(balance)}
-                                    </td>
+                        <table
+                            className={
+                                legacy || isManifest
+                                    ? 'pl-print-table pl-print-table--compact'
+                                    : 'w-full text-left text-sm'
+                            }
+                        >
+                            <thead>
+                                <tr>
+                                    <th className="text-right">S.N.</th>
+                                    <th>Challan No.</th>
+                                    <th>To Station</th>
+                                    <th className="text-right">Nugs</th>
+                                    <th className="text-right">Weight</th>
+                                    <th className="text-right">Paid Frt</th>
+                                    <th className="text-right">To Pay Frt</th>
+                                    <th className="text-right">Lab/Cro</th>
+                                    <th className="text-right">Kat/HD</th>
+                                    <th className="text-right">
+                                        Balance Freight
+                                    </th>
                                 </tr>
-                            );
-                        })}
-                        {mainChallan.lines.length === 0 ? (
-                            <tr>
-                                <td colSpan={10} className="text-center">
-                                    No challans linked.
-                                </td>
-                            </tr>
-                        ) : null}
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                {mainChallan.lines.map((line, index) => {
+                                    const labour = lineAmount(
+                                        line.labour_charge,
+                                    );
+                                    const crossing = lineAmount(
+                                        line.crossing_freight,
+                                    );
+                                    const kat = lineAmount(line.kat);
+                                    const home = lineAmount(
+                                        line.home_delivery_charge,
+                                    );
+                                    const toPay = lineAmount(
+                                        line.to_pay_amount,
+                                    );
+                                    const labCro =
+                                        labour === null || crossing === null
+                                            ? null
+                                            : labour + crossing;
+                                    const katHd =
+                                        kat === null || home === null
+                                            ? null
+                                            : kat + home;
+                                    const balance =
+                                        toPay === null ||
+                                        crossing === null ||
+                                        labour === null ||
+                                        kat === null ||
+                                        home === null
+                                            ? null
+                                            : toPay +
+                                              crossing -
+                                              labour -
+                                              kat -
+                                              home;
 
-                <div className="grid gap-3 text-sm md:grid-cols-2">
-                    <div className="space-y-1 rounded-md border p-2">
-                        <p className="flex justify-between gap-3">
-                            <span>Total Booking Freight</span>
-                            <span>{formatAmount(bookingFreight)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Total Crossing Freight</span>
-                            <span>{formatAmount(crossingTotal)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3 font-semibold">
-                            <span>Total</span>
-                            <span>{formatAmount(bookingPlusCrossing)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>GST Tax</span>
-                            <span>{formatAmount(mainChallan.gst_amount)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Cash Paid (Cartage/Dalali/PF)</span>
-                            <span>
-                                {formatAmount(mainChallan.cartage_dalali_pf)}
-                            </span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Paid Bilty</span>
-                            <span>{formatAmount(mainChallan.paid_amount)}</span>
-                        </p>
-                    </div>
-                    <div className="space-y-1 rounded-md border p-2">
-                        <p className="flex justify-between gap-3">
-                            <span>Labour</span>
-                            <span>
-                                {formatAmount(mainChallan.labour_charge)}
-                            </span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Kat</span>
-                            <span>{formatAmount(mainChallan.kat)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Home Delivery</span>
-                            <span>
-                                {formatAmount(mainChallan.home_delivery_charge)}
-                            </span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Truck Freight</span>
-                            <span>
-                                {formatAmount(mainChallan.truck_freight)}
-                            </span>
-                        </p>
-                        <p className="flex justify-between gap-3 font-semibold">
-                            <span>Total</span>
-                            <span>{formatAmount(chargeSubtotal)}</span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Cash Receive</span>
-                            <span>
-                                {formatAmount(mainChallan.cash_received)}
-                            </span>
-                        </p>
-                        <p className="flex justify-between gap-3">
-                            <span>Cash Paid</span>
-                            <span>{formatAmount(mainChallan.cash_paid)}</span>
-                        </p>
-                    </div>
-                </div>
+                                    return (
+                                        <tr key={line.id}>
+                                            <td className="text-right">
+                                                {index + 1}
+                                            </td>
+                                            <td>{line.challan_number}</td>
+                                            <td>
+                                                {line.to_station_name ?? '—'}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatQuantity(
+                                                    line.total_packages ?? '0',
+                                                )}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatKgAsMt(
+                                                    line.total_weight_kg ?? '0',
+                                                )}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatAmount(line.paid_amount)}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatAmount(
+                                                    line.to_pay_amount,
+                                                )}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatAmount(labCro)}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatAmount(katHd)}
+                                            </td>
+                                            <td className="text-right">
+                                                {formatAmount(balance)}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {mainChallan.lines.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={10}
+                                            className="text-center"
+                                        >
+                                            No challans linked.
+                                        </td>
+                                    </tr>
+                                ) : null}
+                            </tbody>
+                        </table>
 
-                <p className="mt-2 text-sm font-semibold">
-                    Total Amount (Rs.): {formatAmount(mainChallan.total_amount)}
-                </p>
-                <p className="text-sm">
-                    <span className="pl-lbl">Remark:</span>{' '}
-                    {mainChallan.remark?.trim() ? mainChallan.remark : '—'}
-                </p>
+                        <div className="grid gap-3 text-sm md:grid-cols-2">
+                            <div className="space-y-1 rounded-md border p-2">
+                                <p className="flex justify-between gap-3">
+                                    <span>Total Booking Freight</span>
+                                    <span>{formatAmount(bookingFreight)}</span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Total Crossing Freight</span>
+                                    <span>{formatAmount(crossingTotal)}</span>
+                                </p>
+                                <p className="flex justify-between gap-3 font-semibold">
+                                    <span>Total</span>
+                                    <span>
+                                        {formatAmount(bookingPlusCrossing)}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>GST Tax</span>
+                                    <span>
+                                        {formatAmount(mainChallan.gst_amount)}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Cash Paid (Cartage/Dalali/PF)</span>
+                                    <span>
+                                        {formatAmount(
+                                            mainChallan.cartage_dalali_pf,
+                                        )}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Paid Bilty</span>
+                                    <span>
+                                        {formatAmount(mainChallan.paid_amount)}
+                                    </span>
+                                </p>
+                            </div>
+                            <div className="space-y-1 rounded-md border p-2">
+                                <p className="flex justify-between gap-3">
+                                    <span>Labour</span>
+                                    <span>
+                                        {formatAmount(
+                                            mainChallan.labour_charge,
+                                        )}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Kat</span>
+                                    <span>{formatAmount(mainChallan.kat)}</span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Home Delivery</span>
+                                    <span>
+                                        {formatAmount(
+                                            mainChallan.home_delivery_charge,
+                                        )}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Truck Freight</span>
+                                    <span>
+                                        {formatAmount(
+                                            mainChallan.truck_freight,
+                                        )}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3 font-semibold">
+                                    <span>Total</span>
+                                    <span>{formatAmount(chargeSubtotal)}</span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Cash Receive</span>
+                                    <span>
+                                        {formatAmount(
+                                            mainChallan.cash_received,
+                                        )}
+                                    </span>
+                                </p>
+                                <p className="flex justify-between gap-3">
+                                    <span>Cash Paid</span>
+                                    <span>
+                                        {formatAmount(mainChallan.cash_paid)}
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
 
-                <footer
-                    className={
-                        legacy || isManifest
-                            ? 'pl-signatures'
-                            : 'flex justify-between pt-10 text-xs'
-                    }
-                >
-                    <div>Signature of Driver or Truck Owner</div>
-                    <div>Loaded By</div>
-                    <div>
-                        Prepared By: {mainChallan.created_by_name ?? '—'}
-                        {(legacy || isManifest) && company.signature_url ? (
-                            <img
-                                src={company.signature_url}
-                                alt="Authorized signature"
-                                style={{
-                                    display: 'block',
-                                    margin: '4px auto 0',
-                                    maxHeight: '40px',
-                                }}
-                            />
-                        ) : null}
-                    </div>
-                </footer>
+                        <p className="mt-2 text-sm font-semibold">
+                            Total Amount (Rs.):{' '}
+                            {formatAmount(mainChallan.total_amount)}
+                        </p>
+                        <p className="text-sm">
+                            <span className="pl-lbl">Remark:</span>{' '}
+                            {mainChallan.remark?.trim()
+                                ? mainChallan.remark
+                                : '—'}
+                        </p>
+
+                        <footer
+                            className={
+                                legacy || isManifest
+                                    ? 'pl-signatures'
+                                    : 'flex justify-between pt-10 text-xs'
+                            }
+                        >
+                            <div>Signature of Driver or Truck Owner</div>
+                            <div>Loaded By</div>
+                            <div>
+                                Prepared By:{' '}
+                                {mainChallan.created_by_name ?? '—'}
+                                {(legacy || isManifest) &&
+                                company.signature_url ? (
+                                    <img
+                                        src={company.signature_url}
+                                        alt="Authorized signature"
+                                        style={{
+                                            display: 'block',
+                                            margin: '4px auto 0',
+                                            maxHeight: '40px',
+                                        }}
+                                    />
+                                ) : null}
+                            </div>
+                        </footer>
                     </>
                 )}
             </PartloadLegacyPrintShell>

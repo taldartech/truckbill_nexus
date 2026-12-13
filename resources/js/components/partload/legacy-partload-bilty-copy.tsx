@@ -224,7 +224,8 @@ function netAmount(
     const lessAdvance = Number.parseFloat(
         lorryReceipt.less_advance_received || '0',
     );
-    const total = Math.round((chargesTotal + gstInTotal - lessAdvance) * 100) / 100;
+    const total =
+        Math.round((chargesTotal + gstInTotal - lessAdvance) * 100) / 100;
 
     return formatAmount(String(total));
 }
@@ -256,7 +257,6 @@ export function LegacyPartloadBiltyCopy({
     const showRotatedStamp = !showAmount && Boolean(copy.payment_stamp);
     const chargeLines = buildChargeLines(lorryReceipt, showAmount, gstSummary);
     const rowCount = Math.max(lorryReceipt.goods.length, chargeLines.length, 1);
-    const gstin = branch.gstin || company.gstin || '';
 
     return (
         <div
