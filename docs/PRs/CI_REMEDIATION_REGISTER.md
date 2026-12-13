@@ -29,11 +29,22 @@ Outstanding and resolved CI / quality-gate items under the revised 10 December 2
 
 ## Main-branch baseline (may still appear independently)
 
-| Test                                                                    | Observed failure                            | Notes                 |
-| ----------------------------------------------------------------------- | ------------------------------------------- | --------------------- |
-| `Phase3MastersUiTest` — station create owner-only                       | `canManageOwnerStations` expectation        | Pre-existing baseline |
-| `ComprehensiveSecurityAuditRegressionTest` — Partload freight redaction | Missing `mainChallan.net_settlement_amount` | Pre-existing baseline |
-| `LegacyOwnFleetMastersAndDriversParityTest` — vehicle master            | Expected `MasterDomainException`            | Pre-existing baseline |
+| Test                                                                    | Observed failure                            | Notes                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------- |
+| `Phase3MastersUiTest` — station create owner-only                       | `canManageOwnerStations` expectation        | Pre-existing baseline                                               |
+| `ComprehensiveSecurityAuditRegressionTest` — Partload freight redaction | Missing `mainChallan.net_settlement_amount` | Pre-existing baseline                                               |
+| `LegacyOwnFleetMastersAndDriversParityTest` — vehicle master            | Expected `MasterDomainException`            | Pre-existing baseline                                               |
+| Playwright Partload (`tests/e2e/partload`)                              | Visibility / inputValue timeouts on main    | Outstanding after PR #14 integration; not caused by setup-node bump |
+
+## 13 December 2026 — open PR CI notes
+
+| Origin  | Item                                         | Classification           | Action                                             |
+| ------- | -------------------------------------------- | ------------------------ | -------------------------------------------------- |
+| #14     | ci/mysql red on Dependabot head              | Stale base vs `714ee010` | Integrated locally `61553a30`; follow current main |
+| #14     | playwright-partload                          | Baseline outstanding     | Tracked above; do not block setup-node bump        |
+| #11/#12 | Wayfinder / seeder on stale heads            | Unrelated to PR diffs    | Developers rebase onto main                        |
+| #13     | Fuel unique key + unformatted screens        | Genuine / formatting     | Keep open for TTC-Rohit                            |
+| #15     | Format + merge conflicts with Partload print | Genuine + CI             | Keep open for TTC-Rohit                            |
 
 ## Policy
 
