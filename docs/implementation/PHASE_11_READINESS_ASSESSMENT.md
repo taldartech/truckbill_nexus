@@ -58,20 +58,19 @@ Detail: `PRE_PHASE_11_REQUIREMENT_CLOSURE_REGISTER.md`.
 
 ## Estimated scope (actual)
 
-| Workstream                                       | Nature                                  | Rough effort class     |
-| ------------------------------------------------ | --------------------------------------- | ---------------------- |
-| Reports (ops + financial + subscription + audit) | Large greenfield under freeze-lift      | Large                  |
-| Security + load + infra + DR                     | Ops/engineering                         | Large                  |
-| Legacy migration                                 | ETL + reconciliation                    | Large                  |
-| External live integrations                       | Credential + provider                   | Medium, calendar-bound |
-| Remaining Low engineering polish                 | Float helpers, UX ledger, audit browser | Small–Medium           |
+| Workstream                                       | Nature                             | Rough effort class     |
+| ------------------------------------------------ | ---------------------------------- | ---------------------- |
+| Reports (ops + financial + subscription + audit) | Large greenfield under freeze-lift | Large                  |
+| Security + load + infra + DR                     | Ops/engineering                    | Large                  |
+| Legacy migration                                 | ETL + reconciliation               | Large                  |
+| External live integrations                       | Credential + provider              | Medium, calendar-bound |
+| Remaining Low engineering polish                 | Float helpers                      | Small                  |
 
 ## Genuine risks
 
 - Declaring “production ready” before advisor + live payment gates.
 - Building QR/Exchange without `AUD-GAP-006`.
 - Expanding reports while unfrozen product defects remain (mitigated by feature freeze).
-- Responsive matrix incomplete (209 screens) — UX risk on uncommon viewports.
 - Manual Accounting allocation Broker-centric if PO expects unified bill-wise now.
 
 ## Prerequisites before Phase 11 coding

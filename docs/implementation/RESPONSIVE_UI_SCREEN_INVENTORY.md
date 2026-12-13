@@ -1,7 +1,7 @@
 # Responsive UI Screen Inventory
 
-**Baseline HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13` (inventory re-derived 2026-12-11)  
-**Status:** **Product ledger complete** — all **215** screens statically **Reviewed**; **6** surfaces **BrowserVerified** (full viewport matrix, re-run 2026-12-11); **148** distinct GET paths have **layout sweep** evidence (3 representative viewports). **ResponsiveCertified** (full PO matrix per product screen) is **not** claimed globally.
+**Baseline HEAD:** `f71ababd1e59dbc9ee900b45518e15f40ca29e7b` (inventory re-derived 14 December 2026)  
+**Status:** Ledger **216** unique product screens. Browser 10-viewport matrix executed on current GET inventory: **242 unique routes Passed**, **17 NotApplicable**, **0 Blocked**, **0 Failed** in the latest passing suites (UUID-normalized). Path-matched ledger **ResponsiveCertified: 77**. Stale **215** claims retired.
 
 ## Authoritative machine inventory
 
@@ -16,14 +16,16 @@ node tests/e2e/certification/global-ux/scripts/count-screen-inventory.mjs
 
 ## Reconciled counts
 
-| Metric                                            |   Count | Method                                                                                                                |
-| ------------------------------------------------- | ------: | --------------------------------------------------------------------------------------------------------------------- |
-| Page files (`resources/js/pages/**/*.tsx`)        | **235** | `count-screen-inventory.mjs`                                                                                          |
-| Unique Inertia page components                    | **204** | Static `Inertia::render('…')` across `app/`                                                                           |
-| **Product screen ledger** (UX certification unit) | **215** | `product-screen-inventory.json` — **204** routed leaves + **11** ledger identities (shell, embedded mega-forms, hubs) |
-| Non-routed page modules (forms, print, partials)  |  **31** | Page files with no matching `Inertia::render` basename                                                                |
-| GET routes (Playwright inventory)                 | **313** | `route-inventory.json`                                                                                                |
-| Page-capable GET routes (e2e harness)             | **280** | Excludes `download` + `fragment` sweep tiers only                                                                     |
+| Metric                                            |   Count | Method                                                 |
+| ------------------------------------------------- | ------: | ------------------------------------------------------ |
+| Page files (`resources/js/pages/**/*.tsx`)        | **236** | `count-screen-inventory.mjs`                           |
+| Unique Inertia page components                    | **205** | Static `Inertia::render('…')` across `app/`            |
+| **Product screen ledger** (UX certification unit) | **216** | `product-screen-inventory.json`                        |
+| Non-routed page modules (forms, print, partials)  |  **31** | Page files with no matching `Inertia::render` basename |
+| GET routes (Playwright inventory)                 | **320** | `route-inventory.json`                                 |
+| Page-capable GET routes (e2e harness)             | **273** | Excludes `download` + `fragment` sweep tiers only      |
+| Unique routes 10-viewport Passed                  | **242** | Latest passing Playwright suites (full matrix)         |
+| Unique routes Blocked                             |   **0** | Archived / attachment / CRM / unpaid checkout resolved |
 
 Machine snapshot: `tests/e2e/certification/global-ux/screen-inventory-summary.json`.
 

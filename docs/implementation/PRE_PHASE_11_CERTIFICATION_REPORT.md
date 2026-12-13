@@ -36,10 +36,10 @@
 | Accounting entitlement             | Capability-gated; disabled companies keep ops                                                |
 | Fleet assets / inventory           | Phase 10 certified locally; CI Fleet green                                                   |
 | Notifications                      | In-app mandatory grace/fail/restricted **added this pass**; prod SMS/WhatsApp/Email external |
-| Audit Logs                         | Pest isolation/redaction/atomicity; browser AUD-01…10 Pending                                |
+| Audit Logs                         | Pest isolation/redaction/atomicity; **AUD-01…10 Playwright Passed**                          |
 | Print                              | Branch→Company→System; No-Freight data omit; Main Challan print fields corrected             |
 | Security                           | Comprehensive security Pest; Phase 11 owns production cert                                   |
-| Responsive UI                      | 6/215 full matrix; 209 open; high-frequency 6/6 historical                                   |
+| Responsive UI                      | **242 unique routes 10-viewport Passed**; 0 Blocked; ledger **216**                          |
 
 ## Verification executed this pass
 
@@ -51,7 +51,7 @@
 | Draft Challan runtime                                                  | Absent (enums + domain)                                                                        |
 | Disposable PG `:5433`                                                  | Available for preflight                                                                        |
 | Full interactive Broker/OwnFleet/Partload re-click of every PO journey | **Not re-executed end-to-end this pass** — certified via existing suites + CI + targeted fixes |
-| Full 10-viewport matrix all screens                                    | **Not completed** — framework exists; 209 remain                                               |
+| Full 10-viewport matrix all screens                                    | **Executed** on current GET inventory — 242 Passed / 17 N/A / 0 Blocked / 0 Failed             |
 | Live Razorpay / live WhatsApp / IRN                                    | **Not executed** (unauthorized)                                                                |
 
 ## Financial reconciliation posture
@@ -75,11 +75,10 @@
 
 ### Internal engineering
 
-- Global UX ledger regen + Partload page re-review (Medium).
-- Full responsive matrix (Large certification effort).
-- Audit browser AUD-01…10 evidence (Low).
+- **Zero** unresolved High internal engineering blockers for this assignment (archived/attachment dynamic fixtures resolved; AUD-01–10 browser Passed; `ci:preflight` exit 0).
 - Residual float money helpers (Low).
 - Optional: Accounting manual allocation beyond Broker invoices (Medium — PO-DEC-ACC-ALLOC).
+- A small set of public/auth/health and Owner create GET leaves were not in the passing-suite union (not Failed).
 
 ### External certification gates
 

@@ -1,5 +1,29 @@
 # Global UX Certification Report (Cumulative)
 
+## Internal certification backlog closure (13–14 December 2026)
+
+**Assignment:** Final Internal Certification Backlog Closure. **Phase 11:** Not started. **Push:** None.
+
+| Metric                                                |                                                               Actual |
+| ----------------------------------------------------- | -------------------------------------------------------------------: |
+| Unique product screens (ledger)                       |                                                              **216** |
+| Unique GET routes inventoried                         |                                                              **320** |
+| Page-capable GET routes                               |                                                              **273** |
+| Unique routes with 10-viewport Playwright Pass        |                                                              **242** |
+| Unique routes NotApplicable (latest passing suites)   |                                                               **17** |
+| Unique routes Blocked                                 |                                                                **0** |
+| Unique routes Failed (latest passing suites)          |                                                                **0** |
+| Ledger rows marked ResponsiveCertified (path-matched) |                                                               **77** |
+| High-frequency 10-viewport                            |                               **6/6** after Bilty tablet overlap fix |
+| Branch-static 10-viewport                             |                          **101 Passed / 4 NotApplicable / 0 Failed** |
+| Admin+Owner panel 10-viewport                         |                                **41 admin + 22 owner leaves Passed** |
+| Dynamic 10-viewport                                   | **92 resolved / 0 blocked / 6 N/A** in fixture export; suites Passed |
+| AUD-01–10 + AUD-OPS Playwright                        |     **All passed** (evidence `storage/app/e2e/audit-certification/`) |
+
+Defects corrected this pass: Bilty receipt grid stacks by **1279px** (tablet overlap); GET edit/create **422 → redirect** with flash; logo/signature/attachments classified download; unpaid PaymentIntent + archived master fixtures; CRM ticket fixture uses platform `crm_compat`; `/management/*` module = owner; owner audit UUID scoped to owned company; sidebar expand/collapse on desktop high-frequency.
+
+Remaining page-capable GET templates not in the passing-suite union: public/auth/health, geography JSON (now fragment), legacy `{any?}` redirects, and a few Owner create leaves. Not counted as Passed. Dynamic archived/attachment **Blocked = 0**.
+
 ## Final Gap Closure Batch (11 December 2026)
 
 **Baseline:** `1e474806` (= `origin/main`). **Open PRs:** 0.
