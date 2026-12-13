@@ -73,7 +73,7 @@ After integrating PRs #11–#15 with reviewer corrections, clearing Larastan/TS 
 
 `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` → **exit 0**
 
-Remote CI #245 Partload failures remain until the Product Owner publishes the e2e expectation commits. Absolute **no-push** from this workflow.
+Partload Playwright expectations from CI #245 were published with `5edcd672` and passed on later runs. Absolute **no-push** from this workflow.
 
 ## 13 December 2026 — CI #250 (run `49121747461`)
 
@@ -99,7 +99,20 @@ Phase 11 was not started.
 
 Local verification on port 5433: print + `LegacyPartloadAccountingParityTest` **19 passed** (707 assertions); SEC-001 **1 passed** (211 assertions). Larastan on the two PHP files: **0 errors**. Correction commit: `7627fa04`.
 
-Absolute **no-push**. Remote CI stays red until the Product Owner publishes this commit.
+## 13 December 2026 — CI on final HEAD (run `49132190702`)
+
+Remote `main` and local `main` are both `42a8405ade9fc0d9c21d428aa0f4b8e8ea804799`.
+
+| Job                        | Result     |
+| -------------------------- | ---------- |
+| `ci`                       | **Passed** |
+| `mysql`                    | **Passed** |
+| `playwright-partload`      | **Passed** |
+| `playwright-fleet-phase10` | **Passed** |
+
+Run: https://github.com/taldartech/truckbill_nexus/actions/runs/49132190702
+
+No remaining CI-only failures on this head. Phase 11 was not started.
 
 ## Policy
 

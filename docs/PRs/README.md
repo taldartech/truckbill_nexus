@@ -77,4 +77,4 @@ See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md).
 | Campaign A post-#14                                         | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` | exit **0** |
 | Campaign B after #11–#15 + Larastan/TS + Partload e2e fixes | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` | exit **0** |
 
-Remote GitHub PR closure and remote CI re-run require Product Owner publication. Absolute **no-push**. Phase 11 was not started.
+Remote CI on final HEAD `42a8405a` (run `49132190702`) passed `ci`, `mysql`, `playwright-partload`, and `playwright-fleet-phase10`. Local and `origin/main` match. Absolute **no-push** from this workflow. Phase 11 was not started.
