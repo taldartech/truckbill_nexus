@@ -38,9 +38,8 @@ function Input({
           // Base `flex` / `overflow: clip` clips the calendar-picker indicator.
           "block shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
         className,
-        // Keep last so callers cannot shrink / clip date fields.
-        // 14rem fits locale dd/mm/yyyy + calendar indicator without clipping.
-        type === "date" && "block min-w-[14rem] max-w-full overflow-visible",
+        // Keep last so callers cannot clip date fields; width is fluid.
+        type === "date" && "block min-w-0 max-w-full overflow-visible",
       )}
       {...props}
     />

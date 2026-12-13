@@ -313,7 +313,7 @@ function PartloadEwayBillRow({
                     required
                 />
             </div>
-            <div className="w-full min-w-[14rem] shrink-0 space-y-1 sm:w-[14rem]">
+            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
                 <Label htmlFor={dateId}>
                     Date{' '}
                     <span className="font-normal text-muted-foreground">
@@ -330,7 +330,7 @@ function PartloadEwayBillRow({
                     className="w-full"
                 />
             </div>
-            <div className="w-full min-w-[14rem] shrink-0 space-y-1 sm:w-[14rem]">
+            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
                 <Label htmlFor={validUntilId} required>
                     Valid Until
                 </Label>

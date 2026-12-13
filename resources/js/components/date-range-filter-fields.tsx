@@ -48,7 +48,7 @@ export function DateRangeFilterFields({
     className,
 }: DateRangeFilterFieldsProps) {
     const fieldClass = cn(
-        'date-range-filter-field max-w-full min-w-[14rem] flex-[1_1_14rem] space-y-1 sm:max-w-[16rem] sm:flex-none',
+        'date-range-filter-field max-w-full min-w-0 flex-[1_1_11rem] space-y-1 sm:max-w-[15rem]',
         fieldClassName,
     );
 
