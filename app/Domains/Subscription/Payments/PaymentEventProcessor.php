@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Payments;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\SubscriptionPromoCodeService;
@@ -13,6 +14,7 @@ use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\PaymentGatewayEvent;
 use App\Models\PaymentIntent;
@@ -231,6 +233,13 @@ final class PaymentEventProcessor
                 $event->processing_status = 'processed';
                 $event->processed_at = now();
                 $event->save();
+
+                if (in_array($status, ['failed', 'cancelled'], true)) {
+                    $company = $intent->company()->first();
+                    if ($company instanceof Company) {
+                        app(OperationalNotificationBridge::class)->subscriptionPaymentFailed($company, $intent);
+                    }
+                }
 
                 return $event;
             }

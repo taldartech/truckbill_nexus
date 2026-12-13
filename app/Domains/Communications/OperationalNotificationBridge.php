@@ -20,6 +20,7 @@ use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadInwardRegister;
 use App\Models\PartloadMainChallan;
+use App\Models\PaymentIntent;
 use App\Models\Support\SupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
@@ -847,6 +848,83 @@ final class OperationalNotificationBridge
             dedupeKey: $eventCode.':'.$subscription->id.':'.(string) ($paidThrough?->getTimestamp() ?? 0),
             sourceType: 'company_subscription',
             sourceId: $subscription->id,
+        );
+    }
+
+    public function subscriptionPaymentFailed(Company $company, PaymentIntent $intent): void
+    {
+        $amount = (string) $intent->amount;
+        $this->emitOperational(
+            company: $company,
+            branch: null,
+            actor: null,
+            requiredPermissions: [],
+            eventCode: 'admin.subscription.payment_failed',
+            category: 'administration',
+            title: sprintf('Payment failed for %s', $company->name),
+            bodyForViewer: fn (): string => sprintf(
+                'A subscription payment of %s %s for %s did not succeed.',
+                $intent->currency,
+                $amount,
+                $company->name,
+            ),
+            routeName: 'owner.companies.subscription',
+            routeParams: ['company' => $company->id],
+            dedupeKey: 'admin.subscription.payment_failed:'.$intent->id,
+            sourceType: 'payment_intent',
+            sourceId: $intent->id,
+        );
+    }
+
+    public function subscriptionGraceStarted(Company $company, CompanySubscription $subscription): void
+    {
+        $paidThrough = $subscription->paid_through_date?->toDateString() ?? 'none';
+        $graceEnds = $subscription->grace_ends_on?->toDateString() ?? 'N/A';
+        $this->emitOperational(
+            company: $company,
+            branch: null,
+            actor: null,
+            requiredPermissions: [],
+            eventCode: 'admin.subscription.grace_started',
+            category: 'administration',
+            title: sprintf('Grace period started for %s', $company->name),
+            bodyForViewer: fn (): string => sprintf(
+                'Subscription for %s is in a view-only grace period until %s.',
+                $company->name,
+                $graceEnds,
+            ),
+            routeName: 'owner.companies.subscription',
+            routeParams: ['company' => $company->id],
+            dedupeKey: 'admin.subscription.grace_started:'.$subscription->id.':'.$paidThrough,
+            sourceType: 'company_subscription',
+            sourceId: $subscription->id,
+        );
+    }
+
+    public function subscriptionRestricted(
+        Company $company,
+        ?CompanySubscription $subscription,
+        ?string $effectiveOn,
+    ): void {
+        $sourceId = $subscription instanceof CompanySubscription ? $subscription->id : $company->id;
+        $effective = $effectiveOn !== null && $effectiveOn !== '' ? substr($effectiveOn, 0, 10) : 'none';
+        $this->emitOperational(
+            company: $company,
+            branch: null,
+            actor: null,
+            requiredPermissions: [],
+            eventCode: 'admin.subscription.restricted',
+            category: 'administration',
+            title: sprintf('Subscription restricted for %s', $company->name),
+            bodyForViewer: fn (): string => sprintf(
+                'Subscription for %s is restricted. Renew the subscription to continue creating or modifying records.',
+                $company->name,
+            ),
+            routeName: 'owner.companies.subscription',
+            routeParams: ['company' => $company->id],
+            dedupeKey: 'admin.subscription.restricted:'.$sourceId.':'.$effective,
+            sourceType: $subscription instanceof CompanySubscription ? 'company_subscription' : 'company',
+            sourceId: $sourceId,
         );
     }
 

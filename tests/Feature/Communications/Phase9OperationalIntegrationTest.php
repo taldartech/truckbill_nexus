@@ -119,6 +119,9 @@ test('communication foundation seeder provisions complete phase 9 operational ca
         'admin.subscription.activated',
         'admin.subscription.renewed',
         'admin.subscription.trial_expiring',
+        'admin.subscription.payment_failed',
+        'admin.subscription.grace_started',
+        'admin.subscription.restricted',
         'admin.communication.credit_low',
     );
 

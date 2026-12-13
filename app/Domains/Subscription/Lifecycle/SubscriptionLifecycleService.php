@@ -7,10 +7,12 @@ use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Contract\ContractSnapshotService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscription;
+use App\Models\CompanySubscriptionTrial;
 use App\Models\SubscriptionChangeProposal;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
@@ -386,6 +388,86 @@ final class SubscriptionLifecycleService
     }
 
     /**
+     * Idempotent owner alerts for derived paid-grace and restricted states.
+     *
+     * Classification stays in SubscriptionStatusEvaluator. Persisted subscription
+     * status remains active; this does not introduce a second state machine.
+     * The daily subscription:evaluate-lifecycle command is the existing caller.
+     *
+     * @return int companies currently in paid grace or restricted that were offered an alert
+     */
+    public function dispatchDueLifecycleAlerts(): int
+    {
+        $now = $this->clock->now();
+        $today = $now->startOfDay()->toDateString();
+
+        $companyIds = CompanySubscription::query()
+            ->where('status', 'active')
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($today): void {
+                $query->whereDate('paid_through_date', '<', $today)
+                    ->orWhere(function ($graceOnly) use ($today): void {
+                        $graceOnly->whereNull('paid_through_date')
+                            ->whereNotNull('grace_ends_on')
+                            ->whereDate('grace_ends_on', '<', $today);
+                    });
+            })
+            ->pluck('company_id');
+
+        $trialCompanyIds = CompanySubscriptionTrial::query()
+            ->where('ends_at', '<=', $now)
+            ->pluck('company_id');
+
+        $notified = 0;
+        foreach ($companyIds->merge($trialCompanyIds)->unique()->values() as $companyId) {
+            $company = Company::query()->whereKey($companyId)->first();
+            if (! $company instanceof Company) {
+                continue;
+            }
+
+            $decision = $this->evaluator->evaluate($company);
+            $status = $decision['status'];
+            if (! in_array($status, [
+                SubscriptionLifecycleStatus::PaidGrace,
+                SubscriptionLifecycleStatus::Restricted,
+            ], true)) {
+                continue;
+            }
+
+            $subscription = $this->preferredActiveSubscription($company);
+            $dispatched = $this->tx->run(function () use ($company, $subscription, $status, $decision): bool {
+                return $this->withTenant(null, $company, function () use ($company, $subscription, $status, $decision): bool {
+                    $bridge = app(OperationalNotificationBridge::class);
+                    if ($status === SubscriptionLifecycleStatus::PaidGrace) {
+                        if (! $subscription instanceof CompanySubscription) {
+                            return false;
+                        }
+
+                        $bridge->subscriptionGraceStarted($company, $subscription);
+
+                        return true;
+                    }
+
+                    $effectiveOn = $decision['grace_ends_on'] ?? $decision['trial_ends_at'];
+                    $bridge->subscriptionRestricted(
+                        $company,
+                        $subscription,
+                        is_string($effectiveOn) ? $effectiveOn : null,
+                    );
+
+                    return true;
+                });
+            });
+
+            if ($dispatched) {
+                $notified++;
+            }
+        }
+
+        return $notified;
+    }
+
+    /**
      * Finalize due scheduled downgrade proposals (idempotent, lock-protected).
      * Payload may include proposed_branch_limit / proposed_seat_limit (or branches / seats).
      *
@@ -473,6 +555,22 @@ final class SubscriptionLifecycleService
 
             return ['applied' => true, 'retained_current_plan' => false, 'proposal' => $locked];
         });
+    }
+
+    /**
+     * Same precedence as SubscriptionStatusEvaluator::evaluate() for the active row.
+     */
+    private function preferredActiveSubscription(Company $company): ?CompanySubscription
+    {
+        return CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'active')
+            ->whereNull('deleted_at')
+            ->orderByRaw('CASE WHEN activated_at IS NULL THEN 1 ELSE 0 END')
+            ->orderByDesc('activated_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
     }
 
     private function assertOwner(User $actor, CompanySubscription $subscription): void

@@ -12,7 +12,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('subscription:evaluate-lifecycle {--storage : Also reconcile storage usage for active companies}')]
-#[Description('Finalize due cancellations/downgrades, sync CRM lead expiry, and optionally reconcile storage')]
+#[Description('Finalize due cancellations/downgrades, alert paid grace and restricted companies, sync CRM lead expiry, and optionally reconcile storage')]
 class SubscriptionEvaluateLifecycleCommand extends Command
 {
     public function handle(
@@ -28,6 +28,9 @@ class SubscriptionEvaluateLifecycleCommand extends Command
             fn ($company): array => $capacity->evaluate($company),
         );
         $this->info("Scheduled downgrades resolved: {$downgrades}");
+
+        $lifecycleAlerts = $lifecycle->dispatchDueLifecycleAlerts();
+        $this->info("Paid grace and restricted companies alerted: {$lifecycleAlerts}");
 
         $expiredOwners = $leadLifecycle->processExpiredEntitlements();
         $this->info("CRM lead expiry owners processed: {$expiredOwners}");

@@ -155,6 +155,16 @@ final class CommunicationRecipientResolver
         string $eventCode,
         CommunicationChannel $channel,
     ): array {
+        // Mandatory in-app alerts (trial, payment failure, grace, restriction) stay on
+        // even when a company or user preference row tries to disable them.
+        if ($channel === CommunicationChannel::InApp && CommunicationEventCatalog::isMandatory($eventCode)) {
+            return [
+                'enabled' => true,
+                'dispatch_mode' => 'auto',
+                'recipient_roles' => [],
+            ];
+        }
+
         $branchScope = $branch !== null ? CompanyCommunicationPreference::scopeKeyFor($branch->id) : null;
         $companyScope = CompanyCommunicationPreference::scopeKeyFor(null);
 

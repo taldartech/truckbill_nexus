@@ -89,6 +89,9 @@ final class CommunicationEventCatalog
             ['code' => 'admin.subscription.renewed', 'name' => 'Subscription renewed', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'plan_summary', 'ends_on'], 'default_recipients' => ['owner']],
             ['code' => 'admin.subscription.trial_expiring', 'name' => 'Trial expiring reminder', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'days_left', 'ends_at'], 'default_recipients' => ['owner']],
             ['code' => 'admin.subscription.trial_expired', 'name' => 'Trial expired', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'ends_at'], 'default_recipients' => ['owner']],
+            ['code' => 'admin.subscription.payment_failed', 'name' => 'Subscription payment failed', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'amount', 'currency'], 'default_recipients' => ['owner']],
+            ['code' => 'admin.subscription.grace_started', 'name' => 'Grace period started', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'paid_through_date', 'grace_ends_on'], 'default_recipients' => ['owner']],
+            ['code' => 'admin.subscription.restricted', 'name' => 'Subscription restricted', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'effective_on'], 'default_recipients' => ['owner']],
             ['code' => 'admin.subscription.expired', 'name' => 'Subscription cancelled / expired', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'effective_on'], 'default_recipients' => ['owner']],
             ['code' => 'admin.communication.credit_low', 'name' => 'Communication credit balance low', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'channel', 'available_micros', 'threshold_micros'], 'default_recipients' => ['owner']],
             ['code' => 'admin.security.password_changed', 'name' => 'Password changed / reset', 'category' => 'security', 'mandatory' => true, 'approved_variables' => ['user_name', 'email'], 'default_recipients' => ['owner']],
@@ -112,5 +115,16 @@ final class CommunicationEventCatalog
         }
 
         return ['company_name', 'branch_name', 'document_label', 'message_preview', 'recipient_name', 'short_link'];
+    }
+
+    public static function isMandatory(string $eventCode): bool
+    {
+        foreach (self::definitions() as $definition) {
+            if ($definition['code'] === $eventCode) {
+                return $definition['mandatory'];
+            }
+        }
+
+        return false;
     }
 }

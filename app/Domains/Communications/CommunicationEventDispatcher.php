@@ -68,7 +68,8 @@ final class CommunicationEventDispatcher
         ): void {
             try {
                 $event = CommunicationEvent::query()->where('code', $eventCode)->first();
-                $isMandatory = $event !== null && $event->mandatory;
+                $isMandatory = CommunicationEventCatalog::isMandatory($eventCode)
+                    || ($event !== null && $event->mandatory);
 
                 foreach ($recipientList as $recipient) {
                     if (! $isMandatory && $company !== null) {
