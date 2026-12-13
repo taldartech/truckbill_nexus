@@ -20,13 +20,13 @@ Genuine implementation defects remain the original developer’s responsibility.
 
 ## Open / reviewed PRs — 13 December 2026
 
-|  PR | Developer        | Implementation Issues                                                                           | CI Issues                                 | Verification              | Verdict                                           | Merge SHA  |
-| --: | ---------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------- | ------------------------------------------------- | ---------- |
-|  11 | charujain123-web | Zero-total invoice without voucher; GST-only edit skips ledger revise; print footing            | Stale-base Wayfinder / seeder (unrelated) | Diff review               | **Changes Required — Keep Open**                  | —          |
-|  12 | charujain123-web | Abbreviated FTL headers; E-Way labels/layout; global scrollbar                                  | Stale-base (rebase needed)                | Diff review               | **Changes Required — Keep Open**                  | —          |
-|  13 | TTC-Rohit        | Fuel seed unique collision; soft-delete restore; broken RTO protection test                     | Introduced mysql/format failures          | Local PG after correction | **Approved and integrated (local)**               | `8ff97357` |
-|  14 | app/dependabot   | _(none)_                                                                                        | Playwright Partload baseline outstanding  | Diff + local merge        | **Approved & Integrated — CI Issues Outstanding** | `61553a30` |
-|  15 | TTC-Rohit        | Conflicts with Partload DR print; drops branch print overrides; breaks print API/`$withFreight` | Format + stale-base                       | Diff + merge-tree         | **Changes Required — Keep Open**                  | —          |
+|  PR | Developer        | Implementation Issues                                                                | CI Issues                                 | Verification              | Verdict                                           | Merge SHA  |
+| --: | ---------------- | ------------------------------------------------------------------------------------ | ----------------------------------------- | ------------------------- | ------------------------------------------------- | ---------- |
+|  11 | charujain123-web | Zero-total invoice without voucher; GST-only edit skips ledger revise; print footing | Stale-base Wayfinder / seeder (unrelated) | Diff review               | **Changes Required — Keep Open**                  | —          |
+|  12 | charujain123-web | Abbreviated FTL headers; E-Way labels/layout; global scrollbar                       | Stale-base (rebase needed)                | Diff review               | **Changes Required — Keep Open**                  | —          |
+|  13 | TTC-Rohit        | Fuel seed unique collision; soft-delete restore; broken RTO protection test          | Introduced mysql/format failures          | Local PG after correction | **Approved and integrated (local)**               | `8ff97357` |
+|  14 | app/dependabot   | _(none)_                                                                             | Playwright Partload baseline outstanding  | Diff + local merge        | **Approved & Integrated — CI Issues Outstanding** | `61553a30` |
+|  15 | TTC-Rohit        | Branch hierarchy, DR print, null bilty config, and `$withFreight` corrected locally  | Format + stale-base on the original PR    | Local PG after correction | **Approved and integrated (local)**               | `20d13e74` |
 
 ## Previously integrated (historical)
 
@@ -49,7 +49,7 @@ Genuine implementation defects remain the original developer’s responsibility.
 #11  keep open — invoice deductions financial blockers
 #12  keep open — UI follow-up after #10; rebase onto main first
 #13  integrated locally — `8ff97357` with corrective commit `52b1e9d6`
-#15  keep open — print centralization conflicts with Partload reconstruction
+#15  integrated locally — `20d13e74` with corrective commits `bf1d8438`, `1bfab8ee`, `3656f680`
 ```
 
 ## CI remediation
