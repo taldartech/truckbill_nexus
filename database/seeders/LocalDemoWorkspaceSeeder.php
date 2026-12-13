@@ -1656,7 +1656,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
     }
 
     /**
-     * @param  callable(Builder): mixed  $scope
+     * @param  callable(Builder<LorryReceipt>): mixed  $scope
      */
     private function archiveLorryReceiptClone(
         Company $company,
@@ -1696,8 +1696,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
     private function insertAlreadyArchivedClone(Model $source, array $overrides): void
     {
         $clone = $source->replicate();
-        $clone->forceFill($overrides);
-        $clone->deleted_at = now();
+        $clone->forceFill([
+            ...$overrides,
+            'deleted_at' => now(),
+        ]);
         $clone->save();
     }
 
