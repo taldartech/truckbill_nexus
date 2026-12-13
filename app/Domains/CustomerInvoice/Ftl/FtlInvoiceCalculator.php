@@ -7,6 +7,7 @@ namespace App\Domains\CustomerInvoice\Ftl;
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentTaxTreatment;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\Branch;
@@ -25,12 +26,17 @@ use Illuminate\Validation\ValidationException;
  * Line: Bilty freight + LR additional charges − customer shortage / damage deductions (Broker hires),
  * floored at zero. Invoice: GST on the summed taxable amount under the effective Branch/Company GST
  * configuration; RCM shows GST without collecting it. Round Off stays 0.00 with no rounding
- * (PO-FTL-ROUNDOFF Accepted). Invoice-level custom charges (PO-FTL-OWNFLEET-EXTRAS) add to the
- * taxable base after Bilty line totals; TDS basis remains base freight only (Rules §10).
+ * (PO-FTL-ROUNDOFF Accepted). Invoice-level custom charges (PO-FTL-OWNFLEET-EXTRAS) and invoice
+ * deductions both adjust the taxable value before GST. The invoice total must be greater than zero.
+ * TDS basis remains base freight only (Rules §10).
  */
 final class FtlInvoiceCalculator
 {
     public const ROUND_OFF = '0.00';
+
+    public const NON_POSITIVE_TOTAL = 'Invoice total must be greater than zero.';
+
+    public const DEDUCTIONS_EXCEED_TAXABLE = 'Taxable deductions cannot exceed the invoice taxable amount.';
 
     public function __construct(
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
@@ -67,8 +73,8 @@ final class FtlInvoiceCalculator
 
     /**
      * @param  iterable<int, LorryReceipt>  $receipts
-     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment?: 'taxable'|'non_taxable'}>|numeric-string  $invoiceCharges
-     * @param  list<array{description: string, amount: numeric-string, tax_treatment: 'taxable'|'non_taxable'}>  $invoiceDeductions
+     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>|numeric-string  $invoiceCharges
+     * @param  list<array{description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>  $invoiceDeductions
      * @return array{
      *     lines: array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>,
      *     bilty_count: int,
@@ -78,13 +84,11 @@ final class FtlInvoiceCalculator
      *     invoice_charges_total: numeric-string,
      *     invoice_deductions_total: numeric-string,
      *     taxable_deductions_total: numeric-string,
-     *     non_taxable_deductions_total: numeric-string,
      *     deduction_total: numeric-string,
      *     taxable_total: string,
      *     gst_amount: string,
      *     round_off: numeric-string,
      *     invoice_total: string,
-     *     deductions_exceed_total: bool,
      *     gst_rate_snapshot: array<string, mixed>
      * }
      */
@@ -95,7 +99,6 @@ final class FtlInvoiceCalculator
         ?Party $billingCustomer,
         array|string $invoiceCharges = [],
         array $invoiceDeductions = [],
-        bool $allowClampForPreview = false,
     ): array {
         $receipts = Collection::make($receipts);
         $lines = $this->lineAmounts($receipts);
@@ -112,22 +115,17 @@ final class FtlInvoiceCalculator
         }
 
         $normalizer = new FtlInvoiceChargeNormalizer;
-        $chargeTotals = is_string($invoiceCharges)
-            ? ['taxable' => $this->decimal($invoiceCharges), 'non_taxable' => '0.00', 'total' => $this->decimal($invoiceCharges)]
-            : $normalizer->chargeTotals($invoiceCharges);
-        $deductionTotals = $normalizer->deductionTotals($invoiceDeductions);
+        $invoiceChargesTotal = is_string($invoiceCharges)
+            ? $this->decimal($invoiceCharges)
+            : $normalizer->total($invoiceCharges);
+        $invoiceDeductionsTotal = $normalizer->total($invoiceDeductions);
 
-        $taxableBase = bcadd($taxableBase, $chargeTotals['taxable'], 2);
-        $taxableAfterDeduction = bcsub($taxableBase, $deductionTotals['taxable'], 2);
-        $exceedsTotal = bccomp($taxableAfterDeduction, '0', 2) === -1;
-
-        if ($exceedsTotal) {
-            if (! $allowClampForPreview) {
-                throw ValidationException::withMessages([
-                    'deductions' => 'Taxable deductions cannot exceed the invoice taxable amount.',
-                ]);
-            }
-            $taxableAfterDeduction = '0.00';
+        $taxableBase = bcadd($taxableBase, $invoiceChargesTotal, 2);
+        $taxableAfterDeduction = bcsub($taxableBase, $invoiceDeductionsTotal, 2);
+        if (bccomp($taxableAfterDeduction, '0', 2) === -1) {
+            throw ValidationException::withMessages([
+                'deductions' => self::DEDUCTIONS_EXCEED_TAXABLE,
+            ]);
         }
 
         $chargedWeight = '0.000';
@@ -138,19 +136,10 @@ final class FtlInvoiceCalculator
         }
 
         $tax = $this->taxTotals($company, $branch, $taxableAfterDeduction, $billingCustomer);
-        $invoiceTotal = bcsub(
-            bcadd($this->decimal($tax['invoice_total']), $chargeTotals['non_taxable'], 2),
-            $deductionTotals['non_taxable'],
-            2,
-        );
-        if (bccomp($invoiceTotal, '0', 2) === -1) {
-            $exceedsTotal = true;
-            if (! $allowClampForPreview) {
-                throw ValidationException::withMessages([
-                    'deductions' => 'Total deductions cannot exceed the invoice amount (invoice total cannot be negative).',
-                ]);
-            }
-            $invoiceTotal = '0.00';
+        if (bccomp($tax['invoice_total'], '0', 2) !== 1) {
+            throw ValidationException::withMessages([
+                'invoice_total' => self::NON_POSITIVE_TOTAL,
+            ]);
         }
 
         return [
@@ -159,16 +148,14 @@ final class FtlInvoiceCalculator
             'charged_weight_kg' => $chargedWeight,
             'freight_total' => $freight,
             'charges_total' => $charges,
-            'invoice_charges_total' => $chargeTotals['total'],
-            'invoice_deductions_total' => $deductionTotals['total'],
-            'taxable_deductions_total' => $deductionTotals['taxable'],
-            'non_taxable_deductions_total' => $deductionTotals['non_taxable'],
+            'invoice_charges_total' => $invoiceChargesTotal,
+            'invoice_deductions_total' => $invoiceDeductionsTotal,
+            'taxable_deductions_total' => $invoiceDeductionsTotal,
             'deduction_total' => $deductions,
             'taxable_total' => $tax['taxable_total'],
             'gst_amount' => $tax['gst_amount'],
             'round_off' => self::ROUND_OFF,
-            'invoice_total' => $invoiceTotal,
-            'deductions_exceed_total' => $exceedsTotal,
+            'invoice_total' => $tax['invoice_total'],
             'gst_rate_snapshot' => $tax['gst_rate_snapshot'],
         ];
     }

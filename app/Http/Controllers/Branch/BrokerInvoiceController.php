@@ -11,7 +11,9 @@ use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\CustomerInvoice\CustomerInvoiceTaxFooting;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -23,6 +25,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
+use App\Models\BrokerInvoiceCharge;
 use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\Party;
@@ -51,6 +54,7 @@ class BrokerInvoiceController extends Controller
         private readonly BrokerInvoiceService $invoices,
         private readonly FreightAmountPresentation $freightPresentation,
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
+        private readonly CustomerInvoiceTaxFooting $taxFooting = new CustomerInvoiceTaxFooting,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -673,6 +677,22 @@ class BrokerInvoiceController extends Controller
     }
 
     /**
+     * @return array{rows: list<array<string, mixed>>, reconciles: bool, grand_total: string|null}
+     */
+    private function presentTaxFooting(BrokerInvoice $invoice, bool $maySeeFreight): array
+    {
+        $footing = $this->taxFooting->build($invoice, $invoice->charges);
+        $footing['grand_total'] = $this->freightPresentation->presentAmount($footing['grand_total'], $maySeeFreight);
+        $footing['rows'] = array_map(function (array $row) use ($maySeeFreight): array {
+            $row['amount'] = $this->freightPresentation->presentAmount($row['amount'], $maySeeFreight);
+
+            return $row;
+        }, $footing['rows']);
+
+        return $footing;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function detailPayload(BrokerInvoice $invoice, bool $maySeeFreight): array
@@ -740,24 +760,27 @@ class BrokerInvoiceController extends Controller
             'additional_charges_total' => $this->freightPresentation->presentAmount($invoice->additional_charges_total ?? '0.00', $maySeeFreight),
             'invoice_deductions_total' => $this->freightPresentation->presentAmount($invoice->invoice_deductions_total ?? '0.00', $maySeeFreight),
             'invoice_charges' => $invoice->charges
-                ->where('entry_kind', '!=', 'deduction')
-                ->map(fn ($charge): array => [
+                ->filter(fn (BrokerInvoiceCharge $charge): bool => $charge->entry_kind !== InvoiceAdjustmentEntryKind::Deduction)
+                ->map(fn (BrokerInvoiceCharge $charge): array => [
+                    'id' => $charge->id,
                     'charge_type' => $charge->charge_type->value,
                     'description' => $charge->description,
                     'amount' => $this->freightPresentation->presentAmount($charge->amount, $maySeeFreight),
-                    'tax_treatment' => $charge->tax_treatment ?: 'taxable',
+                    'tax_treatment' => $charge->tax_treatment->value,
                 ])
                 ->values()
                 ->all(),
             'invoice_deductions' => $invoice->charges
-                ->where('entry_kind', 'deduction')
-                ->map(fn ($deduction): array => [
+                ->filter(fn (BrokerInvoiceCharge $deduction): bool => $deduction->entry_kind === InvoiceAdjustmentEntryKind::Deduction)
+                ->map(fn (BrokerInvoiceCharge $deduction): array => [
+                    'id' => $deduction->id,
                     'description' => $deduction->description,
                     'amount' => $this->freightPresentation->presentAmount($deduction->amount, $maySeeFreight),
-                    'tax_treatment' => $deduction->tax_treatment ?: 'taxable',
+                    'tax_treatment' => $deduction->tax_treatment->value,
                 ])
                 ->values()
                 ->all(),
+            'tax_footing' => $this->presentTaxFooting($invoice, $maySeeFreight),
             'gst_amount' => $this->freightPresentation->presentAmount($invoice->gst_amount, $maySeeFreight),
             'cgst_amount' => $this->freightPresentation->presentAmount($cgstAmount, $maySeeFreight),
             'sgst_amount' => $this->freightPresentation->presentAmount($sgstAmount, $maySeeFreight),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Branch;
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
@@ -20,6 +21,7 @@ use App\Http\Requests\CustomerInvoice\StoreFtlInvoiceRequest;
 use App\Http\Requests\CustomerInvoice\UpdateFtlInvoiceRequest;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
+use App\Models\BrokerInvoiceCharge;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\Party;
@@ -133,7 +135,7 @@ class FtlInvoiceController extends Controller
             'deductions' => array_map(fn (array $deduction): array => [
                 'description' => $deduction['description'],
                 'amount' => $this->freight->presentAmount($deduction['amount'], $maySeeFreight),
-                'tax_treatment' => $deduction['tax_treatment'],
+                'tax_treatment' => $deduction['tax_treatment']->value,
             ], $preview['deductions']),
         ]);
     }
@@ -214,19 +216,19 @@ class FtlInvoiceController extends Controller
             'particularsOptions' => $this->particularsOptions(),
             'chargeTypeOptions' => $this->chargeOptions(),
             'chargeDefaults' => $brokerInvoice->charges
-                ->where('entry_kind', '!=', 'deduction')
-                ->map(fn ($charge) => [
+                ->filter(fn (BrokerInvoiceCharge $charge): bool => $charge->entry_kind !== InvoiceAdjustmentEntryKind::Deduction)
+                ->map(fn (BrokerInvoiceCharge $charge): array => [
                     'charge_type' => $charge->charge_type->value,
                     'description' => $charge->description,
                     'amount' => $this->freight->presentAmount($charge->amount, $maySeeFreight) ?? '0.00',
-                    'tax_treatment' => $charge->tax_treatment ?: 'taxable',
+                    'tax_treatment' => $charge->tax_treatment->value,
                 ])->values()->all(),
             'deductionDefaults' => $brokerInvoice->charges
-                ->where('entry_kind', 'deduction')
-                ->map(fn ($deduction) => [
+                ->filter(fn (BrokerInvoiceCharge $deduction): bool => $deduction->entry_kind === InvoiceAdjustmentEntryKind::Deduction)
+                ->map(fn (BrokerInvoiceCharge $deduction): array => [
                     'description' => $deduction->description,
                     'amount' => $this->freight->presentAmount($deduction->amount, $maySeeFreight) ?? '0.00',
-                    'tax_treatment' => $deduction->tax_treatment ?: 'taxable',
+                    'tax_treatment' => $deduction->tax_treatment->value,
                 ])->values()->all(),
             'urls' => array_merge($this->urls(), [
                 'update' => route('branch.ftl-invoices.update', [$brokerInvoice], absolute: false),

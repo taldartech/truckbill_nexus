@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentTaxTreatment;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,8 +15,8 @@ use Illuminate\Support\Str;
 /**
  * Invoice-level custom charge on a unified FTL / Broker customer invoice (PO-FTL-OWNFLEET-EXTRAS).
  *
- * @property string $entry_kind
- * @property string $tax_treatment
+ * @property InvoiceAdjustmentEntryKind $entry_kind
+ * @property InvoiceAdjustmentTaxTreatment $tax_treatment
  * @property TripInvoiceChargeType $charge_type
  */
 class BrokerInvoiceCharge extends Model
@@ -39,6 +41,8 @@ class BrokerInvoiceCharge extends Model
     protected function casts(): array
     {
         return [
+            'entry_kind' => InvoiceAdjustmentEntryKind::class,
+            'tax_treatment' => InvoiceAdjustmentTaxTreatment::class,
             'charge_type' => TripInvoiceChargeType::class,
             'amount' => 'decimal:2',
         ];

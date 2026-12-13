@@ -4,17 +4,25 @@ declare(strict_types=1);
 
 namespace App\Domains\CustomerInvoice\Ftl;
 
+use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentTaxTreatment;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Shared OwnFleet-style invoice charge rows for trip invoices and unified FTL invoices (Rules §10).
+ *
+ * Charges are included in GST. Invoice deductions reduce the taxable value before GST.
+ * After-GST rebates are not accepted on these lines.
  */
 final class FtlInvoiceChargeNormalizer
 {
+    public const CHARGE_AFTER_GST_MESSAGE = 'Additional charges are included in GST and cannot be applied after GST.';
+
+    public const DEDUCTION_AFTER_GST_MESSAGE = 'Deductions reduce the taxable value before GST. After-GST rebates are not allowed on the invoice.';
+
     /**
      * @param  array<mixed>  $raw
-     * @return list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: 'taxable'|'non_taxable'}>
+     * @return list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>
      */
     public function normalize(array $raw): array
     {
@@ -45,18 +53,15 @@ final class FtlInvoiceChargeNormalizer
                 ]);
             }
 
-            $treatment = (string) ($row['tax_treatment'] ?? 'taxable');
-            if (! in_array($treatment, ['taxable', 'non_taxable'], true)) {
-                throw ValidationException::withMessages([
-                    "charges.{$index}.tax_treatment" => 'Invalid charge tax treatment.',
-                ]);
-            }
-
             $normalized[] = [
                 'charge_type' => $type,
                 'description' => $description,
                 'amount' => $amount,
-                'tax_treatment' => $treatment,
+                'tax_treatment' => $this->beforeGst(
+                    $row['tax_treatment'] ?? null,
+                    "charges.{$index}.tax_treatment",
+                    self::CHARGE_AFTER_GST_MESSAGE,
+                ),
             ];
         }
 
@@ -65,7 +70,7 @@ final class FtlInvoiceChargeNormalizer
 
     /**
      * @param  array<mixed>  $raw
-     * @return list<array{description: string, amount: numeric-string, tax_treatment: 'taxable'|'non_taxable'}>
+     * @return list<array{description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>
      */
     public function normalizeDeductions(array $raw): array
     {
@@ -89,17 +94,14 @@ final class FtlInvoiceChargeNormalizer
                 ]);
             }
 
-            $treatment = (string) ($row['tax_treatment'] ?? 'taxable');
-            if (! in_array($treatment, ['taxable', 'non_taxable'], true)) {
-                throw ValidationException::withMessages([
-                    "deductions.{$index}.tax_treatment" => 'Invalid deduction tax treatment.',
-                ]);
-            }
-
             $normalized[] = [
                 'description' => $description,
                 'amount' => $amount,
-                'tax_treatment' => $treatment,
+                'tax_treatment' => $this->beforeGst(
+                    $row['tax_treatment'] ?? null,
+                    "deductions.{$index}.tax_treatment",
+                    self::DEDUCTION_AFTER_GST_MESSAGE,
+                ),
             ];
         }
 
@@ -107,58 +109,31 @@ final class FtlInvoiceChargeNormalizer
     }
 
     /**
-     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment?: 'taxable'|'non_taxable'}>  $charges
+     * @param  list<array{amount: numeric-string}>  $rows
      * @return numeric-string
      */
-    public function total(array $charges): string
+    public function total(array $rows): string
     {
         $sum = '0.00';
-        foreach ($charges as $charge) {
-            $sum = bcadd($sum, $charge['amount'], 2);
+        foreach ($rows as $row) {
+            $sum = bcadd($sum, $row['amount'], 2);
         }
 
         return $sum;
     }
 
-    /**
-     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment?: 'taxable'|'non_taxable'}>  $charges
-     * @return array{taxable: numeric-string, non_taxable: numeric-string, total: numeric-string}
-     */
-    public function chargeTotals(array $charges): array
+    private function beforeGst(mixed $value, string $field, string $message): InvoiceAdjustmentTaxTreatment
     {
-        return $this->splitByTaxTreatment($charges);
-    }
-
-    /**
-     * @param  list<array{description: string, amount: numeric-string, tax_treatment: 'taxable'|'non_taxable'}>  $deductions
-     * @return array{taxable: numeric-string, non_taxable: numeric-string, total: numeric-string}
-     */
-    public function deductionTotals(array $deductions): array
-    {
-        return $this->splitByTaxTreatment($deductions);
-    }
-
-    /**
-     * @param  list<array{amount: numeric-string, tax_treatment?: 'taxable'|'non_taxable'}>  $rows
-     * @return array{taxable: numeric-string, non_taxable: numeric-string, total: numeric-string}
-     */
-    private function splitByTaxTreatment(array $rows): array
-    {
-        $taxable = '0.00';
-        $nonTaxable = '0.00';
-        foreach ($rows as $row) {
-            if (($row['tax_treatment'] ?? 'taxable') === 'non_taxable') {
-                $nonTaxable = bcadd($nonTaxable, $row['amount'], 2);
-            } else {
-                $taxable = bcadd($taxable, $row['amount'], 2);
-            }
+        if ($value === null || $value === '') {
+            return InvoiceAdjustmentTaxTreatment::BeforeGst;
         }
 
-        return [
-            'taxable' => $taxable,
-            'non_taxable' => $nonTaxable,
-            'total' => bcadd($taxable, $nonTaxable, 2),
-        ];
+        $treatment = InvoiceAdjustmentTaxTreatment::tryFrom((string) $value);
+        if ($treatment !== InvoiceAdjustmentTaxTreatment::BeforeGst) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        return $treatment;
     }
 
     /**
