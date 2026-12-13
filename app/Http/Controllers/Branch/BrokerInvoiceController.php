@@ -677,6 +677,7 @@ class BrokerInvoiceController extends Controller
      */
     private function detailPayload(BrokerInvoice $invoice, bool $maySeeFreight): array
     {
+        $invoice->loadMissing('charges');
         $cgstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'cgst_amount') ?? '0.00', 2);
         $sgstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'sgst_amount') ?? '0.00', 2);
         $igstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'igst_amount') ?? '0.00', 2);
@@ -736,6 +737,27 @@ class BrokerInvoiceController extends Controller
                 'contact_number' => $invoice->billingCustomer->contact_number,
             ] : null,
             'taxable_total' => $this->freightPresentation->presentAmount($invoice->taxable_total, $maySeeFreight),
+            'additional_charges_total' => $this->freightPresentation->presentAmount($invoice->additional_charges_total ?? '0.00', $maySeeFreight),
+            'invoice_deductions_total' => $this->freightPresentation->presentAmount($invoice->invoice_deductions_total ?? '0.00', $maySeeFreight),
+            'invoice_charges' => $invoice->charges
+                ->where('entry_kind', '!=', 'deduction')
+                ->map(fn ($charge): array => [
+                    'charge_type' => $charge->charge_type->value,
+                    'description' => $charge->description,
+                    'amount' => $this->freightPresentation->presentAmount($charge->amount, $maySeeFreight),
+                    'tax_treatment' => $charge->tax_treatment ?: 'taxable',
+                ])
+                ->values()
+                ->all(),
+            'invoice_deductions' => $invoice->charges
+                ->where('entry_kind', 'deduction')
+                ->map(fn ($deduction): array => [
+                    'description' => $deduction->description,
+                    'amount' => $this->freightPresentation->presentAmount($deduction->amount, $maySeeFreight),
+                    'tax_treatment' => $deduction->tax_treatment ?: 'taxable',
+                ])
+                ->values()
+                ->all(),
             'gst_amount' => $this->freightPresentation->presentAmount($invoice->gst_amount, $maySeeFreight),
             'cgst_amount' => $this->freightPresentation->presentAmount($cgstAmount, $maySeeFreight),
             'sgst_amount' => $this->freightPresentation->presentAmount($sgstAmount, $maySeeFreight),

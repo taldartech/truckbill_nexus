@@ -46,11 +46,26 @@ type Props = {
         supply_type?: string | null;
         tax_liability?: string | null;
         invoice_total: string | null;
+        additional_charges_total?: string | null;
+        invoice_deductions_total?: string | null;
         amount_received: string | null;
         customer_tds_amount: string | null;
         balance_due: string | null;
         payment_status: string;
         remark?: string | null;
+        invoice_charges?: Array<{
+            id?: string;
+            charge_type: string;
+            description: string;
+            amount: string;
+            tax_treatment?: string;
+        }>;
+        invoice_deductions?: Array<{
+            id?: string;
+            description: string;
+            amount: string;
+            tax_treatment: string;
+        }>;
         lines: Array<{
             lr_number: string;
             lr_date?: string | null;
@@ -147,8 +162,50 @@ function customerAddressLine(
 }
 
 function TaxBreakdownRows({ invoice }: { invoice: Props['invoice'] }) {
+    const charges = invoice.invoice_charges ?? [];
+    const deductions = invoice.invoice_deductions ?? [];
+
     return (
         <>
+            {charges
+                .filter((c) => c.tax_treatment !== 'non_taxable')
+                .map((charge, idx) => (
+                    <tr
+                        key={`charge-${charge.id ?? idx}`}
+                        className="border-b border-black/30"
+                    >
+                        <td className="px-2 py-1">
+                            Add: {charge.description} (Before GST)
+                        </td>
+                        <td className="px-2 py-1 text-right tabular-nums">
+                            {formatAmount(charge.amount)}
+                        </td>
+                    </tr>
+                ))}
+            {charges.length === 0 &&
+            hasPositiveAmount(invoice.additional_charges_total) ? (
+                <tr className="border-b border-black/30">
+                    <td className="px-2 py-1">Additional Charges</td>
+                    <td className="px-2 py-1 text-right tabular-nums">
+                        {formatAmount(invoice.additional_charges_total)}
+                    </td>
+                </tr>
+            ) : null}
+            {deductions
+                .filter((d) => d.tax_treatment !== 'non_taxable')
+                .map((deduction, idx) => (
+                    <tr
+                        key={`taxable-deduction-${deduction.id ?? idx}`}
+                        className="border-b border-black/30"
+                    >
+                        <td className="px-2 py-1">
+                            Less: {deduction.description} (Before GST)
+                        </td>
+                        <td className="px-2 py-1 text-right tabular-nums">
+                            -{formatAmount(deduction.amount)}
+                        </td>
+                    </tr>
+                ))}
             <tr className="border-b border-black/30">
                 <td className="px-2 py-1">Taxable Value</td>
                 <td className="px-2 py-1 text-right tabular-nums">
@@ -200,6 +257,53 @@ function TaxBreakdownRows({ invoice }: { invoice: Props['invoice'] }) {
                     {formatAmount(invoice.gst_amount)}
                 </td>
             </tr>
+            {charges
+                .filter((c) => c.tax_treatment === 'non_taxable')
+                .map((charge, idx) => (
+                    <tr
+                        key={`nontax-charge-${charge.id ?? idx}`}
+                        className="border-b border-black/30"
+                    >
+                        <td className="px-2 py-1">
+                            Add: {charge.description} (After GST)
+                        </td>
+                        <td className="px-2 py-1 text-right tabular-nums">
+                            {formatAmount(charge.amount)}
+                        </td>
+                    </tr>
+                ))}
+            {deductions
+                .filter((d) => d.tax_treatment === 'non_taxable')
+                .map((deduction, idx) => (
+                    <tr
+                        key={`nontax-deduction-${deduction.id ?? idx}`}
+                        className="border-b border-black/30"
+                    >
+                        <td className="px-2 py-1">
+                            Less: {deduction.description} (After GST)
+                        </td>
+                        <td className="px-2 py-1 text-right tabular-nums">
+                            -{formatAmount(deduction.amount)}
+                        </td>
+                    </tr>
+                ))}
+            {deductions.length === 0 &&
+            hasPositiveAmount(invoice.invoice_deductions_total) ? (
+                <tr className="border-b border-black/30">
+                    <td className="px-2 py-1">Deductions / Discounts</td>
+                    <td className="px-2 py-1 text-right tabular-nums">
+                        -{formatAmount(invoice.invoice_deductions_total)}
+                    </td>
+                </tr>
+            ) : null}
+            {hasPositiveAmount(invoice.invoice_deductions_total) ? (
+                <tr className="border-b border-black/30 font-medium">
+                    <td className="px-2 py-1">Total Deductions</td>
+                    <td className="px-2 py-1 text-right tabular-nums">
+                        -{formatAmount(invoice.invoice_deductions_total)}
+                    </td>
+                </tr>
+            ) : null}
             <tr className="border-b border-black/50 bg-slate-100 font-bold">
                 <td className="px-2 py-1.5">Grand Total</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">

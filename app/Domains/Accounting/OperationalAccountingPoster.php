@@ -105,9 +105,18 @@ final class OperationalAccountingPoster
             : $gst;
 
         $zero = $this->zeroAmount();
+        $postTaxNet = bcsub($total, bcadd($taxable, $collectedGst, 2), 2);
+        $postTaxCmp = bccomp($postTaxNet, '0', 2);
+        $postTaxAbs = $postTaxCmp === -1 ? bcsub('0', $postTaxNet, 2) : $postTaxNet;
         $lines = [
             ['gl_ledger_id' => $receivable->id, 'debit_amount' => $total, 'credit_amount' => $zero, 'narration' => 'Customer invoice '.$invoice->invoice_number],
+            ...($postTaxCmp === -1
+                ? [['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $postTaxAbs, 'credit_amount' => $zero, 'narration' => 'Invoice discount / deduction '.$invoice->invoice_number]]
+                : []),
             ['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $zero, 'credit_amount' => $taxable, 'narration' => 'Freight revenue'],
+            ...($postTaxCmp === 1
+                ? [['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $zero, 'credit_amount' => $postTaxAbs, 'narration' => 'Non-taxable invoice charges '.$invoice->invoice_number]]
+                : []),
             ...$this->buildOutputGstCreditLines($company, $invoice->gst_rate_snapshot ?? [], $collectedGst),
         ];
 
