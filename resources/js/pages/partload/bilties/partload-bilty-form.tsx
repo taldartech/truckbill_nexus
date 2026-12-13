@@ -282,6 +282,84 @@ function splitInitialCharges(charges: ChargeRow[] | undefined) {
     };
 }
 
+function PartloadEwayBillRow({
+    row,
+    index,
+    onChange,
+    onRemove,
+}: {
+    row: EwbRow;
+    index: number;
+    onChange: (patch: Partial<EwbRow>) => void;
+    onRemove: () => void;
+}) {
+    const numberId = `ewb-${index}-number`;
+    const dateId = `ewb-${index}-date`;
+    const validUntilId = `ewb-${index}-valid`;
+
+    return (
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+            <div className="w-full min-w-[12rem] flex-1 space-y-1 sm:w-auto">
+                <Label htmlFor={numberId} required>
+                    E-Way Bill No.
+                </Label>
+                <Input
+                    id={numberId}
+                    value={row.ewb_number}
+                    onChange={(event) =>
+                        onChange({ ewb_number: event.target.value })
+                    }
+                    placeholder="E-Way Bill No."
+                    required
+                />
+            </div>
+            <div className="w-full min-w-[14rem] shrink-0 space-y-1 sm:w-[14rem]">
+                <Label htmlFor={dateId}>
+                    Date{' '}
+                    <span className="font-normal text-muted-foreground">
+                        (optional)
+                    </span>
+                </Label>
+                <Input
+                    id={dateId}
+                    type="date"
+                    value={row.ewb_date}
+                    onChange={(event) =>
+                        onChange({ ewb_date: event.target.value })
+                    }
+                    className="w-full"
+                />
+            </div>
+            <div className="w-full min-w-[14rem] shrink-0 space-y-1 sm:w-[14rem]">
+                <Label htmlFor={validUntilId} required>
+                    Valid Until
+                </Label>
+                <Input
+                    id={validUntilId}
+                    type="date"
+                    value={row.valid_until}
+                    onChange={(event) =>
+                        onChange({ valid_until: event.target.value })
+                    }
+                    className="w-full"
+                    required
+                />
+            </div>
+            <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="gap-1.5"
+                aria-label={`Remove E-Way Bill ${index + 1}`}
+                onClick={onRemove}
+            >
+                <Trash2 className="size-3.5" aria-hidden />
+                Remove
+            </Button>
+        </div>
+    );
+}
+
 export default function PartloadBiltyForm({
     mode,
     bilty,
@@ -2135,115 +2213,30 @@ export default function PartloadBiltyForm({
                             ) : (
                                 <div className="space-y-3">
                                     {ewayBills.map((ewb, idx) => (
-                                        <div
+                                        <PartloadEwayBillRow
                                             key={idx}
-                                            className="grid items-end gap-3 md:grid-cols-[1.4fr_1fr_1fr_auto]"
-                                        >
-                                            <div className="space-y-1">
-                                                <Label
-                                                    htmlFor={`ewb-${idx}-number`}
-                                                    required
-                                                >
-                                                    E-Way Bill No.
-                                                </Label>
-                                                <Input
-                                                    id={`ewb-${idx}-number`}
-                                                    value={ewb.ewb_number}
-                                                    onChange={(e) =>
-                                                        setEwayBills((curr) =>
-                                                            curr.map(
-                                                                (item, i) =>
-                                                                    i === idx
-                                                                        ? {
-                                                                              ...item,
-                                                                              ewb_number:
-                                                                                  e
-                                                                                      .target
-                                                                                      .value,
-                                                                          }
-                                                                        : item,
-                                                            ),
-                                                        )
-                                                    }
-                                                    placeholder="E-Way Bill No."
-                                                    required
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label
-                                                    htmlFor={`ewb-${idx}-date`}
-                                                >
-                                                    Start Date
-                                                </Label>
-                                                <Input
-                                                    id={`ewb-${idx}-date`}
-                                                    type="date"
-                                                    value={ewb.ewb_date}
-                                                    onChange={(e) =>
-                                                        setEwayBills((curr) =>
-                                                            curr.map(
-                                                                (item, i) =>
-                                                                    i === idx
-                                                                        ? {
-                                                                              ...item,
-                                                                              ewb_date:
-                                                                                  e
-                                                                                      .target
-                                                                                      .value,
-                                                                          }
-                                                                        : item,
-                                                            ),
-                                                        )
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label
-                                                    htmlFor={`ewb-${idx}-valid`}
-                                                    required
-                                                >
-                                                    Expired Date
-                                                </Label>
-                                                <Input
-                                                    id={`ewb-${idx}-valid`}
-                                                    type="date"
-                                                    value={ewb.valid_until}
-                                                    onChange={(e) =>
-                                                        setEwayBills((curr) =>
-                                                            curr.map(
-                                                                (item, i) =>
-                                                                    i === idx
-                                                                        ? {
-                                                                              ...item,
-                                                                              valid_until:
-                                                                                  e
-                                                                                      .target
-                                                                                      .value,
-                                                                          }
-                                                                        : item,
-                                                            ),
-                                                        )
-                                                    }
-                                                    required
-                                                />
-                                            </div>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="ghost"
-                                                className="size-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                                aria-label={`Remove E-Way Bill ${idx + 1}`}
-                                                onClick={() =>
-                                                    setEwayBills((curr) =>
-                                                        curr.filter(
-                                                            (_, i) => i !== idx,
-                                                        ),
-                                                    )
-                                                }
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        </div>
+                                            row={ewb}
+                                            index={idx}
+                                            onChange={(patch) =>
+                                                setEwayBills((curr) =>
+                                                    curr.map((item, i) =>
+                                                        i === idx
+                                                            ? {
+                                                                  ...item,
+                                                                  ...patch,
+                                                              }
+                                                            : item,
+                                                    ),
+                                                )
+                                            }
+                                            onRemove={() =>
+                                                setEwayBills((curr) =>
+                                                    curr.filter(
+                                                        (_, i) => i !== idx,
+                                                    ),
+                                                )
+                                            }
+                                        />
                                     ))}
                                 </div>
                             )}
