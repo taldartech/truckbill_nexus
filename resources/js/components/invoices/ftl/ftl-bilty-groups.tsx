@@ -73,7 +73,7 @@ function GoodsBreakdown({
     canViewFreight: boolean;
 }) {
     return (
-        <div className="overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto">
             <table
                 className="w-full max-w-3xl min-w-[28rem] text-xs"
                 aria-label={`Goods of Bilty ${bilty.lr_number}`}
@@ -173,7 +173,7 @@ function BiltyRow({
                 data-testid="ftl-bilty-row"
                 data-bilty-number={bilty.lr_number}
             >
-                <td className="px-1.5 py-1.5">
+                <td className="px-2 py-1.5">
                     <input
                         type="checkbox"
                         className="size-4 cursor-pointer accent-[#2D8CFF]"
@@ -182,32 +182,26 @@ function BiltyRow({
                         onChange={() => onToggle(bilty.id)}
                     />
                 </td>
-                <td className="px-1.5 py-1.5 whitespace-nowrap">
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     <span className="font-medium">{bilty.lr_number}</span>
                 </td>
-                <td className="px-1.5 py-1.5 whitespace-nowrap">
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     <DisplayDate value={bilty.lr_date} />
                 </td>
-                <td className="px-1.5 py-1.5 whitespace-nowrap">
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     {bilty.vehicle_number ?? '—'}
                 </td>
-                <td
-                    className="max-w-[6.5rem] truncate px-1.5 py-1.5"
-                    title={bilty.from ?? undefined}
-                >
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     {bilty.from ?? '—'}
                 </td>
-                <td
-                    className="max-w-[6.5rem] truncate px-1.5 py-1.5"
-                    title={bilty.to ?? undefined}
-                >
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     {bilty.to ?? '—'}
                 </td>
-                <td className="max-w-[5.5rem] truncate px-1.5 py-1.5">
+                <td className="px-2 py-1.5 whitespace-nowrap">
                     {hasBreakdown ? (
                         <button
                             type="button"
-                            className="inline-flex items-center gap-0.5 font-medium text-[#2D8CFF] hover:underline"
+                            className="inline-flex items-center gap-0.5 font-medium whitespace-nowrap text-[#2D8CFF] hover:underline"
                             aria-expanded={expanded}
                             aria-controls={breakdownId}
                             onClick={() => setExpanded((open) => !open)}
@@ -228,29 +222,29 @@ function BiltyRow({
                         (bilty.goods[0]?.name ?? '—')
                     )}
                 </td>
-                <td className="px-1.5 py-1.5 text-right whitespace-nowrap tabular-nums">
+                <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                     {formatKgAsMt(bilty.charged_weight_kg)}
                 </td>
                 {canViewFreight ? (
                     <>
-                        <td className="px-1.5 py-1.5 text-right whitespace-nowrap tabular-nums">
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                             {rateLabel(bilty)}
                             {!bilty.has_multiple_rates && bilty.rate_type ? (
-                                <span className="block text-[10px] leading-tight text-muted-foreground">
+                                <span className="block text-[11px] text-muted-foreground">
                                     {freightRateTypeLabel(bilty.rate_type)}
                                 </span>
                             ) : null}
                         </td>
-                        <td className="px-1.5 py-1.5 text-right whitespace-nowrap tabular-nums">
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                             {formatAmount(bilty.bilty_amount)}
                         </td>
-                        <td className="px-1.5 py-1.5 text-right whitespace-nowrap tabular-nums">
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                             {formatAmount(bilty.additional_charges)}
                         </td>
-                        <td className="px-1.5 py-1.5 text-right whitespace-nowrap text-red-700 tabular-nums">
+                        <td className="px-2 py-1.5 text-right whitespace-nowrap text-red-700 tabular-nums">
                             {formatAmount(bilty.deductions)}
                         </td>
-                        <td className="px-1.5 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">
+                        <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">
                             {formatAmount(bilty.net_amount)}
                         </td>
                     </>
@@ -273,28 +267,21 @@ function BiltyRow({
 
 const BASE_HEADERS = [
     'Bilty No',
-    'Date',
+    'Bilty Date',
     'Truck No',
     'From',
     'To',
     'Goods',
-    'Weight',
+    'Charged Weight',
 ];
 const FREIGHT_HEADERS = [
-    'Rate',
-    'Bilty Amt',
-    'Addl. Chg',
+    'Freight Rate',
+    'Bilty Amount',
+    'Additional Charges',
     'Deductions',
     'Net Billable',
 ];
-const RIGHT_ALIGNED = new Set(['Weight', ...FREIGHT_HEADERS]);
-const HEADER_TITLES: Record<string, string> = {
-    Date: 'Bilty Date',
-    Weight: 'Charged Weight',
-    Rate: 'Freight Rate',
-    'Bilty Amt': 'Bilty Amount',
-    'Addl. Chg': 'Additional Charges',
-};
+const RIGHT_ALIGNED = new Set(['Charged Weight', ...FREIGHT_HEADERS]);
 
 function BiltyGroupTable({
     group,
@@ -319,7 +306,7 @@ function BiltyGroupTable({
 
     return (
         <section
-            className="overflow-hidden rounded-lg border border-border"
+            className="max-w-full min-w-0 overflow-hidden rounded-lg border border-border"
             aria-label={isNoPod ? 'NO POD' : `Memo ${group.label}`}
             data-testid="ftl-bilty-group"
             data-group-label={group.label}
@@ -369,25 +356,24 @@ function BiltyGroupTable({
                     </span>
                 ) : null}
             </header>
-            <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
+            <div className="min-w-0 overflow-x-auto">
+                <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
                     <caption className="sr-only">
                         {isNoPod
                             ? 'Delivered Bilties without Memo / POD'
                             : `Delivered Bilties on Memo ${group.label}`}
                     </caption>
-                    <thead className="bg-muted/30 text-[11px] text-muted-foreground">
+                    <thead className="bg-muted/30 text-xs text-muted-foreground">
                         <tr>
-                            <th scope="col" className="w-7 px-1.5 py-1.5">
+                            <th scope="col" className="w-8 px-2 py-1.5">
                                 <span className="sr-only">Select</span>
                             </th>
                             {headers.map((header) => (
                                 <th
                                     key={header}
                                     scope="col"
-                                    title={HEADER_TITLES[header]}
                                     className={cn(
-                                        'px-1.5 py-1.5 leading-tight font-medium whitespace-nowrap',
+                                        'px-2 py-1.5 font-medium whitespace-nowrap',
                                         RIGHT_ALIGNED.has(header) &&
                                             'text-right',
                                     )}
