@@ -6,11 +6,11 @@ import { cn } from '@/lib/utils';
 type MetricTone = 'green' | 'blue' | 'amber' | 'neutral' | 'red';
 
 const toneClass: Record<MetricTone, string> = {
-    green: 'from-[#2FB36F]/15 to-[#2FB36F]/5 border-[#2FB36F]/25',
-    blue: 'from-[#2D8CFF]/15 to-[#2D8CFF]/5 border-[#2D8CFF]/25',
-    amber: 'from-[#FFC107]/25 to-[#FFC107]/5 border-[#FFC107]/40',
-    neutral: 'from-muted to-background border-border',
-    red: 'from-destructive/15 to-destructive/5 border-destructive/25',
+    green: 'border-[#2FB36F]/30 bg-[#2FB36F]/5',
+    blue: 'border-[#2D8CFF]/30 bg-[#2D8CFF]/5',
+    amber: 'border-[#FFC107]/45 bg-[#FFC107]/10',
+    neutral: 'border-border bg-card',
+    red: 'border-destructive/30 bg-destructive/5',
 };
 
 const iconToneClass: Record<MetricTone, string> = {
@@ -42,7 +42,7 @@ export function MetricCard({
     href,
 }: MetricCardProps) {
     const cardClass = cn(
-        'rounded-xl border bg-gradient-to-br p-4 shadow-xs',
+        'rounded-lg border bg-card p-3 shadow-none',
         toneClass[tone],
         href &&
             'cursor-pointer outline-none transition-shadow hover:ring-2 hover:ring-ring/60 focus-visible:ring-2 focus-visible:ring-ring',
@@ -51,10 +51,10 @@ export function MetricCard({
     const body = (
         <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                     {label}
                 </p>
-                <p className="text-2xl font-semibold tracking-tight text-foreground">
+                <p className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
                     {value}
                 </p>
                 {hint ? (

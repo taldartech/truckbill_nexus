@@ -115,7 +115,7 @@
     --chart-3: #4caf50;
     --chart-4: #2196f3;
     --chart-5: #ffc107;
-    --radius: 0.625rem;
+    --radius: 0.5rem;
     --sidebar: #f8f9fa;
     --sidebar-foreground: #212529;
     --sidebar-primary: #2fb36f;
@@ -202,12 +202,13 @@
     }
 }
 
-/* Native date fields: keep value + calendar indicator fully visible. */
+/* Native date fields: value + calendar indicator stay visible without a rigid 14rem min-width. */
 @layer base {
     input[type='date'] {
         display: block;
         box-sizing: border-box;
-        min-width: 14rem;
+        width: 100%;
+        min-width: 0;
         max-width: 100%;
         overflow: visible;
     }
@@ -215,5 +216,7 @@
     input[type='date']::-webkit-calendar-picker-indicator {
         opacity: 1;
         cursor: pointer;
+        flex-shrink: 0;
+        margin-inline-start: auto;
     }
 }

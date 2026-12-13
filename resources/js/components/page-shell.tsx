@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { AppCardHeader } from '@/components/app-card-header';
+import { FormSection as SharedFormSection } from '@/components/form-section';
 import { cn } from '@/lib/utils';
 
 type PageShellProps = {
@@ -47,8 +48,8 @@ export function PageShell({
             className={cn(
                 'min-w-0',
                 compact
-                    ? 'mx-auto flex w-full flex-1 flex-col gap-3 bg-[var(--brand-surface-muted)] p-3 md:gap-3.5 md:p-4'
-                    : 'mx-auto flex w-full flex-1 flex-col gap-5 bg-[var(--brand-surface-muted)] p-4 md:gap-6 md:p-6',
+                    ? 'mx-auto flex w-full flex-1 flex-col gap-3 bg-[var(--brand-surface-muted)] p-3 md:gap-3 md:p-4'
+                    : 'mx-auto flex w-full flex-1 flex-col gap-4 bg-[var(--brand-surface-muted)] p-3 md:gap-4 md:p-5',
                 widthClass[width],
                 className,
             )}
@@ -59,7 +60,7 @@ export function PageShell({
                         className="mb-1"
                         title={title}
                         titleAs="h1"
-                        titleClassName="text-lg font-bold tracking-tight text-slate-900"
+                        titleClassName="text-base font-semibold tracking-tight text-foreground md:text-lg"
                         badges={
                             titleAddon || badges ? (
                                 <>
@@ -76,29 +77,15 @@ export function PageShell({
                 ) : (
                     <AppCardHeader
                         className={cn(
-                            'rounded-xl border border-border bg-card shadow-xs',
-                            compact ? 'px-3.5 py-2.5 md:px-4' : 'p-4 md:p-5',
+                            'rounded-lg border border-l-[3px] border-border border-l-primary bg-card px-3.5 py-2.5 shadow-none md:px-4',
+                            compact ? 'py-2' : 'md:py-3',
                         )}
-                        leading={
-                            <div
-                                className={cn(
-                                    'rounded-full',
-                                    compact
-                                        ? 'mb-1 h-0.5 w-12'
-                                        : 'mb-2 h-1 w-16',
-                                )}
-                                style={{
-                                    backgroundImage: 'var(--brand-gradient)',
-                                }}
-                                aria-hidden
-                            />
-                        }
                         title={title}
                         titleAs="h1"
                         titleClassName={
                             compact
-                                ? 'text-lg font-semibold tracking-tight text-foreground md:text-xl'
-                                : 'text-xl font-semibold tracking-tight text-foreground md:text-2xl'
+                                ? 'text-base font-semibold tracking-tight text-foreground md:text-lg'
+                                : 'text-lg font-semibold tracking-tight text-foreground md:text-xl'
                         }
                         badges={badges}
                         meta={description}
@@ -114,49 +101,7 @@ export function PageShell({
     );
 }
 
-type FormSectionProps = {
-    title: string;
-    description?: string;
-    children: ReactNode;
-    className?: string;
-    /** Override grid columns for dense operational forms. */
-    columns?: 1 | 2 | 3;
-};
-
-export function FormSection({
-    title,
-    description,
-    children,
-    className,
-    columns = 2,
-}: FormSectionProps) {
-    const gridClass =
-        columns === 1
-            ? 'grid gap-4'
-            : columns === 3
-              ? 'grid gap-4 md:grid-cols-2 xl:grid-cols-3'
-              : 'grid gap-4 md:grid-cols-2';
-
-    return (
-        <section
-            className={cn(
-                'min-w-0 space-y-4 rounded-xl border border-border bg-card shadow-xs',
-                className,
-            )}
-        >
-            <div className="border-b border-border bg-gradient-to-r from-[#2FB36F]/10 via-[#2D8CFF]/5 to-transparent px-4 py-3 md:px-5">
-                <h2 className="text-sm font-semibold tracking-tight text-foreground md:text-base">
-                    {title}
-                </h2>
-                {description ? (
-                    <p className="mt-0.5 text-xs text-muted-foreground md:text-sm">
-                        {description}
-                    </p>
-                ) : null}
-            </div>
-            <div className={cn('px-4 pb-4 md:px-5 md:pb-5', gridClass)}>
-                {children}
-            </div>
-        </section>
-    );
+/** Two-column default for admin/index consumers of PageShell. */
+export function FormSection(props: ComponentProps<typeof SharedFormSection>) {
+    return <SharedFormSection columns={2} {...props} />;
 }

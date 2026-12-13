@@ -40,17 +40,17 @@ export function FormSection({
     return (
         <section
             className={cn(
-                'min-w-0 rounded-xl border border-border bg-card shadow-xs',
+                'min-w-0 rounded-lg border border-border bg-card shadow-none',
                 className,
             )}
             {...props}
         >
             <header
                 className={cn(
-                    'border-b border-border bg-gradient-to-r from-[#2FB36F]/10 via-[#2D8CFF]/5 to-transparent',
+                    'border-b border-border bg-muted/40',
                     compact
                         ? 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-1.5'
-                        : 'px-3 py-2.5 md:px-4',
+                        : 'px-3 py-2 md:px-4',
                 )}
             >
                 <h2

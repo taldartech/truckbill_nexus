@@ -8,7 +8,7 @@ Stub for shared chrome. Screen-by-screen adoption stays on the UX workflow regis
 
 - Page title, description, badges, and actions for Management, Branch, and Admin.
 - `width`: `full` (default), `wide` (`max-w-7xl`), `form` (`max-w-6xl`).
-- `chrome`: `default` gradient title card, or `compact` for dense toolbars.
+- `chrome`: `default` left-accent title card, or `compact` for dense toolbars.
 - `FormSection` is the paired form block (1, 2, or 3 columns). Do not invent a second page header.
 
 ## AppIndexPage
