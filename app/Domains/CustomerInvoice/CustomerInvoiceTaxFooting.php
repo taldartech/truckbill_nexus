@@ -94,7 +94,7 @@ final class CustomerInvoiceTaxFooting
                 continue;
             }
 
-            $rate = isset($snapshot[$rateKey]) && $snapshot[$rateKey] !== null && $snapshot[$rateKey] !== ''
+            $rate = isset($snapshot[$rateKey]) && $snapshot[$rateKey] !== ''
                 ? (string) $snapshot[$rateKey]
                 : null;
             $rows[] = $this->row($kind, $kind, $label, $amount, 'tax', $rate);
@@ -133,11 +133,18 @@ final class CustomerInvoiceTaxFooting
         ];
     }
 
+    /**
+     * @return numeric-string
+     */
     private function money(mixed $value): string
     {
         return DecimalMoney::normalize($value, 2);
     }
 
+    /**
+     * @param  numeric-string  $amount
+     * @return numeric-string
+     */
     private function negate(string $amount): string
     {
         if (bccomp($amount, '0', 2) === 0) {

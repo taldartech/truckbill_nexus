@@ -18,6 +18,7 @@ use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
 use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Money\DecimalMoney;
 
 /**
@@ -351,7 +352,7 @@ final class DocumentPrintAttachmentService
     {
         $invoice = BrokerInvoice::query()
             ->where('company_id', $companyId)
-            ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'payments'])
+            ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'lines.lorryReceipt.goodsRows', 'payments'])
             ->find($invoiceId);
         if ($invoice === null) {
             return null;
@@ -372,18 +373,25 @@ final class DocumentPrintAttachmentService
         $rows = [];
         foreach ($invoice->lines as $idx => $line) {
             $lr = $line->lorryReceipt;
-            $rawWt = $lr?->total_weight ?? $lr?->actual_weight;
-            $wt = $rawWt ? number_format((float) $rawWt, 0).' MT' : ($lr?->total_packages ? $lr->total_packages.' Pkgs' : '—');
+            $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
+            $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
+            if (bccomp($chargedKg, '0', 3) === 1) {
+                $wt = DisplayNumberFormatter::kgAsMt($chargedKg);
+            } elseif (bccomp($packageCount, '0', 3) === 1) {
+                $wt = DisplayNumberFormatter::quantity($packageCount).' Pkgs';
+            } else {
+                $wt = '—';
+            }
             $rows[] = [
                 'sr' => $idx + 1,
-                'gr_memo' => $lr?->lr_number ?? $line->description ?? '—',
-                'date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
-                'truck_no' => $lr?->vehicle_number ?? $lr?->vehicle?->registration_number ?? '—',
-                'destination' => $lr?->toStation?->city ?? $lr?->toStation?->name ?? '—',
-                'party_inv' => $lr?->party_invoice_number ?: '—',
+                'gr_memo' => $lr->lr_number ?: ($line->description ?: '—'),
+                'date' => $lr->lr_date?->format('d-m-Y') ?? '—',
+                'truck_no' => $lr->vehicle->registration_number ?: '—',
+                'destination' => $lr->toStation->name ?: ($lr->to_text ?: '—'),
+                'party_inv' => $lr->client_invoice_number ?: '—',
                 'wt_pkgs' => $wt,
                 'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
-                'charges' => $this->moneyText($line->extra_charges_amount ?? 0, $includeFreight),
+                'charges' => $this->moneyText($line->charges_amount ?? 0, $includeFreight),
                 'shrt_dmg' => $this->moneyText($line->shortage_damage_amount ?? 0, $includeFreight),
                 'amount' => $this->moneyText($line->line_total ?? 0, $includeFreight),
             ];
@@ -440,8 +448,8 @@ final class DocumentPrintAttachmentService
         $lines = [];
         $totalBookingFreight = DecimalMoney::zero();
         foreach ($challan->lines as $idx => $line) {
-            $itemNames = $line->lorryReceipt?->goodsRows
-                ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
+            $itemNames = $line->lorryReceipt->goodsRows
+                ->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
                 ->filter()
                 ->unique()
                 ->implode(', ');
@@ -449,12 +457,12 @@ final class DocumentPrintAttachmentService
             $totalBookingFreight = bcadd($totalBookingFreight, $freight, 2);
             $lines[] = [
                 'sn' => $idx + 1,
-                'gr_no' => $line->lorryReceipt?->lr_number ?? '—',
-                'pvt_marka' => $line->lorryReceipt?->reference_by ?: '—',
+                'gr_no' => $line->lorryReceipt->lr_number ?: '—',
+                'pvt_marka' => $line->lorryReceipt->reference_by ?: '—',
                 'nugs' => rtrim(rtrim((string) $line->packages, '0'), '.') ?: '0',
                 'item_name' => filled($itemNames) ? $itemNames : '—',
-                'to_station' => $line->toStation?->name ?? '—',
-                'consignee_name' => $line->lorryReceipt?->consignee?->name ?? '—',
+                'to_station' => $line->toStation->name ?: '—',
+                'consignee_name' => $line->lorryReceipt->consignee->name ?: '—',
                 'weight' => $fmtMt($line->weight_kg),
                 'freight' => $this->moneyText($freight, $includeFreight),
             ];
@@ -482,10 +490,10 @@ final class DocumentPrintAttachmentService
             'branch_line' => trim($branchAddr.($challan->branch?->contact_number ? ', Phone: '.$challan->branch->contact_number : ''), ', '),
             'challan_no' => $challan->challan_number,
             'date' => $challan->challan_date?->format('d-M-Y') ?? '—',
-            'truck_no' => $challan->vehicle?->registration_number ?? '—',
-            'driver' => $challan->driver?->name ?? '—',
-            'from' => $challan->fromStation?->name ?? '—',
-            'to' => $challan->toStation?->name ?? '—',
+            'truck_no' => $challan->vehicle->registration_number ?: '—',
+            'driver' => $challan->driver->name ?: '—',
+            'from' => $challan->fromStation->name ?: '—',
+            'to' => $challan->toStation->name ?: '—',
             'lines' => $lines,
             'total_packages' => rtrim(rtrim((string) $challan->total_packages, '0'), '.') ?: '0',
             'total_weight' => $fmtMt($challan->total_weight_kg),
@@ -503,9 +511,9 @@ final class DocumentPrintAttachmentService
             'cash_receive' => $this->moneyText($challan->cash_received ?? 0, $includeFreight),
             'cash_paid' => $this->moneyText($challan->cash_payment ?? 0, $includeFreight),
             'net_amount' => $includeFreight
-                ? $this->plainAmount($challan->total_amount ?? 0).' Dr To '.($challan->toAccountParty?->name ?? '—')
+                ? $this->plainAmount($challan->total_amount ?? 0).' Dr To '.($challan->toAccountParty->name ?: '—')
                 : '—',
-            'delivery_at' => $challan->toStation?->name ?? '—',
+            'delivery_at' => $challan->toStation->name ?: '—',
             'remark' => $challan->remark ?: '—',
             'prepared_by' => $preparedBy,
         ];
@@ -570,8 +578,8 @@ final class DocumentPrintAttachmentService
 
             $lines[] = [
                 'sn' => $idx + 1,
-                'challan_no' => $ch?->challan_number ?? '—',
-                'to_station' => $ch?->toStation?->name ?? '—',
+                'challan_no' => $ch->challan_number ?: '—',
+                'to_station' => $ch->toStation->name ?: '—',
                 'nugs' => $trimNum($ch->total_packages ?? 0),
                 'weight' => $fmtMt($ch->total_weight_kg ?? 0),
                 'paid_frt' => $this->moneyText($paid, $includeFreight),
@@ -609,10 +617,10 @@ final class DocumentPrintAttachmentService
             'branch_line' => trim($branchAddr.($main->branch?->contact_number ? ', Phone: '.$main->branch->contact_number : ''), ', '),
             'main_challan_no' => $main->main_challan_number,
             'date' => $main->main_challan_date?->format('d-M-Y') ?? '—',
-            'truck_no' => $main->vehicle?->registration_number ?? '—',
-            'driver' => $main->driver?->name ?? '—',
-            'from' => $main->fromStation?->name ?? '—',
-            'to' => $main->toStation?->name ?? '—',
+            'truck_no' => $main->vehicle->registration_number ?: '—',
+            'driver' => $main->driver->name ?: '—',
+            'from' => $main->fromStation->name ?: '—',
+            'to' => $main->toStation->name ?: '—',
             'lines' => $lines,
             'total_packages' => $trimNum($main->total_packages),
             'total_weight' => $fmtMt($main->total_weight_kg),
@@ -666,15 +674,26 @@ final class DocumentPrintAttachmentService
 
         $lr = $dr->lorryReceipt;
         $inward = $dr->inwardLine;
-        $goodsName = $lr?->goodsRows?->first()?->goods_description
-            ?: $lr?->goodsRows?->first()?->goodsType?->name
-            ?: $inward?->goods_description
+        $goodsRow = $lr->goodsRows->first();
+        $goodsName = $goodsRow?->goods_description
+            ?: $goodsRow?->goodsType?->name
             ?: '—';
-        $packages = $lr?->total_packages ?: ($lr ? $lr->goodsRows->sum('packages') : ($inward?->package_count ?? 0));
-        $weightKg = $lr?->total_weight ?: ($lr ? $lr->goodsRows->sum('actual_weight') : ($inward?->weight_kg ?? 0));
-        $mt = ((float) $weightKg) / 1000.0;
-        $weightStr = (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
-        $basis = strtoupper((string) ($lr?->freight_payment_term?->label() ?? $inward?->freight_payment_term ?? $dr->payment_mode->label()));
+        $packages = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
+        $weightKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
+        if ($inward !== null) {
+            if (bccomp($packages, '0', 3) !== 1) {
+                $packages = DecimalMoney::normalize($inward->packages, 3);
+            }
+            if (bccomp($weightKg, '0', 3) !== 1) {
+                $weightKg = DecimalMoney::normalize($inward->weight_kg, 3);
+            }
+        }
+        $weightStr = DisplayNumberFormatter::kgAsMt($weightKg);
+        $basis = strtoupper((string) (
+            $lr->freight_payment_term?->label()
+            ?? ($inward !== null ? $inward->basis_of_booking : null)
+            ?? $dr->payment_mode->label()
+        ));
         $preparedBy = $dr->created_by_user_id
             ? (User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '')
             : '';
@@ -683,21 +702,21 @@ final class DocumentPrintAttachmentService
             'dr_number' => $dr->dr_number,
             'dr_date' => $dr->dr_date?->format('d/m/Y') ?? '—',
             'branch_address' => implode(', ', array_filter([
-                $dr->branch?->address,
-                $dr->branch?->city,
-                $dr->branch?->state,
-                $dr->branch?->pin,
+                $dr->branch->address,
+                $dr->branch->city,
+                $dr->branch->state,
+                $dr->branch->pin,
             ])),
-            'branch_mobile' => $dr->branch?->contact_number ?? '',
-            'consignee' => $dr->consignee?->name ?? $lr?->consignee?->name ?? $inward?->consignee_name ?? '—',
-            'consignor' => $lr?->consignor?->name ?? $inward?->consignor_name ?? '—',
+            'branch_mobile' => $dr->branch->contact_number ?? '',
+            'consignee' => $dr->consignee->name ?: ($lr->consignee->name ?: '—'),
+            'consignor' => $lr->consignor->name ?: '—',
             'haste' => $dr->haste ?: ($inward?->private_marka ?: '—'),
-            'gr_no' => $lr?->lr_number ?? $inward?->gr_number ?? '—',
-            'from' => $lr?->fromStation?->name ?? $inward?->from_station_name ?? '—',
+            'gr_no' => $lr->lr_number ?: '—',
+            'from' => $lr->fromStation->name ?: '—',
             'goods_name' => $goodsName,
-            'pvt_mark' => $lr?->reference_by ?: ($inward?->private_marka ?: '—'),
-            'office_name' => $dr->branch?->name ?? '—',
-            'lr_date' => $lr?->lr_date?->format('d/m/Y') ?? $inward?->gr_date?->format('d/m/Y') ?? '—',
+            'pvt_mark' => $lr->reference_by ?: ($inward?->private_marka ?: '—'),
+            'office_name' => $dr->branch->name ?: '—',
+            'lr_date' => $lr->lr_date?->format('d/m/Y') ?? '—',
             'rec_date' => $inward?->inwardRegister?->inward_date?->format('d/m/Y') ?? ($dr->dr_date?->format('d/m/Y') ?? '—'),
             'nugs' => rtrim(rtrim((string) $packages, '0'), '.') ?: '0',
             'weight' => $weightStr,
@@ -739,28 +758,29 @@ final class DocumentPrintAttachmentService
 
         $branch ??= $voucher->branch_id ? Branch::query()->find($voucher->branch_id) : null;
         $hire = $voucher->lorryHire;
-        $lr = $hire?->lorryReceipt;
-        $route = $lr !== null
-            ? trim(($lr->fromStation?->name ?? $lr->from_text ?? '').' -> '.($lr->toStation?->name ?? $lr->to_text ?? ''), ' ->')
-            : '—';
-        $truck = $hire?->vehicle_number ?? $hire?->vehicle?->registration_number ?? $lr?->vehicle_number ?? $lr?->vehicle?->registration_number ?? '—';
-        $payee = $voucher->transporter?->name ?? $hire?->transporter?->name ?? '—';
+        $lr = $hire->lorryReceipt;
+        $route = trim(
+            ($lr->fromStation->name ?: ($lr->from_text ?: '')).' -> '.($lr->toStation->name ?: ($lr->to_text ?: '')),
+            ' ->',
+        );
+        $truck = $hire->vehicle->registration_number ?: ($lr->vehicle->registration_number ?: '—');
+        $payee = $voucher->transporter->name ?: ($hire->transporter->name ?: '—');
 
         return [
-            'branch_name' => $branch?->name ?? '',
-            'branch_mobile' => $branch?->contact_number ?? '',
-            'branch_address' => $branch?->address ?? '',
+            'branch_name' => $branch->name ?? '',
+            'branch_mobile' => $branch->contact_number ?? '',
+            'branch_address' => $branch->address ?? '',
             'voucher_number' => $voucher->voucher_number,
             'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?? '—',
-            'status' => $voucher->status?->label() ?? ucfirst((string) ($voucher->status?->value ?? 'Pending')),
-            'lorry_hire' => $hire?->hire_number ?? '—',
-            'lr_number' => $lr?->lr_number ?? '—',
+            'status' => $voucher->status->label(),
+            'lorry_hire' => $hire->hire_number ?: '—',
+            'lr_number' => $lr->lr_number ?: '—',
             'payee' => $payee,
             'truck_driver' => $truck,
             'route' => $route !== '' ? $route : '—',
-            'payment_type' => $voucher->payment_type?->label() ?? ucfirst((string) ($voucher->payment_type?->value ?? '—')),
-            'payment_mode' => $voucher->payment_mode?->label() ?? ucfirst((string) ($voucher->payment_mode?->value ?? '—')),
-            'bank_cash_account' => $voucher->bankCashAccount?->name ?? '—',
+            'payment_type' => $voucher->payment_type->label(),
+            'payment_mode' => $voucher->payment_mode?->label() ?? '—',
+            'bank_cash_account' => $voucher->bankCashAccount->name ?: '—',
             'amount_paid' => $this->moneyText($voucher->amount, $includeFreight),
             'amount_in_words' => $includeFreight ? $amountInWords : '',
             'remark' => $voucher->remark ?: '—',

@@ -85,10 +85,10 @@ final class FtlInvoiceCalculator
      *     invoice_deductions_total: numeric-string,
      *     taxable_deductions_total: numeric-string,
      *     deduction_total: numeric-string,
-     *     taxable_total: string,
-     *     gst_amount: string,
+     *     taxable_total: numeric-string,
+     *     gst_amount: numeric-string,
      *     round_off: numeric-string,
-     *     invoice_total: string,
+     *     invoice_total: numeric-string,
      *     gst_rate_snapshot: array<string, mixed>
      * }
      */
@@ -161,7 +161,7 @@ final class FtlInvoiceCalculator
     }
 
     /**
-     * @return array{taxable_total: string, gst_amount: string, invoice_total: string, gst_rate_snapshot: array<string, mixed>}
+     * @return array{taxable_total: numeric-string, gst_amount: numeric-string, invoice_total: numeric-string, gst_rate_snapshot: array<string, mixed>}
      */
     public function taxTotals(Company $company, Branch $branch, string $taxableBase, ?Party $billingCustomer): array
     {

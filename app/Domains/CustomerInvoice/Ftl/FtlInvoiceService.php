@@ -624,14 +624,7 @@ final class FtlInvoiceService
             ->where('broker_invoice_id', $invoice->id)
             ->get()
             ->map(function (BrokerInvoiceCharge $row) use ($money): string {
-                $kind = $row->entry_kind instanceof InvoiceAdjustmentEntryKind
-                    ? $row->entry_kind->value
-                    : (string) $row->entry_kind;
-                $treatment = $row->tax_treatment instanceof InvoiceAdjustmentTaxTreatment
-                    ? $row->tax_treatment->value
-                    : (string) $row->tax_treatment;
-
-                return $kind.':'.$treatment.':'.$money($row->amount);
+                return $row->entry_kind->value.':'.$row->tax_treatment->value.':'.$money($row->amount);
             })
             ->sort()
             ->implode(',');
