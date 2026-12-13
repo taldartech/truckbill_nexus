@@ -192,7 +192,9 @@ export default function VoucherPaymentPrint({
                                 <div className="font-semibold text-slate-500">
                                     BANK / CASH A/C
                                 </div>
-                                <div>{voucher.bank_account_name ?? '—'}</div>
+                                <div>
+                                    {voucher.bank_cash_account_name ?? '—'}
+                                </div>
                             </div>
                         </div>
 
@@ -202,7 +204,7 @@ export default function VoucherPaymentPrint({
                             </div>
                             <div className="p-2.5 text-[10.5px]">
                                 <div className="font-bold">
-                                    {voucher.transporter_name ?? '—'}
+                                    {voucher.payee_name ?? '—'}
                                 </div>
                             </div>
                         </div>
@@ -235,7 +237,9 @@ export default function VoucherPaymentPrint({
                                                 voucher.voucher_number}
                                         </td>
                                         <td className="border-t border-slate-300 p-1.5">
-                                            {voucher.reference_number ?? '—'}
+                                            {voucher.cash_reference ||
+                                                voucher.pump_reference ||
+                                                '—'}
                                         </td>
                                         <td className="border-t border-slate-300 p-1.5 text-right font-semibold">
                                             ₹

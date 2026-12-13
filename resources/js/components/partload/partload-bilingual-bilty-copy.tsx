@@ -24,6 +24,7 @@ type GoodsRow = {
     goods_label?: string | null;
     goods_description: string | null;
     goods_type_name?: string | null;
+    package_type_name?: string | null;
     package_count: string | null;
     charged_weight: string | null;
     freight_rate?: string | null;
@@ -385,7 +386,7 @@ export function PartloadBilingualBiltyCopy({
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5">
                                                         {g
-                                                            ? `${g.goods_label || g.goods_description || g.goods_type_name || '—'}${g.packaging_type ? ` (${g.packaging_type})` : ''}`
+                                                            ? `${g.goods_label || g.goods_description || g.goods_type_name || '—'}${g.package_type_name ? ` (${g.package_type_name})` : ''}`
                                                             : ''}
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">

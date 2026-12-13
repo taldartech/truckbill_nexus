@@ -710,7 +710,11 @@ export default function OwnerPrintTemplatesIndex({
                                                     variant="outline"
                                                     size="sm"
                                                     disabled={visit.processing}
-                                                    onClick={() =>
+                                                    onClick={() => {
+                                                        if (!links.reset) {
+                                                            return;
+                                                        }
+
                                                         visit.submit(
                                                             'post',
                                                             links.reset,
@@ -730,8 +734,8 @@ export default function OwnerPrintTemplatesIndex({
                                                                 document_type:
                                                                     doc.document_type,
                                                             },
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                 >
                                                     {branch
                                                         ? 'Reset to inherited'
