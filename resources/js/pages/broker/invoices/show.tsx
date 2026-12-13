@@ -71,6 +71,8 @@ type Props = {
         supply_type?: string | null;
         tax_liability?: string | null;
         invoice_total: string | null;
+        additional_charges_total?: string | null;
+        invoice_deductions_total?: string | null;
         tds_basis_freight?: string | null;
         amount_received: string | null;
         customer_tds_amount: string | null;
@@ -79,6 +81,17 @@ type Props = {
         balance_due: string | null;
         partload_invoice_only?: boolean;
         cancellation_remark: string | null;
+        tax_footing?: {
+            reconciles: boolean;
+            grand_total: string | null;
+            rows: Array<{
+                key: string;
+                kind: string;
+                label: string;
+                amount: string | null;
+                rate?: string | null;
+            }>;
+        };
         lines: Array<{
             id: string;
             lr_number: string;
@@ -371,41 +384,22 @@ export default function BrokerInvoiceShow({
 
                             <FbDetailCard title="Tax Breakup">
                                 <FbInfoGrid>
-                                    <FbInfoItem
-                                        label="Base Amount (Taxable)"
-                                        value={formatAmount(
-                                            invoice.taxable_total,
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`CGST${invoice.cgst_rate ? ` (${formatPercent(invoice.cgst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.cgst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`SGST${invoice.sgst_rate ? ` (${formatPercent(invoice.sgst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.sgst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label={`IGST${invoice.igst_rate ? ` (${formatPercent(invoice.igst_rate)})` : ''}`}
-                                        value={formatAmount(
-                                            invoice.igst_amount ?? '0.00',
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label="Total GST"
-                                        value={formatAmount(invoice.gst_amount)}
-                                    />
-                                    <FbInfoItem
-                                        label="Net Amount (After GST)"
-                                        value={formatAmount(
-                                            invoice.invoice_total,
-                                        )}
-                                        accent
-                                    />
+                                    {(invoice.tax_footing?.rows ?? []).map(
+                                        (row) => (
+                                            <FbInfoItem
+                                                key={row.key}
+                                                label={
+                                                    row.rate
+                                                        ? `${row.label} (${formatPercent(row.rate)})`
+                                                        : row.label
+                                                }
+                                                value={formatAmount(row.amount)}
+                                                accent={
+                                                    row.kind === 'grand_total'
+                                                }
+                                            />
+                                        ),
+                                    )}
                                 </FbInfoGrid>
                             </FbDetailCard>
 

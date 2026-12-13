@@ -46,11 +46,24 @@ type Props = {
         supply_type?: string | null;
         tax_liability?: string | null;
         invoice_total: string | null;
+        additional_charges_total?: string | null;
+        invoice_deductions_total?: string | null;
         amount_received: string | null;
         customer_tds_amount: string | null;
         balance_due: string | null;
         payment_status: string;
         remark?: string | null;
+        tax_footing?: {
+            reconciles: boolean;
+            grand_total: string | null;
+            rows: Array<{
+                key: string;
+                kind: string;
+                label: string;
+                amount: string | null;
+                rate?: string | null;
+            }>;
+        };
         lines: Array<{
             lr_number: string;
             lr_date?: string | null;
@@ -147,65 +160,40 @@ function customerAddressLine(
 }
 
 function TaxBreakdownRows({ invoice }: { invoice: Props['invoice'] }) {
+    const rows = invoice.tax_footing?.rows ?? [];
+
     return (
         <>
-            <tr className="border-b border-black/30">
-                <td className="px-2 py-1">Taxable Value</td>
-                <td className="px-2 py-1 text-right tabular-nums">
-                    {formatAmount(invoice.taxable_total)}
-                </td>
-            </tr>
-            {hasPositiveAmount(invoice.cgst_amount) ? (
-                <tr className="border-b border-black/30">
-                    <td className="px-2 py-1">
-                        CGST
-                        {invoice.cgst_rate
-                            ? ` (${formatPercent(invoice.cgst_rate)})`
-                            : ''}
+            {rows.map((row) => (
+                <tr
+                    key={row.key}
+                    className={
+                        row.kind === 'grand_total'
+                            ? 'border-b border-black/50 bg-slate-100 font-bold'
+                            : 'border-b border-black/30'
+                    }
+                >
+                    <td
+                        className={
+                            row.kind === 'grand_total'
+                                ? 'px-2 py-1.5'
+                                : 'px-2 py-1'
+                        }
+                    >
+                        {row.label}
+                        {row.rate ? ` (${formatPercent(row.rate)})` : ''}
                     </td>
-                    <td className="px-2 py-1 text-right tabular-nums">
-                        {formatAmount(invoice.cgst_amount)}
-                    </td>
-                </tr>
-            ) : null}
-            {hasPositiveAmount(invoice.sgst_amount) ? (
-                <tr className="border-b border-black/30">
-                    <td className="px-2 py-1">
-                        SGST
-                        {invoice.sgst_rate
-                            ? ` (${formatPercent(invoice.sgst_rate)})`
-                            : ''}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums">
-                        {formatAmount(invoice.sgst_amount)}
+                    <td
+                        className={
+                            row.kind === 'grand_total'
+                                ? 'px-2 py-1.5 text-right tabular-nums'
+                                : 'px-2 py-1 text-right tabular-nums'
+                        }
+                    >
+                        {formatAmount(row.amount)}
                     </td>
                 </tr>
-            ) : null}
-            {hasPositiveAmount(invoice.igst_amount) ? (
-                <tr className="border-b border-black/30">
-                    <td className="px-2 py-1">
-                        IGST
-                        {invoice.igst_rate
-                            ? ` (${formatPercent(invoice.igst_rate)})`
-                            : ''}
-                    </td>
-                    <td className="px-2 py-1 text-right tabular-nums">
-                        {formatAmount(invoice.igst_amount)}
-                    </td>
-                </tr>
-            ) : null}
-            <tr className="border-b border-black/30">
-                <td className="px-2 py-1">Total GST</td>
-                <td className="px-2 py-1 text-right tabular-nums">
-                    {formatAmount(invoice.gst_amount)}
-                </td>
-            </tr>
-            <tr className="border-b border-black/50 bg-slate-100 font-bold">
-                <td className="px-2 py-1.5">Grand Total</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">
-                    {formatAmount(invoice.invoice_total)}
-                </td>
-            </tr>
+            ))}
             <tr className="border-b border-black/30 text-[7.8pt]">
                 <td className="px-2 py-1">Received / Customer TDS</td>
                 <td className="px-2 py-1 text-right tabular-nums">

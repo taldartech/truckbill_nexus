@@ -162,7 +162,7 @@ final class ChartOfAccountsBootstrapService
                 'name' => 'Indirect Incomes',
                 'nature' => AccountNature::Income,
                 'sort_order' => 85,
-                'ledgers' => ['Asset Disposal & Scrap Recovery'],
+                'ledgers' => ['Asset Disposal & Scrap Recovery', 'Round Off'],
             ],
             [
                 'name' => 'Direct Expenses',

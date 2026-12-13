@@ -5,6 +5,7 @@ namespace App\Domains\Accounting;
 use App\Domains\Accounting\Enums\AccountingPostingStatus;
 use App\Domains\Accounting\Enums\AccountingVoucherType;
 use App\Domains\Accounting\Enums\AccountNature;
+use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Broker\Enums\BookBalanceEntryType;
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\VoucherPaymentMode;
@@ -95,21 +96,46 @@ final class OperationalAccountingPoster
         $taxable = $this->money($invoice->taxable_total);
         $gst = $this->money($invoice->gst_amount);
         $total = $this->money($invoice->invoice_total);
-        if (bccomp($total, '0', 2) !== 1) {
-            return;
-        }
+        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
+        $roundOff = $this->money($snapshot['round_off'] ?? '0');
 
-        // Under RCM the recipient discharges GST directly; only FCM Output GST is collected on the invoice.
-        $collectedGst = ($invoice->gst_rate_snapshot['tax_liability'] ?? null) === 'rcm'
+        // Taxable value already includes before-GST charges and deductions.
+        // Round-off is the only after-GST amount on this voucher (PO-FTL-ROUNDOFF keeps it at 0.00).
+        // Invoice TDS posts on the receipt as TDS Receivable and is not folded into Freight Income.
+        $collectedGst = ($snapshot['tax_liability'] ?? null) === 'rcm'
             ? $this->zeroAmount()
             : $gst;
+        $expectedTotal = bcadd(bcadd($taxable, $collectedGst, 2), $roundOff, 2);
+        if (bccomp($total, '0', 2) !== 1) {
+            throw new AccountingDomainException('Invoice total must be greater than zero.');
+        }
+        if (bccomp($total, $expectedTotal, 2) !== 0) {
+            throw new AccountingDomainException('Invoice total does not match taxable value, GST, and round-off.');
+        }
 
         $zero = $this->zeroAmount();
         $lines = [
             ['gl_ledger_id' => $receivable->id, 'debit_amount' => $total, 'credit_amount' => $zero, 'narration' => 'Customer invoice '.$invoice->invoice_number],
-            ['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $zero, 'credit_amount' => $taxable, 'narration' => 'Freight revenue'],
-            ...$this->buildOutputGstCreditLines($company, $invoice->gst_rate_snapshot ?? [], $collectedGst),
         ];
+        if (bccomp($taxable, '0', 2) === 1) {
+            $lines[] = ['gl_ledger_id' => $freightIncome->id, 'debit_amount' => $zero, 'credit_amount' => $taxable, 'narration' => 'Freight revenue'];
+        }
+        if (bccomp($roundOff, '0', 2) === 1) {
+            $lines[] = [
+                'gl_ledger_id' => $this->ledgers->requireByName($company, 'Round Off')->id,
+                'debit_amount' => $zero,
+                'credit_amount' => $roundOff,
+                'narration' => 'Round off '.$invoice->invoice_number,
+            ];
+        } elseif (bccomp($roundOff, '0', 2) === -1) {
+            $lines[] = [
+                'gl_ledger_id' => $this->ledgers->requireByName($company, 'Round Off')->id,
+                'debit_amount' => bcmul($roundOff, '-1', 2),
+                'credit_amount' => $zero,
+                'narration' => 'Round off '.$invoice->invoice_number,
+            ];
+        }
+        array_push($lines, ...$this->buildOutputGstCreditLines($company, $snapshot, $collectedGst));
 
         $this->postOperational(
             company: $company,

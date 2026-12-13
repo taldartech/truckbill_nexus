@@ -53,6 +53,11 @@ class StoreFtlInvoiceRequest extends FormRequest
             'charges.*.charge_type' => ['required_with:charges', 'string'],
             'charges.*.description' => ['required_with:charges', 'string', 'max:255'],
             'charges.*.amount' => ['required_with:charges', 'numeric', 'min:0.01'],
+            'charges.*.tax_treatment' => ['nullable', 'string', 'in:taxable'],
+            'deductions' => ['nullable', 'array'],
+            'deductions.*.description' => ['required_with:deductions', 'string', 'max:255'],
+            'deductions.*.amount' => ['required_with:deductions', 'numeric', 'min:0.01'],
+            'deductions.*.tax_treatment' => ['nullable', 'string', 'in:taxable'],
         ];
     }
 
@@ -67,6 +72,8 @@ class StoreFtlInvoiceRequest extends FormRequest
             'lorry_receipt_ids.min' => 'Select at least one Delivered Bilty.',
             'invoice_date.required' => 'Enter the Invoice Date.',
             'invoice_number.required' => 'Enter the Invoice Number.',
+            'charges.*.tax_treatment.in' => 'Additional charges are included in GST and cannot be applied after GST.',
+            'deductions.*.tax_treatment.in' => 'Deductions reduce the taxable value before GST. After-GST rebates are not allowed on the invoice.',
         ];
     }
 
@@ -85,6 +92,7 @@ class StoreFtlInvoiceRequest extends FormRequest
             'remark' => $this->filled('remark') ? $this->string('remark')->toString() : null,
             'particulars_mode' => $this->filled('particulars_mode') ? $this->string('particulars_mode')->toString() : null,
             'charges' => array_values(array_filter((array) $this->input('charges', []), static fn (mixed $row): bool => is_array($row))),
+            'deductions' => array_values(array_filter((array) $this->input('deductions', []), static fn (mixed $row): bool => is_array($row))),
         ];
     }
 }

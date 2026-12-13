@@ -25,6 +25,22 @@ class PreviewFtlInvoiceRequest extends FormRequest
             'charges.*.charge_type' => ['required_with:charges', 'string'],
             'charges.*.description' => ['required_with:charges', 'string', 'max:255'],
             'charges.*.amount' => ['required_with:charges', 'numeric', 'min:0.01'],
+            'charges.*.tax_treatment' => ['nullable', 'string', 'in:taxable'],
+            'deductions' => ['nullable', 'array'],
+            'deductions.*.description' => ['required_with:deductions', 'string', 'max:255'],
+            'deductions.*.amount' => ['required_with:deductions', 'numeric', 'min:0.01'],
+            'deductions.*.tax_treatment' => ['nullable', 'string', 'in:taxable'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'charges.*.tax_treatment.in' => 'Additional charges are included in GST and cannot be applied after GST.',
+            'deductions.*.tax_treatment.in' => 'Deductions reduce the taxable value before GST. After-GST rebates are not allowed on the invoice.',
         ];
     }
 
@@ -43,6 +59,17 @@ class PreviewFtlInvoiceRequest extends FormRequest
     {
         return array_values(array_filter(
             (array) $this->input('charges', []),
+            static fn (mixed $row): bool => is_array($row),
+        ));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function deductions(): array
+    {
+        return array_values(array_filter(
+            (array) $this->input('deductions', []),
             static fn (mixed $row): bool => is_array($row),
         ));
     }

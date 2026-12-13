@@ -110,7 +110,12 @@ export function ftlSummaryItems(
             value: totals.invoice_charges_total,
         },
         {
-            label: 'Deductions',
+            label: 'Invoice Deductions / Discounts',
+            value: totals.invoice_deductions_total ?? '0.00',
+            role: 'deduction',
+        },
+        {
+            label: 'Bilty Deductions',
             value: totals.deduction_total,
             role: 'deduction',
         },
@@ -216,7 +221,16 @@ export function FtlFinancialSummaryList({
                 value: formatAmount(totals.invoice_charges_total),
             },
             {
-                label: 'Deductions',
+                label: 'Invoice Deductions / Discounts',
+                value: (
+                    <FinancialValue
+                        value={totals.invoice_deductions_total ?? '0.00'}
+                        role="deduction"
+                    />
+                ),
+            },
+            {
+                label: 'Bilty Deductions',
                 value: (
                     <FinancialValue
                         value={totals.deduction_total}

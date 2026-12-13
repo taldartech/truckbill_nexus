@@ -1,12 +1,13 @@
 import { useHttp } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
-import type { FtlTotals } from './types';
+import type { FtlCharge, FtlDeduction, FtlTotals } from './types';
 
 type PreviewRequest = {
     billing_customer_party_id: string;
     lorry_receipt_ids: string[];
     invoice_id: string | null;
-    charges: { charge_type: string; description: string; amount: string }[];
+    charges: FtlCharge[];
+    deductions: FtlDeduction[];
 };
 
 type PreviewResponse = { totals: FtlTotals };
@@ -29,12 +30,14 @@ export function useFtlInvoicePreview({
     lorryReceiptIds,
     invoiceId,
     charges = [],
+    deductions = [],
 }: {
     url: string;
     customerId: string | null;
     lorryReceiptIds: string[];
     invoiceId: string | null;
-    charges?: { charge_type: string; description: string; amount: string }[];
+    charges?: FtlCharge[];
+    deductions?: FtlDeduction[];
 }): { totals: FtlTotals | null; loading: boolean; error: string | null } {
     const [settled, setSettled] = useState<SettledPreview | null>(null);
     const { transform, post, cancel } = useHttp<
@@ -43,7 +46,13 @@ export function useFtlInvoicePreview({
     >({});
 
     const ids = useMemo(() => [...lorryReceiptIds].sort(), [lorryReceiptIds]);
-    const key = JSON.stringify([customerId, invoiceId, ids, charges]);
+    const key = JSON.stringify([
+        customerId,
+        invoiceId,
+        ids,
+        charges,
+        deductions,
+    ]);
     const enabled = customerId !== null && ids.length > 0;
 
     useEffect(() => {
@@ -56,6 +65,7 @@ export function useFtlInvoicePreview({
             lorry_receipt_ids: ids,
             invoice_id: invoiceId,
             charges,
+            deductions,
         };
         const failed = (message: string) =>
             setSettled({ key, totals: null, error: message });
