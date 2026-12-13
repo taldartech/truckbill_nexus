@@ -22,6 +22,27 @@
     $amountInWords = $isReal ? ($page['amount_in_words'] ?? '') : 'Rupees Eighteen Thousand Five Hundred Only';
     $std = $standardInvoice ?? null;
     $rcmText = $std['reverse_charge'] ?? 'No';
+    $showMoney = (bool) ($with_freight ?? true);
+    if (! $showMoney) {
+        $amountInWords = '';
+        if (is_array($std)) {
+            foreach (['taxable_value', 'total_gst', 'grand_total', 'received_tds', 'balance_due'] as $moneyKey) {
+                $std[$moneyKey] = '—';
+            }
+            foreach ($std['rows'] ?? [] as $rowIndex => $row) {
+                foreach (['freight', 'charges', 'shrt_dmg', 'amount'] as $moneyKey) {
+                    $std['rows'][$rowIndex][$moneyKey] = '—';
+                }
+            }
+        }
+        foreach ($summaryRows as $rowIndex => $row) {
+            if (is_array($row)) {
+                $summaryRows[$rowIndex]['value'] = '—';
+            }
+        }
+    }
+    $sampleMoney = $showMoney ? '₹18,500.00' : '—';
+    $sampleZero = $showMoney ? '₹0.00' : '—';
     $branchClean = ! empty($branch_line) ? preg_replace('/\s*·\s*.*$/', '', $branch_line) : '';
 @endphp
 <div class="sheet" style="padding:12px;">
@@ -147,10 +168,10 @@
                         <td style="border:1px solid #334155; padding:5px 6px;">Pune</td>
                         <td style="border:1px solid #334155; padding:5px 6px;">—</td>
                         <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">10.00 MT</td>
-                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹18,500.00</td>
-                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹0.00</td>
-                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">₹0.00</td>
-                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right; font-weight:700;">₹18,500.00</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleMoney }}</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleZero }}</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleZero }}</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right; font-weight:700;">{{ $sampleMoney }}</td>
                     </tr>
                 </tbody>
             @endif
@@ -200,11 +221,11 @@
                         </div>
                     @endforeach
                 @else
-                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Taxable Value</span><span>₹18,500.00</span></div>
-                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Total GST</span><span>₹0.00</span></div>
-                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;"><span>Grand Total</span><span>₹18,500.00</span></div>
-                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Received / Customer TDS</span><span>₹0.00 / ₹0.00</span></div>
-                    <div style="display:flex; justify-content:space-between; padding:5px 8px; font-weight:700;"><span>Balance Due</span><span>₹18,500.00</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Taxable Value</span><span>{{ $sampleMoney }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Total GST</span><span>{{ $sampleZero }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;"><span>Grand Total</span><span>{{ $sampleMoney }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Received / Customer TDS</span><span>{{ $sampleZero }} / {{ $sampleZero }}</span></div>
+                    <div style="display:flex; justify-content:space-between; padding:5px 8px; font-weight:700;"><span>Balance Due</span><span>{{ $sampleMoney }}</span></div>
                 @endif
             </div>
         </div>

@@ -7,6 +7,8 @@ namespace App\Domains\Print;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Models\Company;
+use App\Support\Files\PrivateFileService;
+use App\Support\Files\StoredFile;
 use InvalidArgumentException;
 
 /**
@@ -133,6 +135,7 @@ final class DocumentSamplePreviewService
             'copies' => $copyRows,
             'show_company_logo' => $effectiveShowCompanyLogo,
             'show_logo_watermark' => $effectiveShowLogoWatermark,
+            'with_freight' => $printWithFreight,
             'company' => [
                 'name' => $company?->name ?? 'Sample Transport Co.',
                 'gstin' => $company?->gstin ?? '27AABCS1429B1Z5',
@@ -435,16 +438,18 @@ final class DocumentSamplePreviewService
                             ['label' => 'कुल रकम', 'width' => 16, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10.00 MT', '₹ 1,850.00', '₹ 18,500.00'],
+                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10.00 MT', $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
                         ],
                     ],
                 ],
-                'summary_rows' => [
-                    ['label' => 'कुल भाड़ा (Total Hire)', 'value' => '₹ 18,500.00'],
-                    ['label' => 'अग्रिम / रोकड़ (Advance)', 'value' => '₹ 5,000.00'],
-                    ['label' => 'शेष देय (Balance Payable)', 'value' => '₹ 13,500.00', 'bold' => true],
-                ],
-                'amount_in_words' => 'Rupees Thirteen Thousand Five Hundred Only',
+                'summary_rows' => $showMoney
+                    ? [
+                        ['label' => 'कुल भाड़ा (Total Hire)', 'value' => '₹ 18,500.00'],
+                        ['label' => 'अग्रिम / रोकड़ (Advance)', 'value' => '₹ 5,000.00'],
+                        ['label' => 'शेष देय (Balance Payable)', 'value' => '₹ 13,500.00', 'bold' => true],
+                    ]
+                    : [],
+                'amount_in_words' => $showMoney ? 'Rupees Thirteen Thousand Five Hundred Only' : null,
                 'notes' => [
                     'R.C. PAN / TDS FORM: जमा □   बाकी □',
                 ],
@@ -571,11 +576,11 @@ final class DocumentSamplePreviewService
             return null;
         }
 
-        $file = \App\Support\Files\StoredFile::query()->find($company->logo_file_id);
-        if ($file === null || $file->company_id !== $company->id) {
+        $file = StoredFile::query()->find($company->logo_file_id);
+        if ($file === null || $file->company_id !== $company->id || ! in_array((string) $file->mime_type, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true)) {
             return null;
         }
 
-        return app(\App\Support\Files\PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
+        return app(PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
     }
 }

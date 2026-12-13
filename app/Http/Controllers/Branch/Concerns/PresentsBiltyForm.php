@@ -422,17 +422,27 @@ trait PresentsBiltyForm
             $branch,
             PrintDocumentType::forLrWorkflowContext($lr->workflow_context),
         );
-        $bobAllowsAmount = BiltyPrintConfig::shouldShowAmount(null, $lr->freight_payment_term);
-        $stamp = BiltyPrintConfig::paymentStampLabel(null, $lr->freight_payment_term);
-        $copies = array_map(
-            fn (array $copy): array => [
-                'key' => $copy['key'],
-                'label' => $copy['label'],
-                'show_amount' => $maySeeFreight && $copy['show_freight'] && $bobAllowsAmount,
-                'payment_stamp' => $stamp,
-            ],
+        $printConfig = is_array($branch->bilty_print_config) ? $branch->bilty_print_config : null;
+        $copies = BiltyPrintConfig::resolvePrintCopies(
+            $printConfig,
+            (string) ($resolved['copies_source'] ?? 'system_default'),
             $resolved['enabled_copies'],
+            $lr->freight_payment_term,
         );
+        if (! $maySeeFreight) {
+            $copies = array_map(
+                fn (array $copy): array => [...$copy, 'show_amount' => false],
+                $copies,
+            );
+        }
+        if ($copies === []) {
+            $copies = [[
+                'key' => 'office',
+                'label' => 'Office Copy',
+                'show_amount' => $maySeeFreight && BiltyPrintConfig::shouldShowAmount($printConfig, $lr->freight_payment_term),
+                'payment_stamp' => BiltyPrintConfig::paymentStampLabel($printConfig, $lr->freight_payment_term),
+            ]];
+        }
 
         return [
             'company' => [

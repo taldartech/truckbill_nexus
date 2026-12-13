@@ -54,6 +54,9 @@
     $gstAmount = $isReal ? $d['gst_amount'] : '396.00';
     $total = $isReal ? $d['total'] : '2,000.00';
     $preparedBy = $isReal ? ($d['prepared_by'] ?: 'ADMIN') : 'PRIYA SHARMA';
+    if (! ($with_freight ?? true)) {
+        $freight = $handling = $delivery = $stationery = $demurrage = $other = $less = $gstAmount = $total = '—';
+    }
 @endphp
 <div class="sheet">
     @for ($copyIdx = 0; $copyIdx < 2; $copyIdx++)

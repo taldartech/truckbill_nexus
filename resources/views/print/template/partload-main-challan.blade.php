@@ -37,6 +37,18 @@
     $netAmount = $isReal ? $m['net_amount'] : '0.00 Dr To —';
     $remark = $isReal ? $m['remark'] : '—';
     $preparedBy = $isReal ? $m['prepared_by'] : 'Admin';
+    if (! ($with_freight ?? true)) {
+        foreach ($lines as $lineIndex => $line) {
+            $lines[$lineIndex]['paid_frt'] = '—';
+            $lines[$lineIndex]['to_pay_frt'] = '—';
+            $lines[$lineIndex]['lab_cro'] = '—';
+            $lines[$lineIndex]['kat_hd'] = '—';
+            $lines[$lineIndex]['balance_freight'] = '—';
+        }
+        $totalPaidFrt = $totalToPayFrt = $totalLabCro = $totalKatHd = $totalBalance = '—';
+        $totalBookingFreight = $totalCrossingFreight = $leftTotal = $gstTax = $cartage = $paidBilty = '—';
+        $labour = $kat = $homeDelivery = $truckFreight = $rightTotal = $cashReceive = $cashPaid = $netAmount = '—';
+    }
 @endphp
 <div class="sheet" style="padding:12px;">
     <div style="border:1px solid #334155; padding:4px;">

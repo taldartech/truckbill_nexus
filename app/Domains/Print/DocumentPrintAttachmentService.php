@@ -9,9 +9,16 @@ use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\BankCashAccount;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\Company;
+use App\Models\PartloadChallan;
+use App\Models\PartloadDeliveryReceipt;
+use App\Models\PartloadMainChallan;
+use App\Models\TransporterVoucher;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 
 /**
  * Unified authoritative document attachment & PDF generation facade shared across
@@ -153,9 +160,10 @@ final class DocumentPrintAttachmentService
             actor: $actor,
             previewTemplateKey: $previewKey,
             forceHideFreight: $hideFreight,
+            withFreight: $hideFreight ? false : null,
         );
 
-        $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $withFreight, $subjectType, $subjectId, $branch);
+        $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $hideFreight ? false : null, $subjectType, $subjectId, $branch);
         $bytes = $html !== null
             ? (new HeadlessChromePdfRenderer)->renderHtml($html)
             : null;
@@ -281,29 +289,31 @@ final class DocumentPrintAttachmentService
             ])
             ->all();
 
+        $includeFreight = $withFreight !== false && ($document['freight_visible'] ?? true) !== false;
+
         $standardInvoiceData = null;
         if ($type === PrintDocumentType::CustomerInvoice->value && $templateKey === 'standard' && $subjectType === 'broker_invoice' && $subjectId !== '') {
-            $standardInvoiceData = $this->buildStandardBrokerInvoiceData($companyId, $subjectId);
+            $standardInvoiceData = $this->buildStandardBrokerInvoiceData($companyId, $subjectId, $includeFreight);
         }
 
         $partloadChallanData = null;
         if ($type === PrintDocumentType::Challan->value && $templateKey === 'partload_challan' && $subjectType === 'partload_challan' && $subjectId !== '') {
-            $partloadChallanData = $this->buildPartloadChallanData($companyId, $subjectId);
+            $partloadChallanData = $this->buildPartloadChallanData($companyId, $subjectId, $includeFreight);
         }
 
         $partloadMainChallanData = null;
         if ($type === PrintDocumentType::MainChallan->value && $templateKey === 'partload_main_challan' && $subjectType === 'partload_main_challan' && $subjectId !== '') {
-            $partloadMainChallanData = $this->buildPartloadMainChallanData($companyId, $subjectId);
+            $partloadMainChallanData = $this->buildPartloadMainChallanData($companyId, $subjectId, $includeFreight);
         }
 
         $partloadDeliveryReceiptData = null;
         if ($type === PrintDocumentType::DeliveryReceipt->value && $templateKey === 'partload_delivery_receipt' && $subjectType === 'partload_delivery_receipt' && $subjectId !== '') {
-            $partloadDeliveryReceiptData = $this->buildPartloadDeliveryReceiptData($companyId, $subjectId);
+            $partloadDeliveryReceiptData = $this->buildPartloadDeliveryReceiptData($companyId, $subjectId, $includeFreight);
         }
 
         $voucherData = null;
         if ($type === PrintDocumentType::VoucherPayment->value && $templateKey === 'standard' && $subjectType === 'transporter_voucher' && $subjectId !== '') {
-            $voucherData = $this->buildTransporterVoucherData($companyId, $subjectId, (string) ($document['pages'][0]['amount_in_words'] ?? ''), $branch);
+            $voucherData = $this->buildTransporterVoucherData($companyId, $subjectId, (string) ($document['pages'][0]['amount_in_words'] ?? ''), $branch, $includeFreight);
         }
 
         return view($viewName, [
@@ -321,7 +331,7 @@ final class DocumentPrintAttachmentService
             'copies' => $copies,
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
-            'with_freight' => $withFreight ?? true,
+            'with_freight' => $includeFreight,
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -337,9 +347,9 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildStandardBrokerInvoiceData(string $companyId, string $invoiceId): ?array
+    private function buildStandardBrokerInvoiceData(string $companyId, string $invoiceId, bool $includeFreight = true): ?array
     {
-        $invoice = \App\Models\BrokerInvoice::query()
+        $invoice = BrokerInvoice::query()
             ->where('company_id', $companyId)
             ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'payments'])
             ->find($invoiceId);
@@ -347,14 +357,14 @@ final class DocumentPrintAttachmentService
             return null;
         }
 
-        $bank = \App\Models\BankCashAccount::query()
+        $bank = BankCashAccount::query()
             ->where('company_id', $companyId)
             ->where('account_kind', 'bank')
             ->where('is_active', true)
             ->orderByDesc('id')
             ->first(['name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
 
-        $tdsTotal = \App\Support\Money\DecimalMoney::sum(
+        $tdsTotal = DecimalMoney::sum(
             $invoice->payments->whereNull('deleted_at')->pluck('tds_amount'),
             2,
         );
@@ -372,10 +382,10 @@ final class DocumentPrintAttachmentService
                 'destination' => $lr?->toStation?->city ?? $lr?->toStation?->name ?? '—',
                 'party_inv' => $lr?->party_invoice_number ?: '—',
                 'wt_pkgs' => $wt,
-                'freight' => '₹'.number_format((float) ($line->freight_amount ?? $line->line_total ?? 0), 2),
-                'charges' => '₹'.number_format((float) ($line->extra_charges_amount ?? 0), 2),
-                'shrt_dmg' => '₹'.number_format((float) ($line->shortage_damage_amount ?? 0), 2),
-                'amount' => '₹'.number_format((float) ($line->line_total ?? 0), 2),
+                'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
+                'charges' => $this->moneyText($line->extra_charges_amount ?? 0, $includeFreight),
+                'shrt_dmg' => $this->moneyText($line->shortage_damage_amount ?? 0, $includeFreight),
+                'amount' => $this->moneyText($line->line_total ?? 0, $includeFreight),
             ];
         }
 
@@ -387,11 +397,13 @@ final class DocumentPrintAttachmentService
                 'ifsc' => $bank->ifsc,
             ] : null,
             'rows' => $rows,
-            'taxable_value' => '₹'.number_format((float) $invoice->taxable_total, 2),
-            'total_gst' => '₹'.number_format((float) $invoice->gst_amount, 2),
-            'grand_total' => '₹'.number_format((float) $invoice->invoice_total, 2),
-            'received_tds' => '₹'.number_format((float) $invoice->amount_received, 2).' / ₹'.number_format((float) $tdsTotal, 2),
-            'balance_due' => '₹'.number_format((float) $invoice->balance_due, 2),
+            'taxable_value' => $this->moneyText($invoice->taxable_total, $includeFreight),
+            'total_gst' => $this->moneyText($invoice->gst_amount, $includeFreight),
+            'grand_total' => $this->moneyText($invoice->invoice_total, $includeFreight),
+            'received_tds' => $includeFreight
+                ? $this->moneyText($invoice->amount_received, true).' / '.$this->moneyText($tdsTotal, true)
+                : '—',
+            'balance_due' => $this->moneyText($invoice->balance_due, $includeFreight),
             'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
         ];
     }
@@ -399,9 +411,9 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildPartloadChallanData(string $companyId, string $challanId): ?array
+    private function buildPartloadChallanData(string $companyId, string $challanId, bool $includeFreight = true): ?array
     {
-        $challan = \App\Models\PartloadChallan::query()
+        $challan = PartloadChallan::query()
             ->where('company_id', $companyId)
             ->with([
                 'branch',
@@ -426,15 +438,15 @@ final class DocumentPrintAttachmentService
         };
 
         $lines = [];
-        $totalBookingFreight = 0.0;
+        $totalBookingFreight = DecimalMoney::zero();
         foreach ($challan->lines as $idx => $line) {
             $itemNames = $line->lorryReceipt?->goodsRows
                 ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
                 ->filter()
                 ->unique()
                 ->implode(', ');
-            $freight = (float) ($line->freight_amount ?? 0);
-            $totalBookingFreight += $freight;
+            $freight = DecimalMoney::normalize($line->freight_amount ?? 0, 2);
+            $totalBookingFreight = bcadd($totalBookingFreight, $freight, 2);
             $lines[] = [
                 'sn' => $idx + 1,
                 'gr_no' => $line->lorryReceipt?->lr_number ?? '—',
@@ -444,19 +456,19 @@ final class DocumentPrintAttachmentService
                 'to_station' => $line->toStation?->name ?? '—',
                 'consignee_name' => $line->lorryReceipt?->consignee?->name ?? '—',
                 'weight' => $fmtMt($line->weight_kg),
-                'freight' => '₹'.number_format($freight, 2),
+                'freight' => $this->moneyText($freight, $includeFreight),
             ];
         }
 
-        $crossingFreight = (float) ($challan->crossing_freight ?? 0);
-        $leftTotal = $totalBookingFreight + $crossingFreight;
-        $labour = (float) ($challan->labour_charge ?? 0);
-        $kat = (float) ($challan->kat ?? 0);
-        $homeDelivery = (float) ($challan->home_delivery_charge ?? 0);
-        $truckFreight = (float) ($challan->truck_freight ?? 0);
-        $rightTotal = $labour + $kat + $homeDelivery + $truckFreight;
+        $crossingFreight = DecimalMoney::normalize($challan->crossing_freight ?? 0, 2);
+        $leftTotal = bcadd($totalBookingFreight, $crossingFreight, 2);
+        $labour = DecimalMoney::normalize($challan->labour_charge ?? 0, 2);
+        $kat = DecimalMoney::normalize($challan->kat ?? 0, 2);
+        $homeDelivery = DecimalMoney::normalize($challan->home_delivery_charge ?? 0, 2);
+        $truckFreight = DecimalMoney::normalize($challan->truck_freight ?? 0, 2);
+        $rightTotal = DecimalMoney::sum([$labour, $kat, $homeDelivery, $truckFreight], 2);
         $preparedBy = $challan->created_by_user_id
-            ? (\App\Models\User::query()->whereKey($challan->created_by_user_id)->value('name') ?? '')
+            ? (User::query()->whereKey($challan->created_by_user_id)->value('name') ?? '')
             : '';
 
         $branchAddr = implode(', ', array_filter([
@@ -477,20 +489,22 @@ final class DocumentPrintAttachmentService
             'lines' => $lines,
             'total_packages' => rtrim(rtrim((string) $challan->total_packages, '0'), '.') ?: '0',
             'total_weight' => $fmtMt($challan->total_weight_kg),
-            'total_booking_freight' => '₹'.number_format($totalBookingFreight, 2),
-            'total_crossing_freight' => '₹'.number_format($crossingFreight, 2),
-            'left_total' => '₹'.number_format($leftTotal, 2),
-            'gst_tax' => '₹'.number_format((float) ($challan->gst_amount ?? 0), 2),
-            'cartage_dalali_pf' => '₹'.number_format((float) ($challan->cartage_dalali_pf ?? 0), 2),
-            'paid_bilty' => '₹'.number_format((float) ($challan->paid_amount ?? 0), 2),
-            'labour' => '₹'.number_format($labour, 2),
-            'kat' => '₹'.number_format($kat, 2),
-            'home_delivery' => '₹'.number_format($homeDelivery, 2),
-            'truck_freight' => '₹'.number_format($truckFreight, 2),
-            'right_total' => '₹'.number_format($rightTotal, 2),
-            'cash_receive' => '₹'.number_format((float) ($challan->cash_received ?? 0), 2),
-            'cash_paid' => '₹'.number_format((float) ($challan->cash_payment ?? 0), 2),
-            'net_amount' => number_format((float) ($challan->total_amount ?? 0), 2).' Dr To '.($challan->toAccountParty?->name ?? '—'),
+            'total_booking_freight' => $this->moneyText($totalBookingFreight, $includeFreight),
+            'total_crossing_freight' => $this->moneyText($crossingFreight, $includeFreight),
+            'left_total' => $this->moneyText($leftTotal, $includeFreight),
+            'gst_tax' => $this->moneyText($challan->gst_amount ?? 0, $includeFreight),
+            'cartage_dalali_pf' => $this->moneyText($challan->cartage_dalali_pf ?? 0, $includeFreight),
+            'paid_bilty' => $this->moneyText($challan->paid_amount ?? 0, $includeFreight),
+            'labour' => $this->moneyText($labour, $includeFreight),
+            'kat' => $this->moneyText($kat, $includeFreight),
+            'home_delivery' => $this->moneyText($homeDelivery, $includeFreight),
+            'truck_freight' => $this->moneyText($truckFreight, $includeFreight),
+            'right_total' => $this->moneyText($rightTotal, $includeFreight),
+            'cash_receive' => $this->moneyText($challan->cash_received ?? 0, $includeFreight),
+            'cash_paid' => $this->moneyText($challan->cash_payment ?? 0, $includeFreight),
+            'net_amount' => $includeFreight
+                ? $this->plainAmount($challan->total_amount ?? 0).' Dr To '.($challan->toAccountParty?->name ?? '—')
+                : '—',
             'delivery_at' => $challan->toStation?->name ?? '—',
             'remark' => $challan->remark ?: '—',
             'prepared_by' => $preparedBy,
@@ -500,9 +514,9 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildPartloadMainChallanData(string $companyId, string $mainChallanId): ?array
+    private function buildPartloadMainChallanData(string $companyId, string $mainChallanId, bool $includeFreight = true): ?array
     {
-        $main = \App\Models\PartloadMainChallan::query()
+        $main = PartloadMainChallan::query()
             ->where('company_id', $companyId)
             ->with([
                 'branch',
@@ -526,25 +540,33 @@ final class DocumentPrintAttachmentService
         };
 
         $lines = [];
-        $totalPaidFrt = 0.0;
-        $totalToPayFrt = 0.0;
-        $totalLabCro = 0.0;
-        $totalKatHd = 0.0;
-        $totalBalance = 0.0;
+        $totalPaidFrt = DecimalMoney::zero();
+        $totalToPayFrt = DecimalMoney::zero();
+        $totalLabCro = DecimalMoney::zero();
+        $totalKatHd = DecimalMoney::zero();
+        $totalBalance = DecimalMoney::zero();
 
         foreach ($main->lines as $idx => $line) {
             $ch = $line->challan;
-            $paid = (float) ($ch->paid_amount ?? 0);
-            $toPay = (float) ($ch->to_pay_amount ?? 0);
-            $labCro = (float) ($ch->labour_charge ?? 0) + (float) ($ch->crossing_freight ?? 0);
-            $katHd = (float) ($ch->kat ?? 0) + (float) ($ch->home_delivery_charge ?? 0);
-            $bal = (float) ($ch->total_amount ?? 0);
+            $paid = DecimalMoney::normalize($ch->paid_amount ?? 0, 2);
+            $toPay = DecimalMoney::normalize($ch->to_pay_amount ?? 0, 2);
+            $labCro = bcadd(
+                DecimalMoney::normalize($ch->labour_charge ?? 0, 2),
+                DecimalMoney::normalize($ch->crossing_freight ?? 0, 2),
+                2,
+            );
+            $katHd = bcadd(
+                DecimalMoney::normalize($ch->kat ?? 0, 2),
+                DecimalMoney::normalize($ch->home_delivery_charge ?? 0, 2),
+                2,
+            );
+            $bal = DecimalMoney::normalize($ch->total_amount ?? 0, 2);
 
-            $totalPaidFrt += $paid;
-            $totalToPayFrt += $toPay;
-            $totalLabCro += $labCro;
-            $totalKatHd += $katHd;
-            $totalBalance += $bal;
+            $totalPaidFrt = bcadd($totalPaidFrt, $paid, 2);
+            $totalToPayFrt = bcadd($totalToPayFrt, $toPay, 2);
+            $totalLabCro = bcadd($totalLabCro, $labCro, 2);
+            $totalKatHd = bcadd($totalKatHd, $katHd, 2);
+            $totalBalance = bcadd($totalBalance, $bal, 2);
 
             $lines[] = [
                 'sn' => $idx + 1,
@@ -552,24 +574,28 @@ final class DocumentPrintAttachmentService
                 'to_station' => $ch?->toStation?->name ?? '—',
                 'nugs' => $trimNum($ch->total_packages ?? 0),
                 'weight' => $fmtMt($ch->total_weight_kg ?? 0),
-                'paid_frt' => '₹'.number_format($paid, 2),
-                'to_pay_frt' => '₹'.number_format($toPay, 2),
-                'lab_cro' => number_format($labCro, 2),
-                'kat_hd' => number_format($katHd, 2),
-                'balance_freight' => '₹'.number_format($bal, 2),
+                'paid_frt' => $this->moneyText($paid, $includeFreight),
+                'to_pay_frt' => $this->moneyText($toPay, $includeFreight),
+                'lab_cro' => $includeFreight ? $this->plainAmount($labCro) : '—',
+                'kat_hd' => $includeFreight ? $this->plainAmount($katHd) : '—',
+                'balance_freight' => $this->moneyText($bal, $includeFreight),
             ];
         }
 
-        $bookingFreight = (float) ($main->to_pay_amount ?? 0) + (float) ($main->paid_amount ?? 0);
-        $crossingFreight = (float) ($main->crossing_freight ?? 0);
-        $leftTotal = $bookingFreight + $crossingFreight;
-        $labour = (float) ($main->labour_charge ?? 0);
-        $kat = (float) ($main->kat ?? 0);
-        $homeDelivery = (float) ($main->home_delivery_charge ?? 0);
-        $truckFreight = (float) ($main->truck_freight ?? 0);
-        $rightTotal = $labour + $kat + $homeDelivery + $truckFreight;
+        $bookingFreight = bcadd(
+            DecimalMoney::normalize($main->to_pay_amount ?? 0, 2),
+            DecimalMoney::normalize($main->paid_amount ?? 0, 2),
+            2,
+        );
+        $crossingFreight = DecimalMoney::normalize($main->crossing_freight ?? 0, 2);
+        $leftTotal = bcadd($bookingFreight, $crossingFreight, 2);
+        $labour = DecimalMoney::normalize($main->labour_charge ?? 0, 2);
+        $kat = DecimalMoney::normalize($main->kat ?? 0, 2);
+        $homeDelivery = DecimalMoney::normalize($main->home_delivery_charge ?? 0, 2);
+        $truckFreight = DecimalMoney::normalize($main->truck_freight ?? 0, 2);
+        $rightTotal = DecimalMoney::sum([$labour, $kat, $homeDelivery, $truckFreight], 2);
         $preparedBy = $main->created_by_user_id
-            ? (\App\Models\User::query()->whereKey($main->created_by_user_id)->value('name') ?? '')
+            ? (User::query()->whereKey($main->created_by_user_id)->value('name') ?? '')
             : '';
 
         $branchAddr = implode(', ', array_filter([
@@ -590,25 +616,27 @@ final class DocumentPrintAttachmentService
             'lines' => $lines,
             'total_packages' => $trimNum($main->total_packages),
             'total_weight' => $fmtMt($main->total_weight_kg),
-            'total_paid_frt' => '₹'.number_format($totalPaidFrt, 2),
-            'total_to_pay_frt' => '₹'.number_format($totalToPayFrt, 2),
-            'total_lab_cro' => number_format($totalLabCro, 2),
-            'total_kat_hd' => number_format($totalKatHd, 2),
-            'total_balance' => '₹'.number_format($totalBalance, 2),
-            'total_booking_freight' => '₹'.number_format($bookingFreight, 2),
-            'total_crossing_freight' => '₹'.number_format($crossingFreight, 2),
-            'left_total' => '₹'.number_format($leftTotal, 2),
-            'gst_tax' => '₹'.number_format((float) ($main->gst_amount ?? 0), 2),
-            'cartage_dalali_pf' => '₹'.number_format((float) ($main->cartage_dalali_pf ?? 0), 2),
-            'paid_bilty' => '₹'.number_format((float) ($main->paid_amount ?? 0), 2),
-            'labour' => '₹'.number_format($labour, 2),
-            'kat' => '₹'.number_format($kat, 2),
-            'home_delivery' => '₹'.number_format($homeDelivery, 2),
-            'truck_freight' => '₹'.number_format($truckFreight, 2),
-            'right_total' => '₹'.number_format($rightTotal, 2),
-            'cash_receive' => '₹'.number_format((float) ($main->cash_received ?? 0), 2),
-            'cash_paid' => '₹'.number_format((float) ($main->cash_paid ?? 0), 2),
-            'net_amount' => number_format((float) ($main->total_amount ?? 0), 2).' Dr To '.($main->toAccountParty?->name ?: '—'),
+            'total_paid_frt' => $this->moneyText($totalPaidFrt, $includeFreight),
+            'total_to_pay_frt' => $this->moneyText($totalToPayFrt, $includeFreight),
+            'total_lab_cro' => $includeFreight ? $this->plainAmount($totalLabCro) : '—',
+            'total_kat_hd' => $includeFreight ? $this->plainAmount($totalKatHd) : '—',
+            'total_balance' => $this->moneyText($totalBalance, $includeFreight),
+            'total_booking_freight' => $this->moneyText($bookingFreight, $includeFreight),
+            'total_crossing_freight' => $this->moneyText($crossingFreight, $includeFreight),
+            'left_total' => $this->moneyText($leftTotal, $includeFreight),
+            'gst_tax' => $this->moneyText($main->gst_amount ?? 0, $includeFreight),
+            'cartage_dalali_pf' => $this->moneyText($main->cartage_dalali_pf ?? 0, $includeFreight),
+            'paid_bilty' => $this->moneyText($main->paid_amount ?? 0, $includeFreight),
+            'labour' => $this->moneyText($labour, $includeFreight),
+            'kat' => $this->moneyText($kat, $includeFreight),
+            'home_delivery' => $this->moneyText($homeDelivery, $includeFreight),
+            'truck_freight' => $this->moneyText($truckFreight, $includeFreight),
+            'right_total' => $this->moneyText($rightTotal, $includeFreight),
+            'cash_receive' => $this->moneyText($main->cash_received ?? 0, $includeFreight),
+            'cash_paid' => $this->moneyText($main->cash_paid ?? 0, $includeFreight),
+            'net_amount' => $includeFreight
+                ? $this->plainAmount($main->total_amount ?? 0).' Dr To '.($main->toAccountParty?->name ?: '—')
+                : '—',
             'remark' => $main->remark ?: '—',
             'prepared_by' => $preparedBy,
         ];
@@ -617,9 +645,9 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildPartloadDeliveryReceiptData(string $companyId, string $drId): ?array
+    private function buildPartloadDeliveryReceiptData(string $companyId, string $drId, bool $includeFreight = true): ?array
     {
-        $dr = \App\Models\PartloadDeliveryReceipt::query()
+        $dr = PartloadDeliveryReceipt::query()
             ->where('company_id', $companyId)
             ->with([
                 'branch',
@@ -648,7 +676,7 @@ final class DocumentPrintAttachmentService
         $weightStr = (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
         $basis = strtoupper((string) ($lr?->freight_payment_term?->label() ?? $inward?->freight_payment_term ?? $dr->payment_mode->label()));
         $preparedBy = $dr->created_by_user_id
-            ? (\App\Models\User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '')
+            ? (User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '')
             : '';
 
         return [
@@ -674,16 +702,16 @@ final class DocumentPrintAttachmentService
             'nugs' => rtrim(rtrim((string) $packages, '0'), '.') ?: '0',
             'weight' => $weightStr,
             'basis' => $basis,
-            'freight' => number_format((float) $dr->freight, 2),
-            'handling' => number_format((float) $dr->handling_charge, 2),
-            'delivery' => number_format((float) $dr->delivery_charge, 2),
-            'stationery' => number_format((float) $dr->stationery_charge, 2),
-            'demurrage' => number_format((float) $dr->demurrage, 2),
-            'other' => number_format((float) $dr->other_charge, 2),
-            'less' => number_format((float) $dr->less_amount, 2),
-            'gst_rate' => number_format((float) $dr->gst_rate, 2),
-            'gst_amount' => number_format((float) $dr->gst_amount, 2),
-            'total' => number_format((float) $dr->final_amount, 2),
+            'freight' => $includeFreight ? $this->plainAmount($dr->freight) : '—',
+            'handling' => $includeFreight ? $this->plainAmount($dr->handling_charge) : '—',
+            'delivery' => $includeFreight ? $this->plainAmount($dr->delivery_charge) : '—',
+            'stationery' => $includeFreight ? $this->plainAmount($dr->stationery_charge) : '—',
+            'demurrage' => $includeFreight ? $this->plainAmount($dr->demurrage) : '—',
+            'other' => $includeFreight ? $this->plainAmount($dr->other_charge) : '—',
+            'less' => $includeFreight ? $this->plainAmount($dr->less_amount) : '—',
+            'gst_rate' => $this->plainAmount($dr->gst_rate),
+            'gst_amount' => $includeFreight ? $this->plainAmount($dr->gst_amount) : '—',
+            'total' => $includeFreight ? $this->plainAmount($dr->final_amount) : '—',
             'prepared_by' => strtoupper($preparedBy),
         ];
     }
@@ -691,9 +719,9 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildTransporterVoucherData(string $companyId, string $voucherId, string $amountInWords = '', ?Branch $branch = null): ?array
+    private function buildTransporterVoucherData(string $companyId, string $voucherId, string $amountInWords = '', ?Branch $branch = null, bool $includeFreight = true): ?array
     {
-        $voucher = \App\Models\TransporterVoucher::query()
+        $voucher = TransporterVoucher::query()
             ->where('company_id', $companyId)
             ->with([
                 'lorryHire.lorryReceipt.fromStation',
@@ -733,9 +761,30 @@ final class DocumentPrintAttachmentService
             'payment_type' => $voucher->payment_type?->label() ?? ucfirst((string) ($voucher->payment_type?->value ?? '—')),
             'payment_mode' => $voucher->payment_mode?->label() ?? ucfirst((string) ($voucher->payment_mode?->value ?? '—')),
             'bank_cash_account' => $voucher->bankCashAccount?->name ?? '—',
-            'amount_paid' => '₹'.number_format((float) $voucher->amount, 2),
-            'amount_in_words' => $amountInWords,
+            'amount_paid' => $this->moneyText($voucher->amount, $includeFreight),
+            'amount_in_words' => $includeFreight ? $amountInWords : '',
             'remark' => $voucher->remark ?: '—',
         ];
+    }
+
+    private function moneyText(mixed $value, bool $includeFreight): string
+    {
+        if (! $includeFreight) {
+            return '—';
+        }
+
+        return '₹'.$this->plainAmount($value);
+    }
+
+    private function plainAmount(mixed $value): string
+    {
+        $normalized = DecimalMoney::normalize($value, 2);
+        $negative = str_starts_with($normalized, '-');
+        $absolute = $negative ? substr($normalized, 1) : $normalized;
+        [$whole, $fraction] = array_pad(explode('.', $absolute, 2), 2, '00');
+        $fraction = str_pad(substr($fraction, 0, 2), 2, '0');
+        $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
+
+        return ($negative ? '-' : '').$grouped.'.'.$fraction;
     }
 }

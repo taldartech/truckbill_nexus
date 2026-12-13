@@ -33,6 +33,13 @@
     $deliveryAt = $isReal ? $c['delivery_at'] : 'Pune';
     $remark = $isReal ? $c['remark'] : '—';
     $preparedBy = $isReal ? $c['prepared_by'] : 'Admin';
+    if (! ($with_freight ?? true)) {
+        foreach ($lines as $lineIndex => $line) {
+            $lines[$lineIndex]['freight'] = '—';
+        }
+        $totalBookingFreight = $totalCrossingFreight = $leftTotal = $gstTax = $cartage = $paidBilty = '—';
+        $labour = $kat = $homeDelivery = $truckFreight = $rightTotal = $cashReceive = $cashPaid = $netAmount = '—';
+    }
 @endphp
 <div class="sheet" style="padding:12px;">
     <div style="border:1px solid #334155; padding:4px;">

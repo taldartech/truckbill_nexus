@@ -187,7 +187,7 @@
             <tr>
                 <td style="width:55%; border-top:none;"><b>Private Marka:</b></td>
                 <td style="width:22.5%; border-top:none;"><b>Invoice No:</b> {{ $isReal ? ($meta['Client Inv No'] ?? '') : 'INV-001' }}</td>
-                <td style="width:22.5%; border-top:none;"><b>Declared Value:</b> {{ $isReal ? '' : '2,50,000' }}</td>
+                <td style="width:22.5%; border-top:none;"><b>Declared Value:</b> {{ $showAmount && ! $isReal ? '2,50,000' : '' }}</td>
             </tr>
             <tr>
                 <td style="width:40%;"><b>Delivery At:</b> <b>{{ $isReal ? $toStation : '—' }}</b></td>

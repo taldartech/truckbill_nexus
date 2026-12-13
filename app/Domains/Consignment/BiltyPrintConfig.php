@@ -195,6 +195,54 @@ final class BiltyPrintConfig
     }
 
     /**
+     * Branch bilty settings control copies, stamps, and amount visibility unless an
+     * explicit company or branch print-template copy row is stored.
+     *
+     * @param  array<string, mixed>|null  $branchConfig
+     * @param  list<array<string, mixed>>  $templateCopies
+     * @return list<array{key: string, label: string, show_amount: bool, payment_stamp: string}>
+     */
+    public static function resolvePrintCopies(
+        ?array $branchConfig,
+        string $copiesSource,
+        array $templateCopies,
+        PartloadFreightPaymentTerm|string|null $term,
+        bool $withFreight = true,
+    ): array {
+        $config = is_array($branchConfig) ? $branchConfig : null;
+
+        if ($copiesSource === 'branch_configuration' || $copiesSource === 'company_configuration') {
+            $stamp = self::paymentStampLabel($config, $term);
+            $showAmount = $withFreight && self::shouldShowAmount($config, $term);
+            $copies = [];
+            foreach ($templateCopies as $copy) {
+                if (($copy['enabled'] ?? true) !== true) {
+                    continue;
+                }
+
+                $copyKey = (string) $copy['key'];
+                $copies[] = [
+                    'key' => $copyKey,
+                    'label' => (string) ($copy['label'] ?? self::COPY_LABELS[$copyKey] ?? $copyKey),
+                    'show_amount' => $showAmount && (bool) ($copy['show_freight'] ?? true),
+                    'payment_stamp' => $stamp,
+                ];
+            }
+
+            return $copies;
+        }
+
+        $copies = self::copiesToPrint($config, $term);
+        if (! $withFreight) {
+            foreach ($copies as $index => $copy) {
+                $copies[$index]['show_amount'] = false;
+            }
+        }
+
+        return $copies;
+    }
+
+    /**
      * Compute print-ready GST visibility & figures respecting branch/company exemption limits.
      *
      * @return array{

@@ -21,6 +21,10 @@
     $amountPaid = $isReal ? $v['amount_paid'] : '₹1,000.00';
     $amountInWords = $isReal ? ($v['amount_in_words'] ?? '') : 'Rupees One Thousand Only';
     $remark = $isReal ? $v['remark'] : '—';
+    if (! ($with_freight ?? true)) {
+        $amountPaid = '—';
+        $amountInWords = '';
+    }
 @endphp
 <div class="sheet" style="padding:12px;">
     <div style="border:1px solid #334155; padding:4px;">

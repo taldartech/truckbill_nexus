@@ -40,6 +40,7 @@ use App\Support\Files\PrivateFileService;
 use App\Support\Files\StoredFile;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Formatting\IndianAmountInWords;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Facades\Storage;
 
@@ -112,7 +113,8 @@ final class DocumentPrintDataProvider
             throw new DocumentPrintException('unauthorized_branch', 'Operational documents require a branch workspace.');
         }
 
-        $maySeeFreight = ! $forceHideFreight && ($actor === null || $this->maySeeFreight($actor, $company, $branch));
+        $suppressFreight = $forceHideFreight || $withFreight === false;
+        $maySeeFreight = ! $suppressFreight && ($actor === null || $this->maySeeFreight($actor, $company, $branch));
 
         if (in_array($subjectType, ['lorry_receipt', 'bilty', 'partload_bilty'], true)) {
             return $this->buildLorryReceipt(
@@ -209,25 +211,20 @@ final class DocumentPrintDataProvider
             gstLiabilityBy: $lr->gst_liability_by,
         );
 
-        $bobAllowsAmount = BiltyPrintConfig::shouldShowAmount(null, $lr->freight_payment_term);
-        $stamp = BiltyPrintConfig::paymentStampLabel(null, $lr->freight_payment_term);
-        $printWithFreight = $withFreight ?? true;
-
-        $copies = array_map(
-            fn (array $copy): array => [
-                'key' => $copy['key'],
-                'label' => $copy['label'],
-                'show_amount' => $copy['show_freight'] && $bobAllowsAmount && $printWithFreight,
-                'payment_stamp' => $stamp,
-            ],
+        $printConfig = is_array($branch->bilty_print_config) ? $branch->bilty_print_config : null;
+        $copies = BiltyPrintConfig::resolvePrintCopies(
+            $printConfig,
+            (string) ($template['copies_source'] ?? 'system_default'),
             $template['enabled_copies'],
+            $lr->freight_payment_term,
+            $withFreight !== false,
         );
         if ($copies === []) {
             $copies = [[
                 'key' => 'office',
                 'label' => 'Office Copy',
-                'show_amount' => $bobAllowsAmount && $printWithFreight,
-                'payment_stamp' => $stamp,
+                'show_amount' => ($withFreight !== false) && BiltyPrintConfig::shouldShowAmount($printConfig, $lr->freight_payment_term),
+                'payment_stamp' => BiltyPrintConfig::paymentStampLabel($printConfig, $lr->freight_payment_term),
             ]];
         }
 
@@ -296,7 +293,9 @@ final class DocumentPrintDataProvider
             }
 
             $pages[] = [
+                'copy_key' => $copy['key'],
                 'copy_label' => $copy['label'],
+                'show_money' => $showMoney,
                 'payment_stamp' => $copy['payment_stamp'],
                 'meta_pairs' => [
                     ['label' => 'Workflow', 'value' => strtoupper(str_replace('_', ' ', $lr->workflow_context->value))],
@@ -354,6 +353,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: $lr->workflow_context === LrWorkflowContext::Partload ? 'PARTLOAD BILTY / LR' : 'CONSIGNMENT NOTE / BILTY',
             documentNumber: (string) $lr->lr_number,
@@ -435,6 +435,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: $isHindi ? '(भाड़ा-चालान) LORRY HIRE CHALLAN' : 'LORRY HIRE CHALLAN',
             documentNumber: (string) $hire->hire_number,
@@ -531,6 +532,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'TRANSPORTER PAYMENT VOUCHER',
             documentNumber: (string) $voucher->voucher_number,
@@ -687,6 +689,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'DELIVERY MEMO & POD',
             documentNumber: (string) $delivery->memo_number,
@@ -801,6 +804,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'TAX INVOICE',
             documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
@@ -914,6 +918,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'PAYMENT RECEIPT',
             documentNumber: $receiptNo,
@@ -1038,6 +1043,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'DRIVER TRIP SETTLEMENT',
             documentNumber: 'TRIP-'.strtoupper(substr($trip->id, 0, 8)),
@@ -1104,10 +1110,9 @@ final class DocumentPrintDataProvider
         $challanPreparedBy = $challan->created_by_user_id ? (string) (User::query()->whereKey($challan->created_by_user_id)->value('name') ?? '—') : '—';
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::Challan, $previewTemplateKey);
         $rows = [];
-        $totalBookingFreight = 0.0;
+        $totalBookingFreight = DecimalMoney::zero();
         foreach ($challan->lines as $idx => $line) {
-            $lineFreight = (float) ($line->freight_amount ?? 0);
-            $totalBookingFreight += $lineFreight;
+            $totalBookingFreight = bcadd($totalBookingFreight, DecimalMoney::normalize($line->freight_amount ?? 0, 2), 2);
             $itemNames = $line->lorryReceipt?->goodsRows
                 ?->map(fn ($r) => $r->goods_description ?: $r->goodsType?->name)
                 ->filter()
@@ -1127,18 +1132,21 @@ final class DocumentPrintDataProvider
             ];
         }
 
-        $crossingFreight = (float) ($challan->crossing_freight ?? 0);
-        $leftTotal = $totalBookingFreight + $crossingFreight;
-        $rightTotal = (float) ($challan->labour_charge ?? 0)
-            + (float) ($challan->kat ?? 0)
-            + (float) ($challan->home_delivery_charge ?? 0)
-            + (float) ($challan->truck_freight ?? 0);
-        $netVal = (float) ($challan->total_amount ?? 0);
-        $drCr = $netVal >= 0 ? 'Dr' : 'Cr';
+        $crossingFreight = DecimalMoney::normalize($challan->crossing_freight ?? 0, 2);
+        $leftTotal = bcadd($totalBookingFreight, $crossingFreight, 2);
+        $rightTotal = DecimalMoney::sum([
+            $challan->labour_charge ?? 0,
+            $challan->kat ?? 0,
+            $challan->home_delivery_charge ?? 0,
+            $challan->truck_freight ?? 0,
+        ], 2);
+        $netVal = DecimalMoney::normalize($challan->total_amount ?? 0, 2);
+        $drCr = bccomp($netVal, '0', 2) >= 0 ? 'Dr' : 'Cr';
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'CHALLAN',
             documentNumber: (string) $challan->challan_number,
@@ -1184,9 +1192,9 @@ final class DocumentPrintDataProvider
                     ['label' => 'Total (Truck + Charges)', 'value' => $this->inr($rightTotal), 'bold' => true],
                     ['label' => 'Cash Receive', 'value' => $this->inr($challan->cash_received), 'bold' => false],
                     ['label' => 'Cash Paid', 'value' => $this->inr($challan->cash_payment), 'bold' => false],
-                    ['label' => 'Total Amount (Rs.)', 'value' => number_format(abs($netVal), 2).' '.$drCr.' To '.($challan->toAccountParty->name ?? '—'), 'bold' => true],
+                    ['label' => 'Total Amount (Rs.)', 'value' => $this->absoluteDecimal($netVal).' '.$drCr.' To '.($challan->toAccountParty->name ?? '—'), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format(abs($netVal)) : null,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($this->absoluteDecimal($netVal, false)) : null,
                 'notes' => $this->cleanLines(
                     'Delivery At: '.($challan->to_station_name ?? $challan->toStation->name ?? '—'),
                     'Remark: '.($challan->remark ?: '—'),
@@ -1226,21 +1234,21 @@ final class DocumentPrintDataProvider
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::MainChallan, $previewTemplateKey);
 
         $rows = [];
-        $totalBookingFreight = 0.0;
-        $totalCrossing = 0.0;
+        $totalBookingFreight = DecimalMoney::zero();
+        $totalCrossing = DecimalMoney::zero();
         foreach ($main->lines as $idx => $line) {
             $ch = $line->challan;
-            $paidFrt = (float) ($ch->paid_amount ?? 0);
-            $toPayFrt = (float) ($ch->to_pay_amount ?? 0);
-            $crossing = (float) ($ch->crossing_freight ?? 0);
-            $labour = (float) ($ch->labour_charge ?? 0);
-            $kat = (float) ($ch->kat ?? 0);
-            $hd = (float) ($ch->home_delivery_charge ?? 0);
-            $labCro = $labour + $crossing;
-            $katHd = $kat + $hd;
-            $balFrt = $toPayFrt + $crossing - $labour - $kat - $hd;
-            $totalBookingFreight += $paidFrt + $toPayFrt;
-            $totalCrossing += $crossing;
+            $paidFrt = DecimalMoney::normalize($ch->paid_amount ?? 0, 2);
+            $toPayFrt = DecimalMoney::normalize($ch->to_pay_amount ?? 0, 2);
+            $crossing = DecimalMoney::normalize($ch->crossing_freight ?? 0, 2);
+            $labour = DecimalMoney::normalize($ch->labour_charge ?? 0, 2);
+            $kat = DecimalMoney::normalize($ch->kat ?? 0, 2);
+            $hd = DecimalMoney::normalize($ch->home_delivery_charge ?? 0, 2);
+            $labCro = bcadd($labour, $crossing, 2);
+            $katHd = bcadd($kat, $hd, 2);
+            $balFrt = bcsub(bcadd($toPayFrt, $crossing, 2), bcadd($labour, bcadd($kat, $hd, 2), 2), 2);
+            $totalBookingFreight = bcadd($totalBookingFreight, bcadd($paidFrt, $toPayFrt, 2), 2);
+            $totalCrossing = bcadd($totalCrossing, $crossing, 2);
 
             $rows[] = [
                 (string) ($idx + 1),
@@ -1250,24 +1258,29 @@ final class DocumentPrintDataProvider
                 DisplayNumberFormatter::kgAsMt($ch->total_weight_kg ?? 0),
                 $maySeeFreight ? $this->inr($paidFrt) : '—',
                 $maySeeFreight ? $this->inr($toPayFrt) : '—',
-                $maySeeFreight ? number_format($labCro, 2) : '—',
-                $maySeeFreight ? number_format($katHd, 2) : '—',
+                $maySeeFreight ? $labCro : '—',
+                $maySeeFreight ? $katHd : '—',
                 $maySeeFreight ? $this->inr($balFrt) : '—',
             ];
         }
 
-        $effectiveCrossing = (float) ($main->crossing_freight ?? $totalCrossing);
-        $leftTotal = $totalBookingFreight + $effectiveCrossing;
-        $rightTotal = (float) ($main->labour_charge ?? 0)
-            + (float) ($main->kat ?? 0)
-            + (float) ($main->home_delivery_charge ?? 0)
-            + (float) ($main->truck_freight ?? 0);
-        $netVal = (float) ($main->total_amount ?? 0);
-        $drCr = $netVal >= 0 ? 'Dr' : 'Cr';
+        $effectiveCrossing = $main->crossing_freight !== null
+            ? DecimalMoney::normalize($main->crossing_freight, 2)
+            : $totalCrossing;
+        $leftTotal = bcadd($totalBookingFreight, $effectiveCrossing, 2);
+        $rightTotal = DecimalMoney::sum([
+            $main->labour_charge ?? 0,
+            $main->kat ?? 0,
+            $main->home_delivery_charge ?? 0,
+            $main->truck_freight ?? 0,
+        ], 2);
+        $netVal = DecimalMoney::normalize($main->total_amount ?? 0, 2);
+        $drCr = bccomp($netVal, '0', 2) >= 0 ? 'Dr' : 'Cr';
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'MAIN CHALLAN',
             documentNumber: (string) $main->main_challan_number,
@@ -1314,9 +1327,9 @@ final class DocumentPrintDataProvider
                     ['label' => 'Total (Truck + Charges)', 'value' => $this->inr($rightTotal), 'bold' => true],
                     ['label' => 'Cash Receive', 'value' => $this->inr($main->cash_received), 'bold' => false],
                     ['label' => 'Cash Paid', 'value' => $this->inr($main->cash_paid), 'bold' => false],
-                    ['label' => 'Total Amount (Rs.)', 'value' => number_format(abs($netVal), 2).' '.$drCr.' To '.($main->toAccountParty->name ?? '—'), 'bold' => true],
+                    ['label' => 'Total Amount (Rs.)', 'value' => $this->absoluteDecimal($netVal).' '.$drCr.' To '.($main->toAccountParty->name ?? '—'), 'bold' => true],
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format((string) abs($netVal)) : null,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($this->absoluteDecimal($netVal, false)) : null,
                 'notes' => $this->cleanLines('Remark: '.($main->remark ?: '—')),
                 'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',
                 'footer_right' => 'Prepared By: '.$mainPreparedBy.' · For '.(string) $company->name,
@@ -1361,7 +1374,11 @@ final class DocumentPrintDataProvider
             'cash', 'bank' => 'PAID',
             default => $dr->payment_mode->label(),
         }));
-        $receiptTotalExclCarriage = max(0, (float) ($dr->final_amount ?? 0) - (float) ($dr->cartage_charge ?? 0));
+        $receiptFinal = DecimalMoney::normalize($dr->final_amount ?? 0, 2);
+        $receiptCartage = DecimalMoney::normalize($dr->cartage_charge ?? 0, 2);
+        $receiptTotalExclCarriage = bccomp($receiptFinal, $receiptCartage, 2) > 0
+            ? bcsub($receiptFinal, $receiptCartage, 2)
+            : DecimalMoney::zero();
         $preparedBy = $dr->created_by_user_id ? (string) (User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '—') : '—';
 
         $chargeRows = $maySeeFreight ? array_values(array_filter([
@@ -1373,12 +1390,13 @@ final class DocumentPrintDataProvider
             ['Demurrage', $this->inr($dr->demurrage)],
             ['Other Charge', $this->inr($dr->other_charge)],
             ['Less', $this->inr($dr->less_amount)],
-            (float) ($dr->gst_amount ?? 0) > 0 ? ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)] : null,
+            bccomp(DecimalMoney::normalize($dr->gst_amount ?? 0, 2), '0', 2) > 0 ? ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)] : null,
         ])) : [['Delivery Financial Details', 'Restricted']];
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: 'DELIVERY RECEIPT / GATE PASS',
             documentNumber: (string) $dr->dr_number,
@@ -1468,6 +1486,7 @@ final class DocumentPrintDataProvider
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
+            freightVisible: $maySeeFreight,
             template: $template,
             title: strtoupper($voucher->voucher_type->label()).' VOUCHER',
             documentNumber: (string) $voucher->voucher_number,
@@ -1660,6 +1679,7 @@ final class DocumentPrintDataProvider
         ?string $companyNameOverride = null,
         ?string $companyPanOverride = null,
         ?string $companyAddressOverride = null,
+        bool $freightVisible = true,
     ): array {
         $addressParts = array_filter([
             $company->registered_address,
@@ -1676,6 +1696,7 @@ final class DocumentPrintDataProvider
             'paper_size' => $template['paper_size'],
             'orientation' => $template['orientation'],
             'resolution' => $template['resolution'],
+            'freight_visible' => $freightVisible,
             'title' => $title,
             'document_number' => $documentNumber,
             'document_date' => $documentDate,
@@ -1781,13 +1802,18 @@ final class DocumentPrintDataProvider
         }
 
         $file = StoredFile::query()->whereKey((string) $storedFileId)->first();
-        if ($file === null) {
+        if ($file === null || $file->company_id !== $companyId || ! $this->isPrintImageMime($file->mime_type)) {
             return null;
         }
 
         $loaded = $this->files->readCompanyFileBytes($file, $companyId);
 
         return $loaded['contents'] ?? null;
+    }
+
+    private function isPrintImageMime(mixed $mime): bool
+    {
+        return in_array((string) $mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true);
     }
 
     /**
@@ -1851,6 +1877,20 @@ final class DocumentPrintDataProvider
     private function companyTimezone(Company $company): string
     {
         return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';
+    }
+
+    private function absoluteDecimal(string $decimal, bool $grouped = true): string
+    {
+        $absolute = str_starts_with($decimal, '-') ? substr($decimal, 1) : $decimal;
+        if (! $grouped) {
+            return $absolute;
+        }
+
+        [$whole, $fraction] = array_pad(explode('.', $absolute, 2), 2, '00');
+        $fraction = str_pad(substr($fraction, 0, 2), 2, '0');
+        $groupedWhole = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
+
+        return $groupedWhole.'.'.$fraction;
     }
 
     private function moneyStr(mixed $value): string

@@ -180,9 +180,9 @@
                                         <td style="text-align:center;">20</td>
                                         <td>Industrial Machinery Parts</td>
                                         <td style="text-align:center;">10.00 MT</td>
-                                        <td style="text-align:right;">{{ $copy['show_money'] ? '1,850.00' : '' }}</td>
+                                        <td style="text-align:right;">{{ $showMoney ? '1,850.00' : '' }}</td>
                                         <td>Total Freight</td>
-                                        <td style="text-align:right;">{{ $copy['show_money'] ? '18,500.00' : '' }}</td>
+                                        <td style="text-align:right;">{{ $showMoney ? '18,500.00' : '' }}</td>
                                     </tr>
                                 @endif
                                 <tr style="height:100%;">
