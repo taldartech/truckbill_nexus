@@ -129,7 +129,7 @@ class OwnerSettingsController extends Controller
         }
 
         $file = StoredFile::query()->find($company->logo_file_id);
-        if ($file === null || $file->company_id !== $company->id) {
+        if ($file === null || $file->company_id !== $company->id || ! $this->isPrintImageMime($file->mime_type)) {
             abort(404, 'Company logo file not found.');
         }
 
@@ -261,5 +261,10 @@ class OwnerSettingsController extends Controller
         return redirect()
             ->route('owner.companies.settings', ['company' => $company])
             ->with('success', 'Company profile updated.');
+    }
+
+    private function isPrintImageMime(mixed $mime): bool
+    {
+        return in_array((string) $mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true);
     }
 }

@@ -271,7 +271,7 @@ class OwnerBranchesController extends Controller
         }
 
         $file = StoredFile::query()->find($fileId);
-        if ($file === null || $file->company_id !== $company->id) {
+        if ($file === null || $file->company_id !== $company->id || ! $this->isPrintImageMime($file->mime_type)) {
             abort(404, 'Branch logo file not found.');
         }
 
@@ -794,5 +794,10 @@ class OwnerBranchesController extends Controller
         return [
             'use_company_logo' => false,
         ];
+    }
+
+    private function isPrintImageMime(mixed $mime): bool
+    {
+        return in_array((string) $mime, ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], true);
     }
 }
