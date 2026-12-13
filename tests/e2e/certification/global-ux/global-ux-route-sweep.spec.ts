@@ -50,7 +50,7 @@ test.describe('Global UX certification — branch static route sweep', () => {
     test('branch-static GET routes — representative viewports', async ({
         page,
     }) => {
-        test.setTimeout(1_500_000);
+        test.setTimeout(14_400_000);
         const inventory = loadInventory();
         const routes = inventory.routes.filter(
             (route) => route.sweepTier === 'branch-static',

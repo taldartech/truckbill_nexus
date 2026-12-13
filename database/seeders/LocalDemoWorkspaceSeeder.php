@@ -125,6 +125,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionPromoCode;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
+use App\Models\Support\SupportTicketAttachment;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
 use App\Models\Tyre;
@@ -141,7 +142,10 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -309,8 +313,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureDemoSubscriptionInvoice($sa, $alpha['company']);
         $this->ensureDemoCommunicationsFixtures($alpha['company'], $alpha['owner']);
         $this->seedCrmFixtures($sa, $password);
+        $this->seedAuditCertificationPersonas($sa, $password, $alpha['company'], $alpha['owner']);
         $this->call(SupportCategorySeeder::class);
         $this->seedPlatformSupportDemo($alpha);
+        $this->seedCertificationDynamicRouteFixtures($alpha);
 
         Auth::logout();
 
@@ -1336,6 +1342,85 @@ class LocalDemoWorkspaceSeeder extends Seeder
         return $user->refresh();
     }
 
+    public const AUDIT_VIEW_ONLY_EMAIL = 'audit.viewonly@demo.test';
+
+    /**
+     * Internal view-only audit persona plus a redacted secret fixture for AUD-10.
+     */
+    private function seedAuditCertificationPersonas(
+        User $sa,
+        string $password,
+        Company $company,
+        User $owner,
+    ): void {
+        $rbac = app(RoleAssignmentService::class);
+        $role = Role::query()->firstOrCreate(
+            [
+                'domain' => PermissionDomain::Internal->value,
+                'slug' => 'internal.audit_view_only_demo',
+            ],
+            [
+                'id' => (string) Str::uuid(),
+                'name' => 'Audit View Only (Demo)',
+                'description' => 'Platform audit view without export (AUD-08).',
+                'is_system' => false,
+            ],
+        );
+
+        $view = Permission::query()->where('code', PermissionCodes::INTERNAL_AUDIT_VIEW)->first();
+        if ($view !== null) {
+            RolePermission::query()->firstOrCreate(
+                ['role_id' => $role->id, 'permission_id' => $view->id],
+                ['deactivated_at' => null],
+            );
+        }
+
+        $viewer = User::query()->where('email', self::AUDIT_VIEW_ONLY_EMAIL)->first()
+            ?? User::factory()->internal()->create([
+                'name' => 'Demo Audit View Only',
+                'email' => self::AUDIT_VIEW_ONLY_EMAIL,
+                'password' => Hash::make($password),
+                'email_verified_at' => now(),
+            ]);
+        $viewer->forceFill([
+            'password' => Hash::make($password),
+            'email_verified_at' => $viewer->email_verified_at ?? now(),
+            'deactivated_at' => null,
+        ])->save();
+
+        if (! InternalRoleAssignment::query()
+            ->where('user_id', $viewer->id)
+            ->where('role_id', $role->id)
+            ->whereNull('deactivated_at')
+            ->exists()) {
+            $rbac->assignInternalRole($sa, $viewer, $role, 'Local demo: AUD-08 view-only audit role');
+        }
+
+        $exists = AuditEntry::query()
+            ->where('company_id', $company->id)
+            ->where('remark', 'AUD-10 redaction fixture')
+            ->exists();
+        if (! $exists) {
+            $branchId = $company->branches()->whereNull('deleted_at')->value('id');
+            TenantContextHolder::inject(new TenantContext(
+                companyId: $company->id,
+                branchId: $branchId !== null ? (string) $branchId : null,
+                ownerId: (string) $owner->id,
+            ));
+            Auth::login($owner);
+            app(AuditWriter::class)->write(
+                AuditAction::Updated,
+                'broker_invoice',
+                (string) Str::uuid(),
+                'AUD-10 redaction fixture',
+                ['api_token' => 'plain-secret-aud10', 'status' => 'draft'],
+                ['api_token' => 'still-secret-aud10', 'status' => 'approved', 'invoice_number' => 'AUD10-INV'],
+            );
+            Auth::logout();
+            TenantContextHolder::clear();
+        }
+    }
+
     private function seedCrmFixtures(User $sa, string $password): void
     {
         $sales = User::query()->where('email', 'sales.demo@demo.test')->first()
@@ -1406,6 +1491,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
 
         $existingTicket = PlatformSupportTicket::query()
             ->where('subject', 'Demo support: login help')
+            ->where('source', SupportTicketSource::CrmCompat->value)
             ->first();
         if ($existingTicket === null) {
             $ticket = $tickets->create($sa, [
@@ -1449,6 +1535,170 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'priority' => 'normal',
             ],
         );
+    }
+
+    /**
+     * Soft-deleted masters and a support attachment so dynamic archived/attachment GET routes resolve.
+     *
+     * @param  array{owner: User, company: Company, head: Branch, second: Branch}  $alpha
+     */
+    private function seedCertificationDynamicRouteFixtures(array $alpha): void
+    {
+        $company = $alpha['company'];
+        $branch = $alpha['head'];
+        $partloadPrefix = 'demo-partload:'.$company->id.':';
+
+        $this->archiveLorryReceiptClone(
+            $company,
+            $branch,
+            'demo-archive-lr:'.$company->id,
+            static fn ($query) => $query->where('workflow_context', LrWorkflowContext::Broker),
+        );
+        $this->archiveLorryReceiptClone(
+            $company,
+            $branch,
+            $partloadPrefix.'archived',
+            static fn ($query) => $query->where('external_gr_number', 'like', $partloadPrefix.'%'),
+        );
+
+        if (! Vehicle::query()->where('company_id', $company->id)->where('branch_id', $branch->id)->onlyTrashed()->exists()) {
+            $source = Vehicle::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at')
+                ->orderBy('created_at')
+                ->first();
+            if ($source !== null) {
+                $this->insertAlreadyArchivedClone($source, [
+                    'id' => (string) Str::uuid(),
+                    'registration_number' => 'TBARCH01',
+                ]);
+            }
+        }
+
+        if (! Trip::query()->where('company_id', $company->id)->where('branch_id', $branch->id)->onlyTrashed()->exists()) {
+            $source = Trip::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at')
+                ->orderByDesc('created_at')
+                ->first();
+            if ($source !== null) {
+                $this->insertAlreadyArchivedClone($source, [
+                    'id' => (string) Str::uuid(),
+                ]);
+            }
+        }
+
+        if (! BrokerInvoice::query()->where('company_id', $company->id)->where('branch_id', $branch->id)->onlyTrashed()->exists()) {
+            $source = BrokerInvoice::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at')
+                ->orderByDesc('created_at')
+                ->first();
+            if ($source !== null) {
+                $this->insertAlreadyArchivedClone($source, [
+                    'id' => (string) Str::uuid(),
+                    'invoice_number' => 'ARCHCERT01',
+                    'manual_invoice_number' => null,
+                ]);
+            }
+        }
+
+        $subscription = CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->orderByDesc('created_at')
+            ->first();
+        PaymentIntent::query()->firstOrCreate(
+            ['idempotency_key' => 'demo-checkout-unpaid-'.$company->id],
+            [
+                'id' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'purpose' => 'subscription_renewal',
+                'currency' => 'INR',
+                'amount' => '100.00',
+                'status' => 'created',
+                'verification_status' => 'unverified',
+                'company_subscription_id' => $subscription?->id,
+                'gateway' => 'demo_seed',
+                'meta' => [
+                    'simulated' => true,
+                    'mode' => 'demo_certification_checkout',
+                ],
+            ],
+        );
+
+        if (SupportTicketAttachment::query()->exists()) {
+            return;
+        }
+
+        $category = SupportCategory::query()->where('slug', 'billing-subscription')->first();
+        if ($category === null) {
+            return;
+        }
+
+        Auth::login($alpha['owner']);
+        app(PlatformSupportTicketService::class)->createCustomerTicket(
+            $alpha['owner'],
+            $company,
+            $branch,
+            SupportTicketSource::Branch,
+            [
+                'category_id' => $category->id,
+                'subject' => 'Demo certification attachment fixture',
+                'description' => 'Local demo file for dynamic route certification.',
+                'priority' => 'normal',
+            ],
+            [UploadedFile::fake()->create('certification-fixture.pdf', 32, 'application/pdf')],
+        );
+        Auth::logout();
+    }
+
+    /**
+     * @param  callable(Builder): mixed  $scope
+     */
+    private function archiveLorryReceiptClone(
+        Company $company,
+        Branch $branch,
+        string $marker,
+        callable $scope,
+    ): void {
+        $archived = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->onlyTrashed();
+        $scope($archived);
+        if ($archived->exists()) {
+            return;
+        }
+
+        $sourceQuery = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->whereNull('deleted_at');
+        $scope($sourceQuery);
+        $source = $sourceQuery->orderByDesc('created_at')->first();
+        if ($source === null) {
+            return;
+        }
+
+        $this->insertAlreadyArchivedClone($source, [
+            'id' => (string) Str::uuid(),
+            'lr_number' => 'ARCH-'.$marker,
+            'external_gr_number' => $marker,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function insertAlreadyArchivedClone(Model $source, array $overrides): void
+    {
+        $clone = $source->replicate();
+        $clone->forceFill($overrides);
+        $clone->deleted_at = now();
+        $clone->save();
     }
 
     private function seedStaffMember(

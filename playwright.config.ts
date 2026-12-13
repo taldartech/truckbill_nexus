@@ -86,7 +86,7 @@ export default defineConfig({
                       ).toLowerCase(),
                   ),
               timeout: 180_000,
-              stdout: 'pipe',
+              stdout: 'ignore',
               stderr: 'pipe',
           },
 });

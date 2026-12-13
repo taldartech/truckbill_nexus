@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domains\E2e;
 
+use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
+use App\Domains\Support\Enums\SupportTicketSource;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
@@ -211,11 +214,17 @@ final class CertificationRouteFixtureResolver
         if (preg_match('#/(proof|logo|memo-print|download)$#', $uri) === 1) {
             return 'Non-page download or binary response';
         }
+        if (str_contains($uri, '/attachments/')) {
+            return 'Non-page attachment download';
+        }
         if ($uri === 'reset-password/{token}') {
             return 'Ephemeral password-reset token cannot be seeded deterministically';
         }
         if ($uri === 'branch/companies/{company}/branches/{branch}/{any?}') {
             return 'Legacy branch UUID entry — intentional workspace gate redirect';
+        }
+        if (str_contains($uri, 'subscription/checkout/{subscription}')) {
+            return 'Legacy subscription checkout URI is shadowed by PaymentIntent checkout binding';
         }
 
         return null;
@@ -351,11 +360,12 @@ final class CertificationRouteFixtureResolver
                 ->value('id'),
             'intent' => PaymentIntent::query()
                 ->where('company_id', $companyId)
+                ->where('status', '!=', 'paid')
                 ->orderByDesc('created_at')
                 ->value('id'),
             'version' => SubscriptionCatalogueVersion::query()->orderByDesc('created_at')->value('id'),
             'role' => Role::query()->orderBy('created_at')->value('id'),
-            'uuid' => AuditEntry::query()->orderByDesc('created_at')->value('uuid'),
+            'uuid' => $this->resolveAuditUuid($uri),
             'parentType' => 'lorry_receipt',
             'parentId' => LorryReceipt::query()
                 ->where('company_id', $companyId)
@@ -372,23 +382,32 @@ final class CertificationRouteFixtureResolver
         $companyId = $this->company->id;
         $branchId = $this->branch->id;
 
-        if (str_starts_with($uri, 'partload/bilties/')) {
-            return LorryReceipt::query()
-                ->where('company_id', $companyId)
-                ->where('branch_id', $branchId)
-                ->where('external_gr_number', 'like', $partloadPrefix.'%')
-                ->whereNull('deleted_at')
-                ->orderByDesc('created_at')
-                ->value('id');
-        }
-
         if (str_contains($uri, '/archived/')) {
-            return LorryReceipt::query()
+            $archived = LorryReceipt::query()
                 ->where('company_id', $companyId)
                 ->where('branch_id', $branchId)
                 ->onlyTrashed()
-                ->orderByDesc('deleted_at')
-                ->value('id');
+                ->orderByDesc('deleted_at');
+            if (str_starts_with($uri, 'partload/bilties/')) {
+                $archived->where('external_gr_number', 'like', $partloadPrefix.'%');
+            } else {
+                $archived->where('workflow_context', LrWorkflowContext::Broker);
+            }
+
+            return $archived->value('id');
+        }
+
+        if (str_starts_with($uri, 'partload/bilties/')) {
+            $partload = LorryReceipt::query()
+                ->where('company_id', $companyId)
+                ->where('branch_id', $branchId)
+                ->where('external_gr_number', 'like', $partloadPrefix.'%')
+                ->whereNull('deleted_at');
+            if (str_contains($uri, '/edit')) {
+                $partload->where('status', LrStatus::Pending);
+            }
+
+            return $partload->orderByDesc('created_at')->value('id');
         }
 
         $marker = str_contains($uri, 'broker/') ? $fixtureRoot.':active' : null;
@@ -404,12 +423,18 @@ final class CertificationRouteFixtureResolver
             }
         }
 
-        return LorryReceipt::query()
+        $query = LorryReceipt::query()
             ->where('company_id', $companyId)
             ->where('branch_id', $branchId)
-            ->whereNull('deleted_at')
-            ->orderByDesc('created_at')
-            ->value('id');
+            ->whereNull('deleted_at');
+        if (str_contains($uri, 'create-lorry-hire')) {
+            $query->where('workflow_context', LrWorkflowContext::Broker);
+        }
+        if (str_contains($uri, '/edit')) {
+            $query->where('status', LrStatus::Pending);
+        }
+
+        return $query->orderByDesc('created_at')->value('id');
     }
 
     private function resolveUserId(string $uri): ?string
@@ -431,6 +456,19 @@ final class CertificationRouteFixtureResolver
         );
     }
 
+    private function resolveAuditUuid(string $uri): ?string
+    {
+        if (str_starts_with($uri, 'admin/')) {
+            return AuditEntry::query()->orderByDesc('created_at')->value('uuid');
+        }
+
+        return AuditEntry::query()
+            ->where('company_id', $this->company->id)
+            ->where('is_internal', false)
+            ->orderByDesc('created_at')
+            ->value('uuid');
+    }
+
     private function stringId(mixed $id): ?string
     {
         if ($id === null) {
@@ -443,7 +481,10 @@ final class CertificationRouteFixtureResolver
     private function resolveTicketId(string $uri): ?string
     {
         if (str_starts_with($uri, 'admin/crm/tickets/')) {
-            return \App\Models\Crm\SupportTicket::query()->orderByDesc('created_at')->value('id');
+            return SupportTicket::query()
+                ->where('source', SupportTicketSource::CrmCompat->value)
+                ->orderByDesc('created_at')
+                ->value('id');
         }
 
         return SupportTicket::query()

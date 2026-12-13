@@ -687,7 +687,9 @@ class LorryReceiptController extends Controller
         $this->assertWorkflowContextMutable($company, $lorryReceipt->workflow_context);
 
         if ($lorryReceipt->status !== LrStatus::Pending) {
-            abort(422, 'Only pending Lorry Receipts can be edited.');
+            return redirect()
+                ->route('branch.lorry-receipts.show', [$lorryReceipt])
+                ->with('error', 'Only pending Lorry Receipts can be edited.');
         }
 
         $linkedGroup = $lorryReceipt->linkedBiltyMembership?->group;

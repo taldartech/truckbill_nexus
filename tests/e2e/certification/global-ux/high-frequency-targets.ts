@@ -36,7 +36,7 @@ export const HIGH_FREQUENCY_SCREENS: HighFrequencyScreen[] = [
         title: 'Broker bilty create',
         path: '/lorry-receipts/create',
         heading: /good receipt|bilty/i,
-        primaryAction: /review|save|create/i,
+        primaryAction: /add customer|add truck|review|save/i,
         quickAddFieldIds: [
             'consignor_party_id',
             'consignee_party_id',

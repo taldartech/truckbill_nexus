@@ -260,6 +260,52 @@ export async function assertNavigationUsable(
     }
 }
 
+/**
+ * Desktop: sidebar can collapse and expand without covering primary content.
+ * Mobile: navigation trigger remains usable.
+ */
+export async function assertSidebarExpandedAndCollapsed(
+    page: Page,
+): Promise<void> {
+    const viewport = page.viewportSize();
+    if (!viewport) {
+        return;
+    }
+
+    const toggle = page
+        .getByRole('button', { name: /toggle sidebar|sidebar/i })
+        .or(page.locator('[data-sidebar="trigger"]'))
+        .first();
+    if ((await toggle.count()) === 0) {
+        return;
+    }
+
+    await expect(toggle).toBeVisible();
+    if (viewport.width < 768) {
+        return;
+    }
+
+    const before = await page.evaluate(() =>
+        document
+            .querySelector('[data-slot="sidebar"]')
+            ?.getAttribute('data-state'),
+    );
+    await toggle.click();
+    await page.waitForTimeout(250);
+    const after = await page.evaluate(() =>
+        document
+            .querySelector('[data-slot="sidebar"]')
+            ?.getAttribute('data-state'),
+    );
+    if (before && after) {
+        expect(after).not.toBe(before);
+    }
+    await assertNoDocumentHorizontalOverflow(page);
+    await toggle.click();
+    await page.waitForTimeout(250);
+    await assertNoDocumentHorizontalOverflow(page);
+}
+
 export type LayoutAssertionOptions = {
     primaryAction?: Locator;
     quickAddFieldIds?: string[];
@@ -268,6 +314,7 @@ export type LayoutAssertionOptions = {
     requireTopbar?: boolean;
     requireMainLandmark?: boolean;
     requirePrimaryAction?: boolean;
+    checkSidebarToggle?: boolean;
 };
 
 export async function assertNoObviousLayoutFaults(
@@ -290,6 +337,9 @@ export async function assertNoObviousLayoutFaults(
     await assertNavigationUsable(page, {
         requireTopbar: options?.requireTopbar,
     });
+    if (options?.checkSidebarToggle) {
+        await assertSidebarExpandedAndCollapsed(page);
+    }
     await assertTablesScrollInContainers(page);
     if (options?.quickAddFieldIds) {
         for (const fieldId of options.quickAddFieldIds) {

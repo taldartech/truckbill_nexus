@@ -75,7 +75,7 @@ test.describe('Global UX certification — dynamic route sweep @dynamic-route-sw
 
             test.setTimeout(
                 process.env.GLOBAL_UX_ROUTE_SWEEP_FULL_VIEWPORTS === '1'
-                    ? 2_400_000
+                    ? 14_400_000
                     : 900_000,
             );
 

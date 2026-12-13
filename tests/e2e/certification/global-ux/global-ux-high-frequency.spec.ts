@@ -131,6 +131,9 @@ test.describe('Global UX certification — high frequency', () => {
                         skipDocumentOverflow: screen.skipDocumentOverflow,
                         requirePrimaryAction: Boolean(screen.primaryAction),
                         requireTopbar: true,
+                        checkSidebarToggle:
+                            viewport.width >= 768 &&
+                            viewport.name === 'desktop-1920x1080',
                     });
                     checks.push({
                         id: 'layout-core',

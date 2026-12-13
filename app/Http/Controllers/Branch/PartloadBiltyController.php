@@ -411,7 +411,7 @@ class PartloadBiltyController extends Controller
         ]);
     }
 
-    public function edit(Request $request, LorryReceipt $lorryReceipt, Company $company, Branch $branch): Response
+    public function edit(Request $request, LorryReceipt $lorryReceipt, Company $company, Branch $branch): Response|RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::LR_EDIT);
@@ -422,7 +422,9 @@ class PartloadBiltyController extends Controller
         }
 
         if ($lorryReceipt->status !== LrStatus::Pending) {
-            abort(422, 'Only pending Partload Bilties can be edited.');
+            return redirect()
+                ->route('branch.partload.bilties.show', [$lorryReceipt])
+                ->with('error', 'Only pending Partload Bilties can be edited.');
         }
 
         $lorryReceipt->load([

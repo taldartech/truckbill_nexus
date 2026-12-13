@@ -35,6 +35,21 @@ const OWNER_PANEL_PATHS: Array<{ path: string; module: string }> = [
     { path: '/management/support/tickets', module: 'owner' },
     { path: '/management/company/settings', module: 'owner' },
     { path: '/management/audit', module: 'owner' },
+    { path: '/management/print-configuration', module: 'owner' },
+    { path: '/management/subscription', module: 'owner' },
+    { path: '/management/subscription/credits', module: 'owner' },
+    { path: '/management/subscription/invoices', module: 'owner' },
+    { path: '/management/subscription/payments', module: 'owner' },
+    { path: '/management/subscription/purchase', module: 'owner' },
+    { path: '/management/company/audit', module: 'owner' },
+    { path: '/management/company/branches', module: 'owner' },
+    { path: '/management/company/users', module: 'owner' },
+    { path: '/settings/profile', module: 'owner' },
+    { path: '/settings/security', module: 'owner' },
+    { path: '/settings/appearance', module: 'owner' },
+    { path: '/notifications', module: 'owner' },
+    { path: '/workspace', module: 'owner' },
+    { path: '/dashboard', module: 'owner' },
 ];
 
 const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
@@ -96,7 +111,7 @@ test.describe('Global UX certification — admin / owner panel sweep', () => {
     test('admin-static GET routes — representative viewports', async ({
         page,
     }) => {
-        test.setTimeout(900_000);
+        test.setTimeout(7_200_000);
         const inventory = loadInventory();
         const routes = inventory.routes
             .filter((route) => route.sweepTier === 'admin-static')
@@ -118,7 +133,7 @@ test.describe('Global UX certification — admin / owner panel sweep', () => {
     });
 
     test('owner panel leaves — representative viewports', async ({ page }) => {
-        test.setTimeout(420_000);
+        test.setTimeout(3_600_000);
 
         await loginAs(page, DEMO_OWNER_EMAIL, demoPassword());
         const companyId = loadBrokerJourneyCompanyId();

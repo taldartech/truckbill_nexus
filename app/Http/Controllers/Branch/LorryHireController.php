@@ -262,7 +262,9 @@ class LorryHireController extends Controller
         $this->assertLr($lorryReceipt, $company, $branch);
 
         if ($lorryReceipt->workflow_context !== LrWorkflowContext::Broker) {
-            abort(422, 'Only Broker Lorry Receipts can create a Lorry Hire.');
+            return redirect()
+                ->route('branch.lorry-receipts.show', [$lorryReceipt])
+                ->with('error', 'Only Broker Lorry Receipts can create a Lorry Hire.');
         }
 
         $existing = $this->lorryHires->lorryHireForLorryReceipt($lorryReceipt);

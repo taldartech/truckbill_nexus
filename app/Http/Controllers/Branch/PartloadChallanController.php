@@ -236,7 +236,7 @@ class PartloadChallanController extends Controller
             ->with('success', 'Challan '.$challan->challan_number.' created.');
     }
 
-    public function edit(Request $request, PartloadChallan $partloadChallan, Company $company, Branch $branch): Response
+    public function edit(Request $request, PartloadChallan $partloadChallan, Company $company, Branch $branch): Response|RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE);
@@ -248,7 +248,9 @@ class PartloadChallanController extends Controller
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
         if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
-            abort(422, 'Only Created or In Progress Challans can be edited.');
+            return redirect()
+                ->route('branch.partload.challans.show', $challan)
+                ->with('error', 'Only Created or In Progress Challans can be edited.');
         }
 
         $eligible = $this->challans->eligibleBilties($company, $branch);

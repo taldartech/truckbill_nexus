@@ -425,7 +425,7 @@
     min-width: 0;
 }
 
-@media (max-width: 991px) {
+@media (max-width: 1279px) {
     .lrf-receipt-grid {
         grid-template-columns: 1fr !important;
         grid-template-rows: none !important;

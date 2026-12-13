@@ -38,7 +38,7 @@ const EXCLUDED_NAME_PREFIXES = ['boost.', 'debugbar.'];
 
 function moduleForUri(uri) {
     const segment = uri.split('/').filter(Boolean)[0] ?? 'root';
-    if (segment === 'owner') {
+    if (segment === 'owner' || segment === 'management') {
         return 'owner';
     }
     if (segment === 'admin') {
@@ -66,6 +66,7 @@ const FRAGMENT_URI_PATTERNS = [
     /\/tds-for-payee$/i,
     /\/transporters$/i,
     /\/reconcile$/i,
+    /^api\//i,
 ];
 
 const NON_PAGE_URI_PATTERNS = [
@@ -78,6 +79,9 @@ const NON_PAGE_URI_PATTERNS = [
     /\/receipt$/i,
     /\/csv$/i,
     /\/pdf$/i,
+    /\/logo$/i,
+    /\/signature$/i,
+    /\/attachments\//i,
 ];
 
 function isNonPageRoute(uri) {

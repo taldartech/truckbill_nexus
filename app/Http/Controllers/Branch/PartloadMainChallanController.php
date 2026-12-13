@@ -234,7 +234,7 @@ class PartloadMainChallanController extends Controller
             ->with('success', 'Main Challan '.$main->main_challan_number.' created.');
     }
 
-    public function edit(Request $request, PartloadMainChallan $partloadMainChallan, Company $company, Branch $branch): Response
+    public function edit(Request $request, PartloadMainChallan $partloadMainChallan, Company $company, Branch $branch): Response|RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_CREATE);
@@ -243,7 +243,9 @@ class PartloadMainChallanController extends Controller
         $main = $this->mainChallans->findForBranch($company, $branch, $partloadMainChallan->id);
         $main->loadMissing(['toAccountParty']);
         if ($main->status !== PartloadMainChallanStatus::Created) {
-            abort(422, 'Only Created Main Challans can be edited.');
+            return redirect()
+                ->route('branch.partload.main-challans.show', $main)
+                ->with('error', 'Only Created Main Challans can be edited.');
         }
 
         $eligible = $this->mainChallans->eligibleChallans($company, $branch);
