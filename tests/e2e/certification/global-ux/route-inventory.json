@@ -1,26 +1,26 @@
 {
-    "generatedAt": "2026-12-11T05:26:40.757Z",
-    "total": 313,
+    "generatedAt": "2026-12-13T20:00:02.655Z",
+    "total": 320,
     "byTier": {
         "public": 5,
-        "branch-static": 106,
-        "dynamic": 102,
-        "download": 27,
+        "branch-static": 105,
+        "dynamic": 98,
+        "download": 39,
         "admin-static": 34,
-        "authenticated-static": 32,
-        "fragment": 6,
+        "fragment": 8,
+        "authenticated-static": 30,
         "public-auth": 1
     },
     "byModule": {
-        "branch": 162,
+        "branch": 112,
         "accounting": 29,
         "admin": 52,
         "broker": 33,
         "auth": 3,
+        "owner": 57,
         "masters": 1,
         "operations": 1,
-        "owner": 1,
-        "partload": 31
+        "partload": 32
     },
     "routes": [
         {
@@ -576,7 +576,7 @@
             "uri": "admin/billing-profiles/{profile}/logo",
             "name": "admin.billing-profiles.logo",
             "module": "admin",
-            "sweepTier": "dynamic",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Admin\\PlatformBillingProfileController@logo"
         },
@@ -936,7 +936,7 @@
             "uri": "admin/support/attachments/{attachment}",
             "name": "admin.support.attachments.download",
             "module": "admin",
-            "sweepTier": "dynamic",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Admin\\Support\\SupportTicketAttachmentController@download"
         },
@@ -1026,7 +1026,7 @@
             "uri": "api/geography/cities",
             "name": "geography.cities",
             "module": "branch",
-            "sweepTier": "authenticated-static",
+            "sweepTier": "fragment",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Api\\GeographyController@cities"
         },
@@ -1036,7 +1036,7 @@
             "uri": "api/geography/states",
             "name": "geography.states",
             "module": "branch",
-            "sweepTier": "authenticated-static",
+            "sweepTier": "fragment",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Api\\GeographyController@states"
         },
@@ -1674,7 +1674,7 @@
             "uri": "company/logo",
             "name": "branch.company.logo",
             "module": "branch",
-            "sweepTier": "branch-static",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified", "branch.workspace"],
             "action": "App\\Http\\Controllers\\Branch\\BranchSettingsController@logo"
         },
@@ -1684,7 +1684,7 @@
             "uri": "company/signature",
             "name": "branch.company.signature",
             "module": "branch",
-            "sweepTier": "branch-static",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified", "branch.workspace"],
             "action": "App\\Http\\Controllers\\Branch\\BranchSettingsController@signature"
         },
@@ -2555,7 +2555,7 @@
             "path": "/management",
             "uri": "management",
             "name": "owner.home",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerHomeController"
@@ -2565,7 +2565,7 @@
             "path": "/management/audit",
             "uri": "management/audit",
             "name": "owner.audit.all",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalAuditController@index"
@@ -2575,7 +2575,7 @@
             "path": "/management/audit/{uuid}",
             "uri": "management/audit/{uuid}",
             "name": "owner.audit.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalAuditController@show"
@@ -2585,7 +2585,7 @@
             "path": "/management/audit/export",
             "uri": "management/audit/export",
             "name": "owner.audit.export",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalAuditController@export"
@@ -2595,7 +2595,7 @@
             "path": "/management/branches",
             "uri": "management/branches",
             "name": "owner.branches.all",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalBranchesController"
@@ -2605,7 +2605,7 @@
             "path": "/management/branches/create",
             "uri": "management/branches/create",
             "name": "owner.branches.create.global",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@createGlobal"
@@ -2615,7 +2615,7 @@
             "path": "/management/companies",
             "uri": "management/companies",
             "name": "owner.companies.index",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerCompaniesController@index"
@@ -2625,7 +2625,7 @@
             "path": "/management/companies/{company}/audit",
             "uri": "management/companies/{company}/audit",
             "name": "owner.companies.audit",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerAuditController"
@@ -2635,7 +2635,7 @@
             "path": "/management/companies/{company}/branches",
             "uri": "management/companies/{company}/branches",
             "name": "owner.companies.branches.index",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@index"
@@ -2645,17 +2645,27 @@
             "path": "/management/companies/{company}/branches/{branch}",
             "uri": "management/companies/{company}/branches/{branch}",
             "name": "owner.companies.branches.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@show"
         },
         {
             "method": "GET",
+            "path": "/management/companies/{company}/branches/{branch}/logo",
+            "uri": "management/companies/{company}/branches/{branch}/logo",
+            "name": "owner.companies.branches.logo",
+            "module": "owner",
+            "sweepTier": "download",
+            "middleware": ["web", "auth", "verified"],
+            "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@logo"
+        },
+        {
+            "method": "GET",
             "path": "/management/companies/{company}/branches/create",
             "uri": "management/companies/{company}/branches/create",
             "name": "owner.companies.branches.create",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@createForCompany"
@@ -2665,7 +2675,7 @@
             "path": "/management/companies/{company}/communication-settings",
             "uri": "management/companies/{company}/communication-settings",
             "name": "owner.communication-settings.index",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerCommunicationSettingsController@index"
@@ -2675,7 +2685,7 @@
             "path": "/management/companies/{company}/print-templates",
             "uri": "management/companies/{company}/print-templates",
             "name": "owner.companies.print-templates",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerPrintTemplatesController@show"
@@ -2685,18 +2695,28 @@
             "path": "/management/companies/{company}/settings",
             "uri": "management/companies/{company}/settings",
             "name": "owner.companies.settings",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@show"
         },
         {
             "method": "GET",
+            "path": "/management/companies/{company}/settings/logo",
+            "uri": "management/companies/{company}/settings/logo",
+            "name": "owner.companies.settings.logo",
+            "module": "owner",
+            "sweepTier": "download",
+            "middleware": ["web", "auth", "verified"],
+            "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@logo"
+        },
+        {
+            "method": "GET",
             "path": "/management/companies/{company}/settings/signature",
             "uri": "management/companies/{company}/settings/signature",
             "name": "owner.companies.settings.signature",
-            "module": "branch",
-            "sweepTier": "dynamic",
+            "module": "owner",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@signature"
         },
@@ -2705,7 +2725,7 @@
             "path": "/management/companies/{company}/subscription",
             "uri": "management/companies/{company}/subscription",
             "name": "owner.companies.subscription",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@overview"
@@ -2715,7 +2735,7 @@
             "path": "/management/companies/{company}/subscription/checkout/{intent}",
             "uri": "management/companies/{company}/subscription/checkout/{intent}",
             "name": "owner.companies.subscription.checkout",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@checkoutIntent"
@@ -2725,7 +2745,7 @@
             "path": "/management/companies/{company}/subscription/checkout/{subscription}",
             "uri": "management/companies/{company}/subscription/checkout/{subscription}",
             "name": "owner.companies.subscription.legacy-checkout",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@checkout"
@@ -2735,7 +2755,7 @@
             "path": "/management/companies/{company}/subscription/credits",
             "uri": "management/companies/{company}/subscription/credits",
             "name": "owner.companies.subscription.credits",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@credits"
@@ -2745,7 +2765,7 @@
             "path": "/management/companies/{company}/subscription/invoices",
             "uri": "management/companies/{company}/subscription/invoices",
             "name": "owner.companies.subscription.invoices",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoices"
@@ -2755,7 +2775,7 @@
             "path": "/management/companies/{company}/subscription/invoices/{invoice}",
             "uri": "management/companies/{company}/subscription/invoices/{invoice}",
             "name": "owner.companies.subscription.invoices.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoiceShow"
@@ -2765,7 +2785,7 @@
             "path": "/management/companies/{company}/subscription/invoices/{invoice}/download",
             "uri": "management/companies/{company}/subscription/invoices/{invoice}/download",
             "name": "owner.companies.subscription.invoices.download",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoiceDownload"
@@ -2775,7 +2795,7 @@
             "path": "/management/companies/{company}/subscription/payments",
             "uri": "management/companies/{company}/subscription/payments",
             "name": "owner.companies.subscription.payments",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@payments"
@@ -2785,7 +2805,7 @@
             "path": "/management/companies/{company}/subscription/purchase",
             "uri": "management/companies/{company}/subscription/purchase",
             "name": "owner.companies.subscription.purchase",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@purchaseForCompany"
@@ -2795,7 +2815,7 @@
             "path": "/management/companies/{company}/users/{membership}",
             "uri": "management/companies/{company}/users/{membership}",
             "name": "owner.companies.users.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerUsersController@show"
@@ -2805,7 +2825,7 @@
             "path": "/management/companies/create",
             "uri": "management/companies/create",
             "name": "owner.companies.create",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerCompaniesController@create"
@@ -2815,7 +2835,7 @@
             "path": "/management/company/audit",
             "uri": "management/company/audit",
             "name": "owner.audit",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerAuditController"
@@ -2825,7 +2845,7 @@
             "path": "/management/company/branches",
             "uri": "management/company/branches",
             "name": "owner.branches",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@index"
@@ -2835,27 +2855,47 @@
             "path": "/management/company/branches/{branch}",
             "uri": "management/company/branches/{branch}",
             "name": "owner.branches.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@show"
         },
         {
             "method": "GET",
+            "path": "/management/company/branches/{branch}/logo",
+            "uri": "management/company/branches/{branch}/logo",
+            "name": "owner.branches.logo",
+            "module": "owner",
+            "sweepTier": "download",
+            "middleware": ["web", "auth", "verified", "management.company"],
+            "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@logo"
+        },
+        {
+            "method": "GET",
             "path": "/management/company/branches/create",
             "uri": "management/company/branches/create",
             "name": "owner.branches.create",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerBranchesController@create"
         },
         {
             "method": "GET",
+            "path": "/management/company/logo",
+            "uri": "management/company/logo",
+            "name": "owner.settings.logo",
+            "module": "owner",
+            "sweepTier": "download",
+            "middleware": ["web", "auth", "verified", "management.company"],
+            "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@logo"
+        },
+        {
+            "method": "GET",
             "path": "/management/company/settings",
             "uri": "management/company/settings",
             "name": "owner.settings",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@show"
@@ -2865,8 +2905,8 @@
             "path": "/management/company/signature",
             "uri": "management/company/signature",
             "name": "owner.settings.signature",
-            "module": "branch",
-            "sweepTier": "authenticated-static",
+            "module": "owner",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSettingsController@signature"
         },
@@ -2875,7 +2915,7 @@
             "path": "/management/company/users",
             "uri": "management/company/users",
             "name": "owner.users",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerUsersController@index"
@@ -2885,17 +2925,27 @@
             "path": "/management/company/users/{membership}",
             "uri": "management/company/users/{membership}",
             "name": "owner.users.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerUsersController@show"
         },
         {
             "method": "GET",
+            "path": "/management/print-configuration",
+            "uri": "management/print-configuration",
+            "name": "owner.print-configuration.index",
+            "module": "owner",
+            "sweepTier": "authenticated-static",
+            "middleware": ["web", "auth", "verified"],
+            "action": "App\\Http\\Controllers\\Owner\\OwnerPrintTemplatesController@index"
+        },
+        {
+            "method": "GET",
             "path": "/management/subscription",
             "uri": "management/subscription",
             "name": "owner.subscription",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@overview"
@@ -2905,7 +2955,7 @@
             "path": "/management/subscription/checkout/{subscription}",
             "uri": "management/subscription/checkout/{subscription}",
             "name": "owner.subscription.checkout",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@checkout"
@@ -2915,7 +2965,7 @@
             "path": "/management/subscription/credits",
             "uri": "management/subscription/credits",
             "name": "owner.subscription.credits",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@credits"
@@ -2925,7 +2975,7 @@
             "path": "/management/subscription/invoices",
             "uri": "management/subscription/invoices",
             "name": "owner.subscription.invoices",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoices"
@@ -2935,7 +2985,7 @@
             "path": "/management/subscription/invoices/{invoice}",
             "uri": "management/subscription/invoices/{invoice}",
             "name": "owner.subscription.invoices.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoiceShow"
@@ -2945,7 +2995,7 @@
             "path": "/management/subscription/invoices/{invoice}/download",
             "uri": "management/subscription/invoices/{invoice}/download",
             "name": "owner.subscription.invoices.download",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "download",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@invoiceDownload"
@@ -2955,7 +3005,7 @@
             "path": "/management/subscription/payments",
             "uri": "management/subscription/payments",
             "name": "owner.subscription.payments",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified", "management.company"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@payments"
@@ -2965,7 +3015,7 @@
             "path": "/management/subscription/purchase",
             "uri": "management/subscription/purchase",
             "name": "owner.subscription.purchase",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionController@purchaseGlobal"
@@ -2975,7 +3025,7 @@
             "path": "/management/subscriptions",
             "uri": "management/subscriptions",
             "name": "owner.subscriptions.index",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerSubscriptionsController@index"
@@ -2985,8 +3035,8 @@
             "path": "/management/support/attachments/{attachment}",
             "uri": "management/support/attachments/{attachment}",
             "name": "owner.support.attachments.download",
-            "module": "branch",
-            "sweepTier": "dynamic",
+            "module": "owner",
+            "sweepTier": "download",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\SupportTicketAttachmentController@download"
         },
@@ -2995,7 +3045,7 @@
             "path": "/management/support/tickets",
             "uri": "management/support/tickets",
             "name": "owner.support.tickets.index",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\SupportTicketController@index"
@@ -3005,7 +3055,7 @@
             "path": "/management/support/tickets/{ticket}",
             "uri": "management/support/tickets/{ticket}",
             "name": "owner.support.tickets.show",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\SupportTicketController@show"
@@ -3015,7 +3065,7 @@
             "path": "/management/support/tickets/create",
             "uri": "management/support/tickets/create",
             "name": "owner.support.tickets.create",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\SupportTicketController@create"
@@ -3025,7 +3075,7 @@
             "path": "/management/users",
             "uri": "management/users",
             "name": "owner.users.all",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalUsersController@index"
@@ -3035,7 +3085,7 @@
             "path": "/management/users/{user}",
             "uri": "management/users/{user}",
             "name": "owner.users.manage",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalUsersController@manage"
@@ -3045,7 +3095,7 @@
             "path": "/management/users/{user}/assign-company",
             "uri": "management/users/{user}/assign-company",
             "name": "owner.users.assign-company",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "dynamic",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalUsersController@assignCompanyForm"
@@ -3055,7 +3105,7 @@
             "path": "/management/users/create",
             "uri": "management/users/create",
             "name": "owner.users.create.global",
-            "module": "branch",
+            "module": "owner",
             "sweepTier": "authenticated-static",
             "middleware": ["web", "auth", "verified"],
             "action": "App\\Http\\Controllers\\Owner\\OwnerGlobalUsersController@createGlobal"
@@ -3164,6 +3214,23 @@
                 "company.capability:masters.parties,mutate"
             ],
             "action": "App\\Http\\Controllers\\Branch\\PartyController@edit"
+        },
+        {
+            "method": "GET",
+            "path": "/parties/bulk-upload/template",
+            "uri": "parties/bulk-upload/template",
+            "name": "branch.parties.bulk-upload.template",
+            "module": "branch",
+            "sweepTier": "branch-static",
+            "middleware": [
+                "web",
+                "auth",
+                "verified",
+                "branch.workspace",
+                "company.capability:masters.parties",
+                "company.capability:masters.parties,mutate"
+            ],
+            "action": "App\\Http\\Controllers\\Branch\\PartyController@bulkUploadTemplate"
         },
         {
             "method": "GET",
@@ -3536,6 +3603,22 @@
         },
         {
             "method": "GET",
+            "path": "/partload/inwards/{partloadInward}/edit",
+            "uri": "partload/inwards/{partloadInward}/edit",
+            "name": "branch.partload.inwards.edit",
+            "module": "partload",
+            "sweepTier": "dynamic",
+            "middleware": [
+                "web",
+                "auth",
+                "verified",
+                "branch.workspace",
+                "company.capability:partload.inwards"
+            ],
+            "action": "App\\Http\\Controllers\\Branch\\PartloadInwardController@edit"
+        },
+        {
+            "method": "GET",
             "path": "/partload/inwards/create",
             "uri": "partload/inwards/create",
             "name": "branch.partload.inwards.create",
@@ -3856,7 +3939,7 @@
             "uri": "support/attachments/{attachment}",
             "name": "branch.support.attachments.download",
             "module": "branch",
-            "sweepTier": "dynamic",
+            "sweepTier": "download",
             "middleware": [
                 "web",
                 "auth",

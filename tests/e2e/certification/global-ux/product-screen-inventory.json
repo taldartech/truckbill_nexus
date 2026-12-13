@@ -1,11 +1,13 @@
 {
-    "generatedAt": "2026-12-11T06:31:01.585Z",
-    "head": "1e474806ba77e50058d829bc0f1d2c658d00ac13",
-    "productScreenLedger": 215,
+    "generatedAt": "2026-12-13T20:01:57.947Z",
+    "head": "f71ababd1e59dbc9ee900b45518e15f40ca29e7b",
+    "productScreenLedger": 216,
     "reviewSummary": {
-        "Corrected": 23,
-        "Reviewed": 186,
-        "BrowserVerified": 6
+        "Corrected": 18,
+        "Reviewed": 117,
+        "ResponsiveCertified": 77,
+        "BrowserVerified": 3,
+        "NotApplicable": 1
     },
     "screens": [
         {
@@ -35,11 +37,13 @@
             "module": "Accounting",
             "page": "accounting/activation",
             "route": "branch.accounting.activation.show",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-004",
@@ -57,11 +61,13 @@
             "module": "Accounting",
             "page": "accounting/fund-transfers/create",
             "route": "branch.accounting.fund-transfers.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-006",
@@ -90,11 +96,13 @@
             "module": "Accounting",
             "page": "accounting/opening-balances/create",
             "route": "branch.accounting.opening-balances.create",
-            "review_status": "Corrected",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["SearchableLedgerSelect on GL lines"],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-009",
@@ -112,33 +120,39 @@
             "module": "Accounting",
             "page": "accounting/reconciliation",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-011",
             "module": "Accounting",
             "page": "accounting/reports/balance-sheet",
             "route": "branch.accounting.reports.balance-sheet",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-012",
             "module": "Accounting",
             "page": "accounting/reports/bank-reconciliation",
             "route": "branch.accounting.reports.bank-reconciliation",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-013",
@@ -156,55 +170,65 @@
             "module": "Accounting",
             "page": "accounting/reports/cash-flow",
             "route": "branch.accounting.reports.cash-flow",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-015",
             "module": "Accounting",
             "page": "accounting/reports/funds-flow",
             "route": "branch.accounting.reports.funds-flow",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-016",
             "module": "Accounting",
             "page": "accounting/reports/outstanding",
             "route": "branch.accounting.reports.outstanding",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-017",
             "module": "Accounting",
             "page": "accounting/reports/profit-and-loss",
             "route": "branch.accounting.reports.profit-and-loss",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-018",
             "module": "Accounting",
             "page": "accounting/reports/trial-balance",
             "route": "branch.accounting.reports.trial-balance",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-019",
@@ -233,11 +257,13 @@
             "module": "Accounting",
             "page": "accounting/vouchers/create",
             "route": "branch.accounting.vouchers.create",
-            "review_status": "Corrected",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["SearchableLedgerSelect on GL lines"],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-022",
@@ -266,11 +292,13 @@
             "module": "Accounting",
             "page": "accounting/workspace",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-025",
@@ -332,11 +360,13 @@
             "module": "Admin",
             "page": "admin/cities",
             "route": "admin.cities.index",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-031",
@@ -398,33 +428,39 @@
             "module": "CRM",
             "page": "admin/crm/dashboard",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-037",
             "module": "CRM",
             "page": "admin/crm/leads/create",
             "route": "admin.crm.leads.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-038",
             "module": "CRM",
             "page": "admin/crm/leads/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-039",
@@ -453,11 +489,13 @@
             "module": "CRM",
             "page": "admin/crm/tickets/create",
             "route": "admin.crm.tickets.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-042",
@@ -486,11 +524,13 @@
             "module": "Admin",
             "page": "admin/direct-payments/create",
             "route": "admin.direct-payments.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-045",
@@ -519,11 +559,13 @@
             "module": "Admin",
             "page": "admin/gst-rates",
             "route": "admin.gst-rates",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-048",
@@ -552,22 +594,26 @@
             "module": "Admin",
             "page": "admin/payment-gateway/razorpay",
             "route": "admin.payment-gateway.razorpay.edit",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-051",
             "module": "Admin",
             "page": "admin/roles/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-052",
@@ -585,33 +631,39 @@
             "module": "Admin",
             "page": "admin/states",
             "route": "admin.states.index",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-054",
             "module": "Admin",
             "page": "admin/subscription-calculator",
             "route": "admin.subscription-calculator",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-055",
             "module": "Admin",
             "page": "admin/subscription-catalogue",
             "route": "admin.subscription-catalogue",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-056",
@@ -629,33 +681,39 @@
             "module": "Admin",
             "page": "admin/subscription-invoices",
             "route": "admin.subscription-invoices",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-058",
             "module": "Admin",
             "page": "admin/subscription-promo-codes",
             "route": "admin.subscription-promo-codes.index",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-059",
             "module": "Admin",
             "page": "admin/summary-dashboard",
             "route": "admin.summary-dashboard",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-060",
@@ -673,44 +731,52 @@
             "module": "Support",
             "page": "admin/support/configuration",
             "route": "admin.support.configuration.show",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-062",
             "module": "Support",
             "page": "admin/support/reports",
             "route": "admin.support.reports.index",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-063",
             "module": "Support",
             "page": "admin/support/tickets/assigned",
             "route": "admin.support.tickets.assigned",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-064",
             "module": "Support",
             "page": "admin/support/tickets/create",
             "route": "admin.support.tickets.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-065",
@@ -739,11 +805,13 @@
             "module": "Admin",
             "page": "admin/tds-rules",
             "route": "admin.tds-rules",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-068",
@@ -794,22 +862,26 @@
             "module": "Shell",
             "page": "branch/dashboard",
             "route": "dashboard",
-            "review_status": "BrowserVerified",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["Clickable MetricCard hrefs"],
-            "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-073",
             "module": "Enquiry",
             "page": "branch/enquiries/create",
             "route": "branch.enquiries.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-074",
@@ -827,11 +899,13 @@
             "module": "Enquiry",
             "page": "branch/enquiries/request-quotations",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-076",
@@ -1036,11 +1110,13 @@
             "module": "Billing",
             "page": "branch/invoices/archived",
             "route": "branch.invoices.archived",
-            "review_status": "Corrected",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["AppIndexPage register pattern"],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-095",
@@ -1080,22 +1156,26 @@
             "module": "OwnFleet",
             "page": "branch/lorry-receipts/create",
             "route": "branch.lorry-receipts.create",
-            "review_status": "BrowserVerified",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-099",
             "module": "OwnFleet",
             "page": "branch/lorry-receipts/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-100",
@@ -1302,11 +1382,13 @@
             "module": "Masters",
             "page": "branch/masters/vehicle-drivers/history",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "NotApplicable",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser NotApplicable.",
+            "browser_status": "NotApplicable",
+            "responsiveCertified": false
         },
         {
             "id": "PS-119",
@@ -1324,11 +1406,13 @@
             "module": "Masters",
             "page": "branch/masters/vehicles/archived",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-121",
@@ -1379,22 +1463,26 @@
             "module": "Branch",
             "page": "branch/settings",
             "route": "owner.companies.settings",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-126",
             "module": "Support",
             "page": "branch/support/tickets/create",
             "route": "admin.support.tickets.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-127",
@@ -1423,33 +1511,39 @@
             "module": "OwnFleet",
             "page": "branch/trips/archived",
             "route": "branch.trips.archived",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-130",
             "module": "OwnFleet",
             "page": "branch/trips/expenses",
             "route": null,
-            "review_status": "Corrected",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["NumericInput + Quick Add pattern"],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-131",
             "module": "OwnFleet",
             "page": "branch/trips/multi-point",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-132",
@@ -1489,11 +1583,13 @@
             "module": "Broker",
             "page": "broker/invoices/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-136",
@@ -1511,22 +1607,26 @@
             "module": "Broker",
             "page": "broker/linked-bilties/create",
             "route": "branch.broker.linked-bilties.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-138",
             "module": "Broker",
             "page": "broker/linked-bilties/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-139",
@@ -1555,22 +1655,26 @@
             "module": "Broker",
             "page": "broker/lorry-hires/create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-142",
             "module": "Broker",
             "page": "broker/lorry-hires/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-143",
@@ -1632,11 +1736,13 @@
             "module": "Broker",
             "page": "broker/vouchers/edit",
             "route": null,
-            "review_status": "Corrected",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": ["NumericInput payment amount"],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-149",
@@ -1665,11 +1771,13 @@
             "module": "Branch",
             "page": "dashboard",
             "route": "dashboard",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-152",
@@ -1720,11 +1828,13 @@
             "module": "Owner",
             "page": "owner/branches/create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-157",
@@ -1764,11 +1874,13 @@
             "module": "Owner",
             "page": "owner/companies/create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-161",
@@ -1786,11 +1898,13 @@
             "module": "Owner",
             "page": "owner/dashboard",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-163",
@@ -1819,11 +1933,13 @@
             "module": "Owner",
             "page": "owner/settings",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-166",
@@ -1841,11 +1957,13 @@
             "module": "Subscription",
             "page": "owner/subscription/credits",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-168",
@@ -1863,11 +1981,13 @@
             "module": "Subscription",
             "page": "owner/subscription/invoices",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-170",
@@ -1885,22 +2005,26 @@
             "module": "Subscription",
             "page": "owner/subscription/payments",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-172",
             "module": "Subscription",
             "page": "owner/subscription/purchase",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-173",
@@ -1918,11 +2042,13 @@
             "module": "Support",
             "page": "owner/support/tickets/create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-175",
@@ -1962,22 +2088,26 @@
             "module": "Owner",
             "page": "owner/users/assign-company",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-179",
             "module": "Owner",
             "page": "owner/users/create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-180",
@@ -2006,22 +2136,26 @@
             "module": "Partload",
             "page": "partload/bilties/create",
             "route": "branch.partload.bilties.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-183",
             "module": "Partload",
             "page": "partload/bilties/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-184",
@@ -2074,22 +2208,26 @@
             "module": "Partload",
             "page": "partload/challans/create",
             "route": "branch.partload.challans.create",
-            "review_status": "BrowserVerified",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-189",
             "module": "Partload",
             "page": "partload/challans/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-190",
@@ -2118,22 +2256,26 @@
             "module": "Partload",
             "page": "partload/delivery-receipts/create",
             "route": "branch.partload.delivery-receipts.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-193",
             "module": "Partload",
             "page": "partload/delivery-receipts/edit",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-194",
@@ -2173,14 +2315,29 @@
             "module": "Partload",
             "page": "partload/inwards/create",
             "route": "branch.partload.inwards.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-198",
+            "module": "Partload",
+            "page": "partload/inwards/edit",
+            "route": null,
+            "review_status": "ResponsiveCertified",
+            "issues": [],
+            "corrections": [],
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
+        },
+        {
+            "id": "PS-199",
             "module": "Partload",
             "page": "partload/inwards/index",
             "route": null,
@@ -2191,7 +2348,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-199",
+            "id": "PS-200",
             "module": "Partload",
             "page": "partload/inwards/show",
             "route": null,
@@ -2202,40 +2359,46 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-200",
+            "id": "PS-201",
             "module": "Partload",
             "page": "partload/loading-reports/create",
             "route": "branch.partload.loading-reports.create",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
-        },
-        {
-            "id": "PS-201",
-            "module": "Partload",
-            "page": "partload/main-challans/create",
-            "route": "branch.partload.main-challans.create",
-            "review_status": "Reviewed",
-            "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-202",
             "module": "Partload",
-            "page": "partload/main-challans/edit",
-            "route": null,
-            "review_status": "Reviewed",
+            "page": "partload/main-challans/create",
+            "route": "branch.partload.main-challans.create",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-203",
+            "module": "Partload",
+            "page": "partload/main-challans/edit",
+            "route": null,
+            "review_status": "ResponsiveCertified",
+            "issues": [],
+            "corrections": [],
+            "evidence": "playwright-dynamic-route-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
+        },
+        {
+            "id": "PS-204",
             "module": "Partload",
             "page": "partload/main-challans/index",
             "route": null,
@@ -2246,7 +2409,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-204",
+            "id": "PS-205",
             "module": "Partload",
             "page": "partload/main-challans/main-challan-form",
             "route": null,
@@ -2257,7 +2420,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-205",
+            "id": "PS-206",
             "module": "Partload",
             "page": "partload/main-challans/show",
             "route": null,
@@ -2268,7 +2431,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-206",
+            "id": "PS-207",
             "module": "Partload",
             "page": "partload/pending-delivery/index",
             "route": null,
@@ -2279,7 +2442,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-207",
+            "id": "PS-208",
             "module": "Partload",
             "page": "partload/pending-loading/index",
             "route": null,
@@ -2290,7 +2453,7 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-208",
+            "id": "PS-209",
             "module": "Partload",
             "page": "partload/reports/index",
             "route": null,
@@ -2301,40 +2464,46 @@
             "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
         },
         {
-            "id": "PS-209",
+            "id": "PS-210",
             "module": "Config",
             "page": "settings/appearance",
             "route": "appearance.edit",
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
-        },
-        {
-            "id": "PS-210",
-            "module": "Config",
-            "page": "settings/profile",
-            "route": "profile.edit",
-            "review_status": "Reviewed",
-            "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-211",
             "module": "Config",
-            "page": "settings/security",
-            "route": "security.edit",
-            "review_status": "Reviewed",
+            "page": "settings/profile",
+            "route": "profile.edit",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
         },
         {
             "id": "PS-212",
+            "module": "Config",
+            "page": "settings/security",
+            "route": "security.edit",
+            "review_status": "ResponsiveCertified",
+            "issues": [],
+            "corrections": [],
+            "evidence": "playwright-panel-sweep",
+            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "browser_status": "Passed",
+            "responsiveCertified": true
+        },
+        {
+            "id": "PS-213",
             "module": "Public",
             "page": "welcome",
             "route": null,
@@ -2345,7 +2514,7 @@
             "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
         },
         {
-            "id": "PS-213",
+            "id": "PS-214",
             "module": "Workspace",
             "page": "workspace/no-access",
             "route": "workspace.no-access",
@@ -2356,7 +2525,7 @@
             "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
-            "id": "PS-214",
+            "id": "PS-215",
             "module": "Workspace",
             "page": "workspace/select-branch",
             "route": null,
@@ -2367,7 +2536,7 @@
             "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
-            "id": "PS-215",
+            "id": "PS-216",
             "module": "Workspace",
             "page": "workspace/select-company",
             "route": null,
@@ -2377,5 +2546,7 @@
             "evidence": "static-code-review-2026-12-11",
             "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
         }
-    ]
+    ],
+    "playwrightMatchedScreens": 78,
+    "playwrightResultScreens": 1443
 }

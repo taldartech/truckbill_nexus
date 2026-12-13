@@ -1,37 +1,39 @@
 {
-    "generatedAt": "2026-12-11T06:31:01.787Z",
-    "head": "1e474806ba77e50058d829bc0f1d2c658d00ac13",
-    "pageFiles": 235,
-    "uniqueInertiaComponents": 204,
+    "generatedAt": "2026-12-13T20:01:58.107Z",
+    "head": "f71ababd1e59dbc9ee900b45518e15f40ca29e7b",
+    "pageFiles": 236,
+    "uniqueInertiaComponents": 205,
     "nonRoutedPageModules": 31,
-    "routeInventoryTotalGet": 313,
-    "e2ePageCapableGetRoutes": 280,
-    "productScreenLedger": 215,
+    "routeInventoryTotalGet": 320,
+    "e2ePageCapableGetRoutes": 273,
+    "productScreenLedger": 216,
     "productReviewSummary": {
-        "Corrected": 23,
-        "Reviewed": 186,
-        "BrowserVerified": 6
+        "Corrected": 18,
+        "Reviewed": 117,
+        "ResponsiveCertified": 77,
+        "BrowserVerified": 3,
+        "NotApplicable": 1
     },
     "bySweepTier": {
         "public": 5,
-        "branch-static": 106,
-        "dynamic": 102,
-        "download": 27,
+        "branch-static": 105,
+        "dynamic": 98,
+        "download": 39,
         "admin-static": 34,
-        "authenticated-static": 32,
-        "fragment": 6,
+        "fragment": 8,
+        "authenticated-static": 30,
         "public-auth": 1
     },
     "moduleBreakdownRouted": {
-        "branch": 144,
+        "branch": 92,
         "accounting": 26,
-        "admin": 50,
+        "admin": 48,
         "broker": 28,
         "auth": 3,
+        "owner": 47,
         "masters": 1,
         "operations": 1,
-        "owner": 1,
-        "partload": 26
+        "partload": 27
     },
     "sampleNonRoutedPageModules": [
         "branch/lorry-receipts/lr-form-sections.tsx",

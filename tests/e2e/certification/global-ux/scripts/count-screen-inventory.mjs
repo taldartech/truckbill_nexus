@@ -116,7 +116,9 @@ const summary = {
     nonRoutedPageModules: pageFilesNotInertia.length,
     routeInventoryTotalGet: inventory.total,
     e2ePageCapableGetRoutes: routedCandidate.length,
-    productScreenLedger: 215,
+    productScreenLedger: productReviewSummary
+        ? Object.values(productReviewSummary).reduce((a, b) => a + b, 0)
+        : uniqueInertia.size,
     productReviewSummary,
     bySweepTier: inventory.byTier,
     moduleBreakdownRouted: routedCandidate.reduce((acc, route) => {
