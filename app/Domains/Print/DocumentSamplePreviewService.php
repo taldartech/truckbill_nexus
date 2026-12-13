@@ -137,11 +137,7 @@ final class DocumentSamplePreviewService
             'show_logo_watermark' => $effectiveShowLogoWatermark,
             'with_freight' => $printWithFreight,
             'company' => [
-                'name' => $company?->name ?? 'Sample Transport Co.',
-                'gstin' => $company?->gstin ?? '27AABCS1429B1Z5',
-                'pan' => $company?->pan ?? 'AABCS1429B',
-                'address' => $company?->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001',
-                'mobile' => $company?->mobile ?? '+91 98200 12345',
+                ...$this->sampleCompanyIdentity($company),
                 'logo_data_uri' => $logoDataUri,
             ],
         ])->render();
@@ -257,9 +253,7 @@ final class DocumentSamplePreviewService
         $submittedByKey = [];
         if (is_array($copies)) {
             foreach ($copies as $row) {
-                if (isset($row['key'])) {
-                    $submittedByKey[(string) $row['key']] = $row;
-                }
+                $submittedByKey[$row['key']] = $row;
             }
         }
 
@@ -268,7 +262,7 @@ final class DocumentSamplePreviewService
             $submitted = $submittedByKey[$def['key']] ?? null;
             $enabled = $def['mandatory']
                 ? true
-                : ($submitted !== null ? (bool) ($submitted['enabled'] ?? false) : $def['default_enabled']);
+                : ($submitted !== null ? $submitted['enabled'] : $def['default_enabled']);
             $showFreight = $submitted !== null && array_key_exists('show_freight', $submitted)
                 ? (bool) $submitted['show_freight']
                 : $def['default_show_freight'];
@@ -321,10 +315,11 @@ final class DocumentSamplePreviewService
         bool $showCompanyLogo = true,
     ): array {
         $type = $document['type'];
-        $companyName = $company?->name ?? 'Sample Transport Co.';
-        $companyGstin = $company?->gstin ?? '27AABCS1429B1Z5';
-        $companyAddress = $company?->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001';
-        $companyMobile = $company?->mobile ?? '+91 98200 12345';
+        $identity = $this->sampleCompanyIdentity($company);
+        $companyName = $identity['name'];
+        $companyGstin = $identity['gstin'];
+        $companyAddress = $identity['address'];
+        $companyMobile = $identity['mobile'];
 
         $sampleDocMeta = $this->sampleDocumentMeta($type, $resolved['template_key']);
         $pages = [];
@@ -549,6 +544,30 @@ final class DocumentSamplePreviewService
             ],
             'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
             'footer_right' => "For {$companyName}",
+        ];
+    }
+
+    /**
+     * @return array{name: string, gstin: string, pan: string, address: string, mobile: string}
+     */
+    private function sampleCompanyIdentity(?Company $company): array
+    {
+        if ($company === null) {
+            return [
+                'name' => 'Sample Transport Co.',
+                'gstin' => '27AABCS1429B1Z5',
+                'pan' => 'AABCS1429B',
+                'address' => 'Plot 42, Transport Nagar, Mumbai - 400001',
+                'mobile' => '+91 98200 12345',
+            ];
+        }
+
+        return [
+            'name' => $company->name,
+            'gstin' => $company->gstin ?? '27AABCS1429B1Z5',
+            'pan' => $company->pan ?? 'AABCS1429B',
+            'address' => $company->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001',
+            'mobile' => $company->mobile ?? '+91 98200 12345',
         ];
     }
 

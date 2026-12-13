@@ -425,7 +425,7 @@ trait PresentsBiltyForm
         $printConfig = is_array($branch->bilty_print_config) ? $branch->bilty_print_config : null;
         $copies = BiltyPrintConfig::resolvePrintCopies(
             $printConfig,
-            (string) ($resolved['copies_source'] ?? 'system_default'),
+            $resolved['copies_source'],
             $resolved['enabled_copies'],
             $lr->freight_payment_term,
         );
@@ -455,7 +455,7 @@ trait PresentsBiltyForm
                 'state' => $company->state,
                 'pin' => $company->pin,
                 'mobile' => $company->mobile,
-                'logo_url' => (($resolved['options']['show_company_logo'] ?? true) || ($resolved['options']['show_logo_watermark'] ?? true)) && $company->logo_file_id !== null
+                'logo_url' => ($resolved['options']['show_company_logo'] || $resolved['options']['show_logo_watermark']) && $company->logo_file_id !== null
                     ? route('branch.company.logo', absolute: false)
                     : null,
                 'signature_url' => $company->signature_file_id !== null

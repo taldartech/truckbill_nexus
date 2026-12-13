@@ -360,11 +360,7 @@ class OwnerPrintTemplatesController extends Controller
                 ->first();
         }
 
-        $copies = $validated['copies'] ?? null;
-        if (is_string($copies)) {
-            $decoded = json_decode($copies, true);
-            $copies = is_array($decoded) ? $decoded : null;
-        }
+        $copies = $this->normalizedPreviewCopies($validated['copies'] ?? null);
 
         try {
             $html = $this->previewService->renderSampleHtml(
@@ -373,7 +369,7 @@ class OwnerPrintTemplatesController extends Controller
                 templateKey: $validated['template_key'],
                 paperSize: $validated['paper_size'],
                 orientation: $validated['orientation'],
-                copies: is_array($copies) ? $copies : null,
+                copies: $copies,
                 copyKey: $validated['copy_key'] ?? null,
                 withFreight: array_key_exists('with_freight', $validated)
                     ? (bool) $validated['with_freight']
@@ -398,7 +394,7 @@ class OwnerPrintTemplatesController extends Controller
                 templateKey: $validated['template_key'],
                 paperSize: $validated['paper_size'],
                 orientation: $validated['orientation'],
-                copies: is_array($copies) ? $copies : null,
+                copies: $copies,
                 copyKey: $validated['copy_key'] ?? null,
                 withFreight: array_key_exists('with_freight', $validated)
                     ? (bool) $validated['with_freight']
@@ -528,7 +524,7 @@ class OwnerPrintTemplatesController extends Controller
      */
     private function branchOptions(Company $company): array
     {
-        return Branch::query()
+        return array_values(Branch::query()
             ->where('company_id', $company->id)
             ->whereNull('deactivated_at')
             ->whereNull('deleted_at')
@@ -538,7 +534,44 @@ class OwnerPrintTemplatesController extends Controller
                 'id' => $row->id,
                 'name' => $row->name,
             ])
-            ->values()
-            ->all();
+            ->all());
+    }
+
+    /**
+     * @return list<array{key: string, enabled: bool, show_freight?: bool}>|null
+     */
+    private function normalizedPreviewCopies(mixed $copies): ?array
+    {
+        if (is_string($copies)) {
+            $decoded = json_decode($copies, true);
+            $copies = is_array($decoded) ? $decoded : null;
+        }
+
+        if (! is_array($copies)) {
+            return null;
+        }
+
+        $normalized = [];
+        foreach ($copies as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $key = $row['key'] ?? null;
+            if (! is_string($key) || $key === '') {
+                continue;
+            }
+
+            $copy = [
+                'key' => $key,
+                'enabled' => (bool) ($row['enabled'] ?? false),
+            ];
+            if (array_key_exists('show_freight', $row)) {
+                $copy['show_freight'] = (bool) $row['show_freight'];
+            }
+            $normalized[] = $copy;
+        }
+
+        return $normalized;
     }
 }

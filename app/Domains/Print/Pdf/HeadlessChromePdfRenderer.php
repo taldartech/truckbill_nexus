@@ -93,7 +93,7 @@ final class HeadlessChromePdfRenderer
         ]);
 
         foreach ($candidates as $candidate) {
-            if (! is_string($candidate) || ! is_executable($candidate)) {
+            if (! is_executable($candidate)) {
                 continue;
             }
 

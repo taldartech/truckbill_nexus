@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $paper_size
  * @property string|null $orientation
  * @property array<int, array{key: string, enabled: bool, show_freight: bool}>|null $copies
+ * @property array{show_invocation?: bool, show_logo_watermark?: bool, show_company_logo?: bool}|null $options
  */
 class PrintTemplateConfiguration extends Model
 {

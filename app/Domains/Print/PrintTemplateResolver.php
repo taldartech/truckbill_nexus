@@ -50,6 +50,7 @@ final class PrintTemplateResolver
      *     }>,
      *     copy_count: int,
      *     copies_source: string,
+     *     options: array{show_invocation: bool, show_logo_watermark: bool, show_company_logo: bool},
      *     resolution: string
      * }
      */
@@ -63,19 +64,19 @@ final class PrintTemplateResolver
         $document = $this->registry->document($type);
         $fallbackKey = $systemDefaultKey ?? $document['default'];
 
-        $applyBranch = $branch !== null && ($document['branch_overridable'] ?? true);
+        $applyBranch = $branch !== null && $document['branch_overridable'];
         $rows = PrintTemplateConfiguration::query()
             ->where('company_id', $company->id)
             ->whereIn('document_type', $this->configurationLookupTypes($type))
             ->where(function ($query) use ($branch, $applyBranch): void {
                 $query->whereNull('branch_id');
-                if ($applyBranch && $branch !== null) {
+                if ($applyBranch) {
                     $query->orWhere('branch_id', $branch->id);
                 }
             })
             ->get();
 
-        $branchRow = $applyBranch && $branch !== null
+        $branchRow = $applyBranch
             ? $this->preferredRow($rows, $type, $branch->id)
             : null;
         $companyRow = $this->preferredRow($rows, $type, null);
@@ -157,11 +158,7 @@ final class PrintTemplateResolver
             'supports_copy_config' => $supportsCopyConfig,
             'supports_freight_visibility' => $supportsFreight,
             'any_copy_allows_freight' => $anyCopyAllowsFreight,
-            'options' => [
-                'show_invocation' => (bool) ($optionsSource?->options['show_invocation'] ?? true),
-                'show_logo_watermark' => (bool) ($optionsSource?->options['show_logo_watermark'] ?? true),
-                'show_company_logo' => (bool) ($optionsSource?->options['show_company_logo'] ?? true),
-            ],
+            'options' => $this->resolvedOptions($optionsSource),
             'copies' => $copies,
             'enabled_copies' => $enabledCopies,
             'copy_count' => count($enabledCopies),
@@ -172,7 +169,38 @@ final class PrintTemplateResolver
 
     /**
      * @param  array<int, array{key: string, enabled?: bool, show_freight?: bool}>|null  $previewCopies
-     * @return array<string, mixed>
+     * @return array{
+     *     document_type: string,
+     *     template_key: string,
+     *     template_name: string,
+     *     inertia_page: string,
+     *     layout_variant: string|null,
+     *     paper_size: string,
+     *     orientation: string,
+     *     supported_paper_sizes: list<string>,
+     *     supported_orientations: list<string>,
+     *     supports_copy_config: bool,
+     *     supports_freight_visibility: bool,
+     *     any_copy_allows_freight: bool,
+     *     copies: list<array{
+     *         key: string,
+     *         label: string,
+     *         mandatory: bool,
+     *         enabled: bool,
+     *         show_freight: bool
+     *     }>,
+     *     enabled_copies: list<array{
+     *         key: string,
+     *         label: string,
+     *         mandatory: bool,
+     *         enabled: bool,
+     *         show_freight: bool
+     *     }>,
+     *     copy_count: int,
+     *     copies_source: string,
+     *     options: array{show_invocation: bool, show_logo_watermark: bool, show_company_logo: bool},
+     *     resolution: string
+     * }
      */
     public function resolveWithPreview(
         Company $company,
@@ -360,6 +388,20 @@ final class PrintTemplateResolver
         $legacy = $scoped->firstWhere('document_type', PrintDocumentType::Bilty->value);
 
         return $legacy instanceof PrintTemplateConfiguration ? $legacy : null;
+    }
+
+    /**
+     * @return array{show_invocation: bool, show_logo_watermark: bool, show_company_logo: bool}
+     */
+    private function resolvedOptions(?PrintTemplateConfiguration $source): array
+    {
+        $stored = $source?->options;
+
+        return [
+            'show_invocation' => (bool) ($stored['show_invocation'] ?? true),
+            'show_logo_watermark' => (bool) ($stored['show_logo_watermark'] ?? true),
+            'show_company_logo' => (bool) ($stored['show_company_logo'] ?? true),
+        ];
     }
 
     private function firstRowWithString(?PrintTemplateConfiguration $branchRow, ?PrintTemplateConfiguration $companyRow, string $attribute): ?PrintTemplateConfiguration

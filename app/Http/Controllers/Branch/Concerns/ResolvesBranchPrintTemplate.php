@@ -23,6 +23,7 @@ trait ResolvesBranchPrintTemplate
      *     layout_variant: string|null,
      *     paper_size: string,
      *     orientation: string,
+     *     options: array{show_invocation: bool, show_logo_watermark: bool, show_company_logo: bool},
      *     resolution: string
      * }
      */
@@ -47,6 +48,7 @@ trait ResolvesBranchPrintTemplate
      *     layout_variant: string|null,
      *     paper_size: string,
      *     orientation: string,
+     *     options: array{show_invocation: bool, show_logo_watermark: bool, show_company_logo: bool},
      *     resolution: string
      * }
      */
@@ -94,8 +96,8 @@ trait ResolvesBranchPrintTemplate
             ? $fallbackPage
             : ($printTemplate['inertia_page'] !== '' ? $printTemplate['inertia_page'] : $fallbackPage);
 
-        $showCompanyLogo = (bool) ($printTemplate['options']['show_company_logo'] ?? true);
-        if (! $showCompanyLogo && ($printTemplate['template_key'] ?? null) !== 'partload_bilingual' && isset($props['company']) && is_array($props['company'])) {
+        $showCompanyLogo = $printTemplate['options']['show_company_logo'];
+        if (! $showCompanyLogo && $printTemplate['template_key'] !== 'partload_bilingual' && isset($props['company']) && is_array($props['company'])) {
             $props['company']['logo_url'] = null;
         }
 

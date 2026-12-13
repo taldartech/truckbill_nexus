@@ -10,6 +10,7 @@ use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
+use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -214,7 +215,7 @@ final class DocumentPrintDataProvider
         $printConfig = is_array($branch->bilty_print_config) ? $branch->bilty_print_config : null;
         $copies = BiltyPrintConfig::resolvePrintCopies(
             $printConfig,
-            (string) ($template['copies_source'] ?? 'system_default'),
+            $template['copies_source'],
             $template['enabled_copies'],
             $lr->freight_payment_term,
             $withFreight !== false,
@@ -1235,7 +1236,6 @@ final class DocumentPrintDataProvider
 
         $rows = [];
         $totalBookingFreight = DecimalMoney::zero();
-        $totalCrossing = DecimalMoney::zero();
         foreach ($main->lines as $idx => $line) {
             $ch = $line->challan;
             $paidFrt = DecimalMoney::normalize($ch->paid_amount ?? 0, 2);
@@ -1248,7 +1248,6 @@ final class DocumentPrintDataProvider
             $katHd = bcadd($kat, $hd, 2);
             $balFrt = bcsub(bcadd($toPayFrt, $crossing, 2), bcadd($labour, bcadd($kat, $hd, 2), 2), 2);
             $totalBookingFreight = bcadd($totalBookingFreight, bcadd($paidFrt, $toPayFrt, 2), 2);
-            $totalCrossing = bcadd($totalCrossing, $crossing, 2);
 
             $rows[] = [
                 (string) ($idx + 1),
@@ -1264,9 +1263,7 @@ final class DocumentPrintDataProvider
             ];
         }
 
-        $effectiveCrossing = $main->crossing_freight !== null
-            ? DecimalMoney::normalize($main->crossing_freight, 2)
-            : $totalCrossing;
+        $effectiveCrossing = DecimalMoney::normalize($main->crossing_freight, 2);
         $leftTotal = bcadd($totalBookingFreight, $effectiveCrossing, 2);
         $rightTotal = DecimalMoney::sum([
             $main->labour_charge ?? 0,
@@ -1365,15 +1362,18 @@ final class DocumentPrintDataProvider
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::DeliveryReceipt, $previewTemplateKey);
         $lr = $dr->lorryReceipt;
         $inward = $dr->inwardLine;
-        $grNumber = (string) ($lr?->lr_number ?? $inward?->gr_number ?? '—');
-        $fromStation = (string) ($lr?->fromStation?->name ?? $inward?->from_station_name ?? '—');
-        $toStation = (string) ($lr?->toStation?->name ?? $inward?->to_station_name ?? '—');
-        $consignorName = (string) ($lr?->consignor?->name ?? $inward?->consignor_name ?? '—');
-        $basisOfBooking = strtoupper((string) ($lr?->freight_payment_term?->label() ?? $inward?->freight_payment_term ?? match ($dr->payment_mode->value) {
-            'due' => 'TO PAY',
-            'cash', 'bank' => 'PAID',
-            default => $dr->payment_mode->label(),
-        }));
+        $grNumber = $lr !== null && $lr->lr_number !== '' ? $lr->lr_number : '—';
+        $fromStation = $lr?->fromStation?->name ?: '—';
+        $toStation = $lr?->toStation?->name ?: '—';
+        $consignorName = $lr?->consignor?->name ?: '—';
+        $bookedBasis = $lr?->freight_payment_term?->label();
+        if (($bookedBasis === null || $bookedBasis === '') && $inward !== null && $inward->basis_of_booking !== null && $inward->basis_of_booking !== '') {
+            $bookedBasis = $inward->basis_of_booking;
+        }
+        $basisOfBooking = strtoupper($bookedBasis ?? match ($dr->payment_mode) {
+            PartloadDeliveryPaymentMode::Due => 'TO PAY',
+            PartloadDeliveryPaymentMode::Cash, PartloadDeliveryPaymentMode::Bank => 'PAID',
+        });
         $receiptFinal = DecimalMoney::normalize($dr->final_amount ?? 0, 2);
         $receiptCartage = DecimalMoney::normalize($dr->cartage_charge ?? 0, 2);
         $receiptTotalExclCarriage = bccomp($receiptFinal, $receiptCartage, 2) > 0
@@ -1381,17 +1381,23 @@ final class DocumentPrintDataProvider
             : DecimalMoney::zero();
         $preparedBy = $dr->created_by_user_id ? (string) (User::query()->whereKey($dr->created_by_user_id)->value('name') ?? '—') : '—';
 
-        $chargeRows = $maySeeFreight ? array_values(array_filter([
-            ['Basis of Booking', $basisOfBooking],
-            ['Freight', $this->inr($dr->freight)],
-            ['Handling Charge', $this->inr($dr->handling_charge)],
-            ['Delivery Charge', $this->inr($dr->delivery_charge)],
-            ['Stationery Charge', $this->inr($dr->stationery_charge)],
-            ['Demurrage', $this->inr($dr->demurrage)],
-            ['Other Charge', $this->inr($dr->other_charge)],
-            ['Less', $this->inr($dr->less_amount)],
-            bccomp(DecimalMoney::normalize($dr->gst_amount ?? 0, 2), '0', 2) > 0 ? ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)] : null,
-        ])) : [['Delivery Financial Details', 'Restricted']];
+        if ($maySeeFreight) {
+            $chargeRows = [
+                ['Basis of Booking', $basisOfBooking],
+                ['Freight', $this->inr($dr->freight)],
+                ['Handling Charge', $this->inr($dr->handling_charge)],
+                ['Delivery Charge', $this->inr($dr->delivery_charge)],
+                ['Stationery Charge', $this->inr($dr->stationery_charge)],
+                ['Demurrage', $this->inr($dr->demurrage)],
+                ['Other Charge', $this->inr($dr->other_charge)],
+                ['Less', $this->inr($dr->less_amount)],
+            ];
+            if (bccomp(DecimalMoney::normalize($dr->gst_amount, 2), '0', 2) > 0) {
+                $chargeRows[] = ['GST ('.DisplayNumberFormatter::percent($dr->gst_rate).'%)', $this->inr($dr->gst_amount)];
+            }
+        } else {
+            $chargeRows = [['Delivery Financial Details', 'Restricted']];
+        }
 
         return $this->assembleDocumentShell(
             company: $company,

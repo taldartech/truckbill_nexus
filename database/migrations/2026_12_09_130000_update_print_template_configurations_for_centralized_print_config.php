@@ -90,7 +90,7 @@ return new class extends Migration
     private function hasIndex(string $table, string $name): bool
     {
         foreach (Schema::getIndexes($table) as $index) {
-            if (($index['name'] ?? '') === $name) {
+            if ($index['name'] === $name) {
                 return true;
             }
         }

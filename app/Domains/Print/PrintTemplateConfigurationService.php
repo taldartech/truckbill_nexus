@@ -20,6 +20,7 @@ final class PrintTemplateConfigurationService
 
     /**
      * @param  list<array{key: string, enabled: bool, show_freight?: bool}>|null  $copies
+     * @param  array{show_invocation?: bool, show_logo_watermark?: bool, show_company_logo?: bool}|null  $options
      */
     public function save(
         User $owner,
@@ -108,6 +109,7 @@ final class PrintTemplateConfigurationService
      * Completely overwrite the document configuration across all applicable owned active companies.
      *
      * @param  list<array{key: string, enabled: bool, show_freight?: bool}>|null  $copies
+     * @param  array{show_invocation?: bool, show_logo_watermark?: bool, show_company_logo?: bool}|null  $options
      * @return array{updated_count: int, skipped_count: int, updated_companies: list<string>}
      */
     public function saveForAllCompanies(
@@ -234,7 +236,8 @@ final class PrintTemplateConfigurationService
      *     template_key: string,
      *     paper_size?: string|null,
      *     orientation?: string|null,
-     *     copies?: list<array{key: string, enabled: bool, show_freight?: bool}>|null
+     *     copies?: list<array{key: string, enabled: bool, show_freight?: bool}>|null,
+     *     options?: array{show_invocation?: bool, show_logo_watermark?: bool, show_company_logo?: bool}|null
      * }>  $items
      */
     public function saveAllForCompany(User $owner, Company $company, array $items, ?Branch $branch = null): int
@@ -276,7 +279,8 @@ final class PrintTemplateConfigurationService
      *     template_key: string,
      *     paper_size?: string|null,
      *     orientation?: string|null,
-     *     copies?: list<array{key: string, enabled: bool, show_freight?: bool}>|null
+     *     copies?: list<array{key: string, enabled: bool, show_freight?: bool}>|null,
+     *     options?: array{show_invocation?: bool, show_logo_watermark?: bool, show_company_logo?: bool}|null
      * }>  $items
      * @return array{documents_count: int, updated_companies_count: int}
      */
@@ -527,7 +531,7 @@ final class PrintTemplateConfigurationService
 
         $submittedByKey = [];
         foreach ($copies as $row) {
-            $key = (string) ($row['key'] ?? '');
+            $key = $row['key'];
             if (! in_array($key, $allowedKeys, true)) {
                 throw new InvalidArgumentException("Custom or unknown copy type [{$key}] is not allowed.");
             }
@@ -539,7 +543,7 @@ final class PrintTemplateConfigurationService
 
         foreach ($predefined as $def) {
             $submitted = $submittedByKey[$def['key']] ?? null;
-            $enabled = $submitted !== null ? (bool) ($submitted['enabled'] ?? false) : false;
+            $enabled = $submitted !== null ? $submitted['enabled'] : false;
 
             if ($def['mandatory'] && ! $enabled) {
                 throw new InvalidArgumentException("Mandatory copy [{$def['label']}] cannot be deselected.");

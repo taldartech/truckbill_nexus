@@ -762,7 +762,7 @@ class OwnerBranchesController extends Controller
     ): array {
         $useCompanyLogo = array_key_exists('use_company_logo', $validated)
             ? (bool) $validated['use_company_logo']
-            : ($existingBranch?->use_company_logo ?? true);
+            : ($existingBranch !== null ? $existingBranch->use_company_logo : true);
 
         if ($request->hasFile('logo_file')) {
             try {
