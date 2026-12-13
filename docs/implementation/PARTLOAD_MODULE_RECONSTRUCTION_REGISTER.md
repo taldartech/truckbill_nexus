@@ -30,6 +30,7 @@ Do **not** treat existing Nexus Partload code or tests as source of truth.
 
 - `ba3ceefb` — register update after Main Challan
 - `f049e752` — TBB freight not collectable on Delivery Receipt + e2e Customer-role consignor
+- `6802aa1c` — Pre-Phase 11: FOC zero freight/charges/advance; cancel blocked while challan occupies bilty; challan totals DecimalMoney; Draft wording removed from unified invoice test comments
 
 ## Commit sequence
 

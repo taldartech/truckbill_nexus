@@ -1,0 +1,24 @@
+# External Integration Readiness Register
+
+**Date:** 13 December 2026  
+**Baseline:** `42a8405ade9fc0d9c21d428aa0f4b8e8ea804799` (CI #251 green)  
+**Policy:** No invented credentials. No unauthorized live charges or real customer communications from this workflow.
+
+| Integration                 | Implementation status                          | Configuration             | Credentials          | Provider approval | Test evidence                                            | Missing live certification                         | Business impact                           | Required PO action                                   |
+| --------------------------- | ---------------------------------------------- | ------------------------- | -------------------- | ----------------- | -------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| Razorpay checkout / webhook | Credential-driven SDK; fail-closed when absent | Env keys + webhook secret | Test/live merchant   | Pending live      | Local webhook Pest; Direct Payment Playwright (non-live) | Dashboard→app e2e (EX-02); live settlement (EX-03) | Blocks live paid activation               | Authorize PO-P3-PAY-PROD; capture Dashboard evidence |
+| ULIP                        | Not live                                       | —                         | —                    | Pending           | —                                                        | Live ULIP                                          | Vehicle/compliance enrichment unavailable | Authorize provider + credentials                     |
+| E-Way Bill                  | Local capture / print fields                   | Company/Branch            | —                    | Pending live API  | Partload bilty e2e fields                                | Live generation/validation                         | Manual entry only                         | Authorize API                                        |
+| E-Invoice / IRN             | Layout / SAMPLE removal on ops invoices        | Tax snapshot              | GSP                  | Pending           | Pest presentation; print PDFs                            | Live IRN                                           | Statutory e-invoice incomplete            | Authorize GSP; TB-TAX-001                            |
+| WhatsApp                    | Adapter + credits                              | Provider config           | Pending prod         | Pending           | Communications Pest (non-live)                           | Live send                                          | Ops alerts limited to in-app              | Prod credentials + consent                           |
+| SMS                         | Adapter + credits                              | Provider config           | Pending prod         | Pending           | Same                                                     | Live send                                          | Same                                      | Prod credentials                                     |
+| Email                       | Laravel mail + templates                       | SMTP/SES                  | Pending prod         | Pending           | Notification Pest                                        | Production SMTP proof                              | Transactional mail may use local/test     | Prod mail config                                     |
+| Tally export                | Structure / LegacyParity Broker Tally          | Company export            | N/A                  | N/A               | LegacyParity Tally tests                                 | Customer-site import proof                         | Export usable; customer import external   | Optional customer validation                         |
+| Accounting statutory maps   | Local ADR-010 posting Accepted                 | Chart + maps              | N/A                  | Advisor Pending   | Stage 7 reconciliation Pest                              | Tax-advisor sign-off                               | Production reliance risk                  | Accountant/tax-advisor gate                          |
+| Malware scan                | `MalwareScannerFactory` bound                  | Driver config             | Pending prod scanner | Pending           | File security Pest                                       | Production ClamAV/cloud                            | Upload safety in prod                     | Provision scanner (EXT-007)                          |
+
+## Non-claims
+
+- This register does **not** authorize live Razorpay charges.
+- This register does **not** claim production WhatsApp/SMS/Email delivery.
+- Historical Nexus customer data migration is N/A (no active Nexus customers).
