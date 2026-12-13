@@ -8,10 +8,10 @@ export default function AuthSimpleLayout({
     description,
 }: AuthLayoutProps) {
     return (
-        <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-[var(--brand-surface)] p-6 md:p-10">
-            <div className="w-full max-w-sm rounded-2xl border border-border/80 bg-white p-6 shadow-sm md:p-8">
-                <div className="flex flex-col gap-8">
-                    <div className="flex flex-col items-center gap-4">
+        <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-[var(--brand-surface)] p-4 md:p-8">
+            <div className="w-full max-w-sm rounded-lg border border-border bg-white p-5 shadow-none md:p-6">
+                <div className="flex flex-col gap-6">
+                    <div className="flex flex-col items-center gap-3">
                         <Link
                             href={home()}
                             className="flex flex-col items-center gap-2 font-medium"

@@ -24,15 +24,12 @@ export function AppSidebar() {
         resolved,
         isCustomer,
         ownsAnyCompany,
-        activeCompany,
         showReturnToOwnerPortal,
-        branchIdentity,
-        inOwnerCompanyDetail,
     } = useAppNavigation();
 
     return (
         <Sidebar collapsible="icon" variant="inset" className="print:hidden">
-            <SidebarHeader className="border-b border-sidebar-border/80 bg-gradient-to-r from-[#2FB36F]/10 to-[#2D8CFF]/10">
+            <SidebarHeader className="border-b border-sidebar-border bg-sidebar">
                 <SidebarMenu>
                     <SidebarMenuItem>
                         <SidebarMenuButton size="lg" asChild>
@@ -62,18 +59,7 @@ export function AppSidebar() {
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
-                {resolved.inOwnerPanel ? (
-                    <div className="px-3 pt-2 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
-                        {inOwnerCompanyDetail && activeCompany
-                            ? activeCompany.name
-                            : 'All owned companies'}
-                    </div>
-                ) : null}
-                {branchIdentity ? (
-                    <div className="px-3 pt-2 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
-                        {branchIdentity}
-                    </div>
-                ) : null}
+                {/* Company/branch context lives in AppTopbar — do not repeat it here. */}
             </SidebarHeader>
 
             <SidebarContent>
