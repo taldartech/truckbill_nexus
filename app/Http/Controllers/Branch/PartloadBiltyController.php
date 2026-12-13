@@ -604,6 +604,10 @@ class PartloadBiltyController extends Controller
             'advance_payment_mode' => ['nullable', 'string', 'max:16'],
         ];
 
+        if (PartloadFreightPaymentTerm::tryFrom((string) $request->input('freight_payment_term')) === PartloadFreightPaymentTerm::Foc) {
+            $rules['goods.*.freight_rate'] = ['required', 'numeric', 'gte:0'];
+        }
+
         $payload = $request->validate($rules, $this->biltyValidationMessages());
         $payload['billing_customer_party_id'] = $this->resolvePartloadBillingCustomerPartyId(
             freightPaymentTerm: $payload['freight_payment_term'] ?? null,

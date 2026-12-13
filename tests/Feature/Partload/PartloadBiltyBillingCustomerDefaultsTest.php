@@ -96,24 +96,41 @@ it('stores partload bilty without billing customer and defaults payer from payme
 ): void {
     $ctx = partloadTwoPartyCtx();
 
-    $response = $this->post(
-        route('branch.partload.bilties.store'),
-        partloadBiltyStorePayloadWithoutBilling($ctx, [
-            'freight_payment_term' => $term->value,
-        ]),
-    );
+    $payload = partloadBiltyStorePayloadWithoutBilling($ctx, [
+        'freight_payment_term' => $term->value,
+    ]);
+    if ($term === PartloadFreightPaymentTerm::Foc) {
+        $payload['goods'][0]['freight_rate'] = 0;
+    }
+
+    $response = $this->post(route('branch.partload.bilties.store'), $payload);
 
     $response->assertSessionHasNoErrors()->assertRedirect();
 
     $lr = LorryReceipt::query()->latest('created_at')->first();
     expect($lr)->not->toBeNull()
         ->and($lr->billing_customer_party_id)->toBe($ctx[$expectedPartyKey]->id);
+
+    if ($term === PartloadFreightPaymentTerm::Foc) {
+        expect($lr->freight_total)->toBe('0.00');
+    }
 })->with([
     'to pay bills consignee' => [PartloadFreightPaymentTerm::ToPay, 'consignee'],
     'paid bills consignor' => [PartloadFreightPaymentTerm::Paid, 'consignor'],
     'tbb bills consignor' => [PartloadFreightPaymentTerm::ToBeBilled, 'consignor'],
     'foc bills consignor' => [PartloadFreightPaymentTerm::Foc, 'consignor'],
 ]);
+
+it('rejects a FOC bilty store when freight is not zero', function (): void {
+    $ctx = partloadTwoPartyCtx();
+
+    $this->post(
+        route('branch.partload.bilties.store'),
+        partloadBiltyStorePayloadWithoutBilling($ctx, [
+            'freight_payment_term' => PartloadFreightPaymentTerm::Foc->value,
+        ]),
+    )->assertSessionHasErrors('freight_total');
+});
 
 it('partload bilty index renders after billing defaults change', function (): void {
     $ctx = partloadTwoPartyCtx();

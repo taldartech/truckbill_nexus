@@ -7,6 +7,7 @@ use App\Domains\Auth\WebSessionService;
 use App\Domains\Broker\LorryHire\LorryHireLrDependencyGuard;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\OwnFleet\Trip\TripLrDependencyGuard;
+use App\Domains\Partload\Challan\PartloadChallanLrDependencyGuard;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
@@ -59,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
             return new CompositeLrDependencyGuard([
                 new TripLrDependencyGuard,
                 new LorryHireLrDependencyGuard,
+                new PartloadChallanLrDependencyGuard,
             ]);
         });
 

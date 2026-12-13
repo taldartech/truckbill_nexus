@@ -715,9 +715,16 @@ export default function PartloadBiltyForm({
         if (!consigneePartyId) {
             next.consignee_party_id = 'Consignee is required.';
         }
-        if (summary.advance > 0 && !advancePaymentMode) {
+        const foc = paymentTerm === 'foc';
+        if (foc && summary.advance > 0) {
+            next.less_advance_received = 'FOC bookings must have zero advance.';
+        } else if (summary.advance > 0 && !advancePaymentMode) {
             next.advance_payment_mode =
                 'Select Cash or Bank for Less Advance Received.';
+        }
+        if (foc && summary.extraTotal > 0) {
+            next.additional_charges =
+                'FOC bookings must have zero additional charges.';
         }
 
         goods.forEach((row, index) => {
@@ -740,7 +747,12 @@ export default function PartloadBiltyForm({
                 next[`goods.${index}.charged_weight`] =
                     'Charged weight must be greater than 0.';
             }
-            if (rate === null || rate <= 0) {
+            if (foc) {
+                if (rate !== null && rate > 0) {
+                    next[`goods.${index}.freight_rate`] =
+                        'FOC bookings must have zero freight.';
+                }
+            } else if (rate === null || rate <= 0) {
                 next[`goods.${index}.freight_rate`] =
                     'Rate must be greater than 0.';
             }
@@ -1143,6 +1155,9 @@ export default function PartloadBiltyForm({
                                         </option>
                                     ))}
                                 </select>
+                                <InputError
+                                    message={errors.freight_payment_term}
+                                />
                             </div>
 
                             {paymentTerm === 'paid' &&
@@ -1906,6 +1921,9 @@ export default function PartloadBiltyForm({
                                         />
                                     </div>
                                 </div>
+                                <InputError
+                                    message={errors.additional_charges}
+                                />
 
                                 <PartloadBiltySubPanel
                                     title="Addon Charges"

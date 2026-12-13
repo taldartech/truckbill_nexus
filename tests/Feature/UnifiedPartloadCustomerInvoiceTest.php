@@ -255,10 +255,10 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
     $makeChallan('CH-DISP-TOPAY', PartloadChallanStatus::InProgress, $dispatchedToPayLr);
     $dispatchedToPayLr->forceFill(['status' => LrStatus::InProgress])->save();
 
-    // 2. Draft challan with Paid bilty -> shows on Main Challan, must NOT show on invoice even after Main Challan
+    // 2. Created challan with Paid bilty -> shows on Main Challan, must NOT show on invoice even after Main Challan
     $draftPaidChallan = $makeChallan('CH-DRAFT-PAID', PartloadChallanStatus::Created, $draftPaidLr);
 
-    // 3. Draft challan with To Be Billed bilty -> NOT on invoice yet; shows on Main Challan first
+    // 3. Created challan with To Be Billed bilty -> NOT on invoice yet; shows on Main Challan first
     $draftTbbChallan = $makeChallan('CH-DRAFT-TBB', PartloadChallanStatus::Created, $draftTbbLr);
 
     // 4. Dispatched challan with To Be Billed bilty -> shows on invoice immediately
@@ -276,7 +276,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
         ->not->toContain($dispatchedToPayLr->id)
         ->not->toContain($draftPaidLr->id);
 
-    // Both draft challans appear in Main Challan eligible list
+    // Both Created challans appear in Main Challan eligible list
     $mainEligibleIds = app(PartloadMainChallanService::class)
         ->eligibleChallans($ctx['company'], $ctx['branch'])
         ->pluck('id')
@@ -284,7 +284,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
     expect($mainEligibleIds)->toContain($draftPaidChallan->id)
         ->toContain($draftTbbChallan->id);
 
-    // Attach both draft challans to a Main Challan -> only To Be Billed shows on invoice (Paid still excluded)
+    // Attach both Created challans to a Main Challan -> only To Be Billed shows on invoice (Paid still excluded)
     $mainChallan = PartloadMainChallan::query()->create([
         'company_id' => $ctx['company']->id,
         'branch_id' => $ctx['branch']->id,
@@ -309,7 +309,7 @@ test('partload invoice eligibility follows challan dispatch, draft-to-main-chall
         ->not->toContain($draftPaidLr->id)
         ->not->toContain($dispatchedToPayLr->id);
 
-    // Can create an invoice directly for the Draft & Dispatched To-Be-Billed Bilties
+    // Can create an invoice directly for the Created and Dispatched To-Be-Billed Bilties
     actAsPartloadBranch($ctx);
     $this->post(route('branch.ftl-invoices.store'), [
         'billing_customer_party_id' => $customer->id,

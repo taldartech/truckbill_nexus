@@ -35,6 +35,20 @@ it('computes challan TOTAL using Rules §12 formula', function (): void {
     ]))->toBe('830.00');
 });
 
+it('computes an exact challan TOTAL for amounts that are not binary-safe', function (array $amounts, string $expected): void {
+    expect(PartloadChallanTotals::computeTotal($amounts))->toBe($expected);
+})->with([
+    'tenth plus two tenths' => [[
+        'to_pay_amount' => '0.10',
+        'crossing_freight' => '0.20',
+    ], '0.30'],
+    'tenths that cancel' => [[
+        'to_pay_amount' => '0.10',
+        'crossing_freight' => '0.20',
+        'cash_received' => '0.30',
+    ], '0.00'],
+]);
+
 it('creates dispatches inward and delivery receipt for consolidated partload bilties', function (): void {
     $ctx = partloadWorkspace();
     $a = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);

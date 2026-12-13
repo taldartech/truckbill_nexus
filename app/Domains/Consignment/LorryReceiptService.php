@@ -955,6 +955,17 @@ final class LorryReceiptService
             $chargesTotal = bcadd($chargesTotal, $charge['amount'], 2);
         }
 
+        $freightPaymentTerm = $this->normalizeFreightPaymentTerm($payload['freight_payment_term'] ?? null, $context);
+        $advanceAndGst = $this->normalizeAdvanceAndGstLiability($payload);
+        $freightTotal = DecimalMoney::normalize($freightTotal, 2);
+        $chargesTotal = DecimalMoney::normalize($chargesTotal, 2);
+        $this->assertFocBookingChargesAreZero(
+            $freightPaymentTerm,
+            $freightTotal,
+            $chargesTotal,
+            $advanceAndGst['less_advance_received'],
+        );
+
         $goodsValueOverride = array_key_exists('goods_value', $payload)
             ? $this->optionalMoney($payload['goods_value'], 'goods_value')
             : null;
@@ -1016,10 +1027,10 @@ final class LorryReceiptService
             'goods' => $goods,
             'eway_bills' => $ewayBills,
             'additional_charges' => $charges,
-            'freight_total' => DecimalMoney::normalize($freightTotal, 2),
-            'additional_charges_total' => DecimalMoney::normalize($chargesTotal, 2),
-            'freight_payment_term' => $this->normalizeFreightPaymentTerm($payload['freight_payment_term'] ?? null, $context),
-            ...$this->normalizeAdvanceAndGstLiability($payload),
+            'freight_total' => $freightTotal,
+            'additional_charges_total' => $chargesTotal,
+            'freight_payment_term' => $freightPaymentTerm,
+            ...$advanceAndGst,
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
             'client_invoice_number' => $this->optionalTrimmedString($payload['client_invoice_number'] ?? null, 100),
@@ -1969,6 +1980,42 @@ final class LorryReceiptService
         }
 
         return $term->value;
+    }
+
+    /**
+     * PRD §14: an FOC booking carries zero freight, additional charges, and advance.
+     *
+     * @param  numeric-string  $freightTotal
+     * @param  numeric-string  $additionalChargesTotal
+     * @param  numeric-string  $lessAdvanceReceived
+     */
+    private function assertFocBookingChargesAreZero(
+        ?string $freightPaymentTerm,
+        string $freightTotal,
+        string $additionalChargesTotal,
+        string $lessAdvanceReceived,
+    ): void {
+        if ($freightPaymentTerm !== PartloadFreightPaymentTerm::Foc->value) {
+            return;
+        }
+
+        $messages = [];
+
+        if (bccomp($freightTotal, '0.00', 2) !== 0) {
+            $messages['freight_total'] = 'FOC bookings must have zero freight.';
+        }
+
+        if (bccomp($additionalChargesTotal, '0.00', 2) !== 0) {
+            $messages['additional_charges'] = 'FOC bookings must have zero additional charges.';
+        }
+
+        if (bccomp($lessAdvanceReceived, '0.00', 2) !== 0) {
+            $messages['less_advance_received'] = 'FOC bookings must have zero advance.';
+        }
+
+        if ($messages !== []) {
+            throw ValidationException::withMessages($messages);
+        }
     }
 
     /**

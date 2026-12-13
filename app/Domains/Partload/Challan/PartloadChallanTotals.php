@@ -2,6 +2,8 @@
 
 namespace App\Domains\Partload\Challan;
 
+use App\Support\Money\DecimalMoney;
+
 /**
  * Rules §12 Challan TOTAL formula (exact):
  * TOTAL = toPay + crossingFreight - labour - kat - homeDelivery - truckFreight + cashPayment - cashReceived
@@ -26,24 +28,22 @@ final class PartloadChallanTotals
      */
     public static function computeTotal(array $amounts): string
     {
-        $total = self::money($amounts['to_pay_amount'] ?? 0)
-            + self::money($amounts['crossing_freight'] ?? 0)
-            - self::money($amounts['labour_charge'] ?? 0)
-            - self::money($amounts['kat'] ?? 0)
-            - self::money($amounts['home_delivery_charge'] ?? 0)
-            - self::money($amounts['truck_freight'] ?? 0)
-            + self::money($amounts['cash_payment'] ?? 0)
-            - self::money($amounts['cash_received'] ?? 0);
+        $total = self::money($amounts['to_pay_amount'] ?? null);
+        $total = bcadd($total, self::money($amounts['crossing_freight'] ?? null), 2);
+        $total = bcsub($total, self::money($amounts['labour_charge'] ?? null), 2);
+        $total = bcsub($total, self::money($amounts['kat'] ?? null), 2);
+        $total = bcsub($total, self::money($amounts['home_delivery_charge'] ?? null), 2);
+        $total = bcsub($total, self::money($amounts['truck_freight'] ?? null), 2);
+        $total = bcadd($total, self::money($amounts['cash_payment'] ?? null), 2);
 
-        return number_format($total, 2, '.', '');
+        return bcsub($total, self::money($amounts['cash_received'] ?? null), 2);
     }
 
-    private static function money(mixed $value): float
+    /**
+     * @return numeric-string
+     */
+    private static function money(mixed $value): string
     {
-        if ($value === null || $value === '') {
-            return 0.0;
-        }
-
-        return round((float) $value, 2);
+        return DecimalMoney::normalize($value, 2);
     }
 }
