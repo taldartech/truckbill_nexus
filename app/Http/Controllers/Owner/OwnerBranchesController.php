@@ -20,9 +20,13 @@ use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\Role;
+use App\Support\Files\StoredFile;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
 use App\Support\Audit\AuditEntry;
+use App\Support\Files\Exceptions\FileNotAvailableException;
+use App\Support\Files\Exceptions\FileValidationException;
+use App\Support\Files\PrivateFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -31,6 +35,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Owner Panel branch list, create, detail/edit, deactivate, and Branch Panel entry.
@@ -44,6 +49,7 @@ class OwnerBranchesController extends Controller
         private readonly OwnerBranchAdministrationService $branches,
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
         private readonly GstRateService $gstRates = new GstRateService,
+        private readonly ?PrivateFileService $files = null,
     ) {}
 
     public function index(Request $request, Company $company): RedirectResponse
@@ -249,6 +255,33 @@ class OwnerBranchesController extends Controller
         ]);
     }
 
+    public function logo(Request $request): StreamedResponse
+    {
+        $company = $this->routeCompany($request);
+        $branch = $this->routeBranch($request);
+        $this->authorizeOwnerPanel($request, $company, $this->access);
+        $this->assertBranchBelongsToCompany($company, $branch);
+
+        $fileId = (! $branch->use_company_logo && $branch->logo_file_id !== null)
+            ? $branch->logo_file_id
+            : $company->logo_file_id;
+
+        if ($fileId === null) {
+            abort(404, 'Branch logo is not configured.');
+        }
+
+        $file = StoredFile::query()->find($fileId);
+        if ($file === null || $file->company_id !== $company->id) {
+            abort(404, 'Branch logo file not found.');
+        }
+
+        try {
+            return $this->fileService()->streamCompanyFile($file, $company->id, ownerScope: true);
+        } catch (FileNotAvailableException) {
+            abort(404, 'Branch logo file unavailable.');
+        }
+    }
+
     public function update(Request $request): RedirectResponse
     {
         $company = $this->routeCompany($request);
@@ -271,7 +304,9 @@ class OwnerBranchesController extends Controller
             'gstin' => ['nullable', 'string', 'max:15'],
             'gst_rate_id' => ['nullable', 'uuid', 'exists:gst_rates,id'],
             'gst_exemption_limit' => ['nullable', 'numeric', 'min:0'],
-            'bilty_print_config' => ['nullable', 'array'],
+            'use_company_logo' => ['sometimes', 'boolean'],
+            'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_logo' => ['sometimes', 'boolean'],
         ]);
 
         if ($validated['gst_mode'] === 'independent') {
@@ -301,9 +336,7 @@ class OwnerBranchesController extends Controller
         if (array_key_exists('gst_exemption_limit', $validated)) {
             $attributes['gst_exemption_limit'] = $validated['gst_exemption_limit'];
         }
-        if (array_key_exists('bilty_print_config', $validated)) {
-            $attributes['bilty_print_config'] = $validated['bilty_print_config'];
-        }
+        $attributes = array_merge($attributes, $this->resolveBranchLogoAttributes($request, $company, $validated, $branch));
 
         try {
             $this->branches->updateBranch($user, $branch, $validated['name'], $validated['remark'], $attributes);
@@ -618,6 +651,14 @@ class OwnerBranchesController extends Controller
             'id' => $branch->id,
             'name' => $branch->name,
             'contact_number' => $branch->contact_number,
+            'use_company_logo' => (bool) ($branch->use_company_logo ?? true),
+            'has_logo' => $branch->logo_file_id !== null,
+            'logo_url' => ($branch->logo_file_id !== null || $company->logo_file_id !== null)
+                ? route('owner.companies.branches.logo', ['company' => $company, 'branch' => $branch], absolute: false)
+                : null,
+            'company_logo_url' => $company->logo_file_id !== null
+                ? route('owner.companies.settings.logo', ['company' => $company], absolute: false)
+                : null,
             'is_head_office' => (bool) $branch->is_head_office,
             'address' => $branch->address,
             'state' => $branch->state,
@@ -631,7 +672,6 @@ class OwnerBranchesController extends Controller
             'gstin' => $branch->gstin,
             'gst_rate_id' => $branch->gst_rate_id,
             'gst_exemption_limit' => $branch->gst_exemption_limit !== null ? (string) $branch->gst_exemption_limit : null,
-            'bilty_print_config' => $branch->bilty_print_config,
             'effective_gstin' => $effective->gstin,
             'status' => $branch->isActive() ? 'Active' : 'Deactivated',
             'created_at' => $branch->created_at?->toIso8601String(),
@@ -697,6 +737,57 @@ class OwnerBranchesController extends Controller
         return $existing === null ? null : [
             'id' => $existing->id,
             'name' => $existing->name,
+        ];
+    }
+
+    private function fileService(): PrivateFileService
+    {
+        return $this->files ?? app(PrivateFileService::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array{use_company_logo?: bool, logo_file_id?: string|null}
+     */
+    private function resolveBranchLogoAttributes(
+        Request $request,
+        Company $company,
+        array $validated,
+        ?Branch $existingBranch = null,
+    ): array {
+        $useCompanyLogo = array_key_exists('use_company_logo', $validated)
+            ? (bool) $validated['use_company_logo']
+            : ($existingBranch?->use_company_logo ?? true);
+
+        if ($request->hasFile('logo_file')) {
+            try {
+                $existing = $existingBranch?->logo_file_id !== null
+                    ? StoredFile::query()->find($existingBranch->logo_file_id)
+                    : null;
+                $stored = $this->fileService()->storeCompanyImage(
+                    $request->file('logo_file'),
+                    $company->id,
+                    $existing,
+                );
+
+                return [
+                    'use_company_logo' => false,
+                    'logo_file_id' => $stored->id,
+                ];
+            } catch (FileValidationException|FileNotAvailableException $e) {
+                throw ValidationException::withMessages(['logo_file' => $e->getMessage()]);
+            }
+        }
+
+        if ($useCompanyLogo || (bool) ($validated['remove_logo'] ?? false)) {
+            return [
+                'use_company_logo' => $useCompanyLogo,
+                'logo_file_id' => null,
+            ];
+        }
+
+        return [
+            'use_company_logo' => false,
         ];
     }
 }

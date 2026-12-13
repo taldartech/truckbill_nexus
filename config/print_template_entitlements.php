@@ -17,7 +17,9 @@ use App\Domains\Print\Enums\PrintDocumentType;
  */
 return [
     'documents' => [
-        PrintDocumentType::Bilty->value => ['broker', 'ownfleet', 'partload'],
+        PrintDocumentType::BrokerBilty->value => ['broker'],
+        PrintDocumentType::OwnfleetBilty->value => ['ownfleet'],
+        PrintDocumentType::PartloadBilty->value => ['partload'],
         PrintDocumentType::LorryHire->value => ['broker'],
         PrintDocumentType::VoucherPayment->value => ['broker'],
         PrintDocumentType::MemoPod->value => ['broker'],
@@ -25,23 +27,18 @@ return [
         PrintDocumentType::PaymentReceipt->value => ['broker', 'ownfleet', 'partload'],
         PrintDocumentType::Challan->value => ['partload'],
         PrintDocumentType::MainChallan->value => ['partload'],
-        PrintDocumentType::DeliveryReceipt->value => ['broker', 'ownfleet', 'partload'],
+        PrintDocumentType::DeliveryReceipt->value => ['partload'],
         PrintDocumentType::DriverSettlement->value => ['ownfleet'],
         PrintDocumentType::AccountingVoucher->value => ['accounting'],
-        PrintDocumentType::TripInvoice->value => ['ownfleet'],
         PrintDocumentType::LoadingReport->value => ['partload'],
     ],
     'templates' => [
-        PrintDocumentType::Bilty->value => [
-            'partload' => ['partload'],
-            'legacy_modern_a' => ['broker'],
-            'legacy_modern_c' => ['broker'],
-        ],
         PrintDocumentType::CustomerInvoice->value => [
             'partload' => ['partload'],
+            'broker_classic' => ['broker', 'ownfleet', 'partload'],
         ],
-        PrintDocumentType::PaymentReceipt->value => [
-            'delivery' => ['partload'],
+        PrintDocumentType::DeliveryReceipt->value => [
+            'partload_delivery_receipt' => ['partload'],
         ],
     ],
 ];

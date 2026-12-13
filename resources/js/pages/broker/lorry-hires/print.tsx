@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
@@ -84,7 +85,10 @@ export default function LorryHirePrint({
     sampleBanner,
     printTemplate,
 }: Props) {
-    const isDetailed = printTemplate?.layout_variant === 'detailed';
+    const variant = printTemplate?.layout_variant ?? null;
+    const isDetailed = variant === 'detailed';
+    const isBrokerHindi = variant === 'broker_challan_hindi';
+    const isBrokerEnglish = variant === 'broker_challan_english';
     const companyAddress = [
         company.registered_address,
         company.city,
@@ -94,6 +98,254 @@ export default function LorryHirePrint({
         .filter(Boolean)
         .join(', ');
     const netWords = formatAmountInWords(lorryHire.net_payable);
+
+    if (isBrokerHindi) {
+        return (
+            <PrintDocumentShell printTemplate={printTemplate}>
+                <Head title={`Print ${lorryHire.hire_number}`} />
+                <div className="min-h-screen bg-slate-100 py-4 print:bg-white print:py-0">
+                    <PrintToolbar
+                        backHref={urls?.show}
+                        backLabel="Back to Lorry Hire"
+                        printLabel="Print Challan"
+                        templateName={printTemplate?.template_name}
+                        pdfDownloadUrl={urls?.pdf}
+                    />
+                    <PrintOuterFrame className="mx-auto max-w-4xl print:max-w-none">
+                    <div
+                        className="border-[1.5px] border-black bg-white p-4 text-[11px] text-black print:p-2"
+                        data-testid="lorry-hire-print"
+                    >
+                        {sampleBanner ? (
+                            <p className="mb-2 border border-amber-600 bg-amber-50 px-2 py-1 text-center font-medium">
+                                {sampleBanner}
+                            </p>
+                        ) : null}
+
+                        <table className="mb-2 w-full border-collapse">
+                            <tbody>
+                                <tr>
+                                    <td className="w-[26%] align-top text-left">
+                                        <span className="text-[17px] font-bold">
+                                            (भाड़ा-चालान)
+                                        </span>
+                                    </td>
+                                    <td className="w-[48%] text-center align-top">
+                                        {company.logo_url ? (
+                                            <img
+                                                src={company.logo_url}
+                                                alt={`${company.name} logo`}
+                                                className="mx-auto mb-1 max-h-9 object-contain"
+                                            />
+                                        ) : null}
+                                        <div className="text-[20px] font-extrabold uppercase">
+                                            {company.name}
+                                        </div>
+                                        {companyAddress ? (
+                                            <div className="text-[10px]">
+                                                {companyAddress}
+                                            </div>
+                                        ) : null}
+                                        <div className="text-[10px]">
+                                            GSTIN: {company.gstin ?? '—'}
+                                        </div>
+                                    </td>
+                                    <td className="w-[26%] text-right align-top text-[10.5px]">
+                                        <div>
+                                            <b>Tel.:</b>{' '}
+                                            {company.mobile ?? '—'}
+                                        </div>
+                                        <div className="mt-4">
+                                            चालान नं.{' '}
+                                            <span className="inline-block min-w-16 border-b border-dotted border-black px-1 font-semibold">
+                                                {lorryHire.hire_number}
+                                            </span>
+                                        </div>
+                                        <div className="mt-1">
+                                            दिनांक{' '}
+                                            <span className="inline-block min-w-16 border-b border-dotted border-black px-1 font-semibold">
+                                                {lorryHire.lr_date ?? '—'}
+                                            </span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div className="my-2 border-y border-black py-1.5 leading-7">
+                            ट्रक नं.{' '}
+                            <span className="inline-block min-w-24 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.vehicle_registration ?? '—'}
+                            </span>{' '}
+                            ड्राईवर श्री{' '}
+                            <span className="inline-block min-w-28 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.driver_name ?? '—'}
+                            </span>{' '}
+                            ट्रक मालिक का नाम{' '}
+                            <span className="inline-block min-w-36 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.transporter_name ?? '—'}
+                            </span>
+                            <br />
+                            कहाँ से{' '}
+                            <span className="inline-block min-w-24 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.loading_station ?? '—'}
+                            </span>{' '}
+                            कहाँ को{' '}
+                            <span className="inline-block min-w-24 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.unloading_station ?? '—'}
+                            </span>{' '}
+                            बिल्टी नं.{' '}
+                            <span className="inline-block min-w-24 border-b border-dotted border-black px-1.5 font-semibold">
+                                {lorryHire.lr_number ?? '—'}
+                            </span>
+                        </div>
+
+                        <table className="mt-2 w-full border-collapse text-[10.5px]">
+                            <thead>
+                                <tr className="bg-slate-100">
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        भेजने वाले का नाम
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        पाने वाले का नाम
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        बिल्टी नं.
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-left">
+                                        विवरण
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        वजन
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        रेट
+                                    </th>
+                                    <th className="border border-black px-1.5 py-1 text-right">
+                                        कुल रकम
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {(lorryHire.goods_lines ?? []).map(
+                                    (line, idx) => (
+                                        <tr
+                                            key={`${line.goods_label ?? 'row'}-${idx}`}
+                                        >
+                                            <td className="border border-black px-1.5 py-1">
+                                                {lorryHire.consignor_name ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {lorryHire.consignee_name ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {lorryHire.lr_number ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1">
+                                                {line.goods_label ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {line.loading_weight ?? '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {line.rate
+                                                    ? formatAmount(line.rate)
+                                                    : '—'}
+                                            </td>
+                                            <td className="border border-black px-1.5 py-1 text-right">
+                                                {line.freight_amount
+                                                    ? formatAmount(
+                                                          line.freight_amount,
+                                                      )
+                                                    : '—'}
+                                            </td>
+                                        </tr>
+                                    ),
+                                )}
+                            </tbody>
+                        </table>
+
+                        <div className="mt-3 grid grid-cols-3 gap-3">
+                            <div className="col-span-2 text-[11px]">
+                                <p className="mb-2">
+                                    <b>R.C. PAN / TDS FORM:</b> जमा □
+                                    &nbsp;&nbsp;&nbsp; बाकी □
+                                </p>
+                                {netWords ? (
+                                    <p className="text-[10px]">
+                                        <b>शब्दों में:</b> {netWords}
+                                    </p>
+                                ) : null}
+                                {lorryHire.remarks ? (
+                                    <p className="mt-1 text-[10px]">
+                                        <b>नोट:</b> {lorryHire.remarks}
+                                    </p>
+                                ) : null}
+                            </div>
+                            <table className="w-full border-collapse text-[10.5px]">
+                                <tbody>
+                                    <tr>
+                                        <td className="border border-black px-2 py-1">
+                                            कुल भाड़ा (Total Freight)
+                                        </td>
+                                        <td className="border border-black px-2 py-1 text-right">
+                                            {lorryHire.freight_total
+                                                ? formatAmount(
+                                                      lorryHire.freight_total,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-black px-2 py-1">
+                                            TDS
+                                        </td>
+                                        <td className="border border-black px-2 py-1 text-right">
+                                            {lorryHire.tds_amount
+                                                ? formatAmount(
+                                                      lorryHire.tds_amount,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-black px-2 py-1">
+                                            शुद्ध देय (Net Payable)
+                                        </td>
+                                        <td className="border border-black px-2 py-1 text-right">
+                                            {lorryHire.net_payable
+                                                ? formatAmount(
+                                                      lorryHire.net_payable,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="border border-black px-2 py-1 font-bold">
+                                            शेष देय (Balance)
+                                        </td>
+                                        <td className="border border-black px-2 py-1 text-right font-bold">
+                                            {lorryHire.outstanding_amount
+                                                ? formatAmount(
+                                                      lorryHire.outstanding_amount,
+                                                  )
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="mt-8 flex justify-between border-t border-black pt-2 text-[11px] font-semibold">
+                            <span>हस्ताक्षर ड्राईवर / मालिक</span>
+                            <span>वास्ते {company.name}</span>
+                        </div>
+                    </div>
+                    </PrintOuterFrame>
+                </div>
+            </PrintDocumentShell>
+        );
+    }
 
     return (
         <PrintDocumentShell printTemplate={printTemplate}>
@@ -107,8 +359,9 @@ export default function LorryHirePrint({
                     pdfDownloadUrl={urls?.pdf}
                 />
 
+                <PrintOuterFrame className="mx-auto max-w-[210mm] print:max-w-none">
                 <div
-                    className="broker-op-print bg-white shadow-sm print:shadow-none"
+                    className="broker-op-print bg-white print:shadow-none"
                     data-testid="lorry-hire-print"
                 >
                     {sampleBanner ? (
@@ -117,7 +370,7 @@ export default function LorryHirePrint({
                         </p>
                     ) : null}
 
-                    {isDetailed ? (
+                    {isDetailed || isBrokerEnglish ? (
                         <div className="border-[1.5px] border-black p-2.5 text-[9px]">
                             <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-black pb-1.5">
                                 <div className="w-16">
@@ -481,10 +734,8 @@ export default function LorryHirePrint({
                             <p>Authorised Signatory ({company.name})</p>
                         </div>
                     </div>
-                    <p className="mt-2 text-right text-[8px] text-slate-500">
-                        Digitally Managed by TruckBill
-                    </p>
                 </div>
+                </PrintOuterFrame>
             </div>
         </PrintDocumentShell>
     );

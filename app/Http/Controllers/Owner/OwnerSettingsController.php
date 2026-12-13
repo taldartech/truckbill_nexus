@@ -66,6 +66,10 @@ class OwnerSettingsController extends Controller
                 'gst_exemption_limit' => (string) ($company->gst_exemption_limit ?? '0.00'),
                 'data_visibility' => $company->data_visibility?->value,
                 'timezone' => $company->timezone ?? 'Asia/Kolkata',
+                'logo_url' => $company->logo_file_id !== null
+                    ? route('owner.companies.settings.logo', ['company' => $company], absolute: false)
+                    : null,
+                'has_logo' => $company->logo_file_id !== null,
                 'signature_url' => $company->signature_file_id !== null
                     ? route('owner.companies.settings.signature', ['company' => $company], absolute: false)
                     : null,
@@ -111,8 +115,29 @@ class OwnerSettingsController extends Controller
                 'dashboard' => route('owner.home'),
                 'update' => route('owner.companies.settings.update', ['company' => $company]),
                 'signature' => route('owner.companies.settings.signature', ['company' => $company]),
+                'logo' => route('owner.companies.settings.logo', ['company' => $company]),
             ],
         ]);
+    }
+
+    public function logo(Request $request, Company $company): StreamedResponse
+    {
+        $this->authorizeOwnerPanel($request, $company, $this->access);
+
+        if ($company->logo_file_id === null) {
+            abort(404, 'Company logo is not configured.');
+        }
+
+        $file = StoredFile::query()->find($company->logo_file_id);
+        if ($file === null || $file->company_id !== $company->id) {
+            abort(404, 'Company logo file not found.');
+        }
+
+        try {
+            return $this->files->streamCompanyFile($file, $company->id, ownerScope: true);
+        } catch (FileNotAvailableException) {
+            abort(404, 'Company logo file unavailable.');
+        }
     }
 
     public function signature(Request $request, Company $company): StreamedResponse
@@ -146,6 +171,8 @@ class OwnerSettingsController extends Controller
         $rules = [
             'name' => ['required', 'string', 'max:255'],
             'remark' => ['required', 'string', 'max:1000'],
+            'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'remove_logo' => ['sometimes', 'boolean'],
             'signature_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_signature' => ['sometimes', 'boolean'],
             'gst_exemption_limit' => ['nullable', 'numeric', 'min:0'],
@@ -175,6 +202,24 @@ class OwnerSettingsController extends Controller
         $profilePayload = ($profileSubmitted || filled($company->pan)) ? $validated : [];
         if (array_key_exists('gst_exemption_limit', $validated) && $validated['gst_exemption_limit'] !== null) {
             $profilePayload['gst_exemption_limit'] = $validated['gst_exemption_limit'];
+        }
+
+        if ($request->hasFile('logo_file')) {
+            try {
+                $existingLogo = $company->logo_file_id !== null
+                    ? StoredFile::query()->find($company->logo_file_id)
+                    : null;
+                $storedLogo = $this->files->storeCompanyImage(
+                    $request->file('logo_file'),
+                    $company->id,
+                    $existingLogo,
+                );
+                $profilePayload['logo_file_id'] = $storedLogo->id;
+            } catch (FileValidationException|FileNotAvailableException $e) {
+                throw ValidationException::withMessages(['logo_file' => $e->getMessage()]);
+            }
+        } elseif ((bool) ($validated['remove_logo'] ?? false)) {
+            $profilePayload['logo_file_id'] = null;
         }
 
         if ($request->hasFile('signature_file')) {

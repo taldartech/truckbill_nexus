@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
@@ -70,7 +71,9 @@ export default function BrokerMemoPrint({
     urls,
     printTemplate,
 }: Props) {
-    const isPod = printTemplate?.layout_variant === 'pod';
+    const variant = printTemplate?.layout_variant ?? null;
+    const isPod = variant === 'pod';
+    const isBrokerClassic = variant === 'broker_classic';
     const netWords = formatAmountInWords(memo.net_total);
     const companyAddress = [
         company.registered_address,
@@ -93,21 +96,21 @@ export default function BrokerMemoPrint({
                     pdfDownloadUrl={urls?.pdf}
                 />
 
+                <PrintOuterFrame className="mx-auto max-w-[210mm] print:max-w-none">
                 <div
-                    className="broker-op-print bg-white shadow-sm print:shadow-none"
+                    className="broker-op-print border border-black bg-white print:shadow-none"
                     data-testid="memo-print"
                 >
-                    <header className="broker-op-print__header">
-                        <div className="flex items-start gap-2.5">
-                            {company.logo_url ? (
-                                <img
-                                    src={company.logo_url}
-                                    alt={`${company.name} logo`}
-                                    className="max-h-12 max-w-20 object-contain"
-                                />
-                            ) : null}
+                    <header
+                        className={
+                            isBrokerClassic
+                                ? 'mb-3 border-b-2 border-black pb-2 text-center'
+                                : 'broker-op-print__header'
+                        }
+                    >
+                        {isBrokerClassic ? (
                             <div>
-                                <h1 className="broker-op-print__title uppercase">
+                                <h1 className="text-base font-bold uppercase">
                                     {company.name}
                                 </h1>
                                 {companyAddress ? (
@@ -115,36 +118,68 @@ export default function BrokerMemoPrint({
                                         {companyAddress}
                                     </p>
                                 ) : null}
-                                <p>
-                                    Branch: {branch.name}
-                                    {company.mobile
-                                        ? ` · Phone: ${company.mobile}`
-                                        : ''}
-                                </p>
-                                <p>
+                                <p className="text-[9.5px]">
                                     GSTIN: {company.gstin ?? '—'}
-                                    {company.pan
-                                        ? ` · PAN: ${company.pan}`
-                                        : ''}
+                                    {company.pan ? ` · PAN: ${company.pan}` : ''}
+                                </p>
+                                <p className="mt-1 text-xs font-bold tracking-wider uppercase">
+                                    MEMO COPY · {memo.memo_number ?? '—'}
+                                </p>
+                                <p className="text-[9.5px]">
+                                    Date: {memo.memo_date ?? '—'}
                                 </p>
                             </div>
-                        </div>
-                        <div className="text-end">
-                            <p className="broker-op-print__title">
-                                {isPod
-                                    ? 'PROOF OF DELIVERY & MEMO'
-                                    : 'MEMO COPY'}
-                            </p>
-                            <p className="font-bold">
-                                Memo No: {memo.memo_number ?? '—'}
-                            </p>
-                            <p>Date: {memo.memo_date ?? '—'}</p>
-                            {memo.pod_number ? (
-                                <p className="font-semibold">
-                                    POD No: {memo.pod_number}
-                                </p>
-                            ) : null}
-                        </div>
+                        ) : (
+                            <>
+                                <div className="flex items-start gap-2.5">
+                                    {company.logo_url ? (
+                                        <img
+                                            src={company.logo_url}
+                                            alt={`${company.name} logo`}
+                                            className="max-h-12 max-w-20 object-contain"
+                                        />
+                                    ) : null}
+                                    <div>
+                                        <h1 className="broker-op-print__title uppercase">
+                                            {company.name}
+                                        </h1>
+                                        {companyAddress ? (
+                                            <p className="text-[9.5px]">
+                                                {companyAddress}
+                                            </p>
+                                        ) : null}
+                                        <p>
+                                            Branch: {branch.name}
+                                            {company.mobile
+                                                ? ` · Phone: ${company.mobile}`
+                                                : ''}
+                                        </p>
+                                        <p>
+                                            GSTIN: {company.gstin ?? '—'}
+                                            {company.pan
+                                                ? ` · PAN: ${company.pan}`
+                                                : ''}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="text-end">
+                                    <p className="broker-op-print__title">
+                                        {isPod
+                                            ? 'PROOF OF DELIVERY & MEMO'
+                                            : 'MEMO COPY'}
+                                    </p>
+                                    <p className="font-bold">
+                                        Memo No: {memo.memo_number ?? '—'}
+                                    </p>
+                                    <p>Date: {memo.memo_date ?? '—'}</p>
+                                    {memo.pod_number ? (
+                                        <p className="font-semibold">
+                                            POD No: {memo.pod_number}
+                                        </p>
+                                    ) : null}
+                                </div>
+                            </>
+                        )}
                     </header>
 
                     {isPod ? (
@@ -354,10 +389,8 @@ export default function BrokerMemoPrint({
                             <p>For {company.name} · Authorised Signatory</p>
                         </div>
                     </div>
-                    <p className="mt-2 text-right text-[8px] text-slate-500">
-                        Digitally Managed by TruckBill
-                    </p>
                 </div>
+                </PrintOuterFrame>
             </div>
         </PrintDocumentShell>
     );

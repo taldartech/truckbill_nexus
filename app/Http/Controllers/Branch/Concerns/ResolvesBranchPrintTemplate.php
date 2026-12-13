@@ -94,6 +94,11 @@ trait ResolvesBranchPrintTemplate
             ? $fallbackPage
             : ($printTemplate['inertia_page'] !== '' ? $printTemplate['inertia_page'] : $fallbackPage);
 
+        $showCompanyLogo = (bool) ($printTemplate['options']['show_company_logo'] ?? true);
+        if (! $showCompanyLogo && ($printTemplate['template_key'] ?? null) !== 'partload_bilingual' && isset($props['company']) && is_array($props['company'])) {
+            $props['company']['logo_url'] = null;
+        }
+
         return Inertia::render($page, [
             ...$props,
             'printTemplate' => $printTemplate,

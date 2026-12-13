@@ -193,3 +193,51 @@
         break-after: page;
     }
 }
+
+.print-layout-broker_classic {
+    color: #000000;
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+.print-layout-broker_classic .lr-sheet--a {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
+    border: 2px solid #000000;
+    background: #ffffff;
+}
+
+.print-layout-broker_classic .lr-sheet__ribbon {
+    background: #ffffff;
+    color: #000000;
+    border-bottom: 1.5px solid #000000;
+    padding: 4px 8px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.print-layout-broker_classic .lr-sheet__inner {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 8px 8px;
+}
+
+.print-layout-broker_classic .lr-bilty-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin-bottom: 4px;
+}
+
+.print-layout-broker_classic .lr-bilty-table td,
+.print-layout-broker_classic .lr-bilty-table th {
+    border: 1px solid #000000;
+    padding: 3px 4px;
+    vertical-align: top;
+}
+
+.print-layout-broker_classic .lr-bilty-wrap {
+    margin: 0;
+}

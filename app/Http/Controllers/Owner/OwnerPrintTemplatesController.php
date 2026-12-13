@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Owner;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\OwnerGlobalPanelService;
+use App\Domains\Print\DocumentSamplePreviewService;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
-use App\Models\Branch;
 use App\Models\Company;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,124 +25,391 @@ class OwnerPrintTemplatesController extends Controller
 
     public function __construct(
         private readonly CompanyAccessService $access,
+        private readonly OwnerGlobalPanelService $panel,
         private readonly PrintTemplateConfigurationService $templates,
+        private readonly DocumentSamplePreviewService $previewService,
     ) {}
+
+    public function index(Request $request): Response
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
+
+        $companyId = $request->query('company');
+        $companyId = is_string($companyId) && $companyId !== '' ? $companyId : null;
+
+        $selectedCompany = null;
+        if ($companyId !== null) {
+            $selectedCompany = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($companyId)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($selectedCompany === null) {
+                abort(404);
+            }
+
+            $this->authorizeOwnerPanel($request, $selectedCompany, $this->access);
+        }
+
+        $companyOptions = $this->panel->ownedCompanyFilterOptions($user);
+
+        $documents = $selectedCompany !== null
+            ? $this->templates->presentCompanyConfiguration($selectedCompany)
+            : $this->templates->presentAllCompaniesConfiguration($user);
+
+        return Inertia::render('owner/print-templates/index', [
+            'mode' => $selectedCompany !== null ? 'single' : 'all',
+            'company' => $selectedCompany !== null ? $this->companyPayload($selectedCompany) : null,
+            'companyOptions' => $companyOptions,
+            'documents' => $documents,
+            'links' => [
+                'index' => route('owner.print-configuration.index'),
+                'store' => route('owner.print-configuration.store'),
+                'save_all' => route('owner.print-configuration.save-all'),
+                'set_all_default' => route('owner.print-configuration.set-all-default'),
+                'preview' => route('owner.print-configuration.preview'),
+                'companies' => route('owner.companies.index'),
+            ],
+            'canManage' => $selectedCompany === null || $selectedCompany->isActive(),
+        ]);
+    }
 
     public function show(Request $request, Company $company): Response
     {
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access);
 
-        $branchId = $request->query('branch');
-        $branch = null;
-        if (is_string($branchId) && $branchId !== '') {
-            $branch = Branch::query()
-                ->whereKey($branchId)
-                ->where('company_id', $company->id)
+        return Inertia::render('owner/print-templates/index', [
+            'mode' => 'single',
+            'company' => $this->companyPayload($company),
+            'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
+            'documents' => $this->templates->presentCompanyConfiguration($company),
+            'links' => [
+                'index' => route('owner.print-configuration.index'),
+                'store' => route('owner.companies.print-templates.store', ['company' => $company]),
+                'save_all' => route('owner.print-configuration.save-all'),
+                'set_all_default' => route('owner.print-configuration.set-all-default'),
+                'preview' => route('owner.print-configuration.preview'),
+                'companies' => route('owner.companies.index'),
+            ],
+            'canManage' => $company->isActive(),
+        ]);
+    }
+
+    public function storeGlobal(Request $request): RedirectResponse
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
+
+        $validated = $this->validateSavePayload($request, requireScopeField: true);
+
+        $companyId = $validated['company'] ?? null;
+        if (is_string($companyId) && $companyId !== '') {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($companyId)
                 ->whereNull('deleted_at')
                 ->first();
 
-            if ($branch === null) {
-                abort(404);
+            if ($company === null) {
+                throw ValidationException::withMessages(['company' => 'Invalid company selection.']);
             }
+
+            $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+
+            try {
+                $this->templates->save(
+                    owner: $user,
+                    company: $company,
+                    documentType: $validated['document_type'],
+                    templateKey: $validated['template_key'],
+                    paperSize: $validated['paper_size'] ?? null,
+                    orientation: $validated['orientation'] ?? null,
+                    copies: $validated['copies'] ?? null,
+                    options: $validated['options'] ?? null,
+                );
+            } catch (InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
+            }
+
+            return redirect()
+                ->route('owner.print-configuration.index', ['company' => $company->id])
+                ->with('success', "Print configuration saved for {$company->name}.");
         }
 
-        $branchOptions = Branch::query()
-            ->where('company_id', $company->id)
-            ->whereNull('deactivated_at')
-            ->whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Branch $row): array => [
-                'id' => $row->id,
-                'name' => $row->name,
-            ])
-            ->values()
-            ->all();
+        try {
+            $result = $this->templates->saveForAllCompanies(
+                owner: $user,
+                documentType: $validated['document_type'],
+                templateKey: $validated['template_key'],
+                paperSize: $validated['paper_size'] ?? null,
+                orientation: $validated['orientation'] ?? null,
+                copies: $validated['copies'] ?? null,
+                options: $validated['options'] ?? null,
+            );
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
+        }
 
-        return Inertia::render('owner/print-templates/index', [
-            'company' => $this->companyPayload($company),
-            'branch' => $branch === null ? null : [
-                'id' => $branch->id,
-                'name' => $branch->name,
-            ],
-            'branchOptions' => $branchOptions,
-            'documents' => $this->templates->presentCompanyConfiguration($company, $branch),
-            'links' => [
-                'index' => route('owner.companies.print-templates', ['company' => $company]),
-                'store' => route('owner.companies.print-templates.store', ['company' => $company]),
-                'reset' => route('owner.companies.print-templates.reset', ['company' => $company]),
-                'companies' => route('owner.companies.index'),
-            ],
-            'canManage' => true,
-        ]);
+        $msg = "Print configuration updated for {$result['updated_count']} applicable "
+            .($result['updated_count'] === 1 ? 'company' : 'companies').'.';
+        if ($result['skipped_count'] > 0) {
+            $msg .= " ({$result['skipped_count']} skipped as document is not applicable.)";
+        }
+
+        return redirect()
+            ->route('owner.print-configuration.index')
+            ->with('success', $msg);
     }
 
     public function store(Request $request, Company $company): RedirectResponse
     {
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
 
-        $validated = $request->validate([
-            'document_type' => ['required', 'string', 'max:64'],
-            'template_key' => ['required', 'string', 'max:64'],
-            'branch_id' => ['nullable', 'uuid'],
-        ]);
-
-        $branch = null;
-        if (isset($validated['branch_id'])) {
-            $branch = Branch::query()
-                ->whereKey($validated['branch_id'])
-                ->where('company_id', $company->id)
-                ->first();
-
-            if ($branch === null) {
-                throw ValidationException::withMessages(['branch_id' => 'Invalid branch.']);
-            }
-        }
+        $validated = $this->validateSavePayload($request, requireScopeField: false);
 
         try {
             $this->templates->save(
-                $user,
-                $company,
-                $branch,
-                $validated['document_type'],
-                $validated['template_key'],
+                owner: $user,
+                company: $company,
+                documentType: $validated['document_type'],
+                templateKey: $validated['template_key'],
+                paperSize: $validated['paper_size'] ?? null,
+                orientation: $validated['orientation'] ?? null,
+                copies: $validated['copies'] ?? null,
+                options: $validated['options'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
         }
 
         return redirect()
-            ->route('owner.companies.print-templates', array_filter([
-                'company' => $company,
-                'branch' => $branch?->id,
-            ]))
-            ->with('success', 'Print template saved.');
+            ->route('owner.companies.print-templates', ['company' => $company])
+            ->with('success', 'Print configuration saved.');
     }
 
-    public function reset(Request $request, Company $company): RedirectResponse
+    public function setAllDefault(Request $request): RedirectResponse
     {
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
 
         $validated = $request->validate([
-            'document_type' => ['required', 'string', 'max:64'],
-            'branch_id' => ['nullable', 'uuid'],
+            'company' => ['nullable', 'uuid'],
         ]);
 
-        $branch = null;
-        if (isset($validated['branch_id'])) {
-            $branch = Branch::query()
-                ->whereKey($validated['branch_id'])
-                ->where('company_id', $company->id)
+        $companyId = $validated['company'] ?? null;
+        if (is_string($companyId) && $companyId !== '') {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($companyId)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($company === null) {
+                throw ValidationException::withMessages(['company' => 'Invalid company selection.']);
+            }
+
+            $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+            $this->templates->setAllDefaultsForCompany($user, $company);
+
+            return redirect()
+                ->route('owner.print-configuration.index', ['company' => $company->id])
+                ->with('success', "All document print configurations set to System Default for {$company->name}.");
+        }
+
+        $count = $this->templates->setAllDefaultsForAllCompanies($user);
+
+        return redirect()
+            ->route('owner.print-configuration.index')
+            ->with('success', "All document print configurations set to System Default for {$count} "
+                .($count === 1 ? 'company' : 'companies').'.');
+    }
+
+    public function saveAll(Request $request): RedirectResponse
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
+
+        $validated = $request->validate([
+            'company' => ['nullable', 'uuid'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.document_type' => ['required', 'string', 'max:64'],
+            'items.*.template_key' => ['required', 'string', 'max:64'],
+            'items.*.paper_size' => ['nullable', 'string', 'max:16'],
+            'items.*.orientation' => ['nullable', 'string', 'max:16'],
+            'items.*.copies' => ['nullable', 'array', 'min:1'],
+            'items.*.copies.*.key' => ['required_with:items.*.copies', 'string', 'max:64'],
+            'items.*.copies.*.enabled' => ['required_with:items.*.copies', 'boolean'],
+            'items.*.copies.*.show_freight' => ['nullable', 'boolean'],
+            'items.*.options' => ['nullable', 'array'],
+            'items.*.options.show_invocation' => ['nullable', 'boolean'],
+            'items.*.options.show_logo_watermark' => ['nullable', 'boolean'],
+            'items.*.options.show_company_logo' => ['nullable', 'boolean'],
+        ]);
+
+        $companyId = $validated['company'] ?? null;
+        if (is_string($companyId) && $companyId !== '') {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($companyId)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($company === null) {
+                throw ValidationException::withMessages(['company' => 'Invalid company selection.']);
+            }
+
+            $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+
+            try {
+                $savedCount = $this->templates->saveAllForCompany($user, $company, $validated['items']);
+            } catch (InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
+            }
+
+            return redirect()
+                ->route('owner.print-configuration.index', ['company' => $company->id])
+                ->with('success', "Saved {$savedCount} document configurations for {$company->name}.");
+        }
+
+        try {
+            $result = $this->templates->saveAllForAllCompanies($user, $validated['items']);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['template_key' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('owner.print-configuration.index')
+            ->with('success', "Saved {$result['documents_count']} document configurations across {$result['updated_companies_count']} applicable "
+                .($result['updated_companies_count'] === 1 ? 'company' : 'companies').'.');
+    }
+
+    public function preview(Request $request): HttpResponse
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
+
+        $validated = $request->validate([
+            'company' => ['nullable', 'uuid'],
+            'document_type' => ['required', 'string', 'max:64'],
+            'template_key' => ['required', 'string', 'max:64'],
+            'paper_size' => ['required', 'string', 'max:16'],
+            'orientation' => ['required', 'string', 'max:16'],
+            'copy_key' => ['nullable', 'string', 'max:64'],
+            'with_freight' => ['nullable', 'boolean'],
+            'show_company_logo' => ['nullable', 'boolean'],
+            'show_logo_watermark' => ['nullable', 'boolean'],
+            'copies' => ['nullable'],
+        ]);
+
+        $company = null;
+        if (! empty($validated['company'])) {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($validated['company'])
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($company === null) {
+                abort(404);
+            }
+        } else {
+            $company = Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereNull('deleted_at')
+                ->whereNull('deactivated_at')
+                ->orderBy('name')
                 ->first();
         }
 
-        $this->templates->reset($user, $company, $branch, $validated['document_type']);
+        $copies = $validated['copies'] ?? null;
+        if (is_string($copies)) {
+            $decoded = json_decode($copies, true);
+            $copies = is_array($decoded) ? $decoded : null;
+        }
 
-        return redirect()
-            ->route('owner.companies.print-templates', array_filter([
-                'company' => $company,
-                'branch' => $branch?->id,
-            ]))
-            ->with('success', 'Print template reset to system default.');
+        try {
+            $html = $this->previewService->renderSampleHtml(
+                company: $company,
+                documentType: $validated['document_type'],
+                templateKey: $validated['template_key'],
+                paperSize: $validated['paper_size'],
+                orientation: $validated['orientation'],
+                copies: is_array($copies) ? $copies : null,
+                copyKey: $validated['copy_key'] ?? null,
+                withFreight: array_key_exists('with_freight', $validated)
+                    ? (bool) $validated['with_freight']
+                    : null,
+                showCompanyLogo: array_key_exists('show_company_logo', $validated)
+                    ? (bool) $validated['show_company_logo']
+                    : null,
+                showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
+                    ? (bool) $validated['show_logo_watermark']
+                    : null,
+            );
+
+            if ($html !== null) {
+                return response($html, 200, [
+                    'Content-Type' => 'text/html; charset=UTF-8',
+                ]);
+            }
+
+            $rendered = $this->previewService->renderSamplePdf(
+                company: $company,
+                documentType: $validated['document_type'],
+                templateKey: $validated['template_key'],
+                paperSize: $validated['paper_size'],
+                orientation: $validated['orientation'],
+                copies: is_array($copies) ? $copies : null,
+                copyKey: $validated['copy_key'] ?? null,
+                withFreight: array_key_exists('with_freight', $validated)
+                    ? (bool) $validated['with_freight']
+                    : null,
+                showCompanyLogo: array_key_exists('show_company_logo', $validated)
+                    ? (bool) $validated['show_company_logo']
+                    : null,
+                showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
+                    ? (bool) $validated['show_logo_watermark']
+                    : null,
+            );
+        } catch (InvalidArgumentException $e) {
+            abort(422, $e->getMessage());
+        }
+
+        return response($rendered['bytes'], 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$rendered['filename'].'"',
+            'X-Print-Template-Key' => $rendered['template_key'],
+            'X-Print-Paper-Size' => $rendered['paper_size'],
+            'X-Print-Orientation' => $rendered['orientation'],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateSavePayload(Request $request, bool $requireScopeField): array
+    {
+        $rules = [
+            'document_type' => ['required', 'string', 'max:64'],
+            'template_key' => ['required', 'string', 'max:64'],
+            'paper_size' => ['nullable', 'string', 'max:16'],
+            'orientation' => ['nullable', 'string', 'max:16'],
+            'copies' => ['nullable', 'array', 'min:1'],
+            'copies.*.key' => ['required_with:copies', 'string', 'max:64'],
+            'copies.*.enabled' => ['required_with:copies', 'boolean'],
+            'copies.*.show_freight' => ['nullable', 'boolean'],
+            'options' => ['nullable', 'array'],
+            'options.show_invocation' => ['nullable', 'boolean'],
+            'options.show_logo_watermark' => ['nullable', 'boolean'],
+            'options.show_company_logo' => ['nullable', 'boolean'],
+        ];
+
+        if ($requireScopeField) {
+            $rules['company'] = ['nullable', 'uuid'];
+        }
+
+        return $request->validate($rules);
     }
 }

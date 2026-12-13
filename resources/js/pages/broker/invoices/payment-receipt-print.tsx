@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import { formatAmount, formatAmountInWords } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
@@ -71,8 +72,9 @@ export default function PaymentReceiptPrint({
                     pdfDownloadUrl={urls?.pdf}
                 />
 
+                <PrintOuterFrame className="mx-auto max-w-2xl print:max-w-none">
                 <div
-                    className={`mx-auto max-w-2xl rounded-xl border border-border bg-white shadow-xs print:rounded-none print:border-black print:shadow-none ${
+                    className={`rounded-xl border border-border bg-white shadow-xs print:rounded-none print:border-black print:shadow-none ${
                         isCompact
                             ? 'space-y-3 p-4 text-xs'
                             : 'space-y-5 p-6 text-sm'
@@ -232,10 +234,7 @@ export default function PaymentReceiptPrint({
                         </p>
                     ) : null}
 
-                    <div className="flex items-end justify-between pt-4 text-xs">
-                        <span className="text-slate-500">
-                            Digitally Managed by TruckBill
-                        </span>
+                    <div className="flex items-end justify-end pt-4 text-xs">
                         <div className="text-right">
                             {company.signature_url ? (
                                 <img
@@ -252,6 +251,7 @@ export default function PaymentReceiptPrint({
                         </div>
                     </div>
                 </div>
+                </PrintOuterFrame>
             </div>
         </PrintDocumentShell>
     );

@@ -120,14 +120,15 @@ export function buildOwnerNavigation(options: {
                   '/management/company/settings',
               ])
             : null,
-        companyPrefix !== null
-            ? item(
-                  'Print Templates',
-                  `${companyPrefix}/print-templates`,
-                  FileText,
-                  [`${companyPrefix}/print-templates`],
-              )
-            : null,
+        item(
+            'Print Configuration',
+            '/management/print-configuration',
+            FileText,
+            [
+                '/management/print-configuration',
+                ...(companyPrefix ? [`${companyPrefix}/print-templates`] : []),
+            ],
+        ),
         companyPrefix !== null
             ? item(
                   'Communication Settings',

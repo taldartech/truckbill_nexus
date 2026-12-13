@@ -476,7 +476,12 @@ class TransporterVoucherController extends Controller
                     'name' => $company->name,
                     'gstin' => $company->gstin,
                     'pan' => $company->pan,
-                    'registered_address' => $company->registered_address,
+                    'registered_address' => implode(', ', array_filter([
+                        $company->registered_address,
+                        $company->city,
+                        $company->state,
+                        $company->pin,
+                    ])),
                     'mobile' => $company->mobile,
                     'logo_url' => $company->logo_file_id !== null
                         ? route('branch.company.logo', absolute: false)

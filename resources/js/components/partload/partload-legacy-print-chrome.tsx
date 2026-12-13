@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { printPdfFromUrl } from '@/lib/print-pdf';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -13,6 +14,9 @@ type CompanyLike = {
     logo_url?: string | null;
     gstin?: string | null;
     registered_address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pin?: string | null;
     mobile?: string | null;
 };
 
@@ -34,7 +38,13 @@ export function partloadCompanyAddressLine(
     branch: BranchLike,
 ): string {
     const contact = branch.contact_number || company.mobile;
-    const base = branch.address || company.registered_address || '';
+    const addressParts = [
+        branch.address || company.registered_address,
+        company.city,
+        company.state,
+        company.pin,
+    ].filter((part): part is string => Boolean(part && part.trim() !== ''));
+    const base = addressParts.join(', ');
     if (base && contact) {
         return `${base}, Phone: ${contact}`;
     }
@@ -86,6 +96,7 @@ type ShellProps = {
     pdfDownloadUrl?: string | null;
     className?: string;
     showToolbar?: boolean;
+    hideFooterBranding?: boolean;
 };
 
 export function PartloadLegacyPrintShell({
@@ -97,6 +108,7 @@ export function PartloadLegacyPrintShell({
     pdfDownloadUrl,
     className = 'mx-auto max-w-5xl space-y-4 p-6 print:max-w-none print:p-0',
     showToolbar = true,
+    hideFooterBranding = false,
 }: ShellProps) {
     const legacy = isLegacyPartloadLayout(printTemplate);
 
@@ -127,14 +139,21 @@ export function PartloadLegacyPrintShell({
                                 </a>
                             </Button>
                         ) : null}
-                        <Button type="button" onClick={() => window.print()}>
+                        <Button
+                            type="button"
+                            onClick={() =>
+                                pdfDownloadUrl
+                                    ? printPdfFromUrl(pdfDownloadUrl)
+                                    : window.print()
+                            }
+                        >
                             {printLabel}
                         </Button>
                     </div>
                 </div>
             ) : null}
             {content}
-            {legacy ? (
+            {legacy && !hideFooterBranding ? (
                 <p className="pl-managed-by">
                     Digitally managed by TruckBill (www.truckbill.in)
                 </p>
