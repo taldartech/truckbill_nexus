@@ -12,7 +12,7 @@
 | Remote main at assignment start   | `42a8405ade9fc0d9c21d428aa0f4b8e8ea804799`                                              |
 | CI #251                           | https://github.com/taldartech/truckbill_nexus/actions/runs/49132190702 — **all Passed** |
 | Open GitHub PRs                   | Zero at baseline                                                                        |
-| Local corrective HEAD (this pass) | See git log after Partload FOC/cancel + subscription alerts + docs                      |
+| Local corrective HEAD (this pass) | `29bfe15f3318f8f561236fa720d23aed8d689645`                                              |
 
 ## Overall verdict
 
