@@ -2,7 +2,6 @@
 
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
-use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Enums\PartloadInwardLineStatus;
@@ -27,187 +26,183 @@ beforeEach(function (): void {
     (new SubscriptionCatalogueSeeder)->run();
 });
 
-it('lists only in progress challans for inward at the receiving branch', function (): void {
-    $ctx = partloadWorkspace();
-    $created = partloadChallanFor($ctx);
-    $inProgress = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx));
-    $received = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx));
-    app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $received->id,
-    ]);
-
-    $eligible = app(PartloadInwardService::class)
-        ->eligibleChallansForInward($ctx['company'], $ctx['branch'])
-        ->pluck('id');
-
-    expect($eligible)->toContain($inProgress->id)
-        ->and($eligible)->not->toContain($created->id)
-        ->and($eligible)->not->toContain($received->id)
-        ->and($received->fresh()->status)->toBe(PartloadChallanStatus::Completed);
-});
-
 it('stores goods receipt freight and splits delivery freight from crossing freight', function (): void {
     $ctx = partloadWorkspace();
-    $delivery = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $forward = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
-    $challan = partloadMoveChallanInProgress($ctx, app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
-        'vehicle_id' => $ctx['vehicle']->id,
-        'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$delivery->id, $forward->id],
-    ]));
+    $inward = partloadCreateExternalInward($ctx);
 
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'lines' => [
-            ['lorry_receipt_id' => $delivery->id, 'disposition' => PartloadInwardDisposition::Delivery->value],
-            ['lorry_receipt_id' => $forward->id, 'disposition' => PartloadInwardDisposition::Forward->value],
-        ],
-    ]);
-
-    $deliveryLine = $inward->lines->firstWhere('lorry_receipt_id', $delivery->id);
-    $forwardLine = $inward->lines->firstWhere('lorry_receipt_id', $forward->id);
+    $deliveryLine = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Delivery);
+    $forwardLine = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
 
     expect($deliveryLine?->basis_of_booking)->toBe('To Pay')
         ->and($deliveryLine?->agent_name)->not->toBeEmpty()
         ->and($deliveryLine?->status)->toBe(PartloadInwardLineStatus::Pending)
-        ->and((float) $inward->total_delivery_freight)->toBe((float) $delivery->freight_total)
-        ->and((float) $inward->total_crossing_freight)->toBe((float) $forward->freight_total)
-        ->and((float) $inward->total_packages)->toBe(
-            (float) $challan->lines->sum(fn ($line) => (float) $line->packages),
-        )
+        ->and((float) $inward->total_delivery_freight)->toBe(500.0)
+        ->and((float) $inward->total_crossing_freight)->toBe(1200.0)
+        ->and((float) $inward->total_packages)->toBe(15.0)
         ->and($forwardLine?->disposition)->toBe(PartloadInwardDisposition::Forward);
 });
 
-it('rejects an inward when a goods receipt field is missing', function (): void {
+it('rejects an external inward when a goods receipt field is missing', function (): void {
     $ctx = partloadWorkspace();
-    $bilty = partloadCreateBilty($ctx);
-    $bilty->goodsRows()->delete();
-    $challan = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx, $bilty));
 
-    expect(fn () => app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
+    expect(fn () => app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'challan_number' => 'EXT-MISSING',
+        'challan_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lines' => [[
+            'gr_number' => 'GR-INCOMPLETE',
+            'gr_date' => tripCompanyToday($ctx),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'consignor_party_id' => $ctx['customer']->id,
+            'consignee_party_id' => $ctx['customer']->id,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'packages' => 5,
+            'weight_kg' => 100,
+            'basis_of_booking' => 'To Pay',
+            'freight' => 500,
+        ]],
     ]))->toThrow(ValidationException::class);
 });
 
 it('lets a pending forward line load on one onward challan and releases it when that challan is cancelled', function (): void {
     $ctx = partloadWorkspace();
-    $bilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $inbound = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx, $bilty));
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $inbound->id,
-        'lines' => [[
-            'lorry_receipt_id' => $bilty->id,
-            'disposition' => PartloadInwardDisposition::Forward->value,
-        ]],
-    ]);
-    $line = $inward->lines->firstOrFail();
+    $inward = partloadCreateExternalInward($ctx);
+    $line = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
+    expect($line)->not->toBeNull();
 
     $challans = app(PartloadChallanService::class);
-    expect($challans->eligibleBilties($ctx['company'], $ctx['branch'])->modelKeys())->toContain($bilty->id);
-
     $onward = $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
+        'from_station_id' => $ctx['toStation']->id,
+        'to_station_id' => $line->to_station_id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$bilty->id],
+        'lorry_receipt_ids' => [],
+        'partload_inward_line_ids' => [$line->id],
     ]);
 
-    expect($line->fresh()->status)->toBe(PartloadInwardLineStatus::Challaned)
-        ->and($challans->eligibleBilties($ctx['company'], $ctx['branch'])->modelKeys())->not->toContain($bilty->id);
+    expect($line->fresh()->status)->toBe(PartloadInwardLineStatus::Challaned);
 
     expect(fn () => $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
+        'from_station_id' => $ctx['toStation']->id,
+        'to_station_id' => $line->to_station_id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$bilty->id],
-    ]))->toThrow(PartloadConflictException::class);
+        'lorry_receipt_ids' => [],
+        'partload_inward_line_ids' => [$line->id],
+    ]))->toThrow(ValidationException::class);
 
     $challans->cancel($onward, $ctx['member'], 'Released before the next hop');
 
-    expect($line->fresh()->status)->toBe(PartloadInwardLineStatus::Pending)
-        ->and($challans->eligibleBilties($ctx['company'], $ctx['branch'])->modelKeys())->toContain($bilty->id);
+    expect($line->fresh()->status)->toBe(PartloadInwardLineStatus::Pending);
 });
 
 it('offers only pending delivery inward lines for a delivery receipt', function (): void {
     $ctx = partloadWorkspace();
-    $local = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $onward = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
-    $challan = partloadMoveChallanInProgress($ctx, app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
-        'vehicle_id' => $ctx['vehicle']->id,
-        'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$local->id, $onward->id],
-    ]));
-
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'lines' => [
-            ['lorry_receipt_id' => $local->id, 'disposition' => PartloadInwardDisposition::Delivery->value],
-            ['lorry_receipt_id' => $onward->id, 'disposition' => PartloadInwardDisposition::Forward->value],
-        ],
-    ]);
+    $inward = partloadCreateExternalInward($ctx);
+    $deliveryLine = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Delivery);
+    $forwardLine = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
+    expect($deliveryLine)->not->toBeNull()
+        ->and($forwardLine)->not->toBeNull();
 
     $sources = app(PartloadDeliveryReceiptService::class)->grSources($ctx['company'], $ctx['branch']);
-    $sourceIds = collect($sources)->pluck('lorry_receipt_id');
+    $sourceKeys = collect($sources)->pluck('key');
 
-    expect($sourceIds)->toContain($local->id)
-        ->and($sourceIds)->not->toContain($onward->id)
-        ->and($inward->lines->firstWhere('lorry_receipt_id', $local->id)?->status)->toBe(PartloadInwardLineStatus::Pending);
+    expect($sourceKeys)->toContain('inward:'.$deliveryLine->id)
+        ->and($sourceKeys)->not->toContain('inward:'.$forwardLine->id)
+        ->and($deliveryLine->status)->toBe(PartloadInwardLineStatus::Pending);
 });
 
-it('updates received quantities and keeps a forwarded line locked', function (): void {
+it('updates external GR lines and keeps a forwarded line locked after onward challan', function (): void {
     $ctx = partloadWorkspace();
-    $bilty = partloadCreateBilty($ctx);
-    $challan = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx, $bilty));
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'lines' => [[
-            'lorry_receipt_id' => $bilty->id,
-            'packages' => 4,
-            'weight_kg' => 800,
-            'disposition' => PartloadInwardDisposition::Delivery->value,
-        ]],
+    $forwardStation = Station::factory()->create([
+        'owner_user_id' => $ctx['company']->owner_user_id,
+        'name' => 'Forward Lock Hub',
+        'city' => 'Pune',
+        'state' => 'MH',
+        'is_active' => true,
     ]);
-    $line = $inward->lines->firstOrFail();
+    $inward = partloadCreateExternalInward($ctx, [
+        'forward_station' => $forwardStation,
+        'challan_number' => 'EXT-QTY-001',
+    ]);
+    $line = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
+    expect($line)->not->toBeNull();
 
     $updated = app(PartloadInwardService::class)->update($ctx['company'], $ctx['branch'], $ctx['member'], $inward, [
-        'inward_date' => now()->toDateString(),
-        'lines' => [[
-            'id' => $line->id,
-            'packages' => 3,
-            'weight_kg' => 700,
-            'disposition' => PartloadInwardDisposition::Forward->value,
-            'is_damaged' => true,
-        ]],
+        'edit_remark' => 'Adjusted forward packages before onward challan',
+        'challan_number' => 'EXT-QTY-001',
+        'challan_date' => $inward->challan_date?->toDateString(),
+        'from_station_id' => $inward->from_station_id,
+        'to_station_id' => $inward->to_station_id,
+        'vehicle_id' => $inward->vehicle_id,
+        'driver_party_id' => $inward->driver_party_id,
+        'lines' => $inward->lines->map(function (PartloadInwardLine $existing) use ($line): array {
+            $base = [
+                'id' => $existing->id,
+                'gr_number' => $existing->gr_number,
+                'gr_date' => $existing->gr_date?->toDateString(),
+                'from_station_id' => $existing->from_station_id,
+                'to_station_id' => $existing->to_station_id,
+                'consignor_party_id' => $existing->consignor_party_id,
+                'consignee_party_id' => $existing->consignee_party_id,
+                'goods_type_id' => $existing->goods_type_id,
+                'packages' => (float) $existing->packages,
+                'weight_kg' => (float) $existing->weight_kg,
+                'basis_of_booking' => $existing->basis_of_booking,
+                'freight' => (float) $existing->freight,
+                'agent_party_id' => $existing->agent_party_id,
+            ];
+            if ($existing->id === $line->id) {
+                $base['packages'] = 8;
+                $base['weight_kg'] = 160;
+            }
+
+            return $base;
+        })->values()->all(),
     ]);
 
-    $edited = $updated->lines->firstOrFail();
-    expect($edited->disposition)->toBe(PartloadInwardDisposition::Forward)
-        ->and((float) $edited->packages)->toBe(3.0)
-        ->and((float) $edited->shortage_packages)->toBe(2.0)
-        ->and($edited->is_damaged)->toBeTrue()
-        ->and((float) $updated->total_crossing_freight)->toBe((float) $bilty->freight_total);
+    $edited = $updated->lines->firstWhere('id', $line->id);
+    expect($edited)->not->toBeNull()
+        ->and((float) $edited->packages)->toBe(8.0)
+        ->and((float) $edited->shortage_packages)->toBe(0.0)
+        ->and($edited->disposition)->toBe(PartloadInwardDisposition::Forward);
 
     app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
+        'from_station_id' => $ctx['toStation']->id,
+        'to_station_id' => $forwardStation->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$bilty->id],
+        'lorry_receipt_ids' => [],
+        'partload_inward_line_ids' => [$line->id],
     ]);
 
     expect(fn () => app(PartloadInwardService::class)->update($ctx['company'], $ctx['branch'], $ctx['member'], $updated, [
-        'lines' => [[
-            'id' => $line->id,
+        'edit_remark' => 'Should fail while challaned',
+        'challan_number' => 'EXT-QTY-001',
+        'challan_date' => $updated->challan_date?->toDateString(),
+        'from_station_id' => $updated->from_station_id,
+        'to_station_id' => $updated->to_station_id,
+        'vehicle_id' => $updated->vehicle_id,
+        'driver_party_id' => $updated->driver_party_id,
+        'lines' => $updated->lines->map(fn (PartloadInwardLine $existing): array => [
+            'id' => $existing->id,
+            'gr_number' => $existing->id === $line->id ? 'CHANGED' : $existing->gr_number,
+            'gr_date' => $existing->gr_date?->toDateString(),
+            'from_station_id' => $existing->from_station_id,
+            'to_station_id' => $existing->to_station_id,
+            'consignor_party_id' => $existing->consignor_party_id,
+            'consignee_party_id' => $existing->consignee_party_id,
+            'goods_type_id' => $existing->goods_type_id,
             'packages' => 1,
-            'weight_kg' => 100,
-            'disposition' => PartloadInwardDisposition::Delivery->value,
-        ]],
+            'weight_kg' => 10,
+            'basis_of_booking' => $existing->basis_of_booking,
+            'freight' => (float) $existing->freight,
+            'agent_party_id' => $existing->agent_party_id,
+        ])->values()->all(),
     ]))->toThrow(ValidationException::class);
 
     expect(PartloadInwardLine::query()->find($line->id)?->status)->toBe(PartloadInwardLineStatus::Challaned);
@@ -215,12 +210,7 @@ it('updates received quantities and keeps a forwarded line locked', function ():
 
 it('hides an inward register from another branch', function (): void {
     $ctx = partloadWorkspace();
-    $inward = app(PartloadInwardService::class)->createFromChallan(
-        $ctx['company'],
-        $ctx['branch'],
-        $ctx['member'],
-        ['partload_challan_id' => partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx))->id],
-    );
+    $inward = partloadCreateExternalInward($ctx);
     $other = Branch::factory()->create([
         'company_id' => $ctx['company']->id,
         'name' => 'Other Hub',
@@ -366,10 +356,8 @@ it('exposes the next inward number on the create page', function (): void {
 it('renders inward create show and edit with goods receipt fields', function (): void {
     $ctx = partloadWorkspace();
     $bilty = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $challan = partloadMoveChallanInProgress($ctx, partloadChallanFor($ctx, $bilty));
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-    ]);
+    $line = partloadDeliveryInwardLine($ctx, $bilty);
+    $inward = $line->inwardRegister->fresh(['lines']) ?? $line->inwardRegister;
 
     partloadActAsBranch($ctx, $ctx['member']);
 

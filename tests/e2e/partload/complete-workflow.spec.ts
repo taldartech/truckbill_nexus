@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
     createAndDispatchPartloadChallan,
     createDeliveryReceiptFromPending,
-    createInwardFromChallan,
+    createExternalInwardRegister,
     createPartloadInvoiceForLrs,
     createPartloadLrViaUi,
     loginAndEnterPartloadBranch,
@@ -56,18 +56,15 @@ test.describe('Partload complete workflow', () => {
             timeout: 20_000,
         });
 
-        const inwardPath = await createInwardFromChallan(page, challanPath);
-        expect(inwardPath).toContain('/partload/inwards/');
+        const inward = await createExternalInwardRegister(page);
+        expect(inward.inwardPath).toContain('/partload/inwards/');
 
         await page.goto('/partload/inwards');
         await expect(page.getByText(/Inward Register/i).first()).toBeVisible({
             timeout: 20_000,
         });
 
-        await createDeliveryReceiptFromPending(
-            page,
-            first.lrPath ?? first.lrNumber,
-        );
+        await createDeliveryReceiptFromPending(page, inward.deliveryGrNumber);
 
         const invoiceNumber = await createPartloadInvoiceForLrs(page, [
             first.lrNumber!,

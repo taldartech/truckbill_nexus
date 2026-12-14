@@ -16,7 +16,7 @@ import {
 import {
     createAndDispatchPartloadChallan,
     createDeliveryReceiptFromPending,
-    createInwardFromChallan,
+    createExternalInwardRegister,
     createPartloadInvoiceForLrs,
     createPartloadLrViaUi,
     loginAndEnterPartloadBranch,
@@ -259,11 +259,9 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
             page,
             `UX measure partload ${runId}`,
         );
-        const challanPath = await createAndDispatchPartloadChallan(page, [
-            lr.lrNumber!,
-        ]);
-        await createInwardFromChallan(page, challanPath);
-        await createDeliveryReceiptFromPending(page, [lr.lrNumber!]);
+        await createAndDispatchPartloadChallan(page, [lr.lrNumber!]);
+        const inward = await createExternalInwardRegister(page);
+        await createDeliveryReceiptFromPending(page, inward.deliveryGrNumber);
         await createPartloadInvoiceForLrs(page, [lr.lrNumber!]);
         await recordPartloadInvoicePayments(page, '2500');
 

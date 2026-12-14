@@ -81,7 +81,6 @@ use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -786,12 +785,8 @@ test('LEG-PAR-01051 LEG-PAR-01052 partload inward forward challan crossing and d
         ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Cash')->id))->toBe('250.00');
 
     // 01051: Inward receipt + Delivery Receipt settlement & edit/delete GL lifecycle
-    $challan = partloadMoveChallanInProgress($ctx, $challan);
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'inward_date' => parAccToday(),
-    ]);
-    $inwardLine = $inward->lines->firstOrFail();
+    partloadMoveChallanInProgress($ctx, $challan);
+    $inwardLine = partloadDeliveryInwardLine($ctx, $lr);
 
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $lr->id,

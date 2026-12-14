@@ -18,6 +18,8 @@ use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInwardLine;
 use App\Models\PartloadInwardRegister;
+use App\Models\Party;
+use App\Models\PartyRole;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -192,10 +194,17 @@ if (! function_exists('partloadDeliveryInwardLine')) {
         $packages = max((float) $goodsRow->package_count, 0.001);
         $weight = max((float) ($goodsRow->charged_weight ?? $goodsRow->actual_weight), 0.001);
         $freight = max((float) $lr->freight_total, 0.01);
-        $basis = $lr->freight_payment_term?->label() ?? 'To Pay';
-        if (! in_array($basis, ['Paid', 'To Pay'], true)) {
-            $basis = 'To Pay';
-        }
+        // External GR basis only supports Paid / To Pay. Non-collectable bilty terms map to Paid
+        // so Delivery Receipt does not re-collect freight.
+        $basis = match ($lr->freight_payment_term) {
+            PartloadFreightPaymentTerm::ToPay => 'To Pay',
+            default => 'Paid',
+        };
+
+        // External Inward requires Consignor/Consignee/Transporter roles; unified print fixtures
+        // may only attach Customer to the billing party used on the source Bilty.
+        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignor_party_id, PartyRoleType::Consignor);
+        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignee_party_id, PartyRoleType::Consignee);
 
         $inward = app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
             'challan_number' => 'TEST-IN-'.Str::upper(Str::random(4)),
@@ -217,11 +226,59 @@ if (! function_exists('partloadDeliveryInwardLine')) {
                 'basis_of_booking' => $basis,
                 'freight' => $freight,
                 'private_marka' => filled($lr->reference_by) ? trim((string) $lr->reference_by) : null,
-                'agent_party_id' => $ctx['transporter']->id,
+                'agent_party_id' => partloadExternalAgentPartyId($ctx, $lr),
             ]],
         ]);
 
         return $inward->lines->firstOrFail();
+    }
+}
+
+if (! function_exists('partloadEnsurePartyHasRole')) {
+    function partloadEnsurePartyHasRole(string $companyId, string $partyId, PartyRoleType $role): void
+    {
+        $existing = PartyRole::withTrashed()
+            ->where('company_id', $companyId)
+            ->where('party_id', $partyId)
+            ->where('role', $role->value)
+            ->first();
+
+        if ($existing === null) {
+            PartyRole::query()->create([
+                'id' => (string) Str::uuid(),
+                'company_id' => $companyId,
+                'party_id' => $partyId,
+                'role' => $role->value,
+            ]);
+
+            return;
+        }
+
+        if ($existing->trashed() || $existing->deactivated_at !== null) {
+            $existing->forceFill([
+                'deleted_at' => null,
+                'deactivated_at' => null,
+            ])->save();
+        }
+    }
+}
+
+if (! function_exists('partloadExternalAgentPartyId')) {
+    /**
+     * Prefer an explicit transporter party; otherwise ensure billing/consignor has Transporter role.
+     *
+     * @param  array<string, mixed>  $ctx
+     */
+    function partloadExternalAgentPartyId(array $ctx, LorryReceipt $lr): string
+    {
+        if (isset($ctx['transporter']) && $ctx['transporter'] instanceof Party) {
+            return (string) $ctx['transporter']->id;
+        }
+
+        $agentId = (string) ($lr->billing_customer_party_id ?: $lr->consignor_party_id);
+        partloadEnsurePartyHasRole($lr->company_id, $agentId, PartyRoleType::Transporter);
+
+        return $agentId;
     }
 }
 

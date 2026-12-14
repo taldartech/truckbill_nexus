@@ -10,10 +10,11 @@ import {
 import { certifyConfirmation } from '../fixtures/confirmation-certification';
 
 /**
- * Partload confirmations (Area D) across the Bilty → Challan → Main Challan →
- * Inward → Delivery Receipt → Invoice lifecycle. Destructive dialogs are
- * reviewed and dismissed; the main challan and the invoice created here are
- * cancelled through their confirmations so no draft documents remain.
+ * Partload confirmations (Area D) across independent outgoing (Bilty → Challan →
+ * Main Challan) and incoming (external Inward → Delivery Receipt) paths, then
+ * Invoice. Destructive dialogs are reviewed and dismissed; the main challan and
+ * the invoice created here are cancelled through their confirmations so no draft
+ * documents remain. Inward must not be created from an outgoing Challan.
  */
 const DELIVERY_RECEIPT_SHOW_URL =
     /\/partload\/delivery-receipts\/(?!create)[^/?]+$/;
@@ -238,15 +239,16 @@ test.describe('Partload confirmation dialogs', () => {
             await dismiss(page);
         });
 
-        await test.step('Dispatched challan inward and cancel reviews', async () => {
+        await test.step('Outgoing challan cancel review (no Create Inward)', async () => {
             await page.goto(challanPath);
-            await page.getByRole('button', { name: 'Create Inward' }).click();
-            await certifyConfirmation(
-                page,
-                'partload',
-                'challan-create-inward',
-            );
-            await dismiss(page);
+            await expect(
+                page.getByRole('button', { name: 'Create Inward' }),
+            ).toHaveCount(0);
+            await expect(
+                page.getByRole('link', {
+                    name: /Receive Inward|Inward Entry/i,
+                }),
+            ).toHaveCount(0);
             await page.getByRole('button', { name: 'Cancel Challan' }).click();
             await certifyConfirmation(
                 page,
@@ -254,53 +256,67 @@ test.describe('Partload confirmation dialogs', () => {
                 'challan-cancel-dispatched',
             );
             await dismiss(page);
-
-            await page
-                .getByRole('link', { name: /Receive Inward|Inward Entry/i })
-                .click();
-            const packages = page.locator(
-                'table tbody input[inputmode="numeric"], table tbody input[type="number"][step="1"]',
-            );
-            await expect(packages.first()).toBeVisible({ timeout: 20_000 });
-            await packages.first().fill('99');
-            await page
-                .getByRole('button', { name: 'Review Inward Entry' })
-                .click();
-            await expect(
-                dialog.getByTestId('inward-over-received'),
-            ).toBeVisible();
-            await expect(
-                dialog.getByTestId('confirmation-confirm'),
-            ).toBeDisabled();
-            await certifyConfirmation(
-                page,
-                'partload',
-                'inward-over-received-blocked',
-            );
-            await dismiss(page);
-            await packages.first().fill('5');
-            await page
-                .getByRole('button', { name: 'Review Inward Entry' })
-                .click();
-            await certifyConfirmation(page, 'partload', 'inward-create');
-            await confirm(page);
-            await expect(page).toHaveURL(
-                /\/partload\/inwards\/(?!create)[^/]+$/,
-                {
-                    timeout: 30_000,
-                },
-            );
         });
+
+        const externalInward =
+            await test.step('Independent external inward create review', async () => {
+                await page.goto('/partload/inwards/create');
+                await expect(
+                    page.getByRole('heading', {
+                        name: /Create Inward Register/i,
+                    }),
+                ).toBeVisible({ timeout: 15_000 });
+                await expect(page.locator('#challan_number')).toBeVisible();
+                await expect(page.locator('#partload_challan_id')).toHaveCount(
+                    0,
+                );
+
+                const challanNumber = `EXT-${Date.now().toString().slice(-8)}`;
+                const deliveryGrNumber = `GR-D-${Date.now().toString().slice(-6)}`;
+                await page.locator('#challan_number').fill(challanNumber);
+                await selectOptionAt(page, '#from_station_id', 0);
+                await selectOptionAt(page, '#to_station_id', 0);
+                await selectOptionAt(page, '#vehicle_id', 0);
+                await selectOptionAt(page, '#driver_party_id', 0);
+                await page.locator('#entry_gr_number').fill(deliveryGrNumber);
+                await selectOptionAt(page, '#entry_from_station_id', 0);
+                await selectOptionAt(page, '#entry_to_station_id', 0);
+                await selectOptionAt(page, '#entry_consignor_party_id', 0);
+                await selectOptionAt(page, '#entry_consignee_party_id', 0);
+                await selectOptionAt(page, '#entry_goods_type_id', 0);
+                await page.locator('#entry_packages').fill('5');
+                await page.locator('#entry_weight_kg').fill('100');
+                await page.locator('#entry_freight').fill('500');
+                await selectOptionAt(page, '#entry_agent_party_id', 0);
+                await page
+                    .getByRole('button', { name: /Add to List/i })
+                    .click();
+                await page
+                    .getByRole('button', { name: 'Review Inward Entry' })
+                    .click();
+                await certifyConfirmation(page, 'partload', 'inward-create');
+                await confirm(page);
+                await expect(page).toHaveURL(
+                    /\/partload\/inwards\/(?!create)[^/]+$/,
+                    { timeout: 30_000 },
+                );
+
+                return {
+                    challanNumber,
+                    deliveryGrNumber,
+                    inwardPath: page.url(),
+                };
+            });
 
         await test.step('Delivery receipt create, edit and delete reviews', async () => {
             await page.goto('/partload/pending-delivery');
-            const pendingRow = (lrNumber: string) =>
+            const pendingRow = (grNumber: string) =>
                 page
                     .locator('table tbody tr')
-                    .filter({ hasText: lrNumber })
+                    .filter({ hasText: grNumber })
                     .first();
 
-            await pendingRow(lrNumbers[1])
+            await pendingRow(externalInward.deliveryGrNumber)
                 .getByRole('link', { name: /Delivery|DR|Create/i })
                 .first()
                 .click();
@@ -322,21 +338,6 @@ test.describe('Partload confirmation dialogs', () => {
             await page.locator('#payment_mode').selectOption('due');
             await selectOptionAt(page, '#payment_due_from_party_id', 0);
             await page.locator('#handling_charge').fill('0');
-            await page
-                .getByRole('button', { name: 'Review Delivery Receipt' })
-                .click();
-            await confirm(page);
-            await expect(page).toHaveURL(DELIVERY_RECEIPT_SHOW_URL, {
-                timeout: 30_000,
-            });
-
-            await page.goto('/partload/pending-delivery');
-            await pendingRow(lrNumbers[0])
-                .getByRole('link', { name: /Delivery|DR|Create/i })
-                .first()
-                .click();
-            await page.locator('#payment_mode').selectOption('due');
-            await selectOptionAt(page, '#payment_due_from_party_id', 0);
             await page.locator('#delivery_charge').fill('850');
             await page
                 .getByRole('button', { name: 'Review Delivery Receipt' })

@@ -319,52 +319,24 @@ export async function createAndDispatchPartloadChallan(
     return challanPath;
 }
 
-export async function createInwardFromChallan(
+export type ExternalInwardContext = {
+    challanNumber: string;
+    deliveryGrNumber: string;
+    inwardPath: string;
+};
+
+/**
+ * Create an independent Inward Register with a typed external challan reference
+ * and one Delivery GR (line To Station = register To Station). No outgoing
+ * TruckBill Challan is required or linked.
+ */
+export async function createExternalInwardRegister(
     page: Page,
-    challanPath: string,
-): Promise<string> {
-    await page.goto(challanPath);
+): Promise<ExternalInwardContext> {
+    await page.goto('/partload/inwards/create');
     await page.waitForLoadState('domcontentloaded');
 
     const main = page.locator('main');
-
-    // Prefer challan-scoped actions; never match the sidebar "Inward" nav link.
-    const receiveInward = main.getByRole('link', {
-        name: /Receive Inward|Inward Entry/i,
-    });
-    const createInwardButton = main.getByRole('button', {
-        name: /^Create Inward$/i,
-    });
-
-    if ((await receiveInward.count()) > 0) {
-        await receiveInward.first().click();
-    } else if ((await createInwardButton.count()) > 0) {
-        await createInwardButton.first().click();
-        const dialogConfirm = page.getByRole('button', {
-            name: /Confirm Inward/i,
-        });
-        if (
-            await dialogConfirm
-                .waitFor({ state: 'visible', timeout: 5_000 })
-                .then(() => true)
-                .catch(() => false)
-        ) {
-            await dialogConfirm.click();
-            await expect(page).toHaveURL(/\/partload\/inwards\/[^/]+$/, {
-                timeout: 30_000,
-            });
-            return page.url();
-        }
-    } else {
-        await page.goto('/partload/in-transit');
-        await expect(page.getByText(/In Transit/i).first()).toBeVisible({
-            timeout: 20_000,
-        });
-        await main
-            .getByRole('link', { name: /^Create Inward$/i })
-            .first()
-            .click();
-    }
 
     await expect(page).toHaveURL(/\/partload\/inwards\/create/, {
         timeout: 20_000,
@@ -373,23 +345,46 @@ export async function createInwardFromChallan(
         main.getByRole('heading', { name: /Create Inward Register/i }),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Ensure lines are delivery disposition so they appear on Pending Delivery.
-    const dispositionSelects = main.getByLabel(/^Disposition /i);
-    const dispositionCount = await dispositionSelects.count();
-    for (let i = 0; i < dispositionCount; i += 1) {
-        await dispositionSelects.nth(i).selectOption('delivery');
-    }
+    const challanNumber = `EXT-${Date.now().toString().slice(-8)}`;
+    const deliveryGrNumber = `GR-D-${Date.now().toString().slice(-6)}`;
+
+    await main.locator('#challan_number').fill(challanNumber);
+    await selectOptionAt(page, '#from_station_id', 0);
+    await selectOptionAt(page, '#to_station_id', 0);
+    await selectOptionAt(page, '#vehicle_id', 0);
+    await selectOptionAt(page, '#driver_party_id', 0);
+
+    // Line To Station index 0 matches register To Station → Delivery.
+    await main.locator('#entry_gr_number').fill(deliveryGrNumber);
+    await selectOptionAt(page, '#entry_from_station_id', 0);
+    await selectOptionAt(page, '#entry_to_station_id', 0);
+    await selectOptionAt(page, '#entry_consignor_party_id', 0);
+    await selectOptionAt(page, '#entry_consignee_party_id', 0);
+    await selectOptionAt(page, '#entry_goods_type_id', 0);
+    await main.locator('#entry_packages').fill('5');
+    await main.locator('#entry_weight_kg').fill('100');
+    await main.locator('#entry_freight').fill('500');
+    await selectOptionAt(page, '#entry_agent_party_id', 0);
+    await main.getByRole('button', { name: /Add to List/i }).click();
+    await expect(main.getByText(deliveryGrNumber, { exact: true })).toBeVisible(
+        { timeout: 10_000 },
+    );
 
     await main.getByRole('button', { name: /Review Inward Entry/i }).click();
     await expect(
         page.getByRole('button', { name: /Confirm Inward/i }),
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: /Confirm Inward/i }).click();
+    await confirmFormDialog(page);
 
-    await expect(page).toHaveURL(/\/partload\/inwards\/[^/]+$/, {
+    await expect(page).toHaveURL(/\/partload\/inwards\/(?!create)[^/]+$/, {
         timeout: 30_000,
     });
-    return page.url();
+
+    return {
+        challanNumber,
+        deliveryGrNumber,
+        inwardPath: page.url(),
+    };
 }
 
 export async function createDeliveryReceiptFromPending(

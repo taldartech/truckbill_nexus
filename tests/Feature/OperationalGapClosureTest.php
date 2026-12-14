@@ -30,7 +30,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
@@ -41,6 +40,7 @@ use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
+use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
 use App\Models\PaymentMode;
 use App\Models\Role;
@@ -544,44 +544,68 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
     app(PartloadMainChallanService::class)->dispatch($mainChallan, $ctx['member']);
 
     // Hub Inward at Branch 2: mark ToPay LR with shortage + damage & Forward all 3 for Leg 2 transshipment!
-    $hubInward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $branch2, $ctx['member'], [
-        'partload_challan_id' => $challan1->id,
+    $hubExternalForwardLine = function (LorryReceipt $lr, ?array $overrides = null) use ($ctx): array {
+        $lr->loadMissing(['goodsRows.goodsType']);
+        $goodsRow = $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->first();
+        $basis = match ($lr->freight_payment_term) {
+            PartloadFreightPaymentTerm::ToPay => 'To Pay',
+            default => 'Paid',
+        };
+
+        return array_merge([
+            'gr_number' => $lr->lr_number,
+            'gr_date' => $lr->lr_date?->toDateString() ?? tripCompanyToday($ctx),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'consignor_party_id' => $lr->consignor_party_id,
+            'consignee_party_id' => $lr->consignee_party_id,
+            'goods_type_id' => $goodsRow->goods_type_id,
+            'packages' => max((float) $goodsRow->package_count, 0.001),
+            'weight_kg' => max((float) ($goodsRow->charged_weight ?? $goodsRow->actual_weight), 0.001),
+            'basis_of_booking' => $basis,
+            'freight' => max((float) $lr->freight_total, 0.01),
+            'agent_party_id' => $ctx['transporter']->id,
+        ], $overrides ?? []);
+    };
+
+    $hubInward = app(PartloadInwardService::class)->createExternal($ctx['company'], $branch2, $ctx['member'], [
+        'challan_number' => 'HUB-IN-'.Str::upper(Str::random(4)),
+        'challan_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $hubStation->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
         'lines' => [
-            [
-                'lorry_receipt_id' => $paidLr->id,
-                'packages' => '5',
-                'weight_kg' => '1000',
-                'disposition' => PartloadInwardDisposition::Forward->value,
-            ],
-            [
-                'lorry_receipt_id' => $toPayLr->id,
-                'packages' => '4',
-                'weight_kg' => '800',
-                'is_damaged' => true,
-                'remark' => '1 carton wet',
-                'disposition' => PartloadInwardDisposition::Forward->value,
-            ],
-            [
-                'lorry_receipt_id' => $tbbLr->id,
-                'packages' => '5',
-                'weight_kg' => '1000',
-                'disposition' => PartloadInwardDisposition::Forward->value,
-            ],
+            $hubExternalForwardLine($paidLr),
+            $hubExternalForwardLine($toPayLr, ['packages' => 4, 'weight_kg' => 800]),
+            $hubExternalForwardLine($tbbLr),
         ],
     ]);
 
-    $damagedLine = $hubInward->lines->firstWhere('lorry_receipt_id', $toPayLr->id);
-    expect((float) $damagedLine->shortage_packages)->toBe(1.0)
-        ->and((bool) $damagedLine->is_damaged)->toBeTrue();
+    $toPayHubLine = $hubInward->lines->firstWhere('gr_number', $toPayLr->lr_number);
+    expect($toPayHubLine)->not->toBeNull()
+        ->and((float) $toPayHubLine->packages)->toBe(4.0);
+
+    // External Inward GRs do not track electronic shortage against a dispatched challan line;
+    // damage is recorded on the GR line itself for hub handling notes.
+    $toPayHubLine->forceFill([
+        'is_damaged' => true,
+        'remark' => '1 carton wet',
+    ])->save();
+
+    $damagedLine = $toPayHubLine->fresh();
+    expect((bool) $damagedLine->is_damaged)->toBeTrue()
+        ->and((float) $damagedLine->packages)->toBe(4.0);
 
     // Leg 2 Transshipment Challan at Hub Branch (Branch 2 -> Destination)
+    $hubForwardLineIds = $hubInward->lines->pluck('id')->all();
     $challan2 = app(PartloadChallanService::class)->create($ctx['company'], $branch2, $ctx['member'], [
         'from_station_id' => $hubStation->id,
         'to_station_id' => $ctx['toStation']->id,
         'vehicle_id' => $ctx['vehicle']->id,
         'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$paidLr->id, $toPayLr->id, $tbbLr->id],
+        'lorry_receipt_ids' => [],
+        'partload_inward_line_ids' => $hubForwardLineIds,
         'truck_freight' => '1800.00',
         'dispatch' => true,
     ]);
@@ -597,16 +621,11 @@ test('complete partload journey supports transshipment forwarding, shortage/dama
         'city_id' => $ctx['branch']->city_id,
     ])->save();
 
-    // Destination Inward at Branch 1 (Delivery disposition)
-    $destInward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan2->id,
-        'to_station_id' => $ctx['toStation']->id,
-    ]);
-
+    // Destination Inward at Branch 1 (Delivery disposition via external GR)
     $drService = app(PartloadDeliveryReceiptService::class);
-    $toPayLine = $destInward->lines->firstWhere('lorry_receipt_id', $toPayLr->id);
-    $paidLine = $destInward->lines->firstWhere('lorry_receipt_id', $paidLr->id);
-    $tbbLine = $destInward->lines->firstWhere('lorry_receipt_id', $tbbLr->id);
+    $toPayLine = partloadDeliveryInwardLine($ctx, $toPayLr);
+    $paidLine = partloadDeliveryInwardLine($ctx, $paidLr);
+    $tbbLine = partloadDeliveryInwardLine($ctx, $tbbLr);
 
     $drService->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $toPayLr->id,

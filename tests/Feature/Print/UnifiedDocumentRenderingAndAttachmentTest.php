@@ -24,7 +24,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\Enums\PrintDocumentType;
@@ -541,12 +540,9 @@ test('all 15 operational and subscription document types render valid PDFs with 
         'truck_freight' => 600,
         'dispatch' => true,
     ]);
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-    ]);
+    $plInwardLine = partloadDeliveryInwardLine($ctx, $plChallanLr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $inward->lines->firstOrFail()->lorry_receipt_id,
-        'partload_inward_line_id' => $inward->lines->firstOrFail()->id,
+        'partload_inward_line_id' => $plInwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $customer->id,
     ]);

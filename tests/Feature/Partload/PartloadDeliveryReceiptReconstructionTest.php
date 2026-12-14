@@ -3,14 +3,12 @@
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\Enums\LrStatus;
-use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
@@ -29,10 +27,13 @@ beforeEach(function (): void {
     (new SubscriptionCatalogueSeeder)->run();
 });
 
-it('collects to pay freight on the delivery receipt and leaves the bilty undelivered', function (): void {
+it('collects to pay freight on the delivery receipt for an external inward GR', function (): void {
     $ctx = partloadWorkspace();
     $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
     $line = partloadDeliveryInwardLine($ctx, $lr);
+    expect($line->lorry_receipt_id)->toBeNull()
+        ->and($line->basis_of_booking)->toBe('To Pay');
+
     $cash = BankCashAccount::query()->create([
         'company_id' => $ctx['company']->id,
         'branch_id' => $ctx['branch']->id,
@@ -42,7 +43,6 @@ it('collects to pay freight on the delivery receipt and leaves the bilty undeliv
     ]);
 
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $lr->id,
         'partload_inward_line_id' => $line->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -52,6 +52,7 @@ it('collects to pay freight on the delivery receipt and leaves the bilty undeliv
 
     expect($dr->dr_number)->not->toBe('')
         ->and($dr->status)->toBe('posted')
+        ->and($dr->lorry_receipt_id)->toBeNull()
         ->and($dr->consignee_party_id)->toBe($lr->consignee_party_id)
         ->and((string) $dr->freight)->toBe('1500.00')
         ->and((string) $dr->final_amount)->toBe('1525.00')
@@ -60,21 +61,24 @@ it('collects to pay freight on the delivery receipt and leaves the bilty undeliv
         ->and((string) $line->fresh()->packages)->not->toBe('');
 });
 
-it('rejects a second collection of paid, to be billed, and foc freight', function (): void {
+it('rejects a second collection of paid freight on external inward GRs', function (): void {
     $ctx = partloadWorkspace(['accounting']);
     $service = app(PartloadDeliveryReceiptService::class);
 
+    // External Inward GRs only carry Paid / To Pay. Own-Bilty TBB/FOC map to Paid on the GR line
+    // so Delivery Receipt cannot re-collect booking freight.
     foreach ([
-        [PartloadFreightPaymentTerm::Paid, 'Paid freight was collected at booking'],
-        [PartloadFreightPaymentTerm::ToBeBilled, 'customer invoice'],
-        [PartloadFreightPaymentTerm::Foc, 'FOC freight is not collected'],
-    ] as [$term, $fragment]) {
+        PartloadFreightPaymentTerm::Paid,
+        PartloadFreightPaymentTerm::ToBeBilled,
+        PartloadFreightPaymentTerm::Foc,
+    ] as $term) {
         $lr = partloadCreateBilty($ctx, $term);
         $line = partloadDeliveryInwardLine($ctx, $lr);
+        expect($line->basis_of_booking)->toBe('Paid')
+            ->and($line->lorry_receipt_id)->toBeNull();
 
         try {
             $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-                'lorry_receipt_id' => $lr->id,
                 'partload_inward_line_id' => $line->id,
                 'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
                 'payment_due_from_party_id' => $ctx['customer']->id,
@@ -82,14 +86,13 @@ it('rejects a second collection of paid, to be billed, and foc freight', functio
             ]);
             $this->fail('Expected freight collection to be rejected.');
         } catch (ValidationException $e) {
-            expect($e->errors()['freight'][0])->toContain($fragment);
+            expect($e->errors()['freight'][0])->toContain('Paid freight was collected at booking');
         }
     }
 
     $paid = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::Paid);
     $paidLine = partloadDeliveryInwardLine($ctx, $paid);
     $dr = $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $paid->id,
         'partload_inward_line_id' => $paidLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
@@ -116,24 +119,12 @@ it('rejects a second collection of paid, to be billed, and foc freight', functio
 it('offers only pending delivery inward lines and keeps the consignee from that gr', function (): void {
     $ctx = partloadWorkspace();
     $delivery = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $forward = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
-    $challan = partloadMoveChallanInProgress($ctx, app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'from_station_id' => $ctx['fromStation']->id,
-        'to_station_id' => $ctx['toStation']->id,
-        'vehicle_id' => $ctx['vehicle']->id,
-        'driver_party_id' => $ctx['primaryDriver']->id,
-        'lorry_receipt_ids' => [$delivery->id, $forward->id],
-    ]));
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'lines' => [
-            ['lorry_receipt_id' => $delivery->id, 'disposition' => PartloadInwardDisposition::Delivery->value],
-            ['lorry_receipt_id' => $forward->id, 'disposition' => PartloadInwardDisposition::Forward->value],
-        ],
-    ]);
-    $deliveryLine = $inward->lines->firstWhere('lorry_receipt_id', $delivery->id);
-    $forwardLine = $inward->lines->firstWhere('lorry_receipt_id', $forward->id);
+    $deliveryLine = partloadDeliveryInwardLine($ctx, $delivery);
     $deliveryLine->forceFill(['private_marka' => 'Blue mark'])->save();
+
+    $inward = partloadCreateExternalInward($ctx);
+    $forwardLine = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
+    expect($forwardLine)->not->toBeNull();
 
     $service = app(PartloadDeliveryReceiptService::class);
     $sources = $service->grSources($ctx['company'], $ctx['branch']);
@@ -154,7 +145,6 @@ it('offers only pending delivery inward lines and keeps the consignee from that 
     ])->save();
 
     expect(fn () => $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $forward->id,
         'partload_inward_line_id' => $forwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
@@ -177,7 +167,6 @@ it('requires a cash account for cash and a bank account for bank', function (): 
 
     try {
         $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-            'lorry_receipt_id' => $lr->id,
             'partload_inward_line_id' => $line->id,
             'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
             'bank_cash_account_id' => $bank->id,
@@ -190,7 +179,6 @@ it('requires a cash account for cash and a bank account for bank', function (): 
 
     try {
         $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-            'lorry_receipt_id' => $lr->id,
             'partload_inward_line_id' => $line->id,
             'payment_mode' => PartloadDeliveryPaymentMode::Bank->value,
             'freight' => '10.00',
@@ -232,7 +220,6 @@ it('adds transporter gst to the payable total and keeps consignee gst out of it'
     $service = app(PartloadDeliveryReceiptService::class);
 
     $transporter = $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $lr->id,
         'partload_inward_line_id' => $line->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -250,7 +237,6 @@ it('adds transporter gst to the payable total and keeps consignee gst out of it'
     $second = partloadCreateBilty($ctx);
     $secondLine = partloadDeliveryInwardLine($ctx, $second);
     $consignee = $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $second->id,
         'partload_inward_line_id' => $secondLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Cash->value,
         'bank_cash_account_id' => $cash->id,
@@ -272,7 +258,6 @@ it('prints the delivery receipt with a gate pass for the same number', function 
     $lr = partloadCreateBilty($ctx);
     $line = partloadDeliveryInwardLine($ctx, $lr);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $lr->id,
         'partload_inward_line_id' => $line->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
@@ -288,9 +273,9 @@ it('prints the delivery receipt with a gate pass for the same number', function 
             ->where('deliveryReceipt.dr_number', $dr->dr_number)
             ->where('deliveryReceipt.consignee_name', $ctx['customer']->name)
             ->where('deliveryReceipt.basis_of_booking', 'To Pay')
-            ->where('deliveryReceipt.collection_timing', 'To Pay freight is collected on this Delivery Receipt.')
             ->where('deliveryReceipt.lr.lr_number', $lr->lr_number)
             ->where('deliveryReceipt.lr.packages', 5)
+            ->where('deliveryReceipt.lr.show_url', null)
             ->has('deliveryReceipt.cartage_charge')
         );
 });
@@ -351,7 +336,6 @@ it('returns the inward line to eligible gr sources after delete', function (): v
     $service = app(PartloadDeliveryReceiptService::class);
 
     $dr = $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $lr->id,
         'partload_inward_line_id' => $line->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,

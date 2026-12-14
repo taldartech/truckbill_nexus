@@ -27,7 +27,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\AccountingPostingLink;
@@ -283,13 +282,11 @@ test('STAGE7-ACCT-003 reconstructed broker, ownfleet, and partload operations po
         'truck_freight' => 500,
         'dispatch' => true,
     ]);
-    $challan = partloadMoveChallanInProgress($ctx, $challan);
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-    ]);
+    partloadMoveChallanInProgress($ctx, $challan);
+    $paidInwardLine = partloadDeliveryInwardLine($ctx, $paid);
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $paid->id,
-        'partload_inward_line_id' => $inward->lines()->firstOrFail()->id,
+        'partload_inward_line_id' => $paidInwardLine->id,
         'dr_date' => tripCompanyToday($ctx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
@@ -401,13 +398,10 @@ test('STAGE7-ACCT-004 paid advance vouchers, custom amounts, freight adjustments
         'truck_freight' => 1500,
         'dispatch' => true,
     ]);
-    $challan = partloadMoveChallanInProgress($partloadCtx, $challan);
-    $inward = app(PartloadInwardService::class)->createFromChallan($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
-        'partload_challan_id' => $challan->id,
-    ]);
+    partloadMoveChallanInProgress($partloadCtx, $challan);
+    $toPayInwardLine = partloadDeliveryInwardLine($partloadCtx, $toPay);
     app(PartloadDeliveryReceiptService::class)->create($partloadCtx['company'], $partloadCtx['branch'], $partloadCtx['member'], [
-        'lorry_receipt_id' => $toPay->id,
-        'partload_inward_line_id' => $inward->lines()->firstOrFail()->id,
+        'partload_inward_line_id' => $toPayInwardLine->id,
         'dr_date' => tripCompanyToday($partloadCtx),
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $partloadCtx['customer']->id,

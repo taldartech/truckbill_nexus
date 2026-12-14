@@ -60,21 +60,10 @@ it('does not mark bilty delivered when creating a delivery receipt', function ()
         'lorry_receipt_ids' => [$lr->id],
     ]);
 
-    $challan = partloadMoveChallanInProgress($ctx, $challan);
+    partloadMoveChallanInProgress($ctx, $challan);
 
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-        'lines' => [[
-            'lorry_receipt_id' => $lr->id,
-            'packages' => (float) $challan->lines->first()->packages,
-            'weight_kg' => (float) $challan->lines->first()->weight_kg,
-            'disposition' => 'delivery',
-        ]],
-    ]);
-
-    $line = $inward->lines->first();
+    $line = partloadDeliveryInwardLine($ctx, $lr);
     app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $lr->id,
         'partload_inward_line_id' => $line->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,
@@ -84,27 +73,35 @@ it('does not mark bilty delivered when creating a delivery receipt', function ()
         ->and($lr->fresh()->delivered_at)->toBeNull();
 });
 
-it('creates a manual inward register with typed challan metadata', function (): void {
+it('creates an external inward register with typed challan metadata', function (): void {
     $ctx = partloadWorkspace();
-    $lr = partloadCreateBilty($ctx, PartloadFreightPaymentTerm::ToPay);
 
-    $inward = app(PartloadInwardService::class)->createManual($ctx['company'], $ctx['branch'], $ctx['member'], [
+    $inward = app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
         'challan_number' => 'MC-LEGACY-901',
         'challan_date' => now()->toDateString(),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
-        'driver_name' => 'Legacy Driver',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
         'lines' => [[
-            'lorry_receipt_id' => $lr->id,
+            'gr_number' => 'GR-LEGACY-901',
+            'gr_date' => now()->toDateString(),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'consignor_party_id' => $ctx['customer']->id,
+            'consignee_party_id' => $ctx['customer']->id,
+            'goods_type_id' => $ctx['goodsType']->id,
             'packages' => 5,
             'weight_kg' => 1000,
-            'disposition' => 'delivery',
+            'basis_of_booking' => 'To Pay',
+            'freight' => 1500,
+            'agent_party_id' => $ctx['transporter']->id,
         ]],
     ]);
 
-    expect($inward->partload_challan_id)->toBeNull()
-        ->and($inward->challan_number)->toBe('MC-LEGACY-901')
+    expect($inward->challan_number)->toBe('MC-LEGACY-901')
         ->and($inward->lines)->toHaveCount(1)
+        ->and($inward->lines->first()?->lorry_receipt_id)->toBeNull()
         ->and($inward->lines->first()?->disposition->value)->toBe('delivery');
 });
 

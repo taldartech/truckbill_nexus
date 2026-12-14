@@ -10,7 +10,6 @@ use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\BrokerInvoice;
@@ -194,13 +193,8 @@ test('partload challan dispatch and delivery receipt post movement and collectio
             ->count(),
     )->toBe(1);
 
-    $dispatched = partloadMoveChallanInProgress($ctx, $dispatched);
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $dispatched->id,
-    ]);
-
-    $deliveryLine = $inward->lines->firstWhere('lorry_receipt_id', $a->id);
-    expect($deliveryLine)->not->toBeNull();
+    partloadMoveChallanInProgress($ctx, $dispatched);
+    $deliveryLine = partloadDeliveryInwardLine($ctx, $a);
 
     $dr = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'lorry_receipt_id' => $a->id,

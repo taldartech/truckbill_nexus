@@ -20,7 +20,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\Enums\PrintDocumentType;
@@ -323,13 +322,10 @@ test('partload operational documents, invoice, payment receipt, and accounting v
         'dispatch' => true,
     ]);
 
-    $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'partload_challan_id' => $challan->id,
-    ]);
-    $inwardLine = $inward->lines->firstOrFail();
+    $inwardLine = partloadDeliveryInwardLine($ctx, $challanLr);
 
     $deliveryReceipt = app(PartloadDeliveryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
-        'lorry_receipt_id' => $inwardLine->lorry_receipt_id,
+        'lorry_receipt_id' => $challanLr->id,
         'partload_inward_line_id' => $inwardLine->id,
         'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
         'payment_due_from_party_id' => $ctx['customer']->id,

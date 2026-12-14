@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
     createAndDispatchPartloadChallan,
     createDeliveryReceiptFromPending,
-    createInwardFromChallan,
+    createExternalInwardRegister,
     createPartloadInvoiceForLrs,
     createPartloadLrViaUi,
     loginAndEnterPartloadBranch,
@@ -57,15 +57,15 @@ test.describe('Partload PTL certification', () => {
         });
 
         // PTL-05 / PTL-06 — Inward
-        const inwardPath = await createInwardFromChallan(page, challanPath);
-        expect(inwardPath).toContain('/partload/inwards/');
+        const inward = await createExternalInwardRegister(page);
+        expect(inward.inwardPath).toContain('/partload/inwards/');
         await page.screenshot({
             path: `${evidenceDir}/ptl-06-inward.png`,
             fullPage: true,
         });
 
         // PTL-07 — Delivery Receipt
-        await createDeliveryReceiptFromPending(page, first.lrNumber);
+        await createDeliveryReceiptFromPending(page, inward.deliveryGrNumber);
         await page.screenshot({
             path: `${evidenceDir}/ptl-07-delivery.png`,
             fullPage: true,
