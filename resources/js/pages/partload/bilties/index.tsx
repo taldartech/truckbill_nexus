@@ -13,6 +13,7 @@ import {
     type PartloadBiltyAction,
     type PartloadBiltyActionTarget,
 } from '@/components/partload/partload-bilty-action-dialog';
+import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -80,6 +81,7 @@ type Props = {
         pending_loading: string;
         reports: string;
         archived?: string;
+        parties_options: string;
     };
 };
 
@@ -119,6 +121,12 @@ export default function PartloadBiltiesIndex({
     } | null>(null);
     const [actionProcessing, setActionProcessing] = useState(false);
     const [actionErrors, setActionErrors] = useState<string[]>([]);
+    const [consignorPartyId, setConsignorPartyId] = useState(
+        filters.consignor_party_id,
+    );
+    const [consigneePartyId, setConsigneePartyId] = useState(
+        filters.consignee_party_id,
+    );
 
     const columnCount = useMemo(
         () => (permissions.can_view_freight ? 9 : 8),
@@ -219,9 +227,9 @@ export default function PartloadBiltiesIndex({
                                     from_date: val('from_date') || undefined,
                                     to_date: val('to_date') || undefined,
                                     consignor_party_id:
-                                        val('consignor_party_id') || undefined,
+                                        consignorPartyId || undefined,
                                     consignee_party_id:
-                                        val('consignee_party_id') || undefined,
+                                        consigneePartyId || undefined,
                                     freight_payment_term:
                                         val('freight_payment_term') ||
                                         undefined,
@@ -250,41 +258,31 @@ export default function PartloadBiltiesIndex({
                             fromDefaultValue={filters.from_date}
                             toDefaultValue={filters.to_date}
                         />
-                        <div className="space-y-1">
-                            <Label htmlFor="consignor_party_id">
-                                Consignor
-                            </Label>
-                            <select
+                        <div className="min-w-[12rem] space-y-1">
+                            <SearchablePartySelect
                                 id="consignor_party_id"
                                 name="consignor_party_id"
-                                defaultValue={filters.consignor_party_id}
-                                className="h-9 max-w-[14rem] rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All</option>
-                                {filterOptions.consignors.map((opt) => (
-                                    <option key={opt.id} value={opt.id}>
-                                        {opt.name}
-                                    </option>
-                                ))}
-                            </select>
+                                label="Consignor"
+                                options={filterOptions.consignors}
+                                searchUrl={urls.parties_options}
+                                role="consignor"
+                                value={consignorPartyId}
+                                onValueChange={setConsignorPartyId}
+                                emptyMessage="No consignors found."
+                            />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="consignee_party_id">
-                                Consignee
-                            </Label>
-                            <select
+                        <div className="min-w-[12rem] space-y-1">
+                            <SearchablePartySelect
                                 id="consignee_party_id"
                                 name="consignee_party_id"
-                                defaultValue={filters.consignee_party_id}
-                                className="h-9 max-w-[14rem] rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All</option>
-                                {filterOptions.consignees.map((opt) => (
-                                    <option key={opt.id} value={opt.id}>
-                                        {opt.name}
-                                    </option>
-                                ))}
-                            </select>
+                                label="Consignee"
+                                options={filterOptions.consignees}
+                                searchUrl={urls.parties_options}
+                                role="consignee"
+                                value={consigneePartyId}
+                                onValueChange={setConsigneePartyId}
+                                emptyMessage="No consignees found."
+                            />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="freight_payment_term">
@@ -327,9 +325,11 @@ export default function PartloadBiltiesIndex({
                             type="button"
                             variant="outline"
                             className="h-9"
-                            onClick={() =>
-                                router.get(urls.index, { all_dates: '1' })
-                            }
+                            onClick={() => {
+                                setConsignorPartyId('');
+                                setConsigneePartyId('');
+                                router.get(urls.index, { all_dates: '1' });
+                            }}
                         >
                             Reset
                         </Button>

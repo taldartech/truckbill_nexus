@@ -222,10 +222,14 @@ function EditContent({ review }: { review: PartloadBiltyEditReview }) {
                             label: 'Route',
                             value: `${review.from} → ${review.to}`,
                         },
-                        {
-                            label: 'Billing Customer',
-                            value: review.billingCustomer,
-                        },
+                        ...(review.paymentTerm === 'tbb'
+                            ? [
+                                  {
+                                      label: 'Invoice Party (Consignor)',
+                                      value: review.billingCustomer,
+                                  },
+                              ]
+                            : []),
                         {
                             label: 'Revised Total',
                             value:
@@ -289,7 +293,7 @@ function CreateContent({ review }: { review: PartloadBiltyCreateReview }) {
         <>
             <div className="grid gap-3 lg:grid-cols-3">
                 <ConfirmationSection
-                    title="Booking"
+                    title="Bilty Details"
                     icon={FileText}
                     tone="business"
                     aside={<FreightTermBadge term={review.paymentTerm} />}
@@ -301,11 +305,15 @@ function CreateContent({ review }: { review: PartloadBiltyCreateReview }) {
                                 label: 'Bilty Date',
                                 value: formatDisplayDate(review.biltyDate),
                             },
-                            {
-                                label: 'Billing Customer',
-                                value: review.billingCustomer,
-                                span: 'full',
-                            },
+                            ...(review.paymentTerm === 'tbb'
+                                ? [
+                                      {
+                                          label: 'Invoice Party (Consignor)',
+                                          value: review.billingCustomer,
+                                          span: 'full' as const,
+                                      },
+                                  ]
+                                : []),
                             {
                                 label: 'Reference By',
                                 value: review.referenceBy || null,

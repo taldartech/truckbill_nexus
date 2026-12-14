@@ -84,7 +84,21 @@
     $summaryRows = $page['summary_rows'] ?? [];
     $totalRow = collect($summaryRows)->last();
     $totalPkgs = $isReal ? (string) collect($goodsRows)->sum(fn ($r) => (int) ($r[2] ?? 0)) : '20';
-    $totalWt = $isReal ? ($goodsRows[0][3] ?? '—') : '10000 KG';
+    $formatRowWeight = static function (?array $gr): string {
+        if ($gr === null) {
+            return '';
+        }
+        $act = (string) ($gr[3] ?? '');
+        $chg = (string) ($gr[4] ?? '');
+        if ($act !== '' && $chg !== '') {
+            return $act.' / '.$chg;
+        }
+
+        return $act !== '' ? $act : $chg;
+    };
+    $totalWt = $isReal
+        ? ($formatRowWeight($goodsRows[0] ?? null) ?: '—')
+        : '10000 KG / 10000 KG';
     $showAmount = (bool) ($copy['show_money'] ?? true) && ($with_freight ?? true);
     $paymentStamp = $showAmount ? ($meta['Booking Basis'] ?? 'TO PAY') : 'TBB';
 @endphp
@@ -130,9 +144,9 @@
             @endif
             <table class="pl-bi-table" style="border-top:none;">
                 <tr>
-                    <th style="width:40%; border-top:none;">Item Description</th>
-                    <th style="width:10.5%; border-top:none;">Packages</th>
-                    <th style="width:10.5%; border-top:none;">Weight</th>
+                    <th style="width:36%; border-top:none;">Item Description</th>
+                    <th style="width:9%; border-top:none;">Packages</th>
+                    <th style="width:16%; border-top:none;">Act / Chg Wt (KG)</th>
                     <th style="width:26%; border-top:none;">Charges</th>
                     <th style="width:13%; border-top:none;">Amount</th>
                 </tr>
@@ -143,7 +157,7 @@
                         <tr>
                             <td>{{ $gr[1] ?? '' }}</td>
                             <td style="text-align:center;">{{ $gr[2] ?? '' }}</td>
-                            <td style="text-align:center;">{{ $gr[3] ?? '' }}</td>
+                            <td style="text-align:center;">{{ $formatRowWeight($gr) }}</td>
                             <td>{{ $showAmount ? ($sr['label'] ?? '') : ($ri === 0 ? 'Total Freight' : '') }}</td>
                             <td style="text-align:right;">{{ $showAmount ? ($sr['value'] ?? '') : '' }}</td>
                         </tr>

@@ -37,7 +37,7 @@ Cross-refs: `docs/implementation/PARTLOAD_AUTHORITATIVE_SCREEN_MAPPING.md`, `PAR
 
 | Module | Legacy Screen | Legacy Source | Functionality | Rebuilt Source | UI | Script | Logic | Tests | Browser | Status | Remarks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Ops | Bilty Create | `Bilties/Create.vue` | Booking→Parties→Goods→Charges→Shipment; no Billing Customer | `partload/bilties/partload-bilty-form.tsx` | Partial | Partial | Verified | Pest cartage/billing/consignor | Browser create | Partial | Cartage + GST 0% + derived payer done |
+| Ops | Bilty Create | `Bilties/Create.vue` | Approved: Details→Goods→Charges→Additional→E-Way; Paid/ToPay/TBB; KG | `partload/bilties/partload-bilty-form.tsx` | Partial | Partial | Verified | Pest cartage/billing/KG (23) | Verified owner create 2026-12-14 (sections + Frt types + Weight Actual) | Partial | FOC off create; Billing Customer gone; searchable enums residual — see `PARTLOAD_BILTY_WORKFLOW_VERIFICATION.md` |
 | Ops | Weights (all screens) | Actual/Charged Wt(Kg); rate × KG | All weights KG in UI/storage/calc/print/report | Partload pages + prints + reports + migration + Partload invoice `weightDisplay=kg` | Verified | Verified | Verified | Pest `PartloadWeightKgParityTest` | Verified (owner bilty create + pending-loading 2026-12-14) | Verified | ADV-WEIGHT-KG; Broker/OwnFleet remain MT UI |
 | Ops | Bilty Create | `usePartyChargeDefaults.js` | Auto charges from consignor; % of freight refresh | `party-charge-defaults.ts` + bilty form | Verified | Verified | Verified | — (FE util) | — | Verified | Fixed + percentage; consignor-only; freight refresh |
 | Ops | Bilty status | `In Transit` string | Label In Transit for in-progress | `LrStatus::partloadLabel()` + bilty index map | Verified | Verified | Verified | Pest list | — | Verified | PL-WF-022 largely closed in list/detail |
@@ -79,6 +79,7 @@ Cross-refs: `docs/implementation/PARTLOAD_AUTHORITATIVE_SCREEN_MAPPING.md`, `PAR
 | Document print Delivery At notes | `DocumentPrintDataProvider` | Fixed |
 | Partload weights → KG | UI + prints + reports + `weight_kg` semantics migration | Verified |
 | Residual MT on Partload dialogs + FTL invoice when `entryCopy=partload` | confirmation dialogs + `ftl-*` weightDisplay=`kg` | Verified |
+| Bilty workflow reconstruction (approved spec) | Form sections/labels/FOC/print/index filters/view | Partial — enums SearchableSelect + full E2E Pending |
 
 ## Migration readiness verdict
 

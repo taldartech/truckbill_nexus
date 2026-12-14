@@ -18,6 +18,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatWeightKg, formatRate } from '@/lib/display-format';
+import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
 
 type Props = {
     is_archived?: boolean;
@@ -262,6 +263,15 @@ export default function PartloadBiltyShow({
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">
+                                        Payment Type
+                                    </div>
+                                    <div className="font-medium">
+                                        {bilty.freight_payment_term_label ??
+                                            '—'}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
                                         Route
                                     </div>
                                     <div className="font-medium">
@@ -269,14 +279,18 @@ export default function PartloadBiltyShow({
                                         {bilty.to_station_name ?? '—'}
                                     </div>
                                 </div>
-                                <div>
-                                    <div className="text-xs text-muted-foreground">
-                                        Billing party
+                                {bilty.freight_payment_term_label === 'TBB' ? (
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">
+                                            Invoice Party (Consignor)
+                                        </div>
+                                        <div className="font-medium">
+                                            {bilty.billing_customer_name ??
+                                                bilty.consignor_name ??
+                                                '—'}
+                                        </div>
                                     </div>
-                                    <div className="font-medium">
-                                        {bilty.billing_customer_name ?? '—'}
-                                    </div>
-                                </div>
+                                ) : null}
                             </div>
 
                             <div className="grid gap-3 sm:grid-cols-2">
@@ -341,26 +355,31 @@ export default function PartloadBiltyShow({
                                 <table className="w-full text-left text-sm">
                                     <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
                                         <tr>
-                                            <th className="px-3 py-2">Goods</th>
+                                            <th className="px-3 py-2">
+                                                Goods Name
+                                            </th>
                                             <th className="px-3 py-2">
                                                 Packing
                                             </th>
                                             <th className="px-3 py-2 text-right">
-                                                Units
+                                                No. of Pkg
                                             </th>
                                             <th className="px-3 py-2 text-right">
-                                                Actual Wt
+                                                Actual Wt (KG)
                                             </th>
                                             <th className="px-3 py-2 text-right">
-                                                Charged Wt
+                                                Charged Wt (KG)
                                             </th>
                                             {permissions.can_view_freight ? (
                                                 <>
-                                                    <th className="px-3 py-2 text-right">
-                                                        Rate
+                                                    <th className="px-3 py-2">
+                                                        Frt. Type
                                                     </th>
                                                     <th className="px-3 py-2 text-right">
-                                                        Freight
+                                                        Frt. Rate
+                                                    </th>
+                                                    <th className="px-3 py-2 text-right">
+                                                        Goods Frt.
                                                     </th>
                                                 </>
                                             ) : null}
@@ -394,6 +413,11 @@ export default function PartloadBiltyShow({
                                                 </td>
                                                 {permissions.can_view_freight ? (
                                                     <>
+                                                        <td className="px-3 py-2">
+                                                            {freightRateTypeLabel(
+                                                                row.freight_rate_type,
+                                                            )}
+                                                        </td>
                                                         <td className="px-3 py-2 text-right">
                                                             {row.freight_rate
                                                                 ? formatRate(
@@ -415,6 +439,50 @@ export default function PartloadBiltyShow({
                                     </tbody>
                                 </table>
                             </div>
+
+                            {(bilty.external_gr_number ||
+                                bilty.reference_by ||
+                                bilty.goods_value ||
+                                bilty.client_invoice_number) && (
+                                <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">
+                                            Private Marka
+                                        </div>
+                                        <div className="font-medium">
+                                            {bilty.external_gr_number ?? '—'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">
+                                            Delivery At
+                                        </div>
+                                        <div className="font-medium">
+                                            {bilty.reference_by ??
+                                                bilty.reference_by_party_name ??
+                                                '—'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">
+                                            Declared Value
+                                        </div>
+                                        <div className="font-medium">
+                                            {bilty.goods_value
+                                                ? formatAmount(bilty.goods_value)
+                                                : '—'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-xs text-muted-foreground">
+                                            Invoice No.
+                                        </div>
+                                        <div className="font-medium">
+                                            {bilty.client_invoice_number ?? '—'}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
 
                             {bilty.eway_bills.length > 0 ? (
                                 <div className="rounded-lg border p-3">

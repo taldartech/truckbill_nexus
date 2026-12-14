@@ -50,10 +50,15 @@ import {
     formatRate,
     formatWeightKg,
 } from '@/lib/display-format';
-import {
-    FREIGHT_RATE_TYPE_OPTIONS,
-    freightRateTypeLabel,
-} from '@/lib/freight-rate-type-options';
+import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
+
+/** Partload Frt. Type labels (approved bilty spec); values match FreightRateType. */
+const PARTLOAD_FREIGHT_TYPE_OPTIONS = [
+    { value: 'fixed_amount', label: 'Fixed' },
+    { value: 'per_charged_weight', label: 'Charged Weight' },
+    { value: 'per_actual_weight', label: 'Actual Weight' },
+    { value: 'per_package_unit', label: 'Package' },
+] as const;
 import {
     formatFixed,
     normalizeEditableDecimal,
@@ -529,11 +534,6 @@ export default function PartloadBiltyForm({
 
         return bilty?.reference_by ?? '';
     });
-    const [paidReceivedMode, setPaidReceivedMode] = useState<
-        '' | 'cash' | 'bank'
-    >('');
-    const [paidReceivedBankAccountId, setPaidReceivedBankAccountId] =
-        useState('');
     const [ewayBills, setEwayBills] = useState<EwbRow[]>(() =>
         bilty?.eway_bills?.length
             ? bilty.eway_bills.map((ewb) => ({
@@ -558,9 +558,6 @@ export default function PartloadBiltyForm({
     } | null>(null);
 
     const bankCashAccounts = formOptions.bankCashAccounts ?? [];
-    const bankAccounts = bankCashAccounts.filter(
-        (account) => account.account_type.toLowerCase() === 'bank',
-    );
 
     const cartageAmount = parseNumeric(cartage) ?? 0;
     const cartageAccountName =
@@ -575,13 +572,6 @@ export default function PartloadBiltyForm({
             setCartageAccountId('');
         }
     };
-
-    useEffect(() => {
-        if (paymentTerm !== 'paid') {
-            setPaidReceivedMode('');
-            setPaidReceivedBankAccountId('');
-        }
-    }, [paymentTerm]);
 
     const lastAppliedChargesRef = useRef<
         Partial<Record<PartyChargeFieldKey, string>>
@@ -1189,10 +1179,10 @@ export default function PartloadBiltyForm({
                 }
             >
                 <form onSubmit={handleOpenConfirm} className="w-full space-y-3">
-                    {/* 1. Booking */}
+                    {/* 1. Bilty Details (number, date, payment, stations, parties) */}
                     <PartloadBiltyFormSection
                         step={1}
-                        title="Booking"
+                        title="Bilty Details"
                         accent="booking"
                         headRight={
                             <div className="flex flex-wrap items-end gap-3">
@@ -1284,7 +1274,7 @@ export default function PartloadBiltyForm({
                         <div className="grid gap-3 md:grid-cols-3">
                             <div className="space-y-1">
                                 <Label htmlFor="freight_payment_term">
-                                    Payment
+                                    Payment Type
                                 </Label>
                                 <select
                                     id="freight_payment_term"
@@ -1294,73 +1284,25 @@ export default function PartloadBiltyForm({
                                         setPaymentTerm(e.target.value)
                                     }
                                 >
-                                    {paymentTermOptions.map((opt) => (
-                                        <option
-                                            key={opt.value}
-                                            value={opt.value}
-                                        >
-                                            {opt.label}
-                                        </option>
-                                    ))}
+                                    {paymentTermOptions
+                                        .filter(
+                                            (opt) =>
+                                                opt.value !== 'foc' ||
+                                                paymentTerm === 'foc',
+                                        )
+                                        .map((opt) => (
+                                            <option
+                                                key={opt.value}
+                                                value={opt.value}
+                                            >
+                                                {opt.label}
+                                            </option>
+                                        ))}
                                 </select>
                                 <InputError
                                     message={errors.freight_payment_term}
                                 />
                             </div>
-
-                            {paymentTerm === 'paid' &&
-                            bankCashAccounts.length > 0 ? (
-                                <div className="space-y-1">
-                                    <Label htmlFor="paid_received_mode">
-                                        Received in
-                                    </Label>
-                                    <select
-                                        id="paid_received_mode"
-                                        className={fieldClass}
-                                        value={paidReceivedMode}
-                                        onChange={(e) => {
-                                            const next = e.target.value as
-                                                | ''
-                                                | 'cash'
-                                                | 'bank';
-                                            setPaidReceivedMode(next);
-                                            if (next !== 'bank') {
-                                                setPaidReceivedBankAccountId(
-                                                    '',
-                                                );
-                                            }
-                                        }}
-                                    >
-                                        <option value="">Select</option>
-                                        <option value="cash">Cash</option>
-                                        <option value="bank">Bank</option>
-                                    </select>
-                                    {paidReceivedMode === 'bank' &&
-                                    bankAccounts.length > 0 ? (
-                                        <div className="mt-1">
-                                            <SearchableBankCashSelect
-                                                id="paid_received_bank_account_id"
-                                                name="paid_received_bank_account_id"
-                                                label="Bank account"
-                                                accounts={bankAccounts}
-                                                value={
-                                                    paidReceivedBankAccountId
-                                                }
-                                                onValueChange={
-                                                    setPaidReceivedBankAccountId
-                                                }
-                                                placeholder="Search and select bank account..."
-                                            />
-                                        </div>
-                                    ) : null}
-                                    <p className="text-xs text-muted-foreground">
-                                        Received-in selection is shown for
-                                        legacy parity; it is not saved on the
-                                        bilty until booking payment fields
-                                        exist.
-                                    </p>
-                                </div>
-                            ) : null}
 
                             <SearchableStationSelect
                                 id="from_station_id"
@@ -1400,14 +1342,7 @@ export default function PartloadBiltyForm({
                                 error={errors.to_station_id}
                             />
                         </div>
-                    </PartloadBiltyFormSection>
 
-                    {/* 2. Parties */}
-                    <PartloadBiltyFormSection
-                        step={2}
-                        title="Parties"
-                        accent="parties"
-                    >
                         <div className="grid items-start gap-4 md:grid-cols-2">
                             <div className="space-y-1">
                                 <SearchablePartySelect
@@ -1508,10 +1443,10 @@ export default function PartloadBiltyForm({
                         </div>
                     </PartloadBiltyFormSection>
 
-                    {/* 3. Goods */}
+                    {/* 2. Goods Details */}
                     <PartloadBiltyFormSection
-                        step={3}
-                        title="Goods"
+                        step={2}
+                        title="Goods Details"
                         accent="goods"
                     >
                         <div className="space-y-3">
@@ -1556,7 +1491,7 @@ export default function PartloadBiltyForm({
                                                 <SearchableCombobox
                                                     id={`goods-${index}-goods-type`}
                                                     name={`goods[${index}][goods_type_id]`}
-                                                    label="Goods Type"
+                                                    label="Goods Name"
                                                     options={
                                                         goodsTypeComboboxOptions
                                                     }
@@ -1601,7 +1536,7 @@ export default function PartloadBiltyForm({
                                                 <SearchableCombobox
                                                     id={`goods-${index}-package-type`}
                                                     name={`goods[${index}][package_type_id]`}
-                                                    label="Package Type"
+                                                    label="Packing"
                                                     options={
                                                         packageTypeComboboxOptions
                                                     }
@@ -1672,12 +1607,12 @@ export default function PartloadBiltyForm({
                                                     htmlFor={`goods-${index}-units`}
                                                     required={unitsRequired}
                                                 >
-                                                    Units
+                                                    No. of Pkg
                                                 </Label>
                                                 <NumericInput
                                                     id={`goods-${index}-units`}
                                                     name={`goods[${index}][package_count]`}
-                                                    aria-label={`Units row ${index + 1}`}
+                                                    aria-label={`No. of packages row ${index + 1}`}
                                                     integer
                                                     className={
                                                         numericInputClass
@@ -1787,12 +1722,12 @@ export default function PartloadBiltyForm({
                                                     htmlFor={`goods-${index}-rate-type`}
                                                     required
                                                 >
-                                                    Rate Type
+                                                    Frt. Type
                                                 </Label>
                                                 <select
                                                     id={`goods-${index}-rate-type`}
                                                     name={`goods[${index}][freight_rate_type]`}
-                                                    aria-label={`Freight rate type row ${index + 1}`}
+                                                    aria-label={`Freight type row ${index + 1}`}
                                                     className={fieldClass}
                                                     value={
                                                         row.freight_rate_type
@@ -1810,7 +1745,7 @@ export default function PartloadBiltyForm({
                                                     }
                                                     required
                                                 >
-                                                    {FREIGHT_RATE_TYPE_OPTIONS.map(
+                                                    {PARTLOAD_FREIGHT_TYPE_OPTIONS.map(
                                                         (opt) => (
                                                             <option
                                                                 key={opt.value}
@@ -1830,7 +1765,7 @@ export default function PartloadBiltyForm({
                                                     htmlFor={`goods-${index}-rate`}
                                                     required
                                                 >
-                                                    Rate
+                                                    Frt. Rate
                                                 </Label>
                                                 <NumericInput
                                                     id={`goods-${index}-rate`}
@@ -1863,7 +1798,7 @@ export default function PartloadBiltyForm({
                                             </div>
 
                                             <div className="space-y-1">
-                                                <Label>Freight</Label>
+                                                <Label>Goods Frt.</Label>
                                                 <div className="flex h-9 items-center justify-end rounded-md border border-dashed border-border bg-muted/40 px-3 text-sm font-semibold tabular-nums">
                                                     {mayViewFreight
                                                         ? formatAmount(
@@ -1916,9 +1851,9 @@ export default function PartloadBiltyForm({
                         </div>
                     </PartloadBiltyFormSection>
 
-                    {/* 4. Charges & Total */}
+                    {/* 3. Charges & Total */}
                     <PartloadBiltyFormSection
-                        step={4}
+                        step={3}
                         title="Charges & Total"
                         accent="charges"
                     >
@@ -2290,13 +2225,13 @@ export default function PartloadBiltyForm({
                         </div>
                     </PartloadBiltyFormSection>
 
-                    {/* 5. Shipment Details */}
+                    {/* 4. Additional Details */}
                     <PartloadBiltyFormSection
-                        step={5}
-                        title="Shipment Details"
+                        step={4}
+                        title="Additional Details"
                         accent="shipment"
                     >
-                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
                             <div className="space-y-1">
                                 <Label htmlFor="external_gr_number">
                                     Private Marka
@@ -2311,16 +2246,26 @@ export default function PartloadBiltyForm({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label htmlFor="client_invoice_number">
-                                    Invoice No.
+                                <Label htmlFor="delivery_at">Delivery At</Label>
+                                <Input
+                                    id="delivery_at"
+                                    value={deliveryAt}
+                                    onChange={(e) =>
+                                        setDeliveryAt(e.target.value)
+                                    }
+                                    placeholder="Door delivery / location"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="weight_actual_kg">
+                                    Weight Actual (KG)
                                 </Label>
                                 <Input
-                                    id="client_invoice_number"
-                                    value={clientInvoiceNumber}
-                                    onChange={(e) =>
-                                        setClientInvoiceNumber(e.target.value)
-                                    }
-                                    placeholder="Optional"
+                                    id="weight_actual_kg"
+                                    value={formatWeightKg(summary.totalActualKg)}
+                                    readOnly
+                                    disabled
+                                    className="h-9 tabular-nums"
                                 />
                             </div>
                             <div className="space-y-1">
@@ -2336,18 +2281,27 @@ export default function PartloadBiltyForm({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label htmlFor="delivery_at">Delivery At</Label>
+                                <Label htmlFor="client_invoice_number">
+                                    Invoice No.
+                                </Label>
                                 <Input
-                                    id="delivery_at"
-                                    value={deliveryAt}
+                                    id="client_invoice_number"
+                                    value={clientInvoiceNumber}
                                     onChange={(e) =>
-                                        setDeliveryAt(e.target.value)
+                                        setClientInvoiceNumber(e.target.value)
                                     }
-                                    placeholder="Door delivery / location"
+                                    placeholder="Optional"
                                 />
                             </div>
                         </div>
+                    </PartloadBiltyFormSection>
 
+                    {/* 5. E-Way Bills */}
+                    <PartloadBiltyFormSection
+                        step={5}
+                        title="E-Way Bills"
+                        accent="shipment"
+                    >
                         <PartloadBiltySubPanel
                             title="E-Way Bills"
                             action={

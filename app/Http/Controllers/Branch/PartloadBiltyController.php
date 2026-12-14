@@ -116,10 +116,12 @@ class PartloadBiltyController extends Controller
             'filterOptions' => [
                 'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300),
                 'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300),
-                'paymentTerms' => collect(PartloadFreightPaymentTerm::cases())->map(fn (PartloadFreightPaymentTerm $term): array => [
-                    'value' => $term->value,
-                    'label' => $term->label(),
-                ])->values()->all(),
+                'paymentTerms' => collect(PartloadFreightPaymentTerm::cases())
+                    ->reject(fn (PartloadFreightPaymentTerm $term): bool => $term === PartloadFreightPaymentTerm::Foc)
+                    ->map(fn (PartloadFreightPaymentTerm $term): array => [
+                        'value' => $term->value,
+                        'label' => $term->label(),
+                    ])->values()->all(),
             ],
             'statusOptions' => collect(LrStatus::cases())
                 ->reject(fn (LrStatus $status): bool => $status === LrStatus::Cancelled)
@@ -145,6 +147,7 @@ class PartloadBiltyController extends Controller
                 'pending_loading' => route('branch.partload.pending-loading.index', absolute: false),
                 'reports' => route('branch.partload.reports.index', absolute: false),
                 'archived' => route('branch.trips.archived', ['workflow' => 'partload'], absolute: false),
+                'parties_options' => route('branch.parties.options', absolute: false),
             ],
         ]);
     }
@@ -832,6 +835,11 @@ class PartloadBiltyController extends Controller
     {
         $options = [];
         foreach (PartloadFreightPaymentTerm::cases() as $term) {
+            // Approved Partload bilty create/edit surface: Paid / To Pay / TBB only.
+            // FOC remains in the enum for historical records and backend validation.
+            if ($term === PartloadFreightPaymentTerm::Foc) {
+                continue;
+            }
             $options[] = [
                 'value' => $term->value,
                 'label' => $term->label(),
