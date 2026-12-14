@@ -161,7 +161,8 @@ final class PartloadChallanService
      *     to_station_id: string,
      *     vehicle_id: string,
      *     driver_party_id?: string|null,
-     *     lorry_receipt_ids: list<string>,
+     *     lorry_receipt_ids?: list<string>,
+     *     partload_inward_line_ids?: list<string>,
      *     truck_freight?: numeric-string|float|int|null,
      *     labour_charge?: numeric-string|float|int|null,
      *     kat?: numeric-string|float|int|null,
@@ -203,15 +204,7 @@ final class PartloadChallanService
         }
         $this->assertDriverParty($company, $branch, $driverId);
 
-        $lrIds = array_values(array_unique(array_filter(
-            $payload['lorry_receipt_ids'],
-            static fn (string $id): bool => $id !== '',
-        )));
-        if ($lrIds === []) {
-            throw ValidationException::withMessages([
-                'lorry_receipt_ids' => 'Select at least one eligible Bilty.',
-            ]);
-        }
+        [$lrIds, $inwardLineIds] = $this->resolveSelectedLineIds($payload);
 
         try {
             return $this->auditedTransaction->run(function () use (
@@ -225,6 +218,7 @@ final class PartloadChallanService
                 $vehicle,
                 $driverId,
                 $lrIds,
+                $inwardLineIds,
             ): PartloadChallan {
                 return $this->withTenant($company, $branch, function () use (
                     $challan,
@@ -237,6 +231,7 @@ final class PartloadChallanService
                     $vehicle,
                     $driverId,
                     $lrIds,
+                    $inwardLineIds,
                 ): PartloadChallan {
                     $locked = PartloadChallan::query()
                         ->whereKey($challan->id)
@@ -255,7 +250,16 @@ final class PartloadChallanService
                     $previousLrIds = PartloadChallanLine::query()
                         ->where('partload_challan_id', $locked->id)
                         ->whereNull('deleted_at')
-                        ->pluck('lorry_receipt_id');
+                        ->pluck('lorry_receipt_id')
+                        ->filter(static fn (?string $id): bool => filled($id))
+                        ->values();
+
+                    $previousInwardLineIds = PartloadChallanLine::query()
+                        ->where('partload_challan_id', $locked->id)
+                        ->whereNull('deleted_at')
+                        ->pluck('partload_inward_line_id')
+                        ->filter(static fn (?string $id): bool => filled($id))
+                        ->values();
 
                     PartloadChallanLine::query()
                         ->where('partload_challan_id', $locked->id)
@@ -271,9 +275,23 @@ final class PartloadChallanService
                     }
 
                     $this->syncForwardInwardAllocation($branch, $previousLrIds);
+                    $this->syncExternalForwardInwardAllocation($branch, $previousInwardLineIds);
 
-                    $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds, allowReleasedInTransit: true);
-                    $lineSnapshots = $this->buildLineSnapshots($bilties);
+                    $bilties = $lrIds !== []
+                        ? $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds, allowReleasedInTransit: true)
+                        : collect();
+                    $externalLines = $inwardLineIds !== []
+                        ? $this->loadEligibleExternalForwardLinesForCreate(
+                            $company,
+                            $branch,
+                            $inwardLineIds,
+                            allowReleasedOnChallanId: $locked->id,
+                        )
+                        : collect();
+                    $lineSnapshots = [
+                        ...$this->buildLineSnapshots($bilties),
+                        ...$this->buildExternalLineSnapshots($externalLines),
+                    ];
                     $aggregates = $this->aggregateLines($lineSnapshots);
                     $amounts = $this->normalizeHeaderAmounts($payload);
                     $totalAmount = PartloadChallanTotals::computeTotal([
@@ -319,6 +337,7 @@ final class PartloadChallanService
                             'company_id' => $company->id,
                             'partload_challan_id' => $locked->id,
                             'lorry_receipt_id' => $snapshot['lorry_receipt_id'],
+                            'partload_inward_line_id' => $snapshot['partload_inward_line_id'],
                             'to_station_id' => $snapshot['to_station_id'],
                             'position' => $index + 1,
                             'packages' => $snapshot['packages'],
@@ -329,6 +348,7 @@ final class PartloadChallanService
                     }
 
                     $this->syncForwardInwardAllocation($branch, $bilties->pluck('id'));
+                    $this->syncExternalForwardInwardAllocation($branch, $inwardLineIds);
 
                     $this->audit->write(
                         AuditAction::Updated,
@@ -459,6 +479,50 @@ final class PartloadChallanService
     }
 
     /**
+     * Pending Forward external inward lines (no Partload Bilty) at this branch.
+     *
+     * @return EloquentCollection<int, PartloadInwardLine>
+     */
+    public function eligibleExternalForwardLines(
+        Company $company,
+        Branch $branch,
+        ?string $fromStationId = null,
+    ): EloquentCollection {
+        $this->ensureTenantMatches($company, $branch);
+
+        $allocatedLineIds = PartloadChallanLine::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->whereNotNull('partload_inward_line_id')
+            ->whereHas('challan', function (Builder $query): void {
+                $query->whereNull('deleted_at')
+                    ->whereIn('status', PartloadChallanStatus::occupyingValues());
+            })
+            ->pluck('partload_inward_line_id');
+
+        $builder = PartloadInwardLine::query()
+            ->where('company_id', $company->id)
+            ->whereNull('lorry_receipt_id')
+            ->whereNull('deleted_at')
+            ->where('disposition', PartloadInwardDisposition::Forward->value)
+            ->where('status', PartloadInwardLineStatus::Pending->value)
+            ->whereHas('inwardRegister', function (Builder $reg) use ($branch, $fromStationId): void {
+                $reg->where('branch_id', $branch->id)->whereNull('deleted_at');
+                if (filled($fromStationId)) {
+                    $reg->where('to_station_id', $fromStationId);
+                }
+            })
+            ->with(['fromStation', 'toStation', 'consignee', 'goodsType', 'inwardRegister'])
+            ->orderByDesc('created_at');
+
+        if ($allocatedLineIds->isNotEmpty()) {
+            $builder->whereNotIn('id', $allocatedLineIds->all());
+        }
+
+        return $builder->limit(200)->get();
+    }
+
+    /**
      * @return array{packages: numeric-string, weight_kg: numeric-string, is_transshipment: bool}
      */
     public function effectiveLoadingQuantities(LorryReceipt $lr): array
@@ -530,7 +594,8 @@ final class PartloadChallanService
      *     to_station_id: string,
      *     vehicle_id: string,
      *     driver_party_id?: string|null,
-     *     lorry_receipt_ids: list<string>,
+     *     lorry_receipt_ids?: list<string>,
+     *     partload_inward_line_ids?: list<string>,
      *     truck_freight?: numeric-string|float|int|null,
      *     labour_charge?: numeric-string|float|int|null,
      *     kat?: numeric-string|float|int|null,
@@ -570,17 +635,14 @@ final class PartloadChallanService
         }
         $this->assertDriverParty($company, $branch, $driverId);
 
-        $lrIds = array_values(array_unique(array_filter(
-            $payload['lorry_receipt_ids'],
-            static fn (string $id): bool => $id !== '',
-        )));
-        if ($lrIds === []) {
-            throw ValidationException::withMessages([
-                'lorry_receipt_ids' => 'Select at least one eligible Bilty.',
-            ]);
-        }
+        [$lrIds, $inwardLineIds] = $this->resolveSelectedLineIds($payload);
 
-        $bilties = $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds);
+        $bilties = $lrIds !== []
+            ? $this->loadEligibleBiltiesForCreate($company, $branch, $lrIds)
+            : collect();
+        $externalLines = $inwardLineIds !== []
+            ? $this->loadEligibleExternalForwardLinesForCreate($company, $branch, $inwardLineIds)
+            : collect();
 
         try {
             return $this->auditedTransaction->run(function () use (
@@ -593,6 +655,8 @@ final class PartloadChallanService
                 $vehicle,
                 $driverId,
                 $bilties,
+                $externalLines,
+                $inwardLineIds,
             ): PartloadChallan {
                 return $this->withTenant($company, $branch, function () use (
                     $company,
@@ -604,6 +668,8 @@ final class PartloadChallanService
                     $vehicle,
                     $driverId,
                     $bilties,
+                    $externalLines,
+                    $inwardLineIds,
                 ): PartloadChallan {
                     $allocation = $this->numbers->allocateNext(
                         companyId: $company->id,
@@ -612,7 +678,10 @@ final class PartloadChallanService
                         branchId: null,
                     );
 
-                    $lineSnapshots = $this->buildLineSnapshots($bilties);
+                    $lineSnapshots = [
+                        ...$this->buildLineSnapshots($bilties),
+                        ...$this->buildExternalLineSnapshots($externalLines),
+                    ];
                     $aggregates = $this->aggregateLines($lineSnapshots);
                     $amounts = $this->normalizeHeaderAmounts($payload);
                     $totalAmount = PartloadChallanTotals::computeTotal([
@@ -664,6 +733,7 @@ final class PartloadChallanService
                             'company_id' => $company->id,
                             'partload_challan_id' => $challan->id,
                             'lorry_receipt_id' => $snapshot['lorry_receipt_id'],
+                            'partload_inward_line_id' => $snapshot['partload_inward_line_id'],
                             'to_station_id' => $snapshot['to_station_id'],
                             'position' => $index + 1,
                             'packages' => $snapshot['packages'],
@@ -674,6 +744,7 @@ final class PartloadChallanService
                     }
 
                     $this->syncForwardInwardAllocation($branch, $bilties->pluck('id'));
+                    $this->syncExternalForwardInwardAllocation($branch, $inwardLineIds);
 
                     $this->audit->write(
                         AuditAction::Created,
@@ -763,11 +834,20 @@ final class PartloadChallanService
 
                 $before = ['status' => $locked->status->value];
 
+                $cancelledInwardLineIds = PartloadChallanLine::query()
+                    ->where('partload_challan_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->pluck('partload_inward_line_id')
+                    ->filter(static fn (?string $id): bool => filled($id))
+                    ->values();
+
                 if (in_array($locked->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
                     $lineLrIds = PartloadChallanLine::query()
                         ->where('partload_challan_id', $locked->id)
                         ->whereNull('deleted_at')
-                        ->pluck('lorry_receipt_id');
+                        ->pluck('lorry_receipt_id')
+                        ->filter(static fn (?string $id): bool => filled($id))
+                        ->values();
 
                     $priorInwardLrIds = PartloadInwardLine::query()
                         ->where('company_id', $locked->company_id)
@@ -787,7 +867,9 @@ final class PartloadChallanService
                 $cancelledLineIds = PartloadChallanLine::query()
                     ->where('partload_challan_id', $locked->id)
                     ->whereNull('deleted_at')
-                    ->pluck('lorry_receipt_id');
+                    ->pluck('lorry_receipt_id')
+                    ->filter(static fn (?string $id): bool => filled($id))
+                    ->values();
 
                 PartloadChallanLine::query()
                     ->where('partload_challan_id', $locked->id)
@@ -795,6 +877,7 @@ final class PartloadChallanService
                     ->update(['deleted_at' => now()]);
 
                 $this->syncForwardInwardAllocation($branch, $cancelledLineIds);
+                $this->syncExternalForwardInwardAllocation($branch, $cancelledInwardLineIds);
 
                 $locked->forceFill([
                     'status' => PartloadChallanStatus::Cancelled,
@@ -847,7 +930,11 @@ final class PartloadChallanService
             $locked->forceFill(['dispatched_at' => now()])->save();
         }
 
-        $lrIds = $locked->lines->whereNull('deleted_at')->pluck('lorry_receipt_id');
+        $lrIds = $locked->lines
+            ->whereNull('deleted_at')
+            ->pluck('lorry_receipt_id')
+            ->filter(static fn (?string $id): bool => filled($id))
+            ->values();
         if ($lrIds->isNotEmpty()) {
             LorryReceipt::query()
                 ->whereIn('id', $lrIds)
@@ -978,7 +1065,8 @@ final class PartloadChallanService
     /**
      * @param  Collection<int, LorryReceipt>  $bilties
      * @return list<array{
-     *     lorry_receipt_id: string,
+     *     lorry_receipt_id: string|null,
+     *     partload_inward_line_id: string|null,
      *     to_station_id: string,
      *     packages: string,
      *     weight_kg: string,
@@ -996,6 +1084,7 @@ final class PartloadChallanService
 
             $snapshots[] = [
                 'lorry_receipt_id' => $bilty->id,
+                'partload_inward_line_id' => null,
                 'to_station_id' => (string) $bilty->to_station_id,
                 'packages' => $quantities['packages'],
                 'weight_kg' => $quantities['weight_kg'],
@@ -1005,6 +1094,130 @@ final class PartloadChallanService
         }
 
         return $snapshots;
+    }
+
+    /**
+     * @param  Collection<int, PartloadInwardLine>  $inwardLines
+     * @return list<array{
+     *     lorry_receipt_id: string|null,
+     *     partload_inward_line_id: string,
+     *     to_station_id: string,
+     *     packages: string,
+     *     weight_kg: string,
+     *     freight_amount: string,
+     *     freight_payment_term: string|null
+     * }>
+     */
+    private function buildExternalLineSnapshots(Collection $inwardLines): array
+    {
+        $snapshots = [];
+
+        foreach ($inwardLines as $line) {
+            $snapshots[] = [
+                'lorry_receipt_id' => null,
+                'partload_inward_line_id' => $line->id,
+                'to_station_id' => (string) $line->to_station_id,
+                'packages' => DecimalMoney::normalize($line->packages, 3),
+                'weight_kg' => DecimalMoney::normalize($line->weight_kg, 3),
+                'freight_amount' => DecimalMoney::normalize($line->freight, 2),
+                'freight_payment_term' => $this->mapBasisOfBookingToFreightTerm($line->basis_of_booking),
+            ];
+        }
+
+        return $snapshots;
+    }
+
+    /**
+     * @param  list<string>  $inwardLineIds
+     * @return Collection<int, PartloadInwardLine>
+     */
+    private function loadEligibleExternalForwardLinesForCreate(
+        Company $company,
+        Branch $branch,
+        array $inwardLineIds,
+        ?string $allowReleasedOnChallanId = null,
+    ): Collection {
+        $lines = PartloadInwardLine::query()
+            ->where('company_id', $company->id)
+            ->whereIn('id', $inwardLineIds)
+            ->whereNull('lorry_receipt_id')
+            ->whereNull('deleted_at')
+            ->where('disposition', PartloadInwardDisposition::Forward->value)
+            ->where('status', PartloadInwardLineStatus::Pending->value)
+            ->whereHas('inwardRegister', fn (Builder $query) => $query
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at'))
+            ->with(['inwardRegister', 'fromStation', 'toStation', 'consignee', 'goodsType'])
+            ->get();
+
+        if ($lines->count() !== count($inwardLineIds)) {
+            throw ValidationException::withMessages([
+                'partload_inward_line_ids' => 'One or more external Forward GR lines were not found or are not eligible.',
+            ]);
+        }
+
+        foreach ($lines as $line) {
+            if ($line->to_station_id === null) {
+                throw ValidationException::withMessages([
+                    'partload_inward_line_ids' => "GR {$line->displayGrNumber()} requires a To station.",
+                ]);
+            }
+
+            $occupied = PartloadChallanLine::query()
+                ->where('partload_inward_line_id', $line->id)
+                ->whereNull('deleted_at')
+                ->when(
+                    filled($allowReleasedOnChallanId),
+                    fn (Builder $query) => $query->where('partload_challan_id', '!=', $allowReleasedOnChallanId),
+                )
+                ->whereHas('challan', function (Builder $query): void {
+                    $query->whereNull('deleted_at')
+                        ->whereIn('status', PartloadChallanStatus::occupyingValues());
+                })
+                ->exists();
+
+            if ($occupied) {
+                throw new PartloadConflictException(
+                    "GR {$line->displayGrNumber()} is already loaded on an active Challan.",
+                );
+            }
+        }
+
+        return $lines->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private function resolveSelectedLineIds(array $payload): array
+    {
+        $lrIds = array_values(array_unique(array_filter(
+            $payload['lorry_receipt_ids'] ?? [],
+            static fn (mixed $id): bool => filled($id),
+        )));
+
+        $inwardLineIds = array_values(array_unique(array_filter(
+            $payload['partload_inward_line_ids'] ?? [],
+            static fn (mixed $id): bool => filled($id),
+        )));
+
+        if ($lrIds === [] && $inwardLineIds === []) {
+            throw ValidationException::withMessages([
+                'lorry_receipt_ids' => 'Select at least one eligible GR or Bilty.',
+            ]);
+        }
+
+        return [$lrIds, $inwardLineIds];
+    }
+
+    private function mapBasisOfBookingToFreightTerm(?string $basis): ?string
+    {
+        return match (trim((string) $basis)) {
+            'Paid' => PartloadFreightPaymentTerm::Paid->value,
+            'To Pay' => PartloadFreightPaymentTerm::ToPay->value,
+            default => null,
+        };
     }
 
     /**
@@ -1246,6 +1459,53 @@ final class PartloadChallanService
                     filled($sourceChallanId),
                     fn (Builder $query) => $query->where('partload_challan_id', '!=', $sourceChallanId),
                 )
+                ->whereHas('challan', function (Builder $query): void {
+                    $query->whereNull('deleted_at')
+                        ->whereIn('status', PartloadChallanStatus::occupyingValues());
+                })
+                ->exists();
+
+            $status = $allocated
+                ? PartloadInwardLineStatus::Challaned
+                : PartloadInwardLineStatus::Pending;
+
+            if ($line->status !== $status) {
+                $line->forceFill(['status' => $status])->save();
+            }
+        }
+    }
+
+    /**
+     * External forward inward lines (no Bilty) stay pending until an occupying Challan references them.
+     *
+     * @param  iterable<int, mixed>  $inwardLineIds
+     */
+    private function syncExternalForwardInwardAllocation(Branch $branch, iterable $inwardLineIds): void
+    {
+        $ids = collect($inwardLineIds)
+            ->filter(static fn (mixed $id): bool => filled($id))
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->unique()
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return;
+        }
+
+        $lines = PartloadInwardLine::query()
+            ->whereIn('id', $ids->all())
+            ->whereNull('lorry_receipt_id')
+            ->where('disposition', PartloadInwardDisposition::Forward->value)
+            ->whereNull('deleted_at')
+            ->whereHas('inwardRegister', fn (Builder $query) => $query
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at'))
+            ->get();
+
+        foreach ($lines as $line) {
+            $allocated = PartloadChallanLine::query()
+                ->where('partload_inward_line_id', $line->id)
+                ->whereNull('deleted_at')
                 ->whereHas('challan', function (Builder $query): void {
                     $query->whereNull('deleted_at')
                         ->whereIn('status', PartloadChallanStatus::occupyingValues());

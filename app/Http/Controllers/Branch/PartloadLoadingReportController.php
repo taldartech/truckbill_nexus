@@ -114,6 +114,25 @@ class PartloadLoadingReportController extends Controller
             ];
         }
 
+        foreach ($this->challans->eligibleExternalForwardLines($company, $branch) as $externalLine) {
+            $inwardDetails[] = [
+                'id' => $externalLine->id,
+                'partload_inward_line_id' => $externalLine->id,
+                'lorry_receipt_id' => null,
+                'lr_number' => $externalLine->displayGrNumber(),
+                'lr_date' => $externalLine->gr_date?->toDateString(),
+                'from_station_id' => $externalLine->from_station_id,
+                'from_station_name' => $externalLine->fromStation?->name,
+                'to_station_id' => $externalLine->to_station_id,
+                'to_station_name' => $externalLine->toStation?->name,
+                'consignee_name' => $externalLine->consignee?->name,
+                'goods_name' => $externalLine->goodsType?->name,
+                'packages' => (string) $externalLine->packages,
+                'weight_kg' => (string) $externalLine->weight_kg,
+                'private_marka' => (string) ($externalLine->private_marka ?? ''),
+            ];
+        }
+
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/loading-reports/create', [

@@ -116,7 +116,25 @@ type Eligible = {
     is_transshipment?: boolean;
     consignee_name?: string | null;
     goods_name?: string | null;
+    source?: 'bilty' | 'inward';
+    partload_inward_line_id?: string | null;
 };
+
+function poolOptionKey(row: Eligible): string {
+    if (row.source === 'inward' && row.partload_inward_line_id) {
+        return `inward:${row.partload_inward_line_id}`;
+    }
+
+    return row.id;
+}
+
+function isInwardRow(row: Eligible): boolean {
+    return (
+        row.source === 'inward' ||
+        row.id.startsWith('inward:') ||
+        Boolean(row.partload_inward_line_id)
+    );
+}
 
 export type ChallanDetailForEdit = {
     id: string;
@@ -330,7 +348,7 @@ export default function PartloadChallanForm({
         () =>
             eligibleBilties.map((row) => ({
                 ...row,
-                optionKey: row.id,
+                optionKey: poolOptionKey(row),
             })),
         [eligibleBilties],
     );
@@ -986,6 +1004,11 @@ export default function PartloadChallanForm({
                                             {errors.lorry_receipt_ids}
                                         </p>
                                     ) : null}
+                                    {errors.partload_inward_line_ids ? (
+                                        <p className="text-sm text-destructive">
+                                            {errors.partload_inward_line_ids}
+                                        </p>
+                                    ) : null}
                                     <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
                                         <table className="w-full min-w-[1040px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
@@ -1051,13 +1074,29 @@ export default function PartloadChallanForm({
                                                                                 row.lr_number
                                                                             }
                                                                         </span>
-                                                                        <input
-                                                                            type="hidden"
-                                                                            name="lorry_receipt_ids[]"
-                                                                            value={
-                                                                                row.id
-                                                                            }
-                                                                        />
+                                                                        {isInwardRow(
+                                                                            row,
+                                                                        ) ? (
+                                                                            <input
+                                                                                type="hidden"
+                                                                                name="partload_inward_line_ids[]"
+                                                                                value={
+                                                                                    row.partload_inward_line_id ??
+                                                                                    row.id.replace(
+                                                                                        /^inward:/,
+                                                                                        '',
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        ) : (
+                                                                            <input
+                                                                                type="hidden"
+                                                                                name="lorry_receipt_ids[]"
+                                                                                value={
+                                                                                    row.id
+                                                                                }
+                                                                            />
+                                                                        )}
                                                                     </>
                                                                 ) : (
                                                                     <SearchableCombobox

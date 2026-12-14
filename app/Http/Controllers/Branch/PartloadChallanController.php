@@ -9,6 +9,7 @@ use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
+use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
@@ -25,6 +26,7 @@ use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadChallanLine;
+use App\Models\PartloadInwardLine;
 use App\Models\Station;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
@@ -136,11 +138,18 @@ class PartloadChallanController extends Controller
         $toStationId = $request->string('to_station_id')->toString() ?: null;
 
         $eligible = $this->challans->eligibleBilties($company, $branch, $fromStationId, $toStationId);
+        $externalForward = $this->challans->eligibleExternalForwardLines($company, $branch, $fromStationId);
 
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/challans/create', [
-            'eligibleBilties' => $eligible->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr, null, $maySeeFreight))->values()->all(),
+            'eligibleBilties' => $eligible
+                ->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr, null, $maySeeFreight))
+                ->concat($externalForward->map(
+                    fn (PartloadInwardLine $line): array => $this->eligibleExternalInwardRow($line, null, $maySeeFreight),
+                ))
+                ->values()
+                ->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
                 ->where('is_active', true)
@@ -205,28 +214,7 @@ class PartloadChallanController extends Controller
     public function store(Request $request, Company $company, Branch $branch): RedirectResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $validated = $request->validate([
-            'challan_date' => ['nullable', 'date'],
-            'from_station_id' => ['required', 'uuid'],
-            'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
-            'vehicle_id' => ['required', 'uuid'],
-            'driver_party_id' => ['nullable', 'uuid'],
-            'lorry_receipt_ids' => ['required', 'array', 'min:1'],
-            'lorry_receipt_ids.*' => ['uuid'],
-            'truck_freight' => ['nullable', 'numeric', 'min:0'],
-            'labour_charge' => ['nullable', 'numeric', 'min:0'],
-            'kat' => ['nullable', 'numeric', 'min:0'],
-            'home_delivery_charge' => ['nullable', 'numeric', 'min:0'],
-            'cash_received' => ['nullable', 'numeric', 'min:0'],
-            'cash_payment' => ['nullable', 'numeric', 'min:0'],
-            'crossing_freight' => ['nullable', 'numeric', 'min:0'],
-            'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
-            'gst_amount' => ['nullable', 'numeric', 'min:0'],
-            'to_account_party_id' => ['nullable', 'uuid'],
-            'delivery_at_party_id' => ['nullable', 'uuid'],
-            'remark' => ['nullable', 'string', 'max:2000'],
-            'dispatch' => ['sometimes', 'boolean'],
-        ]);
+        $validated = $this->validateChallanPayload($request);
 
         try {
             $challan = $this->challans->create($company, $branch, $actor, $validated);
@@ -254,6 +242,10 @@ class PartloadChallanController extends Controller
             'toAccountParty',
             'deliveryAtParty',
             'lines.lorryReceipt.goodsRows.goodsType',
+            'lines.inwardLine.fromStation',
+            'lines.inwardLine.toStation',
+            'lines.inwardLine.consignee',
+            'lines.inwardLine.goodsType',
         ]);
         if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
             return redirect()
@@ -262,19 +254,43 @@ class PartloadChallanController extends Controller
         }
 
         $eligible = $this->challans->eligibleBilties($company, $branch);
+        $externalForward = $this->challans->eligibleExternalForwardLines($company, $branch);
         $currentBilties = $challan->lines->map(fn ($line) => $line->lorryReceipt)->filter();
-        $loadedLines = $challan->lines->keyBy('lorry_receipt_id');
+        $currentExternalLines = $challan->lines->map(fn ($line) => $line->inwardLine)->filter();
+        $loadedLinesByLr = $challan->lines
+            ->filter(fn ($line) => filled($line->lorry_receipt_id))
+            ->keyBy('lorry_receipt_id');
+        $loadedLinesByInward = $challan->lines
+            ->filter(fn ($line) => filled($line->partload_inward_line_id))
+            ->keyBy('partload_inward_line_id');
         $mergedBilties = $currentBilties->concat($eligible)->unique('id')->values();
+        $mergedExternal = $currentExternalLines->concat($externalForward)->unique('id')->values();
         $capabilities = app(CompanyCapabilityResolver::class);
 
         return Inertia::render('partload/challans/edit', [
             'challan' => $this->detailPayload($challan, $maySeeFreight),
-            'selectedBiltyIds' => $challan->lines->pluck('lorry_receipt_id')->values()->all(),
-            'eligibleBilties' => $mergedBilties->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow(
-                $lr,
-                $loadedLines->get($lr->id),
-                $maySeeFreight,
-            ))->values()->all(),
+            'selectedBiltyIds' => $challan->lines->map(function ($line): ?string {
+                if (filled($line->partload_inward_line_id)) {
+                    return 'inward:'.$line->partload_inward_line_id;
+                }
+
+                return $line->lorry_receipt_id;
+            })->filter()->values()->all(),
+            'eligibleBilties' => $mergedBilties
+                ->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow(
+                    $lr,
+                    $loadedLinesByLr->get($lr->id),
+                    $maySeeFreight,
+                ))
+                ->concat($mergedExternal->map(
+                    fn (PartloadInwardLine $line): array => $this->eligibleExternalInwardRow(
+                        $line,
+                        $loadedLinesByInward->get($line->id),
+                        $maySeeFreight,
+                    ),
+                ))
+                ->values()
+                ->all(),
             'stationOptions' => Station::query()
                 ->whereNull('deleted_at')
                 ->where('is_active', true)
@@ -342,28 +358,7 @@ class PartloadChallanController extends Controller
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
 
-        $validated = $request->validate([
-            'challan_date' => ['nullable', 'date'],
-            'from_station_id' => ['required', 'uuid'],
-            'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
-            'vehicle_id' => ['required', 'uuid'],
-            'driver_party_id' => ['nullable', 'uuid'],
-            'lorry_receipt_ids' => ['required', 'array', 'min:1'],
-            'lorry_receipt_ids.*' => ['uuid'],
-            'truck_freight' => ['nullable', 'numeric', 'min:0'],
-            'labour_charge' => ['nullable', 'numeric', 'min:0'],
-            'kat' => ['nullable', 'numeric', 'min:0'],
-            'home_delivery_charge' => ['nullable', 'numeric', 'min:0'],
-            'cash_received' => ['nullable', 'numeric', 'min:0'],
-            'cash_payment' => ['nullable', 'numeric', 'min:0'],
-            'crossing_freight' => ['nullable', 'numeric', 'min:0'],
-            'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
-            'gst_amount' => ['nullable', 'numeric', 'min:0'],
-            'to_account_party_id' => ['nullable', 'uuid'],
-            'delivery_at_party_id' => ['nullable', 'uuid'],
-            'remark' => ['nullable', 'string', 'max:2000'],
-            'dispatch' => ['sometimes', 'boolean'],
-        ]);
+        $validated = $this->validateChallanPayload($request);
 
         try {
             $updated = $this->challans->update($challan, $actor, $validated);
@@ -556,6 +551,8 @@ class PartloadChallanController extends Controller
 
         return [
             'id' => $lr->id,
+            'source' => 'bilty',
+            'partload_inward_line_id' => null,
             'lr_number' => $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString(),
             'billing_customer_name' => $lr->billingCustomer?->name,
@@ -571,6 +568,93 @@ class PartloadChallanController extends Controller
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
         ];
+    }
+
+    /**
+     * External Forward inward GR offered for onward Challan loading.
+     *
+     * @return array<string, mixed>
+     */
+    private function eligibleExternalInwardRow(
+        PartloadInwardLine $line,
+        ?PartloadChallanLine $loadedLine = null,
+        bool $maySeeFreight = true,
+    ): array {
+        $quantities = $loadedLine !== null
+            ? ['packages' => (string) $loadedLine->packages, 'weight_kg' => (string) $loadedLine->weight_kg]
+            : ['packages' => (string) $line->packages, 'weight_kg' => (string) $line->weight_kg];
+
+        $term = match (trim((string) $line->basis_of_booking)) {
+            'Paid' => PartloadFreightPaymentTerm::Paid,
+            'To Pay' => PartloadFreightPaymentTerm::ToPay,
+            default => null,
+        };
+
+        $goodsName = $line->goodsType?->name ?? 'Goods';
+
+        return [
+            'id' => 'inward:'.$line->id,
+            'source' => 'inward',
+            'partload_inward_line_id' => $line->id,
+            'lr_number' => $line->displayGrNumber(),
+            'lr_date' => $line->gr_date?->toDateString(),
+            'billing_customer_name' => null,
+            'consignee_name' => $line->consignee?->name,
+            'goods_name' => $goodsName,
+            'from_station_name' => $line->fromStation?->name,
+            'to_station_id' => $line->to_station_id,
+            'to_station_name' => $line->toStation?->name,
+            'packages' => $quantities['packages'],
+            'weight_kg' => $quantities['weight_kg'],
+            'is_transshipment' => true,
+            'freight_total' => $this->freightPresentation->presentAmount($line->freight, $maySeeFreight),
+            'freight_payment_term' => $term?->value,
+            'freight_payment_term_label' => $term?->label() ?? $line->basis_of_booking,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateChallanPayload(Request $request): array
+    {
+        $validated = $request->validate([
+            'challan_date' => ['nullable', 'date'],
+            'from_station_id' => ['required', 'uuid'],
+            'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
+            'vehicle_id' => ['required', 'uuid'],
+            'driver_party_id' => ['nullable', 'uuid'],
+            'lorry_receipt_ids' => ['nullable', 'array'],
+            'lorry_receipt_ids.*' => ['uuid'],
+            'partload_inward_line_ids' => ['nullable', 'array'],
+            'partload_inward_line_ids.*' => ['uuid'],
+            'truck_freight' => ['nullable', 'numeric', 'min:0'],
+            'labour_charge' => ['nullable', 'numeric', 'min:0'],
+            'kat' => ['nullable', 'numeric', 'min:0'],
+            'home_delivery_charge' => ['nullable', 'numeric', 'min:0'],
+            'cash_received' => ['nullable', 'numeric', 'min:0'],
+            'cash_payment' => ['nullable', 'numeric', 'min:0'],
+            'crossing_freight' => ['nullable', 'numeric', 'min:0'],
+            'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
+            'gst_amount' => ['nullable', 'numeric', 'min:0'],
+            'to_account_party_id' => ['nullable', 'uuid'],
+            'delivery_at_party_id' => ['nullable', 'uuid'],
+            'remark' => ['nullable', 'string', 'max:2000'],
+            'dispatch' => ['sometimes', 'boolean'],
+        ]);
+
+        $lrIds = array_filter($validated['lorry_receipt_ids'] ?? []);
+        $inwardLineIds = array_filter($validated['partload_inward_line_ids'] ?? []);
+        if ($lrIds === [] && $inwardLineIds === []) {
+            throw ValidationException::withMessages([
+                'lorry_receipt_ids' => 'Select at least one eligible GR or Bilty.',
+            ]);
+        }
+
+        $validated['lorry_receipt_ids'] = array_values($lrIds);
+        $validated['partload_inward_line_ids'] = array_values($inwardLineIds);
+
+        return $validated;
     }
 
     /**
