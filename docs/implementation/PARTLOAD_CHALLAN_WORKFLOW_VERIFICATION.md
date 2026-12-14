@@ -73,4 +73,6 @@ Includes UI payload, Delivery At, service TOTAL, external forward inward lines, 
 | 901b8535 | fix(partload): derive challan crossing freight from line snapshots     |
 | 59b001dc | test(partload): verify challan UI payloads and crossing freight        |
 
-Docs commit SHA is the follow-up commit that adds this file. Local only — no push.
+| 568f7f79 | docs(partload): update challan legacy parity evidence |
+
+Local only — no push.
