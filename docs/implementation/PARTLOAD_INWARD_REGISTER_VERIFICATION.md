@@ -67,5 +67,6 @@ Focused suites cover external multi-line create, disposition/totals, TBB rejecti
 | `ae5a83f1` | test(partload): verify inward register external GR workflow               |
 | `9c7624ae` | docs(partload): update inward register legacy parity evidence             |
 | `c6cf53b9` | docs(partload): record inward register verification commit SHAs           |
+| `86fc146c` | style(partload): format inward register UI after reconstruction           |
 
 Local only — no push.
