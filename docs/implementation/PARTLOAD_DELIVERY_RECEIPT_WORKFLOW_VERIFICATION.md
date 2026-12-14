@@ -62,12 +62,18 @@ php artisan test --compact --filter='DeliveryReceipt'
 
 Plus LEG-PAR inward→DR settlement case.
 
+## Nexus audit follow-up (closed vs open)
+
+Closed after [Nexus DR audit](cd0ab767-369c-43af-bfcf-5a2733f3c97c) snapshot:
+sectioned forms, Sub Total, Carriage label, index Delete, searchable Consignee, Haste→Consignee, GST On legacy options, print carriage/TOTAL split, **nullable `lorry_receipt_id` HTTP store**, **external GR update**, searchable GST Pay By, delete→eligibility test, stale Delivered docblock.
+
 ## Remaining gaps
 
 1. Formal screenshot packaging and Playwright e2e.
 2. Print visual PO (carriage/TOTAL split restored — formal PO still Pending).
 3. Cash account required for Cash (Nexus) vs legacy Cash without account selector — keep for GL posting.
 4. ADR-010 full ledger polish Pending.
+5. Intentional no-Delivered write remains (PL-WF-008); governing Rules wording still conflicts.
 
 ## Commit hashes
 
