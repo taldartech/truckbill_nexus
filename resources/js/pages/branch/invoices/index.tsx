@@ -278,26 +278,38 @@ export default function CustomerInvoicesIndex({
                             <Label htmlFor="payment_status">
                                 Payment status
                             </Label>
-                            <Input
+                            <select
                                 id="payment_status"
                                 value={paymentStatus}
                                 onChange={(e) =>
                                     setPaymentStatus(e.target.value)
                                 }
-                                placeholder="pending, partial, paid…"
-                            />
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">All</option>
+                                <option value="unpaid">Unpaid</option>
+                                <option value="partial">Partial</option>
+                                <option value="paid">Paid</option>
+                            </select>
                         </div>
                         <div className="w-full space-y-1 sm:w-40">
                             <Label htmlFor="invoice_status">
                                 Invoice status
                             </Label>
-                            <Input
+                            <select
                                 id="invoice_status"
                                 value={invoiceStatus}
                                 onChange={(e) =>
                                     setInvoiceStatus(e.target.value)
                                 }
-                            />
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">All</option>
+                                <option value="draft">Draft</option>
+                                <option value="issued">Issued</option>
+                                <option value="cancelled">Cancelled</option>
+                                <option value="paid">Paid</option>
+                            </select>
                         </div>
                         <div className="flex items-end">
                             <Button

@@ -346,7 +346,7 @@ export default function FleetTyresIndex({
                 ) : null}
 
                 <AppIndexListCard
-                    title="Physical Tyre Register & Lifecycle"
+                    title="Tyres"
                     toolbar={
                         can_manage ? (
                             <div className="flex flex-wrap gap-2">

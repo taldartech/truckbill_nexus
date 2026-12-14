@@ -349,16 +349,10 @@ export default function BatteriesIndex({
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
+                    <h1 className="flex items-center gap-2 text-base font-semibold md:text-lg">
                         <BatteryCharging className="size-5 text-primary" />
-                        Battery Management &amp; Lifecycle
+                        Batteries
                     </h1>
-                    <p className="text-xs text-muted-foreground">
-                        Track individual physical batteries, multi-battery
-                        vehicle banks, periodic voltage inspections,
-                        charging/repairs, warranty claims, old-battery exchange,
-                        and disposals.
-                    </p>
                 </div>
                 {can_manage ? (
                     <div className="flex flex-wrap gap-2">

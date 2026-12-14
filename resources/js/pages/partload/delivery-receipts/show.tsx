@@ -164,20 +164,6 @@ export default function PartloadDeliveryReceiptShow({
                                 {deliveryReceipt.basis_of_booking ?? '—'}
                             </div>
                         </div>
-                        <div>
-                            <div className="text-muted-foreground">
-                                Private mark
-                            </div>
-                            <div className="font-medium">
-                                {deliveryReceipt.private_marka ?? '—'}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-muted-foreground">Basis</div>
-                            <div className="font-medium">
-                                {deliveryReceipt.basis_of_booking ?? '—'}
-                            </div>
-                        </div>
                         {deliveryReceipt.lr ? (
                             <>
                                 <div>

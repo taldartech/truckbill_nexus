@@ -15,11 +15,11 @@ Status values: **Improved** · **Verified — No Changes Required** · **Respons
 | Metric                                                              | Count |
 | ------------------------------------------------------------------- | ----: |
 | Unique product screens                                              |   216 |
-| Page-level UI/UX reviews completed                                  |    24 |
-| Corrected at page level                                             |    16 |
-| Verified without changes                                            |     8 |
+| Page-level UI/UX reviews completed                                  |    38 |
+| Corrected at page level                                             |    28 |
+| Verified without changes                                            |    10 |
 | Owner Panel layout 10-viewport certified (UX review still required) |    22 |
-| Remaining page-level cycles                                         |   192 |
+| Remaining page-level cycles                                         |   178 |
 
 ## Owner Panel — responsive layout evidence
 
@@ -79,4 +79,20 @@ Responsive certification does **not** close page-specific UX review for these ro
 | Tyre layouts              | `/tyre-layouts`                   | Redundant intro banner   | —                    | Removed axle intro strip            | Yes (desktop)    | Pending             | Improved                       |
 | Package types             | `/package-types`                  | Redundant description    | —                    | Shared catalogue-type fix           | Pending          | Pending             | Improved                       |
 | Document types            | `/document-types`                 | Redundant description    | —                    | Shared catalogue-type fix           | Pending          | Pending             | Improved                       |
-| Remaining product screens | —                                 | —                        | —                    | Continues Broker → OwnFleet → …     | Pending          | Pending             | Pending                        |
+| Enquiries register        | `/enquiries`                      | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Enquiry detail            | `/enquiries/{id}`                 | Bare number title; loose | Unclear document id  | “Enquiry N” title; denser header    | Yes (desktop)    | Pending             | Improved                       |
+| Voucher Payments          | `/broker/vouchers`                | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Book Balance              | `/broker/transporter-balances`    | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Bilty detail              | `/lorry-receipts/{id}`            | Duplicate Record Info    | Repeated identity    | Show linkage only when non-duplicate | Yes (desktop)   | Pending             | Improved                       |
+| Manage Expenses           | `/trips/{id}/expenses`            | Redundant section descs  | Subtitle restates    | Removed subtitle + section descs    | Yes (desktop)    | Pending             | Improved                       |
+| Trip workspace            | `/trips/{id}`                     | Next actions + Record Info | Duplicate actions  | Removed banner + Record Info card   | Yes (desktop)    | Pending             | Improved                       |
+| Multi-point route         | `/trips/{id}/multi-point`         | Nested trip-detail card  | Repeated context     | Compact status line; drop nested card | Yes (desktop)  | Pending             | Improved                       |
+| Bilty register (OwnFleet) | `/lorry-receipts`                 | workflow_context unwired | Pagination drops filters | Workflow select + query persistence | Yes (desktop) | Pending             | Improved                       |
+| Fleet Reports             | `/fleet/reports`                  | Long intro strip         | vehicle_id unwired   | Dropped intro; wired vehicle_id     | Pending          | Pending             | Improved                       |
+| Tyres register            | `/fleet/tyres`                    | Oversized title          | —                    | Title → Tyres                       | Yes (desktop)    | Pending             | Improved                       |
+| Batteries register        | `/fleet/batteries`                | Long title + intro       | —                    | Title → Batteries; removed intro    | Yes (desktop)    | Pending             | Improved                       |
+| Maintenance register      | `/fleet/maintenance`              | Long title + intro       | —                    | Title → Maintenance; removed intro  | Yes (desktop)    | Pending             | Improved                       |
+| Vehicle Documents         | `/fleet/documents`                | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Customer Invoices         | `/invoices`                       | Free-text status filters | Hard to filter       | Payment/Invoice status selects      | Yes (desktop)    | Pending             | Improved                       |
+| Delivery Receipt show     | `/partload/delivery-receipts/{id}`| Duplicate Private mark/Basis | —               | Removed duplicate field pair        | Pending          | Pending             | Improved                       |
+| Remaining product screens | —                                 | —                        | —                    | Continues Partload → Owner → …      | Pending          | Pending             | Pending                        |

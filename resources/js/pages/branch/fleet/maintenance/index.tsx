@@ -407,15 +407,10 @@ export default function MaintenanceIndex({
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
+                    <h1 className="flex items-center gap-2 text-base font-semibold md:text-lg">
                         <Wrench className="size-5 text-primary" />
-                        Vehicle Maintenance &amp; Breakdowns
+                        Maintenance
                     </h1>
-                    <p className="text-xs text-muted-foreground">
-                        Simple one-screen Quick Maintenance, Preventive
-                        Servicing, Corrective Faults, Trip Breakdowns &amp; Next
-                        Service Scheduling.
-                    </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm" variant="outline">
