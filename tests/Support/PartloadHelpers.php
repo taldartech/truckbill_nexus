@@ -19,6 +19,8 @@ use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInwardLine;
+use App\Models\PartloadInwardRegister;
+use App\Models\Station;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -200,6 +202,69 @@ if (! function_exists('partloadDeliveryInwardLine')) {
         ]);
 
         return $inward->lines->firstOrFail();
+    }
+}
+
+if (! function_exists('partloadCreateExternalInward')) {
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @param  array<string, mixed>  $overrides
+     */
+    function partloadCreateExternalInward(array $ctx, array $overrides = []): PartloadInwardRegister
+    {
+        $forwardStation = $overrides['forward_station'] ?? Station::factory()->create([
+            'owner_user_id' => $ctx['company']->owner_user_id,
+            'name' => 'Forward Hub '.Str::lower(Str::random(3)),
+            'city' => 'Pune',
+            'state' => 'MH',
+            'is_active' => true,
+        ]);
+
+        $payload = array_merge([
+            'challan_number' => 'EXT-'.Str::upper(Str::random(4)),
+            'challan_date' => tripCompanyToday($ctx),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'vehicle_id' => $ctx['vehicle']->id,
+            'driver_party_id' => $ctx['primaryDriver']->id,
+            'lines' => [
+                [
+                    'gr_number' => 'GR-D-'.Str::upper(Str::random(4)),
+                    'gr_date' => tripCompanyToday($ctx),
+                    'from_station_id' => $ctx['fromStation']->id,
+                    'to_station_id' => $ctx['toStation']->id,
+                    'consignor_party_id' => $ctx['customer']->id,
+                    'consignee_party_id' => $ctx['customer']->id,
+                    'goods_type_id' => $ctx['goodsType']->id,
+                    'packages' => 5,
+                    'weight_kg' => 100,
+                    'basis_of_booking' => 'To Pay',
+                    'freight' => 500,
+                    'agent_party_id' => $ctx['transporter']->id,
+                ],
+                [
+                    'gr_number' => 'GR-F-'.Str::upper(Str::random(4)),
+                    'gr_date' => tripCompanyToday($ctx),
+                    'from_station_id' => $ctx['fromStation']->id,
+                    'to_station_id' => $forwardStation->id,
+                    'consignor_party_id' => $ctx['customer']->id,
+                    'consignee_party_id' => $ctx['customer']->id,
+                    'goods_type_id' => $ctx['goodsType']->id,
+                    'packages' => 10,
+                    'weight_kg' => 200,
+                    'basis_of_booking' => 'Paid',
+                    'freight' => 1200,
+                    'agent_party_id' => $ctx['transporter']->id,
+                ],
+            ],
+        ], $overrides);
+
+        return app(PartloadInwardService::class)->createExternal(
+            $ctx['company'],
+            $ctx['branch'],
+            $ctx['member'],
+            $payload,
+        );
     }
 }
 

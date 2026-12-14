@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadInwardLine;
+use App\Models\Station;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Validation\ValidationException;
@@ -227,6 +228,139 @@ it('hides an inward register from another branch', function (): void {
 
     expect(fn () => app(PartloadInwardService::class)->findForBranch($ctx['company'], $other, $inward->id))
         ->toThrow(PartloadDomainException::class);
+});
+
+it('creates external inward lines without bilties and splits totals by disposition', function (): void {
+    $ctx = partloadWorkspace();
+    $forwardStation = Station::factory()->create([
+        'owner_user_id' => $ctx['company']->owner_user_id,
+        'name' => 'External Forward Station',
+        'city' => 'Pune',
+        'state' => 'MH',
+        'is_active' => true,
+    ]);
+
+    $inward = app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'challan_number' => 'EXT-1001',
+        'challan_date' => now()->toDateString(),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lines' => [
+            [
+                'gr_number' => 'GR-D1',
+                'gr_date' => now()->toDateString(),
+                'from_station_id' => $ctx['fromStation']->id,
+                'to_station_id' => $ctx['toStation']->id,
+                'consignor_party_id' => $ctx['customer']->id,
+                'consignee_party_id' => $ctx['customer']->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'packages' => 5,
+                'weight_kg' => 50,
+                'basis_of_booking' => 'To Pay',
+                'freight' => 500,
+                'agent_party_id' => $ctx['transporter']->id,
+            ],
+            [
+                'gr_number' => 'GR-D2',
+                'gr_date' => now()->toDateString(),
+                'from_station_id' => $ctx['fromStation']->id,
+                'to_station_id' => $ctx['toStation']->id,
+                'consignor_party_id' => $ctx['customer']->id,
+                'consignee_party_id' => $ctx['customer']->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'packages' => 10,
+                'weight_kg' => 80,
+                'basis_of_booking' => 'Paid',
+                'freight' => 300,
+                'agent_party_id' => $ctx['transporter']->id,
+            ],
+            [
+                'gr_number' => 'GR-F1',
+                'gr_date' => now()->toDateString(),
+                'from_station_id' => $ctx['fromStation']->id,
+                'to_station_id' => $forwardStation->id,
+                'consignor_party_id' => $ctx['customer']->id,
+                'consignee_party_id' => $ctx['customer']->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'packages' => 3,
+                'weight_kg' => 30,
+                'basis_of_booking' => 'Paid',
+                'freight' => 1200,
+                'agent_party_id' => $ctx['transporter']->id,
+            ],
+            [
+                'gr_number' => 'GR-F2',
+                'gr_date' => now()->toDateString(),
+                'from_station_id' => $ctx['fromStation']->id,
+                'to_station_id' => $forwardStation->id,
+                'consignor_party_id' => $ctx['customer']->id,
+                'consignee_party_id' => $ctx['customer']->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'packages' => 7,
+                'weight_kg' => 70,
+                'basis_of_booking' => 'To Pay',
+                'freight' => 700,
+                'agent_party_id' => $ctx['transporter']->id,
+            ],
+        ],
+    ]);
+
+    expect($inward->lines->every(fn (PartloadInwardLine $line): bool => $line->lorry_receipt_id === null))->toBeTrue()
+        ->and((float) $inward->total_packages)->toBe(25.0)
+        ->and((float) $inward->total_delivery_freight)->toBe(800.0)
+        ->and((float) $inward->total_crossing_freight)->toBe(1900.0)
+        ->and($inward->lines->where('disposition', PartloadInwardDisposition::Delivery)->count())->toBe(2)
+        ->and($inward->lines->where('disposition', PartloadInwardDisposition::Forward)->count())->toBe(2);
+});
+
+it('rejects external inward lines with unsupported booking basis', function (): void {
+    $ctx = partloadWorkspace();
+
+    expect(fn () => partloadCreateExternalInward($ctx, [
+        'lines' => [[
+            'gr_number' => 'GR-TBB',
+            'gr_date' => now()->toDateString(),
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'consignor_party_id' => $ctx['customer']->id,
+            'consignee_party_id' => $ctx['customer']->id,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'packages' => 2,
+            'weight_kg' => 20,
+            'basis_of_booking' => 'To Be Billed',
+            'freight' => 100,
+            'agent_party_id' => $ctx['transporter']->id,
+        ]],
+    ]))->toThrow(ValidationException::class);
+});
+
+it('blocks deleting an inward register when a line is challaned', function (): void {
+    $ctx = partloadWorkspace();
+    $inward = partloadCreateExternalInward($ctx);
+    $line = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
+    expect($line)->not->toBeNull();
+    $line?->forceFill(['status' => PartloadInwardLineStatus::Challaned])->save();
+
+    expect(fn () => app(PartloadInwardService::class)->destroy(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['member'],
+        $inward->fresh() ?? $inward,
+        'Should be blocked',
+    ))->toThrow(PartloadConflictException::class);
+});
+
+it('exposes the next inward number on the create page', function (): void {
+    $ctx = partloadWorkspace();
+    partloadActAsBranch($ctx, $ctx['member']);
+
+    $this->get(route('branch.partload.inwards.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('partload/inwards/create')
+            ->has('nextInwardNumber'));
 });
 
 it('renders inward create show and edit with goods receipt fields', function (): void {

@@ -7,10 +7,13 @@ use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Partload\Enums\PartloadInwardDisposition;
+use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallanLine;
+use App\Models\PartloadInwardLine;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Validation\ValidationException;
@@ -209,4 +212,40 @@ it('rejects a second inward register for the same dispatched challan', function 
     expect(fn () => app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
         'partload_challan_id' => $challan->id,
     ]))->toThrow(PartloadConflictException::class);
+});
+
+it('creates challan lines for external forward inward GR and restores status on cancel', function (): void {
+    $ctx = partloadWorkspace();
+    $inward = partloadCreateExternalInward($ctx);
+
+    $forwardLine = $inward->lines->first(
+        static fn (PartloadInwardLine $line): bool => $line->disposition === PartloadInwardDisposition::Forward,
+    );
+    expect($forwardLine)->not->toBeNull()
+        ->and($forwardLine->lorry_receipt_id)->toBeNull()
+        ->and($forwardLine->status)->toBe(PartloadInwardLineStatus::Pending);
+
+    $challans = app(PartloadChallanService::class);
+    $challan = $challans->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'from_station_id' => $ctx['toStation']->id,
+        'to_station_id' => $forwardLine->to_station_id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lorry_receipt_ids' => [],
+        'partload_inward_line_ids' => [$forwardLine->id],
+    ]);
+
+    $line = PartloadChallanLine::query()
+        ->where('partload_challan_id', $challan->id)
+        ->whereNull('deleted_at')
+        ->first();
+
+    expect($line)->not->toBeNull()
+        ->and($line->lorry_receipt_id)->toBeNull()
+        ->and($line->partload_inward_line_id)->toBe($forwardLine->id)
+        ->and($forwardLine->fresh()->status)->toBe(PartloadInwardLineStatus::Challaned);
+
+    $challans->cancel($challan->fresh(), $ctx['member'], 'Released for retest');
+
+    expect($forwardLine->fresh()->status)->toBe(PartloadInwardLineStatus::Pending);
 });
