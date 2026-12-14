@@ -28,6 +28,8 @@ export type ChallanSettlementReview = {
     cartageDalaliPf: number | null;
     gstAmount: number | null;
     netTotal: number | null;
+    /** Dr/Cr from the sign of net total (legacy Main Challan style). */
+    totalBalanceType?: 'Dr' | 'Cr' | null;
     settlementParty: string | null;
     deliveryAt?: string | null;
 };
@@ -200,7 +202,9 @@ export function challanSettlementSummary(
         },
         { label: 'Deductions', value: deductions, role: 'deduction' },
         {
-            label: 'Challan TOTAL',
+            label: review.totalBalanceType
+                ? `Challan TOTAL (${review.totalBalanceType})`
+                : 'Challan TOTAL',
             value: review.netTotal,
             role:
                 review.netTotal !== null && review.netTotal < 0

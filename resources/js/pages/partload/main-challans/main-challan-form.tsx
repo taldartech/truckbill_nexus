@@ -92,6 +92,7 @@ export type MainChallanDetailForEdit = {
     crossing_freight: string | null;
     cartage_dalali_pf: string | null;
     gst_amount: string | null;
+    to_account_party_id: string | null;
     remark: string | null;
 };
 
@@ -103,6 +104,7 @@ export type PartloadMainChallanFormProps = {
     stationOptions: StationOption[];
     vehicleOptions: VehicleSelectOption[];
     driverOptions: PartyOption[];
+    toAccountPartyOptions?: PartyOption[];
     permissions?: {
         can_create_masters?: boolean;
         can_quick_create_stations?: boolean;
@@ -163,6 +165,7 @@ const MAIN_CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'remark', label: 'Remark' },
     { key: 'toPay', label: 'To Pay Freight' },
     { key: 'netTotal', label: 'Main Challan TOTAL' },
+    { key: 'toAccount', label: 'To (Account)' },
 ];
 
 const MAIN_CHALLAN_TOTAL_LABELS = new Set([
@@ -213,6 +216,7 @@ export default function PartloadMainChallanForm({
     stationOptions: initialStations,
     vehicleOptions,
     driverOptions,
+    toAccountPartyOptions = [],
     permissions,
     urls,
 }: PartloadMainChallanFormProps) {
@@ -256,6 +260,9 @@ export default function PartloadMainChallanForm({
     );
     const [cashReceived, setCashReceived] = useState(
         seededCharge('cash_received', mainChallan?.cash_received),
+    );
+    const [toAccountPartyId, setToAccountPartyId] = useState(
+        mainChallan?.to_account_party_id ?? '',
     );
     const [remark, setRemark] = useState(mainChallan?.remark ?? '');
     const [vehicleLabel, setVehicleLabel] = useState('');
@@ -358,6 +365,7 @@ export default function PartloadMainChallanForm({
         numVal(truckFreight) +
         numVal(cashPaid) -
         numVal(cashReceived);
+    const totalBalanceType = netTotal >= 0 ? 'Dr' : 'Cr';
 
     const stationName = (id: string) =>
         stations.find((station) => station.id === id)?.name ?? '';
@@ -370,6 +378,9 @@ export default function PartloadMainChallanForm({
         driverLabel ||
         (driverOptions.find((driver) => driver.id === driverPartyId)?.name ??
             '');
+    const toAccountName = () =>
+        toAccountPartyOptions.find((party) => party.id === toAccountPartyId)
+            ?.name ?? '';
 
     const comparableValues = (): Record<string, string> => ({
         date: formatDisplayDate(mainChallanDate),
@@ -388,7 +399,8 @@ export default function PartloadMainChallanForm({
         gstAmount: formatAmount(derived.gst),
         remark: remark.trim(),
         toPay: formatAmount(derived.toPay),
-        netTotal: formatAmount(netTotal),
+        netTotal: `${formatAmount(netTotal)} ${totalBalanceType}`,
+        toAccount: toAccountName() || '—',
     });
     const [originalComparable] = useState(comparableValues);
     const [originalSelected] = useState(selected);
@@ -431,7 +443,8 @@ export default function PartloadMainChallanForm({
             cartageDalaliPf: derived.cartage,
             gstAmount: derived.gst,
             netTotal,
-            settlementParty: null,
+            totalBalanceType,
+            settlementParty: toAccountName() || null,
         },
         changes:
             mode === 'edit'
@@ -928,13 +941,13 @@ export default function PartloadMainChallanForm({
                                                         ),
                                                     ],
                                                     [
-                                                        'To Pay Amount',
+                                                        'To Pay',
                                                         formatAmount(
                                                             derived.toPay,
                                                         ),
                                                     ],
                                                     [
-                                                        'Paid Amt / Adv. Rec.',
+                                                        'Paid/Adv',
                                                         formatAmount(
                                                             derived.paid,
                                                         ),
@@ -1037,11 +1050,45 @@ export default function PartloadMainChallanForm({
                                                 <span className="text-sm font-semibold">
                                                     TOTAL
                                                 </span>
-                                                <span
-                                                    className={`min-w-28 text-right text-base font-bold tabular-nums ${netTotal < 0 ? 'text-destructive' : 'text-[#2FB36F]'}`}
-                                                >
-                                                    {formatAmount(netTotal)}
-                                                </span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tabular-nums">
+                                                        {totalBalanceType}
+                                                    </span>
+                                                    <span
+                                                        className={`min-w-28 text-right text-base font-bold tabular-nums ${netTotal < 0 ? 'text-destructive' : 'text-[#2FB36F]'}`}
+                                                    >
+                                                        {formatAmount(
+                                                            netTotal,
+                                                        )}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1 pt-1">
+                                                <SearchablePartySelect
+                                                    id="to_account_party_id"
+                                                    name="to_account_party_id"
+                                                    label="To (Account)"
+                                                    options={
+                                                        toAccountPartyOptions
+                                                    }
+                                                    searchUrl={
+                                                        urls.parties_options
+                                                    }
+                                                    role="transporter"
+                                                    value={toAccountPartyId}
+                                                    onValueChange={
+                                                        setToAccountPartyId
+                                                    }
+                                                    createStoreUrl={
+                                                        canCreateMasters
+                                                            ? urls.parties_store
+                                                            : undefined
+                                                    }
+                                                    emptyMessage="No settlement accounts."
+                                                    error={
+                                                        errors.to_account_party_id
+                                                    }
+                                                />
                                             </div>
                                         </div>
                                     </div>
