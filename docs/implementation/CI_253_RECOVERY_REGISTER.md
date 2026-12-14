@@ -17,6 +17,7 @@ PostgreSQL uses partial unique indexes and does not create those columns, so the
 ## Correction
 
 - `SoftDeleteUniqueIndex::generatedColumnNames()` introspects MySQL (`EXTRA LIKE '%GENERATED%'`) and PostgreSQL (`attgenerated`) generated columns.
+- Column names are read via `get_object_vars()` so Larastan accepts `DB::select` row shapes (`cbcadd8e`).
 - `LocalDemoWorkspaceSeeder::insertAlreadyArchivedClone()` excludes those columns from `replicate()` / attributes before save.
 - Active uniqueness constraints and generated columns are unchanged.
 - Focused regression asserts archived Trip / Vehicle / BrokerInvoice / LorryReceipt clones exist and repeated seed stays idempotent.
@@ -33,3 +34,4 @@ Re-ran on PostgreSQL `:5433` and MySQL `:3307`. Both passed with expected `perio
 | `VehicleOperatingCostReconciliationTest` | Pass               | Pass          |
 | `DatabaseDialectCompatibilityTest`       | Pass               | Pass          |
 | Combined focused                         | **11 passed**      | **11 passed** |
+| Re-verify 14 Dec (seeder + op-cost only) | **7 passed**       | **7 passed**  |

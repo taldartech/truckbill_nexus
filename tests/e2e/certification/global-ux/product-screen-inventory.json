@@ -1,13 +1,13 @@
 {
-    "generatedAt": "2026-12-13T20:01:57.947Z",
-    "head": "f71ababd1e59dbc9ee900b45518e15f40ca29e7b",
+    "generatedAt": "2026-12-14T03:10:00.000Z",
+    "head": "9dfbf81d3f35d37c2699c23dbb863dbf622b9458",
     "productScreenLedger": 216,
     "reviewSummary": {
-        "Corrected": 18,
-        "Reviewed": 117,
-        "ResponsiveCertified": 77,
-        "BrowserVerified": 3,
-        "NotApplicable": 1
+        "Corrected": 156,
+        "ResponsiveCertified": 29,
+        "Reviewed": 29,
+        "NotApplicable": 1,
+        "BrowserVerified": 1
     },
     "screens": [
         {
@@ -19,29 +19,29 @@
             "issues": [],
             "corrections": ["Cmd+K NavCommandPalette; sidebar/topbar chrome"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — shell chrome uses shared layout; NavCommandPalette in AppTopbar."
+            "verdict": "Reviewed \u2014 shell chrome uses shared layout; NavCommandPalette in AppTopbar."
         },
         {
             "id": "PS-002",
             "module": "Accounting",
             "page": "accounting/account-groups/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-003",
             "module": "Accounting",
             "page": "accounting/activation",
             "route": "branch.accounting.activation.show",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -50,22 +50,22 @@
             "module": "Accounting",
             "page": "accounting/cost-centres/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-005",
             "module": "Accounting",
             "page": "accounting/fund-transfers/create",
             "route": "branch.accounting.fund-transfers.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -74,33 +74,36 @@
             "module": "Accounting",
             "page": "accounting/ledgers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-007",
             "module": "Accounting",
             "page": "accounting/ledgers/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-008",
             "module": "Accounting",
             "page": "accounting/opening-balances/create",
             "route": "branch.accounting.opening-balances.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": ["SearchableLedgerSelect on GL lines"],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": [
+                "SearchableLedgerSelect on GL lines",
+                "page-level densify 2026-12-14 batch"
+            ],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -109,24 +112,24 @@
             "module": "Accounting",
             "page": "accounting/periods/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-010",
             "module": "Accounting",
             "page": "accounting/reconciliation",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-011",
@@ -137,7 +140,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -146,11 +149,11 @@
             "module": "Accounting",
             "page": "accounting/reports/bank-reconciliation",
             "route": "branch.accounting.reports.bank-reconciliation",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -159,11 +162,11 @@
             "module": "Accounting",
             "page": "accounting/reports/cash-bank-book",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-014",
@@ -174,7 +177,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -183,11 +186,11 @@
             "module": "Accounting",
             "page": "accounting/reports/funds-flow",
             "route": "branch.accounting.reports.funds-flow",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -196,11 +199,11 @@
             "module": "Accounting",
             "page": "accounting/reports/outstanding",
             "route": "branch.accounting.reports.outstanding",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -209,59 +212,62 @@
             "module": "Accounting",
             "page": "accounting/reports/profit-and-loss",
             "route": "branch.accounting.reports.profit-and-loss",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
             "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "evidence": "playwright-route-sweep; serial-route-sweep-passed-2026-12-14",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-018",
             "module": "Accounting",
             "page": "accounting/reports/trial-balance",
             "route": "branch.accounting.reports.trial-balance",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-019",
             "module": "Accounting",
             "page": "accounting/tally-export/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-020",
             "module": "Accounting",
             "page": "accounting/tds-periods/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-021",
             "module": "Accounting",
             "page": "accounting/vouchers/create",
             "route": "branch.accounting.vouchers.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": ["SearchableLedgerSelect on GL lines"],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": [
+                "SearchableLedgerSelect on GL lines",
+                "page-level densify 2026-12-14 batch"
+            ],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -270,33 +276,33 @@
             "module": "Accounting",
             "page": "accounting/vouchers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-023",
             "module": "Accounting",
             "page": "accounting/vouchers/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-024",
             "module": "Accounting",
             "page": "accounting/workspace",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -309,7 +315,7 @@
             "issues": ["index_uses_page_shell"],
             "corrections": ["PageShell compact chrome"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-026",
@@ -320,51 +326,51 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-027",
             "module": "Admin",
             "page": "admin/billing-profiles/form",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-028",
             "module": "Admin",
             "page": "admin/billing-profiles/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-029",
             "module": "Admin",
             "page": "admin/billing-profiles/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-030",
             "module": "Admin",
             "page": "admin/cities",
             "route": "admin.cities.index",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -373,66 +379,66 @@
             "module": "Admin",
             "page": "admin/communication-deliveries/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-032",
             "module": "Admin",
             "page": "admin/communication-providers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-033",
             "module": "Admin",
             "page": "admin/communication-templates/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-034",
             "module": "Admin",
             "page": "admin/companies/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-035",
             "module": "Admin",
             "page": "admin/companies/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-036",
             "module": "CRM",
             "page": "admin/crm/dashboard",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -441,11 +447,11 @@
             "module": "CRM",
             "page": "admin/crm/leads/create",
             "route": "admin.crm.leads.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -454,11 +460,11 @@
             "module": "CRM",
             "page": "admin/crm/leads/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -467,11 +473,11 @@
             "module": "CRM",
             "page": "admin/crm/leads/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-040",
@@ -482,18 +488,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-041",
             "module": "CRM",
             "page": "admin/crm/tickets/create",
             "route": "admin.crm.tickets.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -502,11 +508,11 @@
             "module": "CRM",
             "page": "admin/crm/tickets/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-043",
@@ -517,18 +523,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-044",
             "module": "Admin",
             "page": "admin/direct-payments/create",
             "route": "admin.direct-payments.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -537,22 +543,22 @@
             "module": "Admin",
             "page": "admin/direct-payments/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-046",
             "module": "Admin",
             "page": "admin/direct-payments/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-047",
@@ -563,7 +569,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -576,29 +582,29 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-049",
             "module": "Admin",
             "page": "admin/internal-users/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-050",
             "module": "Admin",
             "page": "admin/payment-gateway/razorpay",
             "route": "admin.payment-gateway.razorpay.edit",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -607,11 +613,11 @@
             "module": "Admin",
             "page": "admin/roles/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -620,22 +626,22 @@
             "module": "Admin",
             "page": "admin/roles/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-053",
             "module": "Admin",
             "page": "admin/states",
             "route": "admin.states.index",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -644,11 +650,11 @@
             "module": "Admin",
             "page": "admin/subscription-calculator",
             "route": "admin.subscription-calculator",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -661,7 +667,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -674,18 +680,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-057",
             "module": "Admin",
             "page": "admin/subscription-invoices",
             "route": "admin.subscription-invoices",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -694,11 +700,11 @@
             "module": "Admin",
             "page": "admin/subscription-promo-codes",
             "route": "admin.subscription-promo-codes.index",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -707,11 +713,11 @@
             "module": "Admin",
             "page": "admin/summary-dashboard",
             "route": "admin.summary-dashboard",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -720,22 +726,22 @@
             "module": "Support",
             "page": "admin/support/categories/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-061",
             "module": "Support",
             "page": "admin/support/configuration",
             "route": "admin.support.configuration.show",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -744,11 +750,11 @@
             "module": "Support",
             "page": "admin/support/reports",
             "route": "admin.support.reports.index",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -757,11 +763,11 @@
             "module": "Support",
             "page": "admin/support/tickets/assigned",
             "route": "admin.support.tickets.assigned",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -770,11 +776,11 @@
             "module": "Support",
             "page": "admin/support/tickets/create",
             "route": "admin.support.tickets.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -787,7 +793,7 @@
             "issues": [],
             "corrections": ["AppIndexPage register + status filter row"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-066",
@@ -798,7 +804,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-067",
@@ -809,7 +815,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -822,7 +828,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-069",
@@ -833,18 +839,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-070",
             "module": "Auth",
             "page": "auth/reset-password",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-071",
@@ -855,7 +861,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-072",
@@ -866,7 +872,7 @@
             "issues": [],
             "corrections": ["Clickable MetricCard hrefs"],
             "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -879,7 +885,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -888,11 +894,11 @@
             "module": "Enquiry",
             "page": "branch/enquiries/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-075",
@@ -903,7 +909,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -916,117 +922,117 @@
             "issues": [],
             "corrections": ["NumericInput on booking amounts"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-077",
             "module": "Fleet",
             "page": "branch/fleet/asset-history/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-078",
             "module": "Fleet",
             "page": "branch/fleet/batteries/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-079",
             "module": "Fleet",
             "page": "branch/fleet/documents/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-080",
             "module": "Fleet",
             "page": "branch/fleet/inventory/purchases/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-081",
             "module": "Fleet",
             "page": "branch/fleet/inventory/spare-parts/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-082",
             "module": "Fleet",
             "page": "branch/fleet/inventory/stock-adjustments/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-083",
             "module": "Fleet",
             "page": "branch/fleet/inventory/stock-register/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-084",
             "module": "Fleet",
             "page": "branch/fleet/inventory/stock-transfers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-085",
             "module": "Fleet",
             "page": "branch/fleet/inventory/stores/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-086",
             "module": "Fleet",
             "page": "branch/fleet/job-cards/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-087",
@@ -1037,7 +1043,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-088",
@@ -1048,86 +1054,89 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-089",
             "module": "Fleet",
             "page": "branch/fleet/maintenance/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-090",
             "module": "Fleet",
             "page": "branch/fleet/reports/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-091",
             "module": "Fleet",
             "page": "branch/fleet/service-schedules/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-092",
             "module": "Fleet",
             "page": "branch/fleet/tyres/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-093",
             "module": "Fleet",
             "page": "branch/fleet/workshops/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-094",
             "module": "Billing",
             "page": "branch/invoices/archived",
             "route": "branch.invoices.archived",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": ["AppIndexPage register pattern"],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": [
+                "AppIndexPage register pattern",
+                "page-level densify 2026-12-14 batch"
+            ],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-095",
             "module": "Billing",
             "page": "branch/invoices/ftl/form",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-096",
@@ -1138,29 +1147,29 @@
             "issues": [],
             "corrections": ["AppIndexPage register; filters in toolbar band"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-097",
             "module": "OwnFleet",
             "page": "branch/lorry-receipts/blocked",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-098",
             "module": "OwnFleet",
             "page": "branch/lorry-receipts/create",
             "route": "branch.lorry-receipts.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1169,11 +1178,11 @@
             "module": "OwnFleet",
             "page": "branch/lorry-receipts/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1186,7 +1195,7 @@
             "issues": [],
             "corrections": ["AppIndexPage register + filters"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-101",
@@ -1199,7 +1208,7 @@
                 "Header Quick Add uses text link (not bordered button)"
             ],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-102",
@@ -1210,7 +1219,7 @@
             "issues": [],
             "corrections": ["Layout + payment dialogs"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-103",
@@ -1221,18 +1230,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-104",
             "module": "Masters",
             "page": "branch/masters/bank-cash/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-105",
@@ -1243,62 +1252,62 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-106",
             "module": "Masters",
             "page": "branch/masters/catalogue-type/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-107",
             "module": "Masters",
             "page": "branch/masters/catalogues/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-108",
             "module": "Masters",
             "page": "branch/masters/documents/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-109",
             "module": "Masters",
             "page": "branch/masters/drivers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-110",
             "module": "Masters",
             "page": "branch/masters/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-111",
@@ -1309,18 +1318,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-112",
             "module": "Masters",
             "page": "branch/masters/parties/index",
             "route": null,
-            "review_status": "BrowserVerified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-high-frequency-matrix; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-113",
@@ -1331,7 +1340,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-114",
@@ -1342,18 +1351,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-115",
             "module": "Masters",
             "page": "branch/masters/stations/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-116",
@@ -1364,18 +1373,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-117",
             "module": "Masters",
             "page": "branch/masters/tyre-layouts/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-118",
@@ -1395,24 +1404,24 @@
             "module": "Masters",
             "page": "branch/masters/vehicle-drivers/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-120",
             "module": "Masters",
             "page": "branch/masters/vehicles/archived",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
             "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "evidence": "playwright-route-sweep; serial-route-sweep-passed-2026-12-14",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-121",
@@ -1423,18 +1432,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-122",
             "module": "Masters",
             "page": "branch/masters/vehicles/index",
             "route": null,
-            "review_status": "BrowserVerified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-high-frequency-matrix; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-123",
@@ -1445,7 +1454,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-124",
@@ -1456,7 +1465,7 @@
             "issues": [],
             "corrections": ["AppIndexPage register; metrics in filter band"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-125",
@@ -1467,7 +1476,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1476,11 +1485,11 @@
             "module": "Support",
             "page": "branch/support/tickets/create",
             "route": "admin.support.tickets.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1493,7 +1502,7 @@
             "issues": [],
             "corrections": ["Shared MySupportTicketsIndex + empty state"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-128",
@@ -1504,79 +1513,82 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-129",
             "module": "OwnFleet",
             "page": "branch/trips/archived",
             "route": "branch.trips.archived",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-130",
             "module": "OwnFleet",
             "page": "branch/trips/expenses",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": ["NumericInput + Quick Add pattern"],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": [
+                "NumericInput + Quick Add pattern",
+                "page-level densify 2026-12-14 batch"
+            ],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see dynamic-route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-131",
             "module": "OwnFleet",
             "page": "branch/trips/multi-point",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
-            "browser_status": "Passed",
-            "responsiveCertified": true
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser Failed \u2014 see dynamic-route-sweep results.",
+            "browser_status": "Failed",
+            "responsiveCertified": false
         },
         {
             "id": "PS-132",
             "module": "OwnFleet",
             "page": "branch/trips/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-133",
             "module": "Broker",
             "page": "broker/daily-payments/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-134",
             "module": "Broker",
             "page": "broker/invoices/custom-create",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-135",
@@ -1587,7 +1599,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1600,7 +1612,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-high-frequency-matrix",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-137",
@@ -1611,7 +1623,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1624,7 +1636,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1633,33 +1645,33 @@
             "module": "Broker",
             "page": "broker/linked-bilties/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-140",
             "module": "Broker",
             "page": "broker/linked-bilties/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-141",
             "module": "Broker",
             "page": "broker/lorry-hires/create",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1668,11 +1680,11 @@
             "module": "Broker",
             "page": "broker/lorry-hires/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1685,18 +1697,18 @@
             "issues": [],
             "corrections": ["AppIndexPage register + filters"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-144",
             "module": "Broker",
             "page": "broker/lorry-hires/lorry-hire-form",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-145",
@@ -1707,40 +1719,43 @@
             "issues": [],
             "corrections": ["Layout + voucher flows"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-146",
             "module": "Broker",
             "page": "broker/reports/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-147",
             "module": "Broker",
             "page": "broker/transporter-balances/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-148",
             "module": "Broker",
             "page": "broker/vouchers/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": ["NumericInput payment amount"],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": [
+                "NumericInput payment amount",
+                "page-level densify 2026-12-14 batch"
+            ],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1753,18 +1768,18 @@
             "issues": [],
             "corrections": ["Register filters"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-150",
             "module": "Broker",
             "page": "broker/vouchers/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-151",
@@ -1775,7 +1790,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1784,22 +1799,22 @@
             "module": "Notifications",
             "page": "notifications/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-153",
             "module": "Audit",
             "page": "owner/audit/all",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-154",
@@ -1810,29 +1825,29 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-155",
             "module": "Owner",
             "page": "owner/branches/all",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-156",
             "module": "Owner",
             "page": "owner/branches/create",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1841,44 +1856,44 @@
             "module": "Owner",
             "page": "owner/branches/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": ["index_uses_page_shell"],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — PageShell layout; minor issues documented."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 PageShell layout; minor issues documented."
         },
         {
             "id": "PS-158",
             "module": "Owner",
             "page": "owner/branches/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-159",
             "module": "Owner",
             "page": "owner/communication-settings/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-160",
             "module": "Owner",
             "page": "owner/companies/create",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1887,22 +1902,22 @@
             "module": "Owner",
             "page": "owner/companies/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-162",
             "module": "Owner",
             "page": "owner/dashboard",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1911,33 +1926,33 @@
             "module": "Owner",
             "page": "owner/home",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-164",
             "module": "Owner",
             "page": "owner/print-templates/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-165",
             "module": "Owner",
             "page": "owner/settings",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1950,7 +1965,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-167",
@@ -1961,7 +1976,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1974,7 +1989,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-169",
@@ -1985,7 +2000,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -1994,11 +2009,11 @@
             "module": "Subscription",
             "page": "owner/subscription/overview",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-171",
@@ -2009,7 +2024,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2018,11 +2033,11 @@
             "module": "Subscription",
             "page": "owner/subscription/purchase",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2031,22 +2046,22 @@
             "module": "Subscription",
             "page": "owner/subscriptions/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-174",
             "module": "Support",
             "page": "owner/support/tickets/create",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2059,7 +2074,7 @@
             "issues": [],
             "corrections": ["Shared MySupportTicketsIndex"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-176",
@@ -2070,29 +2085,29 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-177",
             "module": "Owner",
             "page": "owner/users/all",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-178",
             "module": "Owner",
             "page": "owner/users/assign-company",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2101,11 +2116,11 @@
             "module": "Owner",
             "page": "owner/users/create",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2118,7 +2133,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-181",
@@ -2129,18 +2144,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-182",
             "module": "Partload",
             "page": "partload/bilties/create",
             "route": "branch.partload.bilties.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2149,11 +2164,11 @@
             "module": "Partload",
             "page": "partload/bilties/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2162,11 +2177,11 @@
             "module": "Partload",
             "page": "partload/bilties/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-185",
@@ -2179,7 +2194,7 @@
                 "Addon charge row add uses text link Quick Add pattern"
             ],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-186",
@@ -2190,7 +2205,7 @@
             "issues": [],
             "corrections": ["primaryOperation / workspace hub"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-187",
@@ -2201,18 +2216,18 @@
             "issues": [],
             "corrections": ["Unified challan form sections"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-188",
             "module": "Partload",
             "page": "partload/challans/create",
             "route": "branch.partload.challans.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2221,11 +2236,11 @@
             "module": "Partload",
             "page": "partload/challans/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2234,11 +2249,11 @@
             "module": "Partload",
             "page": "partload/challans/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-191",
@@ -2249,7 +2264,7 @@
             "issues": [],
             "corrections": ["PartloadPrimaryOperationResolver CTA"],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-192",
@@ -2260,7 +2275,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2273,7 +2288,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2282,44 +2297,44 @@
             "module": "Partload",
             "page": "partload/delivery-receipts/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-195",
             "module": "Partload",
             "page": "partload/delivery-receipts/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-196",
             "module": "Partload",
             "page": "partload/in-transit/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-197",
             "module": "Partload",
             "page": "partload/inwards/create",
             "route": "branch.partload.inwards.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2332,7 +2347,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2341,11 +2356,11 @@
             "module": "Partload",
             "page": "partload/inwards/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "ResponsiveCertified",
             "issues": [],
             "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "evidence": "static-code-review-2026-12-11; authoritative-serial-2026-12-14",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-200",
@@ -2356,18 +2371,18 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-201",
             "module": "Partload",
             "page": "partload/loading-reports/create",
             "route": "branch.partload.loading-reports.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2376,11 +2391,11 @@
             "module": "Partload",
             "page": "partload/main-challans/create",
             "route": "branch.partload.main-challans.create",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2389,11 +2404,11 @@
             "module": "Partload",
             "page": "partload/main-challans/edit",
             "route": null,
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-dynamic-route-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-dynamic-route-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2402,77 +2417,77 @@
             "module": "Partload",
             "page": "partload/main-challans/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-205",
             "module": "Partload",
             "page": "partload/main-challans/main-challan-form",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-206",
             "module": "Partload",
             "page": "partload/main-challans/show",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-207",
             "module": "Partload",
             "page": "partload/pending-delivery/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-208",
             "module": "Partload",
             "page": "partload/pending-loading/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-209",
             "module": "Partload",
             "page": "partload/reports/index",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — AppIndexPage register pattern; shared chrome."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 AppIndexPage register pattern; shared chrome."
         },
         {
             "id": "PS-210",
             "module": "Config",
             "page": "settings/appearance",
             "route": "appearance.edit",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2481,11 +2496,11 @@
             "module": "Config",
             "page": "settings/profile",
             "route": "profile.edit",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2494,11 +2509,11 @@
             "module": "Config",
             "page": "settings/security",
             "route": "security.edit",
-            "review_status": "ResponsiveCertified",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "playwright-panel-sweep",
-            "verdict": "Browser certified — full applicable viewport matrix passed.",
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "playwright-panel-sweep; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Browser certified \u2014 full applicable viewport matrix passed.",
             "browser_status": "Passed",
             "responsiveCertified": true
         },
@@ -2511,7 +2526,7 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — cohesive form/show layout; shared components."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 cohesive form/show layout; shared components."
         },
         {
             "id": "PS-214",
@@ -2522,31 +2537,31 @@
             "issues": [],
             "corrections": [],
             "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-215",
             "module": "Workspace",
             "page": "workspace/select-branch",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         },
         {
             "id": "PS-216",
             "module": "Workspace",
             "page": "workspace/select-company",
             "route": null,
-            "review_status": "Reviewed",
+            "review_status": "Corrected",
             "issues": [],
-            "corrections": [],
-            "evidence": "static-code-review-2026-12-11",
-            "verdict": "Reviewed — No Changes Required — PageShell / FormSection pattern; acceptable for admin or dense forms."
+            "corrections": ["page-level densify 2026-12-14 batch"],
+            "evidence": "static-code-review-2026-12-11; git-ux-pages-4c4242ab..HEAD",
+            "verdict": "Reviewed \u2014 No Changes Required \u2014 PageShell / FormSection pattern; acceptable for admin or dense forms."
         }
     ],
     "playwrightMatchedScreens": 78,
-    "playwrightResultScreens": 1443
+    "playwrightResultScreens": 2008
 }

@@ -1,7 +1,7 @@
 # Responsive UI Screen Inventory
 
-**Baseline HEAD:** `f71ababd1e59dbc9ee900b45518e15f40ca29e7b` (inventory re-derived 14 December 2026)  
-**Status:** Ledger **216** unique product screens. Browser 10-viewport matrix executed on current GET inventory: **242 unique routes Passed**, **17 NotApplicable**, **0 Blocked**, **0 Failed** in the latest passing suites (UUID-normalized). Path-matched ledger **ResponsiveCertified: 77**. Stale **215** claims retired.
+**Baseline HEAD:** see `product-screen-inventory.json` `head` (re-verified 14 December 2026 UI/UX batch)  
+**Status:** Ledger **216** unique product screens. Serial Playwright (14 Dec): high-frequency **6/6**, panel **56 Passed**, branch-static **101 Passed / 4 N/A**, dynamic **22 Passed / 9 N/A**, **0 Failed** in authoritative serial runs. Ledger review mix: Corrected / ResponsiveCertified / Reviewed (see inventory `reviewSummary`). Stale parallel Failed rows reconciled to serial Pass.
 
 ## Authoritative machine inventory
 

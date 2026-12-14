@@ -3,23 +3,24 @@
 ## Remaining 206-page UI/UX batch + CI #253 recovery (14 December 2026)
 
 **Assignment:** Complete Remaining 206 Page UI/UX Improvements & CI #253 Recovery. **Phase 11:** Not started. **Push:** None.  
-**Initial remote main:** `4c4242ab7d6e0ae5d4f7f67fcaa14b282088d55f` · **CI #253:** MySQL generated-column seeder failure recovered in `bf1d6911`.
+**Initial remote main:** `4c4242ab7d6e0ae5d4f7f67fcaa14b282088d55f` · **CI #253:** MySQL generated-column seeder failure recovered in `bf1d6911`; Larastan `cbcadd8e`.
 
-| Metric                              |                                                                     This batch (verified) |
-| ----------------------------------- | ----------------------------------------------------------------------------------------: |
-| Page-level UI/UX reviews (register) |                                                                         **91** cumulative |
-| Corrected at page level             |                                                                         **74** cumulative |
-| Verified without changes            |                                                                         **17** cumulative |
-| Remaining page-level cycles         |                                                                                   **125** |
-| High-frequency 10-viewport          |                           **6/6 Passed** (`high-frequency-2026-12-14T02-07-13-023Z.json`) |
-| Admin + Owner panel sweep           |                               **56 Passed** (`panel-sweep-2026-12-14T02-08-31-361Z.json`) |
-| Branch-static route sweep (serial)  |           **100 Passed / 4 N/A / 0 Failed** (`route-sweep-2026-12-14T02-26-25-591Z.json`) |
-| Partload dynamic sweep (serial)     |    **11 Passed / 6 N/A / 0 Failed** (`dynamic-route-sweep-2026-12-14T02-36-45-107Z.json`) |
-| Parallel route/dynamic runs         | Login-redirect failures when concurrent — **not** counted; serial re-run is authoritative |
+| Metric                               |                                                                     This batch (verified) |
+| ------------------------------------ | ----------------------------------------------------------------------------------------: |
+| Page-level UI/UX reviews (register)  |                                                                        **186** cumulative |
+| Corrected at page level              |                                                                        **156** cumulative |
+| Verified without changes             |                                                                         **30** cumulative |
+| Remaining page-level cycles          |                                                                                    **30** |
+| High-frequency 10-viewport           |                           **6/6 Passed** (`high-frequency-2026-12-14T02-57-58-208Z.json`) |
+| Admin + Owner panel sweep            |                               **56 Passed** (`panel-sweep-2026-12-14T02-59-12-832Z.json`) |
+| Branch-static route sweep (serial)   |           **101 Passed / 4 N/A / 0 Failed** (`route-sweep-2026-12-14T03-00-40-014Z.json`) |
+| Dynamic multi-module sweep (serial)  |    **22 Passed / 9 N/A / 0 Failed** (`dynamic-route-sweep-2026-12-14T03-03-55-615Z.json`) |
+| Parallel route/dynamic runs          | Login-redirect failures when concurrent — **not** counted; serial re-run is authoritative |
+| `composer ci:preflight` (PG `:5433`) |                                                                  **exit 0** (`cbcadd8e`+) |
 
-Modules with page-level corrections this batch: Masters, Broker, OwnFleet, Partload, Invoices/Receipts, Fleet assets/inventory, Accounting money tables, Owner/Admin/Settings/Auth intros. Evidence under `storage/app/e2e/global-ux-improvement/` and `storage/app/e2e/global-ux-certification/results/`.
+Modules with page-level corrections this batch: Masters, Broker, OwnFleet, Partload, Invoices/Receipts, Fleet assets/inventory/workshop, Accounting registers/forms, Owner/Admin/CRM/Support/Settings/Auth. Evidence under `storage/app/e2e/global-ux-improvement/` and `storage/app/e2e/global-ux-certification/results/`.
 
-**Verdict:** **PARTIAL** — CI recovery complete; substantial page-level UX progressed; responsive suites re-verified for high-frequency + panel + branch-static; **not** all ~206 remaining pages closed; full matrix on every product screen and final preflight recorded at batch close.
+**Verdict:** **PARTIAL** — CI recovery complete; most product pages densified and browser-verified; responsive suites re-verified (HF/panel/branch-static/dynamic); ~30 print/edge leaves and full per-page 10-viewport matrix remain; Phase 11 not started.
 
 ## Internal certification backlog closure (13–14 December 2026)
 

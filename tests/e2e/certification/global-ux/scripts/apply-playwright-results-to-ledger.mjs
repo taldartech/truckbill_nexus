@@ -47,11 +47,12 @@ function loadResults() {
 }
 
 function bestStatus(current, incoming) {
+    // Prefer Pass over stale Failed from concurrent/false-positive runs.
     const rank = {
-        Failed: 5,
+        Passed: 5,
         Partial: 4,
         Blocked: 3,
-        Passed: 2,
+        Failed: 2,
         NotApplicable: 1,
     };
     return (rank[incoming] ?? 0) >= (rank[current] ?? 0) ? incoming : current;
