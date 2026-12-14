@@ -21,12 +21,14 @@ Status values: **Improved** · **Verified — No Changes Required** · **Respons
 | Owner Panel layout 10-viewport certified (re-verified 2026-12-14) |    22 |
 | Admin-static + owner panel sweep Passed (2026-12-14)              |    56 |
 | High-frequency full 10-viewport certified (2026-12-14)            |     6 |
+| Branch-static route sweep Passed (2026-12-14 serial)              |   100 |
+| Partload dynamic sweep Passed (2026-12-14 serial)                 |    11 |
 | Remaining page-level cycles                                       |   125 |
 
 ## Owner Panel — responsive layout evidence
 
 Source (re-verified): `storage/app/e2e/global-ux-certification/results/panel-sweep-2026-12-14T02-08-31-361Z.json`  
-Prior: `panel-sweep-2026-12-13T20-00-06-473Z.json` · suitePass true · 56 Passed (admin-static + owner leaves) · high-frequency: `high-frequency-2026-12-14T02-07-13-023Z.json` (6 Passed × 10 viewports)
+Prior: `panel-sweep-2026-12-13T20-00-06-473Z.json` · suitePass true · 56 Passed (admin-static + owner leaves) · high-frequency: `high-frequency-2026-12-14T02-07-13-023Z.json` (6 Passed × 10 viewports) · branch-static serial: `route-sweep-2026-12-14T02-26-25-591Z.json` (100 Passed / 4 NotApplicable / 0 Failed)
 
 Responsive certification does **not** close page-specific UX review for these routes.
 
