@@ -63,10 +63,10 @@ Plus LEG-PAR HTTP To Account acceptance where updated; print omission tests rema
 
 ## Commit hashes
 
-| Milestone                      | SHA             |
-| ------------------------------ | --------------- |
-| Register + view                | `08d5f370`      |
-| Create/edit forms + To Account | `af7d3382`      |
-| Crossing consolidation + calcs | `6d50d366`      |
-| Tests                          | `a04697ff`      |
-| Docs / matrix                  | _(this commit)_ |
+| Milestone                      | SHA        |
+| ------------------------------ | ---------- |
+| Register + view                | `08d5f370` |
+| Create/edit forms + To Account | `af7d3382` |
+| Crossing consolidation + calcs | `6d50d366` |
+| Tests                          | `a04697ff` |
+| Docs / matrix                  | `e07df437` |
