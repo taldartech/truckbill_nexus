@@ -14,12 +14,6 @@ import {
     tripTypeLabel,
     type OwnFleetTripSubject,
 } from '@/components/ownfleet/ownfleet-trip-confirmation-shared';
-import {
-    TripDetailCard,
-    TripDetailPage,
-    TripInfoGrid,
-    TripInfoItem,
-} from '@/components/trip-detail';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
@@ -129,9 +123,6 @@ export default function TripMultiPoint({
     const mutable =
         permissions.can_edit &&
         (trip.status === 'pending' || trip.status === 'in_progress');
-    const routeLabel = [trip.from_station_name, trip.to_station_name]
-        .filter(Boolean)
-        .join(' → ');
     const [pointEntry, setPointEntry] = useState<TripPointEntry | null>(null);
     const [pointRemoval, setPointRemoval] = useState<TripPointRemoval | null>(
         null,
@@ -160,11 +151,6 @@ export default function TripMultiPoint({
             <Head title={`Multi-point route · ${trip.lr_number ?? 'Trip'}`} />
             <LrfPage
                 title="Multi-point Trip route"
-                subtitle={
-                    trip.lr_number
-                        ? `Bilty ${trip.lr_number} · Define pickups, drops and weight allocations`
-                        : 'Define pickups, drops and weight allocations'
-                }
                 backHref={urls.show}
                 backLabel="Trip workspace"
                 actions={
@@ -201,69 +187,22 @@ export default function TripMultiPoint({
                     </p>
                 ) : null}
 
-                <LrfSection
-                    step={1}
-                    title="Trip context"
-                    description="One customer, one Own vehicle and one driver. Add multiple pickup and drop stations, then allocate weight."
-                    tone="route"
-                >
-                    <TripDetailPage>
-                        <TripDetailCard
-                            title="Operation"
-                            badges={
-                                <WorkspaceStatusBadge
-                                    status={tripStatusLabel(trip.status)}
-                                />
-                            }
-                        >
-                            <TripInfoGrid>
-                                <TripInfoItem
-                                    label="Bilty"
-                                    value={trip.lr_number}
-                                />
-                                <TripInfoItem
-                                    label="Vehicle"
-                                    value={trip.vehicle?.registration_number}
-                                />
-                                <TripInfoItem
-                                    label="Driver"
-                                    value={trip.driver?.name}
-                                />
-                                <TripInfoItem
-                                    label="Route"
-                                    value={routeLabel || null}
-                                />
-                                <TripInfoItem
-                                    label="Pickups"
-                                    value={String(trip.pickup_count)}
-                                />
-                                <TripInfoItem
-                                    label="Drops"
-                                    value={String(trip.drop_count)}
-                                />
-                                <TripInfoItem
-                                    label="Allocations"
-                                    value={String(trip.allocation_count)}
-                                />
-                                <TripInfoItem
-                                    label="Reconciled"
-                                    value={
-                                        reconciliation.completion_ready
-                                            ? 'Ready'
-                                            : 'Incomplete'
-                                    }
-                                />
-                            </TripInfoGrid>
-                        </TripDetailCard>
-                    </TripDetailPage>
+                <LrfSection step={1} title="Trip context" tone="route">
+                    <div className="flex flex-wrap items-center gap-2 px-1 py-1 text-sm">
+                        <WorkspaceStatusBadge
+                            status={tripStatusLabel(trip.status)}
+                        />
+                        <span className="text-muted-foreground">
+                            {trip.pickup_count} pickups · {trip.drop_count}{' '}
+                            drops · {trip.allocation_count} allocations ·{' '}
+                            {reconciliation.completion_ready
+                                ? 'Ready'
+                                : 'Incomplete'}
+                        </span>
+                    </div>
                 </LrfSection>
 
-                <LrfSection
-                    step={2}
-                    title="Pickups & drops"
-                    description="Add every loading and unloading station for this multi-point trip."
-                    tone="receipt"
-                >
+                <LrfSection step={2} title="Pickups & drops" tone="receipt">
                     <div className="grid gap-6 lg:grid-cols-2">
                         <div className="space-y-3">
                             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">

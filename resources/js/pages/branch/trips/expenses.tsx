@@ -659,11 +659,6 @@ export default function TripExpensesWorkspace({
             <Head title={`Manage Expenses — ${trip.lr_number ?? 'Trip'}`} />
             <LrfPage
                 title="Manage Expenses"
-                subtitle={
-                    trip.lr_number
-                        ? `Bilty ${trip.lr_number} · Expenses, status, POD delivery and profitability`
-                        : 'Expenses, status, POD delivery and profitability'
-                }
                 backHref={urls.lr_show}
                 backLabel="Back to Bilty"
                 className="lrf-page--ownfleet ownfleet-legacy-root"
@@ -757,10 +752,6 @@ export default function TripExpensesWorkspace({
                                     <h2 className="lrf-section__title">
                                         Trip Overview
                                     </h2>
-                                    <p className="lrf-section__desc">
-                                        Customer, Diesel, Meters &amp; Delivery
-                                        Status
-                                    </p>
                                 </div>
                             </div>
                             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1231,10 +1222,6 @@ export default function TripExpensesWorkspace({
                                     <h2 className="lrf-section__title">
                                         Trip Expenses
                                     </h2>
-                                    <p className="lrf-section__desc">
-                                        Tap a quick preset or record diesel,
-                                        toll, loading &amp; vendor expenses
-                                    </p>
                                 </div>
                             </div>
                             {permissions.can_view_freight ? (
@@ -1742,9 +1729,6 @@ export default function TripExpensesWorkspace({
                                             <h2 className="lrf-section__title">
                                                 Trip Profitability
                                             </h2>
-                                            <p className="lrf-section__desc">
-                                                Freight vs recorded expenses
-                                            </p>
                                         </div>
                                     </div>
                                     <span
@@ -1861,10 +1845,6 @@ export default function TripExpensesWorkspace({
                                         <h2 className="lrf-section__title">
                                             Driver Advances &amp; Settlement
                                         </h2>
-                                        <p className="lrf-section__desc">
-                                            Issue trip advance, record expense
-                                            settlement, or capture cash recovery
-                                        </p>
                                     </div>
                                 </div>
                                 {urls.driver_settlement_print ? (
@@ -2158,10 +2138,6 @@ export default function TripExpensesWorkspace({
                                         <h2 className="lrf-section__title">
                                             Credit Vendor Payables
                                         </h2>
-                                        <p className="lrf-section__desc">
-                                            Settle unpaid fuel pump or vendor
-                                            credit expenses
-                                        </p>
                                     </div>
                                 </div>
                             </div>

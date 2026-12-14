@@ -273,6 +273,7 @@ export default function LorryReceiptsIndex({
     filterOptions,
     permissions,
     statusOptions,
+    contextOptions,
     createAction,
     linkedCreateUrl,
     lorryReceipts,
@@ -290,6 +291,9 @@ export default function LorryReceiptsIndex({
     );
     const [vehicleId, setVehicleId] = useState(filters.vehicle_id ?? '');
     const [status, setStatus] = useState(filters.status);
+    const [workflowContext, setWorkflowContext] = useState(
+        filters.workflow_context ?? '',
+    );
     const [ownership, setOwnership] = useState(filters.ownership ?? '');
     const [withoutLorryHire, setWithoutLorryHire] = useState(
         filters.without_lorry_hire === '1',
@@ -315,6 +319,7 @@ export default function LorryReceiptsIndex({
         transporter_party_id: transporterPartyId || undefined,
         vehicle_id: vehicleId || undefined,
         status: status || undefined,
+        workflow_context: workflowContext || undefined,
         ownership: ownership || undefined,
         without_lorry_hire: withoutLorryHire ? '1' : undefined,
         from_date: fromDate || undefined,
@@ -347,6 +352,7 @@ export default function LorryReceiptsIndex({
                 transporter_party_id: filters.transporter_party_id || undefined,
                 vehicle_id: filters.vehicle_id || undefined,
                 status: filters.status || undefined,
+                workflow_context: filters.workflow_context || undefined,
                 ownership: filters.ownership || undefined,
                 without_lorry_hire:
                     filters.without_lorry_hire === '1' ? '1' : undefined,
@@ -365,6 +371,7 @@ export default function LorryReceiptsIndex({
         setTransporterPartyId('');
         setVehicleId('');
         setStatus('');
+        setWorkflowContext('');
         setOwnership('');
         setWithoutLorryHire(false);
         setFromDate('');
@@ -518,6 +525,34 @@ export default function LorryReceiptsIndex({
                                 ))}
                             </select>
                         </div>
+                        {contextOptions.length > 0 ? (
+                            <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
+                                <Label
+                                    htmlFor="lr-workflow"
+                                    className="text-[11px] font-semibold text-slate-600"
+                                >
+                                    Workflow
+                                </Label>
+                                <select
+                                    id="lr-workflow"
+                                    className={filterControlClass}
+                                    value={workflowContext}
+                                    onChange={(e) =>
+                                        setWorkflowContext(e.target.value)
+                                    }
+                                >
+                                    <option value="">All</option>
+                                    {contextOptions.map((option) => (
+                                        <option
+                                            key={option.value}
+                                            value={option.value}
+                                        >
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        ) : null}
                         <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
                             <Label
                                 htmlFor="lr-ownership"
@@ -1054,6 +1089,13 @@ export default function LorryReceiptsIndex({
                                     filters.transporter_party_id || undefined,
                                 vehicle_id: filters.vehicle_id || undefined,
                                 status: filters.status || undefined,
+                                workflow_context:
+                                    filters.workflow_context || undefined,
+                                ownership: filters.ownership || undefined,
+                                without_lorry_hire:
+                                    filters.without_lorry_hire === '1'
+                                        ? '1'
+                                        : undefined,
                                 from_date: filters.from_date || undefined,
                                 to_date: filters.to_date || undefined,
                                 sort_by: activeSortBy,

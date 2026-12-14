@@ -58,6 +58,7 @@ export default function FleetReportsIndex({
         report,
         search: filters.search ?? '',
         status: filters.status ?? '',
+        vehicle_id: filters.vehicle_id ?? '',
         view: filters.view ?? '',
     });
 
@@ -75,21 +76,17 @@ export default function FleetReportsIndex({
     };
 
     const exportUrl = (format: string) =>
-        `${links.export}?report=${encodeURIComponent(report)}&format=${format}&search=${encodeURIComponent(filters.search ?? '')}&status=${encodeURIComponent(filters.status ?? '')}&view=${encodeURIComponent(filters.view ?? '')}`;
+        `${links.export}?report=${encodeURIComponent(report)}&format=${format}&search=${encodeURIComponent(filters.search ?? '')}&status=${encodeURIComponent(filters.status ?? '')}&vehicle_id=${encodeURIComponent(filters.vehicle_id ?? '')}&view=${encodeURIComponent(filters.view ?? '')}`;
 
     return (
         <AppIndexPage>
             <Head title="Fleet Reports" />
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
+                    <h1 className="flex items-center gap-2 text-base font-semibold md:text-lg">
                         <FileSearch className="size-5 text-primary" />
                         Fleet Reports
                     </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Document expiry, tyre/battery performance, maintenance,
-                        inventory valuation and vehicle operating costs.
-                    </p>
                 </div>
                 {can_export ? (
                     <div className="flex items-center gap-2">
@@ -232,6 +229,7 @@ export default function FleetReportsIndex({
                         report,
                         search: filters.search || undefined,
                         status: filters.status || undefined,
+                        vehicle_id: filters.vehicle_id || undefined,
                         view: filters.view || undefined,
                     }}
                 />

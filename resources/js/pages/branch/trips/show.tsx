@@ -412,49 +412,6 @@ export default function TripShow({
                     </p>
                 ) : null}
 
-                {mutable ? (
-                    <div
-                        role="region"
-                        aria-label="Next Trip actions"
-                        className="mb-3 rounded-lg border border-[#2D8CFF]/30 bg-[#2D8CFF]/5 px-4 py-3"
-                    >
-                        <p className="mb-2 text-sm font-semibold text-slate-800">
-                            Next actions
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                            {urls.multi_point ? (
-                                <AppIconAction
-                                    icon={Route}
-                                    label="Multi-point route"
-                                    href={urls.multi_point}
-                                    variant="outline"
-                                    size="sm"
-                                />
-                            ) : null}
-                            <AppIconAction
-                                icon={Wallet}
-                                label="Manage expenses"
-                                href={urls.expenses ?? '#manage-expenses'}
-                                variant="outline"
-                                size="sm"
-                            />
-                            {permissions.can_dispatch &&
-                            trip.status === 'pending' ? (
-                                <span className="self-center text-xs text-muted-foreground">
-                                    Then dispatch with starting odometer below.
-                                </span>
-                            ) : null}
-                            {permissions.can_complete &&
-                            trip.status === 'in_progress' ? (
-                                <span className="self-center text-xs text-muted-foreground">
-                                    Complete trip when drops and expenses are
-                                    done.
-                                </span>
-                            ) : null}
-                        </div>
-                    </div>
-                ) : null}
-
                 <TripDetailLayout
                     main={
                         <>
@@ -1440,20 +1397,6 @@ export default function TripShow({
                                     }
                                 >
                                     <div className="space-y-4 p-4">
-                                        {urls.expenses ? (
-                                            <p className="rounded-md border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 text-sm text-slate-700">
-                                                Use the dedicated{' '}
-                                                <Link
-                                                    href={urls.expenses}
-                                                    className="font-semibold text-[#2D8CFF] underline-offset-2 hover:underline"
-                                                >
-                                                    Manage Expenses workspace
-                                                </Link>{' '}
-                                                for diesel expected-vs-actual,
-                                                expense history and
-                                                profitability.
-                                            </p>
-                                        ) : null}
                                         <TripExpensesTable
                                             headers={expenseTableHeaders(
                                                 mutable,
@@ -1812,31 +1755,6 @@ export default function TripShow({
                                 dieselLitres={String(dieselLitresTotal)}
                                 distanceKm={trip.trip_distance}
                             />
-                            <TripDetailCard title="Record Info">
-                                <TripInfoGrid>
-                                    <TripInfoItem
-                                        label="Created"
-                                        value={trip.created_at}
-                                    />
-                                    <TripInfoItem
-                                        label="Trip ID"
-                                        value={trip.id}
-                                        span2
-                                    />
-                                    <TripInfoItem
-                                        label="Trips index"
-                                        value={
-                                            <Link
-                                                href={urls.index}
-                                                className="text-[#2A6FDB] underline"
-                                            >
-                                                Back to trips list
-                                            </Link>
-                                        }
-                                        span2
-                                    />
-                                </TripInfoGrid>
-                            </TripDetailCard>
                         </>
                     }
                 />
