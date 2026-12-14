@@ -29,6 +29,7 @@ export type ChallanSettlementReview = {
     gstAmount: number | null;
     netTotal: number | null;
     settlementParty: string | null;
+    deliveryAt?: string | null;
 };
 
 type SettlementRow = {
@@ -128,12 +129,27 @@ export function ChallanSettlementSection({
             icon={Calculator}
             tone="financial"
             aside={
-                review.settlementParty ? (
+                review.settlementParty || review.deliveryAt ? (
                     <span className="text-xs text-muted-foreground">
-                        Settlement with{' '}
-                        <span className="font-semibold text-foreground">
-                            {review.settlementParty}
-                        </span>
+                        {review.settlementParty ? (
+                            <>
+                                Settlement with{' '}
+                                <span className="font-semibold text-foreground">
+                                    {review.settlementParty}
+                                </span>
+                            </>
+                        ) : null}
+                        {review.settlementParty && review.deliveryAt
+                            ? ' · '
+                            : null}
+                        {review.deliveryAt ? (
+                            <>
+                                Delivery At{' '}
+                                <span className="font-semibold text-foreground">
+                                    {review.deliveryAt}
+                                </span>
+                            </>
+                        ) : null}
                     </span>
                 ) : null
             }

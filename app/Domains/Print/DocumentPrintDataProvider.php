@@ -1100,7 +1100,7 @@ final class DocumentPrintDataProvider
         $challan = PartloadChallan::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
-            ->with(['fromStation', 'toStation', 'vehicle', 'driver', 'toAccountParty', 'lines.lorryReceipt.consignee', 'lines.toStation'])
+            ->with(['fromStation', 'toStation', 'vehicle', 'driver', 'toAccountParty', 'deliveryAtParty', 'lines.lorryReceipt.consignee', 'lines.toStation'])
             ->find($subjectId);
 
         if ($challan === null) {
@@ -1197,7 +1197,7 @@ final class DocumentPrintDataProvider
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
                 'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($this->absoluteDecimal($netVal, false)) : null,
                 'notes' => $this->cleanLines(
-                    'Delivery At: '.($challan->to_station_name ?? $challan->toStation->name ?? '—'),
+                    'Delivery At: '.($challan->deliveryAtParty?->name ?: ($challan->toStation?->name ?? '—')),
                     'Remark: '.($challan->remark ?: '—'),
                 ),
                 'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',

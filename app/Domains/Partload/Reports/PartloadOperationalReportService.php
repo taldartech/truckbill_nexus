@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Legacy-aligned Partload operational reports (Stage 6 §20):
  * - bilty_register (Booking Register with station, party, payment term, date range)
- * - challan_register (Challan Register with route, vehicle, to-pay/paid/total summary)
+ * - challan_register (Challan Register with route, vehicle, truck freight/advance/balance)
  * - customer_billing (Partload Invoice & outstanding receivables register)
  *
  * @phpstan-type ReportSummaryMetric array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}
@@ -115,15 +115,14 @@ final class PartloadOperationalReportService
      */
     private function biltyRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
+        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
 
         $query = LorryReceipt::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->where('workflow_context', LrWorkflowContext::Partload->value)
             ->whereNull('deleted_at')
-            ->with(['fromStation', 'toStation', 'consignor', 'consignee', 'billingCustomer', 'goodsRows'])
+            ->with(['fromStation', 'toStation', 'consignor', 'consignee', 'billingCustomer', 'goodsRows', 'vehicle'])
             ->whereDate('lr_date', '>=', $fromDate)
             ->whereDate('lr_date', '<=', $toDate)
             ->orderByDesc('lr_date')
@@ -193,6 +192,7 @@ final class PartloadOperationalReportService
                 'to_station' => $lr->toStation->name ?? $lr->to_text ?? '-',
                 'consignor' => $lr->consignor->name ?? '-',
                 'consignee' => $lr->consignee->name ?? '-',
+                'vehicle' => $lr->vehicle->registration_number ?? '-',
                 'payment_term' => $lr->freight_payment_term?->label() ?? '-',
                 'status' => $lr->status->label(),
                 'packages' => (string) $packages,
@@ -220,6 +220,7 @@ final class PartloadOperationalReportService
                 ['key' => 'to_station', 'label' => 'To', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'consignor', 'label' => 'Consignor', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'consignee', 'label' => 'Consignee', 'format' => 'text', 'align' => 'left'],
+                ['key' => 'vehicle', 'label' => 'Truck No.', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'payment_term', 'label' => 'Payment Term', 'format' => 'badge', 'align' => 'left'],
                 ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'align' => 'left'],
                 ['key' => 'weight_mt', 'label' => 'Weight (MT)', 'format' => 'weight_mt', 'align' => 'right'],
@@ -236,8 +237,7 @@ final class PartloadOperationalReportService
      */
     private function challanRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
+        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
 
         $query = PartloadChallan::query()
             ->where('company_id', $company->id)
@@ -269,17 +269,17 @@ final class PartloadOperationalReportService
         /** @var Collection<int, PartloadChallan> $challans */
         $challans = $query->limit(500)->get();
 
-        $totalToPay = '0.00';
-        $totalPaid = '0.00';
-        $totalNet = '0.00';
+        $totalTruckFreight = '0.00';
+        $totalAdvance = '0.00';
+        $totalBalance = '0.00';
 
-        $rows = $challans->map(function (PartloadChallan $challan) use ($maySeeFreight, &$totalToPay, &$totalPaid, &$totalNet): array {
-            $toPay = $this->money($challan->to_pay_amount);
-            $paid = $this->money($challan->paid_amount);
-            $net = $this->money($challan->total_amount);
-            $totalToPay = bcadd($totalToPay, $toPay, 2);
-            $totalPaid = bcadd($totalPaid, $paid, 2);
-            $totalNet = bcadd($totalNet, $net, 2);
+        $rows = $challans->map(function (PartloadChallan $challan) use ($maySeeFreight, &$totalTruckFreight, &$totalAdvance, &$totalBalance): array {
+            $truckFreight = $this->money($challan->truck_freight);
+            $advance = $this->money($challan->cash_payment);
+            $balance = $this->truckHireBalance($truckFreight, $advance);
+            $totalTruckFreight = bcadd($totalTruckFreight, $truckFreight, 2);
+            $totalAdvance = bcadd($totalAdvance, $advance, 2);
+            $totalBalance = bcadd($totalBalance, $balance, 2);
 
             return [
                 'id' => $challan->id,
@@ -291,9 +291,9 @@ final class PartloadOperationalReportService
                 'driver' => $challan->driver->name ?? '-',
                 'bilty_count' => (string) $challan->lines->count(),
                 'status' => $challan->status->label(),
-                'to_pay_amount' => $this->presentMoney($toPay, $maySeeFreight),
-                'paid_amount' => $this->presentMoney($paid, $maySeeFreight),
-                'total_amount' => $this->presentMoney($net, $maySeeFreight),
+                'truck_freight' => $this->presentMoney($truckFreight, $maySeeFreight),
+                'advance_amount' => $this->presentMoney($advance, $maySeeFreight),
+                'balance_amount' => $this->presentMoney($balance, $maySeeFreight),
                 'show_url' => route('branch.partload.challans.show', $challan, absolute: false),
             ];
         })->values()->all();
@@ -301,25 +301,25 @@ final class PartloadOperationalReportService
         return [
             'report' => 'challan_register',
             'title' => 'Partload Challan Register',
-            'description' => 'Branch dispatch Challans with route, truck, To-Pay, Paid and Challan settlement totals.',
+            'description' => 'Branch dispatch challans with route, vehicle hire freight, advance paid and remaining truck balance.',
             'summary' => [
                 ['label' => 'Total Challans', 'value' => (string) count($rows), 'format' => 'count', 'tone' => 'neutral'],
-                ['label' => 'To Pay', 'value' => $this->presentMoney($totalToPay, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'info'],
-                ['label' => 'Paid', 'value' => $this->presentMoney($totalPaid, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'neutral'],
-                ['label' => 'Challan TOTAL', 'value' => $this->presentMoney($totalNet, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'positive'],
+                ['label' => 'Truck Freight', 'value' => $this->presentMoney($totalTruckFreight, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'info'],
+                ['label' => 'Advance', 'value' => $this->presentMoney($totalAdvance, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'neutral'],
+                ['label' => 'Balance', 'value' => $this->presentMoney($totalBalance, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'positive'],
             ],
             'columns' => [
-                ['key' => 'challan_number', 'label' => 'Challan No.', 'format' => 'text', 'align' => 'left', 'link_key' => 'show_url'],
                 ['key' => 'challan_date', 'label' => 'Date', 'format' => 'text', 'align' => 'left'],
+                ['key' => 'challan_number', 'label' => 'Challan No.', 'format' => 'text', 'align' => 'left', 'link_key' => 'show_url'],
+                ['key' => 'vehicle', 'label' => 'Truck No.', 'format' => 'text', 'align' => 'left'],
+                ['key' => 'driver', 'label' => 'Driver', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'from_station', 'label' => 'From', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'to_station', 'label' => 'To', 'format' => 'text', 'align' => 'left'],
-                ['key' => 'vehicle', 'label' => 'Vehicle', 'format' => 'text', 'align' => 'left'],
-                ['key' => 'driver', 'label' => 'Driver', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'bilty_count', 'label' => 'Bilties', 'format' => 'text', 'align' => 'right'],
                 ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'align' => 'left'],
-                ['key' => 'to_pay_amount', 'label' => 'To Pay', 'format' => 'amount', 'align' => 'right'],
-                ['key' => 'paid_amount', 'label' => 'Paid', 'format' => 'amount', 'align' => 'right'],
-                ['key' => 'total_amount', 'label' => 'TOTAL', 'format' => 'amount', 'align' => 'right'],
+                ['key' => 'truck_freight', 'label' => 'Truck Freight', 'format' => 'amount', 'align' => 'right'],
+                ['key' => 'advance_amount', 'label' => 'Advance', 'format' => 'amount', 'align' => 'right'],
+                ['key' => 'balance_amount', 'label' => 'Balance', 'format' => 'amount', 'align' => 'right'],
             ],
             'rows' => array_values($rows),
         ];
@@ -331,8 +331,7 @@ final class PartloadOperationalReportService
      */
     private function customerBilling(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $fromDate = filled($filters['from_date'] ?? null) ? (string) $filters['from_date'] : now()->subDays(6)->toDateString();
-        $toDate = filled($filters['to_date'] ?? null) ? (string) $filters['to_date'] : now()->toDateString();
+        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
 
         $query = BrokerInvoice::query()
             ->where('company_id', $company->id)
@@ -416,9 +415,40 @@ final class PartloadOperationalReportService
         ];
     }
 
+    /**
+     * Legacy report defaults: current calendar month through today.
+     *
+     * @param  array{from_date?: string|null, to_date?: string|null}  $filters
+     * @return array{0: string, 1: string}
+     */
+    private function resolveReportDateRange(array $filters): array
+    {
+        $fromDate = filled($filters['from_date'] ?? null)
+            ? (string) $filters['from_date']
+            : now()->startOfMonth()->toDateString();
+        $toDate = filled($filters['to_date'] ?? null)
+            ? (string) $filters['to_date']
+            : now()->toDateString();
+
+        return [$fromDate, $toDate];
+    }
+
     private function presentMoney(?string $value, bool $maySeeFreight): ?string
     {
         return $this->freightPresentation->presentAmount($value, $maySeeFreight);
+    }
+
+    /**
+     * Remaining truck hire payable after cash advance (legacy Challan Register balance column).
+     *
+     * @param  numeric-string  $truckFreight
+     * @param  numeric-string  $advance
+     * @return numeric-string
+     */
+    private function truckHireBalance(string $truckFreight, string $advance): string
+    {
+        /** @var numeric-string */
+        return bcsub($truckFreight, $advance, 2);
     }
 
     /**

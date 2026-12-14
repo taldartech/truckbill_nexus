@@ -434,6 +434,7 @@ final class DocumentPrintAttachmentService
                 'vehicle',
                 'driver',
                 'toAccountParty',
+                'deliveryAtParty',
                 'lines.toStation',
                 'lines.lorryReceipt.goodsRows.goodsType',
                 'lines.lorryReceipt.consignee',
@@ -521,7 +522,8 @@ final class DocumentPrintAttachmentService
             'net_amount' => $includeFreight
                 ? $this->plainAmount($challan->total_amount ?? 0).' Dr To '.($challan->toAccountParty?->name ?: '—')
                 : '—',
-            'delivery_at' => $challan->toStation?->name ?: '—',
+            'delivery_at' => $challan->deliveryAtParty?->name
+                ?: ($challan->toStation?->name ?: '—'),
             'remark' => $challan->remark ?: '—',
             'prepared_by' => $preparedBy,
         ];

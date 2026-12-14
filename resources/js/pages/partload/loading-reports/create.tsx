@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
@@ -140,9 +140,11 @@ export default function PartloadLoadingReportCreate({
     const [addForMessage, setAddForMessage] = useState<string | null>(null);
     const [lines, setLines] = useState<DetailLine[]>(() => [emptyLine()]);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [addLineConfirmOpen, setAddLineConfirmOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [clientError, setClientError] = useState<string | null>(null);
     const submitAllowed = useRef(false);
+    const skipAddLinePromptRef = useRef(false);
 
     const poolRows: PoolRow[] = useMemo(
         () => [
@@ -208,6 +210,51 @@ export default function PartloadLoadingReportCreate({
         [lines],
     );
 
+    const emptyLines = useMemo(
+        () => lines.filter((line) => line.optionKey === ''),
+        [lines],
+    );
+
+    type StationGroup = {
+        key: string;
+        stationName: string | null;
+        packages: number;
+        weightKg: number;
+        rows: Array<{ line: DetailLine; index: number; row?: PoolRow }>;
+    };
+
+    const stationGroups = useMemo((): StationGroup[] => {
+        const groups = new Map<string, StationGroup>();
+        const order: string[] = [];
+
+        filledLines.forEach((line) => {
+            const row = poolByKey.get(line.optionKey);
+            const stationId = row?.to_station_id ?? '';
+            const key = stationId === '' ? '__none__' : stationId;
+            const index = lines.findIndex(
+                (candidate) => candidate.lineId === line.lineId,
+            );
+
+            if (!groups.has(key)) {
+                order.push(key);
+                groups.set(key, {
+                    key,
+                    stationName: row?.to_station_name ?? null,
+                    packages: 0,
+                    weightKg: 0,
+                    rows: [],
+                });
+            }
+
+            const group = groups.get(key)!;
+            group.packages += Number(row?.packages) || 0;
+            group.weightKg += Number(row?.weight_kg) || 0;
+            group.rows.push({ line, index, row });
+        });
+
+        return order.map((key) => groups.get(key)!);
+    }, [filledLines, lines, poolByKey]);
+
     const totals = useMemo(() => {
         let packages = 0;
         let weightKg = 0;
@@ -267,6 +314,25 @@ export default function PartloadLoadingReportCreate({
                 line.lineId === lineId ? { ...line, optionKey } : line,
             ),
         );
+
+        if (optionKey === '' || skipAddLinePromptRef.current) {
+            return;
+        }
+
+        const remainingUnused = poolRows.some(
+            (row) =>
+                row.optionKey !== optionKey &&
+                !usedOptionKeys.has(row.optionKey) &&
+                !lines.some(
+                    (line) =>
+                        line.lineId !== lineId &&
+                        line.optionKey === row.optionKey,
+                ),
+        );
+
+        if (remainingUnused) {
+            setAddLineConfirmOpen(true);
+        }
     };
 
     const setLineMarka = (lineId: string, privateMarka: string) => {
@@ -290,6 +356,7 @@ export default function PartloadLoadingReportCreate({
     };
 
     const appendLinesForKeys = (keys: string[]) => {
+        skipAddLinePromptRef.current = true;
         setLines((current) => {
             const used = new Set(
                 current
@@ -311,6 +378,9 @@ export default function PartloadLoadingReportCreate({
             const filled = current.filter((line) => line.optionKey !== '');
 
             return [...filled, ...appended, emptyLine()];
+        });
+        queueMicrotask(() => {
+            skipAddLinePromptRef.current = false;
         });
     };
 
@@ -567,7 +637,7 @@ export default function PartloadLoadingReportCreate({
                                         options={[
                                             {
                                                 id: ADD_FOR_ALL,
-                                                name: 'All stations',
+                                                name: 'ALL',
                                             },
                                             ...destinationStations,
                                         ]}
@@ -629,11 +699,134 @@ export default function PartloadLoadingReportCreate({
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {lines.map((line, index) => {
-                                            const row = line.optionKey
-                                                ? poolByKey.get(line.optionKey)
-                                                : undefined;
-                                            const locked = row !== undefined;
+                                        {stationGroups.map((group) => (
+                                            <Fragment key={group.key}>
+                                                {group.stationName ? (
+                                                    <tr className="border-b bg-muted/30">
+                                                        <td
+                                                            colSpan={5}
+                                                            className="px-3 py-2 text-xs font-semibold tracking-wide uppercase"
+                                                        >
+                                                            {group.stationName}
+                                                            <span className="ms-2 font-normal normal-case text-muted-foreground">
+                                                                (
+                                                                {
+                                                                    group.rows
+                                                                        .length
+                                                                }
+                                                                )
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-3 py-2 font-semibold tabular-nums">
+                                                            {formatQuantity(
+                                                                String(
+                                                                    group.packages,
+                                                                ),
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 font-semibold tabular-nums">
+                                                            {formatQuantity(
+                                                                String(
+                                                                    group.weightKg,
+                                                                ),
+                                                            )}
+                                                        </td>
+                                                        <td colSpan={2} />
+                                                    </tr>
+                                                ) : null}
+                                                {group.rows.map(
+                                                    (
+                                                        {
+                                                            line,
+                                                            index,
+                                                            row,
+                                                        },
+                                                        serial,
+                                                    ) => (
+                                                        <tr
+                                                            key={line.lineId}
+                                                            className="border-b last:border-0"
+                                                        >
+                                                            <td className="px-3 py-2 text-muted-foreground tabular-nums">
+                                                                {serial + 1}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                <span className="font-medium">
+                                                                    {row?.lr_number ??
+                                                                        '—'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row?.lineType ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row?.consignee_name ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row?.goods_name ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? formatQuantity(
+                                                                          row.packages,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? formatQuantity(
+                                                                          row.weight_kg,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                <Input
+                                                                    className="h-9 min-w-[5rem]"
+                                                                    value={
+                                                                        line.privateMarka
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setLineMarka(
+                                                                            line.lineId,
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    placeholder="—"
+                                                                    aria-label={`Private marka line ${index + 1}`}
+                                                                />
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        removeLine(
+                                                                            line.lineId,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Remove
+                                                                </Button>
+                                                            </td>
+                                                        </tr>
+                                                    ),
+                                                )}
+                                            </Fragment>
+                                        ))}
+                                        {emptyLines.map((line, emptyIndex) => {
+                                            const index = lines.findIndex(
+                                                (candidate) =>
+                                                    candidate.lineId ===
+                                                    line.lineId,
+                                            );
 
                                             return (
                                                 <tr
@@ -641,63 +834,50 @@ export default function PartloadLoadingReportCreate({
                                                     className="border-b last:border-0"
                                                 >
                                                     <td className="px-3 py-2 text-muted-foreground tabular-nums">
-                                                        {index + 1}
+                                                        {filledLines.length +
+                                                            emptyIndex +
+                                                            1}
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {locked ? (
-                                                            <span className="font-medium">
-                                                                {row.lr_number}
-                                                            </span>
-                                                        ) : (
-                                                            <SearchableCombobox
-                                                                id={`gr_${line.lineId}`}
-                                                                name={`gr_${line.lineId}`}
-                                                                label="GR / Bilty"
-                                                                className="[&_label]:sr-only"
-                                                                options={optionsForLine(
-                                                                    line.optionKey,
-                                                                )}
-                                                                value={
-                                                                    line.optionKey
+                                                        <SearchableCombobox
+                                                            id={`gr_${line.lineId}`}
+                                                            name={`gr_${line.lineId}`}
+                                                            label="GR / Bilty"
+                                                            className="[&_label]:sr-only"
+                                                            options={optionsForLine(
+                                                                line.optionKey,
+                                                            )}
+                                                            value={
+                                                                line.optionKey
+                                                            }
+                                                            onValueChange={(
+                                                                key,
+                                                            ) => {
+                                                                if (key) {
+                                                                    setLineOptionKey(
+                                                                        line.lineId,
+                                                                        key,
+                                                                    );
                                                                 }
-                                                                onValueChange={(
-                                                                    key,
-                                                                ) => {
-                                                                    if (key) {
-                                                                        setLineOptionKey(
-                                                                            line.lineId,
-                                                                            key,
-                                                                        );
-                                                                    }
-                                                                }}
-                                                                placeholder="Search GR…"
-                                                                emptyMessage="No eligible GR available."
-                                                            />
-                                                        )}
+                                                            }}
+                                                            placeholder="Search GR…"
+                                                            emptyMessage="No eligible GR available."
+                                                        />
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {row?.lineType ?? '—'}
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {row?.consignee_name ??
-                                                            '—'}
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {row?.goods_name ?? '—'}
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {row
-                                                            ? formatQuantity(
-                                                                  row.packages,
-                                                              )
-                                                            : '—'}
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        {row
-                                                            ? formatQuantity(
-                                                                  row.weight_kg,
-                                                              )
-                                                            : '—'}
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
                                                         <Input
@@ -878,6 +1058,21 @@ export default function PartloadLoadingReportCreate({
                     ) : null}
                 </dl>
             </ConfirmationDialog>
+
+            <ConfirmationDialog
+                open={addLineConfirmOpen}
+                onOpenChange={setAddLineConfirmOpen}
+                tone="create"
+                size="compact"
+                title="Add another line?"
+                description="Do you want to add another GR / Bilty line?"
+                confirmLabel="Add Line"
+                dismissLabel="No"
+                onConfirm={() => {
+                    setAddLineConfirmOpen(false);
+                    addEmptyLine();
+                }}
+            />
         </>
     );
 }

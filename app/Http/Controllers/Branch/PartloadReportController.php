@@ -70,7 +70,7 @@ class PartloadReportController extends Controller
             'report' => $dataset,
             'filters' => [
                 'report' => $dataset['report'],
-                'from_date' => $validated['from_date'] ?? now()->subDays(6)->toDateString(),
+                'from_date' => $validated['from_date'] ?? now()->startOfMonth()->toDateString(),
                 'to_date' => $validated['to_date'] ?? now()->toDateString(),
                 'station_id' => $validated['station_id'] ?? '',
                 'party_id' => $validated['party_id'] ?? '',

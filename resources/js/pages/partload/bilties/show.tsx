@@ -94,6 +94,11 @@ type Props = {
         label: string;
         url: string;
     } | null;
+    nextOperations?: Array<{
+        kind: string;
+        label: string;
+        url: string;
+    }>;
     accountingVouchers: Array<{
         id: string;
         voucher_number: string;
@@ -122,12 +127,19 @@ export default function PartloadBiltyShow({
     bilty,
     operationalLinks,
     primaryOperation = null,
+    nextOperations = [],
     accountingVouchers,
     permissions,
     urls,
     documentDrawer = null,
     communication = null,
 }: Props) {
+    const toolbarOperations =
+        nextOperations.length > 0
+            ? nextOperations
+            : primaryOperation
+              ? [primaryOperation]
+              : [];
     const [cancelOpen, setCancelOpen] = useState(false);
     const [cancelProcessing, setCancelProcessing] = useState(false);
     const [cancelErrors, setCancelErrors] = useState<string[]>([]);
@@ -192,17 +204,29 @@ export default function PartloadBiltyShow({
                                     <Link href={urls.print}>Print</Link>
                                 </Button>
                             ) : null}
-                            {!is_archived && primaryOperation ? (
-                                <Button
-                                    asChild
-                                    size="sm"
-                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
-                                >
-                                    <Link href={primaryOperation.url}>
-                                        {primaryOperation.label}
-                                    </Link>
-                                </Button>
-                            ) : null}
+                            {!is_archived
+                                ? toolbarOperations.map((operation, index) => (
+                                      <Button
+                                          key={operation.kind}
+                                          asChild
+                                          size="sm"
+                                          variant={
+                                              index === 0
+                                                  ? 'default'
+                                                  : 'outline'
+                                          }
+                                          className={
+                                              index === 0
+                                                  ? 'bg-[#2FB36F] text-white hover:bg-[#279960]'
+                                                  : undefined
+                                          }
+                                      >
+                                          <Link href={operation.url}>
+                                              {operation.label}
+                                          </Link>
+                                      </Button>
+                                  ))
+                                : null}
                             {!is_archived && urls.edit ? (
                                 <Button asChild size="sm" variant="outline">
                                     <Link href={urls.edit}>Edit Bilty</Link>

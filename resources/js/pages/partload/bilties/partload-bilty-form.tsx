@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import InputError from '@/components/input-error';
@@ -30,6 +30,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    formatResolvedCharge,
+    isPercentageCharge,
+    PARTY_CHARGE_FIELDS,
+    resolvePartyCharge,
+    type PartyChargeFieldKey,
+} from '@/lib/party-charge-defaults';
 import {
     computeFreightPreview,
     emptyBiltyGoods,
@@ -574,36 +581,114 @@ export default function PartloadBiltyForm({
         }
     }, [paymentTerm]);
 
-    const applyPartyChargeDefaults = (party: PartyOption | null) => {
-        if (!party) {
-            return;
-        }
-        if (
-            biltyCharge === '' &&
-            party.default_bilty_charge &&
-            parseNumeric(party.default_bilty_charge)
-        ) {
-            setBiltyCharge(
-                normalizeEditableDecimal(party.default_bilty_charge, 2),
-            );
-        }
-        if (
-            surcharge === '' &&
-            party.default_surcharge &&
-            parseNumeric(party.default_surcharge)
-        ) {
-            setSurcharge(normalizeEditableDecimal(party.default_surcharge, 2));
-        }
-        if (
-            handlingCharge === '' &&
-            party.default_handling_charge &&
-            parseNumeric(party.default_handling_charge)
-        ) {
-            setHandlingCharge(
-                normalizeEditableDecimal(party.default_handling_charge, 2),
-            );
+    const lastAppliedChargesRef = useRef<
+        Partial<Record<PartyChargeFieldKey, string>>
+    >({});
+    const chargeAmountsRef = useRef({
+        bilty_charge: biltyCharge,
+        surcharge,
+        handling_charge: handlingCharge,
+    });
+    chargeAmountsRef.current = {
+        bilty_charge: biltyCharge,
+        surcharge,
+        handling_charge: handlingCharge,
+    };
+
+    const setChargeAmount = (key: PartyChargeFieldKey, value: string) => {
+        if (key === 'bilty_charge') {
+            setBiltyCharge(value);
+        } else if (key === 'surcharge') {
+            setSurcharge(value);
+        } else {
+            setHandlingCharge(value);
         }
     };
+
+    const isChargeUntouched = (key: PartyChargeFieldKey): boolean => {
+        const lastApplied = lastAppliedChargesRef.current[key];
+        if (lastApplied === undefined) {
+            return false;
+        }
+
+        return (
+            Number(chargeAmountsRef.current[key] || 0) === Number(lastApplied)
+        );
+    };
+
+    const totalFreightForCharges = useMemo(
+        () =>
+            goods.reduce((sum, row) => {
+                const n = computeFreightPreview(row);
+
+                return sum + (n ?? 0);
+            }, 0),
+        [goods],
+    );
+
+    const applyPartyChargeDefaults = (party: PartyOption | null) => {
+        for (const field of PARTY_CHARGE_FIELDS) {
+            const charge = resolvePartyCharge(
+                party,
+                field,
+                totalFreightForCharges,
+            );
+
+            if (charge !== null) {
+                const formatted = formatResolvedCharge(charge);
+                setChargeAmount(field.key, formatted);
+                lastAppliedChargesRef.current[field.key] = formatted;
+                continue;
+            }
+
+            if (isChargeUntouched(field.key)) {
+                setChargeAmount(field.key, '');
+            }
+            delete lastAppliedChargesRef.current[field.key];
+        }
+    };
+
+    useEffect(() => {
+        if (!consignorParty) {
+            return;
+        }
+
+        let changed = false;
+
+        for (const field of PARTY_CHARGE_FIELDS) {
+            if (
+                !isPercentageCharge(consignorParty, field) ||
+                !isChargeUntouched(field.key)
+            ) {
+                continue;
+            }
+
+            const charge = resolvePartyCharge(
+                consignorParty,
+                field,
+                totalFreightForCharges,
+            );
+            if (charge === null) {
+                continue;
+            }
+
+            const formatted = formatResolvedCharge(charge);
+            if (
+                Number(chargeAmountsRef.current[field.key] || 0) ===
+                Number(formatted)
+            ) {
+                continue;
+            }
+
+            setChargeAmount(field.key, formatted);
+            lastAppliedChargesRef.current[field.key] = formatted;
+            changed = true;
+        }
+
+        if (!changed) {
+            return;
+        }
+    }, [consignorParty, totalFreightForCharges]);
 
     const summary = useMemo(() => {
         const totalPackages = goods.reduce((sum, row) => {
@@ -1386,7 +1471,6 @@ export default function PartloadBiltyForm({
                                     }
                                     onPartyChange={(opt) => {
                                         setConsigneeParty(opt);
-                                        applyPartyChargeDefaults(opt);
                                     }}
                                     searchUrl={urls.parties_options}
                                     role="consignee"

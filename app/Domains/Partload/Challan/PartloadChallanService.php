@@ -307,6 +307,9 @@ final class PartloadChallanService
                         'to_account_party_id' => filled($payload['to_account_party_id'] ?? null)
                             ? (string) $payload['to_account_party_id']
                             : null,
+                        'delivery_at_party_id' => filled($payload['delivery_at_party_id'] ?? null)
+                            ? (string) $payload['delivery_at_party_id']
+                            : null,
                         'remark' => filled($payload['remark'] ?? null) ? trim((string) $payload['remark']) : null,
                     ])->save();
 
@@ -647,6 +650,9 @@ final class PartloadChallanService
                         'total_amount' => $totalAmount,
                         'to_account_party_id' => filled($payload['to_account_party_id'] ?? null)
                             ? (string) $payload['to_account_party_id']
+                            : null,
+                        'delivery_at_party_id' => filled($payload['delivery_at_party_id'] ?? null)
+                            ? (string) $payload['delivery_at_party_id']
                             : null,
                         'remark' => filled($payload['remark'] ?? null) ? trim((string) $payload['remark']) : null,
                         'created_by_user_id' => $actor->id,

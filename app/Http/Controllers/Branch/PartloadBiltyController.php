@@ -255,7 +255,8 @@ class PartloadBiltyController extends Controller
         $invoice = $lorryReceipt->brokerInvoiceLines->whereNull('deleted_at')->sortByDesc('created_at')->first()?->brokerInvoice;
 
         $accountingVouchers = $this->accountingVouchersFor($company, $lorryReceipt);
-        $primaryOperation = app(PartloadPrimaryOperationResolver::class)->forBilty(
+        $operationResolver = app(PartloadPrimaryOperationResolver::class);
+        $nextOperations = $operationResolver->forBiltyOperations(
             $lorryReceipt,
             $actor,
             $company,
@@ -265,6 +266,7 @@ class PartloadBiltyController extends Controller
             $dr !== null,
             $invoice,
         );
+        $primaryOperation = $nextOperations[0] ?? null;
 
         return Inertia::render('partload/bilties/show', [
             'bilty' => $this->presentPartloadBiltyDetail($lorryReceipt, $maySeeFreight),
@@ -296,6 +298,7 @@ class PartloadBiltyController extends Controller
                 ] : null,
             ],
             'primaryOperation' => $primaryOperation,
+            'nextOperations' => $nextOperations,
             'accountingVouchers' => $accountingVouchers,
             'permissions' => $permissions,
             'urls' => [
@@ -395,6 +398,7 @@ class PartloadBiltyController extends Controller
                 'invoice' => null,
             ],
             'primaryOperation' => null,
+            'nextOperations' => [],
             'accountingVouchers' => [],
             'permissions' => [
                 'can_view_freight' => $maySeeFreight,

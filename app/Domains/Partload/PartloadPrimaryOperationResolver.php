@@ -30,7 +30,7 @@ class PartloadPrimaryOperationResolver
     ) {}
 
     /**
-     * Next operational action for the Partload bilty show toolbar.
+     * Preferred next operational action for the Partload bilty show toolbar.
      *
      * @return array{kind: string, label: string, url: string}|null
      */
@@ -44,10 +44,131 @@ class PartloadPrimaryOperationResolver
         bool $hasDeliveryReceipt,
         ?BrokerInvoice $invoice,
     ): ?array {
+        $operations = $this->forBiltyOperations(
+            $lr,
+            $actor,
+            $company,
+            $branch,
+            $challan,
+            $hasInward,
+            $hasDeliveryReceipt,
+            $invoice,
+        );
+
+        return $operations[0] ?? null;
+    }
+
+    /**
+     * All valid next steps for the bilty toolbar (PL-WF-013).
+     *
+     * Ops lifecycle CTAs come first; TBB invoice and Loading Report remain available
+     * as parallel menu-driven alternatives when eligible.
+     *
+     * @return list<array{kind: string, label: string, url: string}>
+     */
+    public function forBiltyOperations(
+        LorryReceipt $lr,
+        User $actor,
+        Company $company,
+        Branch $branch,
+        ?PartloadChallan $challan,
+        bool $hasInward,
+        bool $hasDeliveryReceipt,
+        ?BrokerInvoice $invoice,
+    ): array {
         if ($lr->status === LrStatus::Cancelled) {
+            return [];
+        }
+
+        $operations = [];
+        $primary = $this->resolveBiltyPrimary(
+            $lr,
+            $actor,
+            $company,
+            $branch,
+            $challan,
+            $hasInward,
+            $hasDeliveryReceipt,
+            $invoice,
+        );
+
+        if ($primary !== null) {
+            $operations[] = $primary;
+        }
+
+        if (
+            $challan === null
+            && $lr->status === LrStatus::Pending
+            && ($primary === null || $primary['kind'] === 'create_challan')
+        ) {
+            $loadingReport = $this->loadingReportOperation($lr, $actor, $company, $branch);
+            if ($loadingReport !== null) {
+                $operations[] = $loadingReport;
+            }
+        }
+
+        $invoiceOperation = $this->createInvoiceOperation($lr, $actor, $company, $branch, $invoice);
+        if (
+            $invoiceOperation !== null
+            && ($primary === null || $primary['kind'] !== 'create_invoice')
+            && ($primary === null || $primary['kind'] !== 'receive_payment')
+        ) {
+            $operations[] = $invoiceOperation;
+        }
+
+        return $this->uniqueByKind($operations);
+    }
+
+    /**
+     * Next operational action for the Partload challan show toolbar.
+     *
+     * @return array{kind: string, label: string, url: string}|null
+     */
+    public function forChallan(
+        PartloadChallan $challan,
+        User $actor,
+        Company $company,
+        Branch $branch,
+    ): ?array {
+        if ($challan->status === PartloadChallanStatus::Cancelled) {
             return null;
         }
 
+        $hasInward = $challan->inwardRegister !== null;
+
+        if (filled($challan->partload_main_challan_id)) {
+            return $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
+        }
+
+        if (
+            $challan->status === PartloadChallanStatus::InProgress
+            && ! $hasInward
+            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
+            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
+        ) {
+            return [
+                'kind' => 'create_inward',
+                'label' => 'Receive Inward',
+                'url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{kind: string, label: string, url: string}|null
+     */
+    private function resolveBiltyPrimary(
+        LorryReceipt $lr,
+        User $actor,
+        Company $company,
+        Branch $branch,
+        ?PartloadChallan $challan,
+        bool $hasInward,
+        bool $hasDeliveryReceipt,
+        ?BrokerInvoice $invoice,
+    ): ?array {
         if (
             $invoice !== null
             && $invoice->status !== BrokerInvoiceStatus::Cancelled
@@ -133,21 +254,9 @@ class PartloadPrimaryOperationResolver
         }
 
         // Legacy: TBB may be invoiced without a Delivered status write; prefer ops CTAs above when pending.
-        $invoicePartyId = $lr->billing_customer_party_id ?? $lr->consignor_party_id;
-        if (
-            $invoice === null
-            && $lr->freight_payment_term === PartloadFreightPaymentTerm::ToBeBilled
-            && $invoicePartyId !== null
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
-        ) {
-            return [
-                'kind' => 'create_invoice',
-                'label' => 'Create Invoice',
-                'url' => route('branch.ftl-invoices.create', [
-                    'billing_customer_party_id' => $invoicePartyId,
-                ], absolute: false),
-            ];
+        $invoiceOperation = $this->createInvoiceOperation($lr, $actor, $company, $branch, $invoice);
+        if ($invoiceOperation !== null) {
+            return $invoiceOperation;
         }
 
         if (
@@ -166,40 +275,62 @@ class PartloadPrimaryOperationResolver
     }
 
     /**
-     * Next operational action for the Partload challan show toolbar.
-     *
      * @return array{kind: string, label: string, url: string}|null
      */
-    public function forChallan(
-        PartloadChallan $challan,
+    private function loadingReportOperation(
+        LorryReceipt $lr,
         User $actor,
         Company $company,
         Branch $branch,
     ): ?array {
-        if ($challan->status === PartloadChallanStatus::Cancelled) {
+        if (
+            ! $this->capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_CHALLANS)
+            || ! $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW)
+        ) {
             return null;
         }
 
-        $hasInward = $challan->inwardRegister !== null;
+        return [
+            'kind' => 'loading_report',
+            'label' => 'Loading Report',
+            'url' => route('branch.partload.loading-reports.create', array_filter([
+                'from_station_id' => $lr->from_station_id,
+                'to_station_id' => $lr->to_station_id,
+            ]), absolute: false),
+        ];
+    }
 
-        if (filled($challan->partload_main_challan_id)) {
-            return $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
+    /**
+     * @return array{kind: string, label: string, url: string}|null
+     */
+    private function createInvoiceOperation(
+        LorryReceipt $lr,
+        User $actor,
+        Company $company,
+        Branch $branch,
+        ?BrokerInvoice $invoice,
+    ): ?array {
+        if ($invoice !== null) {
+            return null;
         }
 
+        $invoicePartyId = $lr->billing_customer_party_id ?? $lr->consignor_party_id;
         if (
-            $challan->status === PartloadChallanStatus::InProgress
-            && ! $hasInward
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
+            $lr->freight_payment_term !== PartloadFreightPaymentTerm::ToBeBilled
+            || $invoicePartyId === null
+            || ! $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INVOICES)
+            || ! $this->customerAllows($actor, $company, $branch, PermissionCodes::INVOICE_CREATE)
         ) {
-            return [
-                'kind' => 'create_inward',
-                'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),
-            ];
+            return null;
         }
 
-        return null;
+        return [
+            'kind' => 'create_invoice',
+            'label' => 'Create Invoice',
+            'url' => route('branch.ftl-invoices.create', [
+                'billing_customer_party_id' => $invoicePartyId,
+            ], absolute: false),
+        ];
     }
 
     /**
@@ -240,6 +371,27 @@ class PartloadPrimaryOperationResolver
             'label' => 'View Main Challan',
             'url' => route('branch.partload.main-challans.show', [$main], absolute: false),
         ];
+    }
+
+    /**
+     * @param  list<array{kind: string, label: string, url: string}>  $operations
+     * @return list<array{kind: string, label: string, url: string}>
+     */
+    private function uniqueByKind(array $operations): array
+    {
+        $seen = [];
+        $unique = [];
+
+        foreach ($operations as $operation) {
+            if (isset($seen[$operation['kind']])) {
+                continue;
+            }
+
+            $seen[$operation['kind']] = true;
+            $unique[] = $operation;
+        }
+
+        return $unique;
     }
 
     private function customerAllows(User $actor, Company $company, Branch $branch, string $code): bool

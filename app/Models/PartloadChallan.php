@@ -38,7 +38,7 @@ class PartloadChallan extends Model
         'cash_received', 'cash_payment',
         'total_packages', 'total_weight_kg', 'to_pay_amount', 'paid_amount',
         'crossing_freight', 'cartage_dalali_pf', 'gst_amount', 'total_amount',
-        'to_account_party_id', 'partload_main_challan_id', 'remark',
+        'to_account_party_id', 'delivery_at_party_id', 'partload_main_challan_id', 'remark',
         'dispatched_at', 'cancelled_at', 'cancellation_remark', 'created_by_user_id',
     ];
 
@@ -116,6 +116,12 @@ class PartloadChallan extends Model
     public function toAccountParty(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'to_account_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function deliveryAtParty(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'delivery_at_party_id');
     }
 
     /** @return HasMany<PartloadChallanLine, $this> */

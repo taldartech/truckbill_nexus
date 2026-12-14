@@ -35,6 +35,7 @@ type Props = {
         from_station_name: string | null;
         to_station_name: string | null;
         to_account_party_name: string | null;
+        delivery_at_party_name?: string | null;
         vehicle_registration: string | null;
         driver_name: string | null;
         truck_freight: string | null;
@@ -261,6 +262,16 @@ export default function PartloadChallanShow({
                                 </div>
                                 <div className="font-medium">
                                     {challan.to_account_party_name}
+                                </div>
+                            </div>
+                        ) : null}
+                        {challan.delivery_at_party_name ? (
+                            <div>
+                                <div className="text-xs text-muted-foreground">
+                                    Delivery At
+                                </div>
+                                <div className="font-medium">
+                                    {challan.delivery_at_party_name}
                                 </div>
                             </div>
                         ) : null}

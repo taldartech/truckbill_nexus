@@ -165,6 +165,12 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
             ]),
+            'deliveryAtPartyOptions' => $this->partyOptions->forRoles($company, $branch, [
+                PartyRoleType::Transporter,
+                PartyRoleType::Customer,
+                PartyRoleType::GeneralVendor,
+                PartyRoleType::Consignee,
+            ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
@@ -217,6 +223,7 @@ class PartloadChallanController extends Controller
             'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
             'gst_amount' => ['nullable', 'numeric', 'min:0'],
             'to_account_party_id' => ['nullable', 'uuid'],
+            'delivery_at_party_id' => ['nullable', 'uuid'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'dispatch' => ['sometimes', 'boolean'],
         ]);
@@ -245,6 +252,7 @@ class PartloadChallanController extends Controller
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
         $challan->loadMissing([
             'toAccountParty',
+            'deliveryAtParty',
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
         if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
@@ -291,6 +299,12 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
             ]),
+            'deliveryAtPartyOptions' => $this->partyOptions->forRoles($company, $branch, [
+                PartyRoleType::Transporter,
+                PartyRoleType::Customer,
+                PartyRoleType::GeneralVendor,
+                PartyRoleType::Consignee,
+            ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
@@ -324,6 +338,7 @@ class PartloadChallanController extends Controller
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
         $challan->loadMissing([
             'toAccountParty',
+            'deliveryAtParty',
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
 
@@ -345,6 +360,7 @@ class PartloadChallanController extends Controller
             'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
             'gst_amount' => ['nullable', 'numeric', 'min:0'],
             'to_account_party_id' => ['nullable', 'uuid'],
+            'delivery_at_party_id' => ['nullable', 'uuid'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'dispatch' => ['sometimes', 'boolean'],
         ]);
@@ -374,6 +390,7 @@ class PartloadChallanController extends Controller
         $challan->loadMissing([
             'driver',
             'toAccountParty',
+            'deliveryAtParty',
             'mainChallan',
             'inwardRegister',
             'lines.lorryReceipt.goodsRows.goodsType',
@@ -438,6 +455,7 @@ class PartloadChallanController extends Controller
         $challan = $this->challans->findForBranch($company, $branch, $partloadChallan->id);
         $challan->loadMissing([
             'toAccountParty',
+            'deliveryAtParty',
             'lines.lorryReceipt.goodsRows.goodsType',
         ]);
 
@@ -609,6 +627,8 @@ class PartloadChallanController extends Controller
             'driver_party_id' => $challan->driver_party_id,
             'to_account_party_id' => $challan->to_account_party_id,
             'to_account_party_name' => $challan->toAccountParty?->name,
+            'delivery_at_party_id' => $challan->delivery_at_party_id,
+            'delivery_at_party_name' => $challan->deliveryAtParty?->name,
             'prepared_by' => $challan->created_by_user_id ? User::query()->whereKey($challan->created_by_user_id)->value('name') : null,
             'from_station_name' => $challan->fromStation?->name,
             'to_station_name' => $challan->toStation?->name,

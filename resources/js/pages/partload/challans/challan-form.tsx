@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     PartloadChallanConfirmationDialog,
     type PartloadChallanFormReview,
@@ -126,6 +127,7 @@ export type ChallanDetailForEdit = {
     vehicle_id: string | null;
     driver_party_id: string | null;
     to_account_party_id: string | null;
+    delivery_at_party_id: string | null;
     truck_freight: string | null;
     labour_charge: string | null;
     kat: string | null;
@@ -147,6 +149,7 @@ export type PartloadChallanFormProps = {
     vehicleOptions: VehicleSelectOption[];
     driverOptions: PartyOption[];
     toAccountPartyOptions?: PartyOption[];
+    deliveryAtPartyOptions?: PartyOption[];
     permissions?: {
         can_create_masters?: boolean;
         can_quick_create_stations?: boolean;
@@ -189,6 +192,7 @@ const CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'vehicle', label: 'Vehicle' },
     { key: 'driver', label: 'Driver' },
     { key: 'toAccount', label: 'To Account (Settlement)' },
+    { key: 'deliveryAt', label: 'Delivery At' },
     { key: 'truckFreight', label: 'Truck Freight' },
     { key: 'labourCharge', label: 'Labour' },
     { key: 'kat', label: 'Kat' },
@@ -248,6 +252,7 @@ export default function PartloadChallanForm({
     vehicleOptions,
     driverOptions,
     toAccountPartyOptions = [],
+    deliveryAtPartyOptions = [],
     permissions,
     filters,
     urls,
@@ -273,6 +278,9 @@ export default function PartloadChallanForm({
     );
     const [toAccountPartyId, setToAccountPartyId] = useState(
         challan?.to_account_party_id ?? '',
+    );
+    const [deliveryAtPartyId, setDeliveryAtPartyId] = useState(
+        challan?.delivery_at_party_id ?? '',
     );
 
     const [truckFreight, setTruckFreight] = useState(
@@ -307,9 +315,11 @@ export default function PartloadChallanForm({
         null,
     );
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [addLineConfirmOpen, setAddLineConfirmOpen] = useState(false);
     // Legacy: saving a Challan places selected Bilties In Transit and persists Created.
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
+    const skipAddLinePromptRef = useRef(false);
 
     const canQuickCreateStations =
         permissions?.can_quick_create_stations === true &&
@@ -473,6 +483,9 @@ export default function PartloadChallanForm({
     const toAccountName = () =>
         toAccountPartyOptions.find((party) => party.id === toAccountPartyId)
             ?.name ?? '';
+    const deliveryAtName = () =>
+        deliveryAtPartyOptions.find((party) => party.id === deliveryAtPartyId)
+            ?.name ?? '';
 
     const comparableValues = (): Record<string, string> => ({
         challanDate: formatDisplayDate(challanDate),
@@ -481,6 +494,7 @@ export default function PartloadChallanForm({
         vehicle: vehicleName(),
         driver: driverName(),
         toAccount: toAccountName(),
+        deliveryAt: deliveryAtName(),
         truckFreight: formatAmount(truckFreight || 0),
         labourCharge: formatAmount(labourCharge || 0),
         kat: formatAmount(kat || 0),
@@ -535,6 +549,7 @@ export default function PartloadChallanForm({
             gstAmount: numVal(gstAmount),
             netTotal: totalsPreview.netTotal,
             settlementParty: toAccountName() || null,
+            deliveryAt: deliveryAtName() || null,
         },
         changes:
             mode === 'edit'
@@ -614,6 +629,25 @@ export default function PartloadChallanForm({
                 line.lineId === lineId ? { ...line, optionKey } : line,
             ),
         );
+
+        if (optionKey === '' || skipAddLinePromptRef.current) {
+            return;
+        }
+
+        const remainingUnused = poolRows.some(
+            (row) =>
+                row.optionKey !== optionKey &&
+                !usedOptionKeys.has(row.optionKey) &&
+                !lines.some(
+                    (line) =>
+                        line.lineId !== lineId &&
+                        line.optionKey === row.optionKey,
+                ),
+        );
+
+        if (remainingUnused) {
+            setAddLineConfirmOpen(true);
+        }
     };
 
     const addEmptyLine = () => {
@@ -629,6 +663,7 @@ export default function PartloadChallanForm({
     };
 
     const appendLinesForKeys = (keys: string[]) => {
+        skipAddLinePromptRef.current = true;
         setLines((current) => {
             const used = new Set(
                 current
@@ -649,6 +684,9 @@ export default function PartloadChallanForm({
             const filled = current.filter((line) => line.optionKey !== '');
 
             return [...filled, ...appended, emptyLine()];
+        });
+        queueMicrotask(() => {
+            skipAddLinePromptRef.current = false;
         });
     };
 
@@ -918,7 +956,7 @@ export default function PartloadChallanForm({
                                                 options={[
                                                     {
                                                         id: ADD_FOR_ALL,
-                                                        name: 'All stations',
+                                                        name: 'ALL',
                                                     },
                                                     ...destinationStations,
                                                 ]}
@@ -1227,6 +1265,24 @@ export default function PartloadChallanForm({
                                                     }
                                                 />
                                             </div>
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="delivery_at_party_id"
+                                                    name="delivery_at_party_id"
+                                                    label="Delivery At"
+                                                    options={
+                                                        deliveryAtPartyOptions
+                                                    }
+                                                    value={deliveryAtPartyId}
+                                                    onValueChange={
+                                                        setDeliveryAtPartyId
+                                                    }
+                                                    emptyMessage="No Delivery At parties."
+                                                    error={
+                                                        errors.delivery_at_party_id
+                                                    }
+                                                />
+                                            </div>
                                             <div className="space-y-1">
                                                 <Label htmlFor="truck_freight">
                                                     Truck Freight
@@ -1389,6 +1445,21 @@ export default function PartloadChallanForm({
                     submitAllowed.current = true;
                     setConfirmErrors([]);
                     formRef.current?.submit();
+                }}
+            />
+
+            <ConfirmationDialog
+                open={addLineConfirmOpen}
+                onOpenChange={setAddLineConfirmOpen}
+                tone="create"
+                size="compact"
+                title="Add another line?"
+                description="Do you want to add another GR / Bilty line?"
+                confirmLabel="Add Line"
+                dismissLabel="No"
+                onConfirm={() => {
+                    setAddLineConfirmOpen(false);
+                    addEmptyLine();
                 }}
             />
         </>
