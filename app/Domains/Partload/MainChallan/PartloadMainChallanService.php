@@ -9,6 +9,7 @@ use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
+use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Challan\PartloadChallanTotals;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
@@ -360,7 +361,14 @@ final class PartloadMainChallanService
             ->where('status', PartloadChallanStatus::Created->value)
             ->whereNull('partload_main_challan_id')
             ->whereNull('deleted_at')
-            ->with(['fromStation', 'toStation', 'vehicle', 'driver'])
+            ->with([
+                'fromStation',
+                'toStation',
+                'vehicle',
+                'driver',
+                'lines.lorryReceipt.partloadInwardLines',
+                'lines.lorryReceipt.goodsRows',
+            ])
             ->orderByDesc('challan_date')
             ->get();
     }
@@ -789,12 +797,14 @@ final class PartloadMainChallanService
         $cartage = '0.00';
         $gst = '0.00';
 
+        $challanService = app(PartloadChallanService::class);
+
         foreach ($challans as $challan) {
             $packages = bcadd($packages, number_format((float) $challan->total_packages, 3, '.', ''), 3);
             $weight = bcadd($weight, number_format((float) $challan->total_weight_kg, 3, '.', ''), 3);
             $toPay = bcadd($toPay, number_format((float) $challan->to_pay_amount, 2, '.', ''), 2);
             $paid = bcadd($paid, number_format((float) $challan->paid_amount, 2, '.', ''), 2);
-            $crossing = bcadd($crossing, number_format((float) $challan->crossing_freight, 2, '.', ''), 2);
+            $crossing = bcadd($crossing, $challanService->resolvedCrossingFreight($challan), 2);
             $cartage = bcadd($cartage, number_format((float) $challan->cartage_dalali_pf, 2, '.', ''), 2);
             $gst = bcadd($gst, number_format((float) $challan->gst_amount, 2, '.', ''), 2);
         }

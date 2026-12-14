@@ -1307,6 +1307,39 @@ final class PartloadChallanService
      * }>  $lineSnapshots
      * @param  Collection<int, LorryReceipt>  $bilties
      */
+    /**
+     * Stored crossing on the Challan header, or line-derived crossing when the header is zero.
+     */
+    public function resolvedCrossingFreight(PartloadChallan $challan): string
+    {
+        $stored = number_format((float) $challan->crossing_freight, 2, '.', '');
+        if (bccomp($stored, '0.00', 2) !== 0) {
+            return $stored;
+        }
+
+        $challan->loadMissing([
+            'lines.lorryReceipt.partloadInwardLines',
+            'lines.lorryReceipt.goodsRows',
+        ]);
+
+        $lineSnapshots = [];
+        foreach ($challan->lines->whereNull('deleted_at') as $line) {
+            $lineSnapshots[] = [
+                'lorry_receipt_id' => $line->lorry_receipt_id,
+                'partload_inward_line_id' => $line->partload_inward_line_id,
+                'freight_amount' => (string) $line->freight_amount,
+            ];
+        }
+
+        $bilties = $challan->lines
+            ->map(fn ($line) => $line->lorryReceipt)
+            ->filter()
+            ->unique('id')
+            ->values();
+
+        return $this->sumCrossingFreightFromLineSnapshots($lineSnapshots, $bilties);
+    }
+
     private function sumCrossingFreightFromLineSnapshots(array $lineSnapshots, Collection $bilties): string
     {
         $biltyById = $bilties->keyBy('id');
