@@ -483,6 +483,7 @@ class PartloadDeliveryReceiptController extends Controller
                 'show' => route('branch.partload.delivery-receipts.show', $dr, absolute: false),
                 'edit' => route('branch.partload.delivery-receipts.edit', $dr, absolute: false),
                 'print' => route('branch.partload.delivery-receipts.print', $dr, absolute: false),
+                'destroy' => route('branch.partload.delivery-receipts.destroy', $dr, absolute: false),
             ],
         ];
     }
