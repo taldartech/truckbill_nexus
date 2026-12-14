@@ -777,10 +777,10 @@ test('LEG-PAR-01051 LEG-PAR-01052 partload inward forward challan crossing and d
     $challanVoucher = AccountingVoucher::query()->with('lines')->findOrFail($challanLink->accounting_voucher_id);
     $agentLedger = GlLedger::query()->where('company_id', $ctx['company']->id)->where('party_id', $agent->id)->firstOrFail();
 
-    // to_pay (1500) + crossing (500) - labour (100) - truck (1200) + cash_payment (50) - cash_received (300) = 450.00
-    expect((string) $challan->total_amount)->toBe('450.00')
-        ->and(parAccVoucherNet($challanVoucher, $agentLedger->id))->toBe('450.00')
-        ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Freight Income')->id))->toBe('-2000.00')
+    // to_pay (1500) + crossing (0; booking-only — no crossing lines) - labour (100) - truck (1200) + cash_payment (50) - cash_received (300) = -50.00
+    expect((string) $challan->fresh()->total_amount)->toBe('-50.00')
+        ->and(parAccVoucherNet($challanVoucher, $agentLedger->id))->toBe('-50.00')
+        ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Freight Income')->id))->toBe('-1500.00')
         ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Loading and Unloading Expenses')->id))->toBe('100.00')
         ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Transporter Freight Expense')->id))->toBe('1200.00')
         ->and(parAccVoucherNet($challanVoucher, parAccLedger($ctx, 'Cash')->id))->toBe('250.00');

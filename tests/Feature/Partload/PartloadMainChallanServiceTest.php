@@ -89,7 +89,7 @@ it('lists only Created challans with the charge columns the form sums', function
             ->component('partload/main-challans/create')
             ->has('eligibleChallans', 1)
             ->where('eligibleChallans.0.id', $challan->id)
-            ->where('eligibleChallans.0.crossing_freight', '75.00')
+            ->where('eligibleChallans.0.crossing_freight', '0.00')
             ->where('eligibleChallans.0.labour_charge', '40.00')
             ->where('eligibleChallans.0.cash_paid', '20.00'));
 });
@@ -144,12 +144,12 @@ it('stores the legacy total from child challans and ignores posted crossing and 
 
     expect($main->status)->toBe(PartloadMainChallanStatus::Created)
         ->and($main->to_account_party_id)->toBeNull()
-        ->and((string) $main->crossing_freight)->toBe('150.00')
+        ->and((string) $main->crossing_freight)->toBe('0.00')
         ->and((string) $main->cartage_dalali_pf)->toBe('50.00')
         ->and((string) $main->gst_amount)->toBe('18.00')
         ->and((string) $main->other_charge)->toBe('0.00')
         ->and((string) $main->to_pay_amount)->toBe('3000.00')
-        ->and((string) $main->total_amount)->toBe('2875.00')
+        ->and((string) $main->total_amount)->toBe('2725.00')
         ->and($first->fresh()->status)->toBe(PartloadChallanStatus::InProgress)
         ->and($second->fresh()->status)->toBe(PartloadChallanStatus::InProgress);
 });
