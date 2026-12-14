@@ -31,6 +31,22 @@ FINAL = subTotal + gstInTotal - less
 
 Home Delivery from Inward → Delivery Charge on lookup (not double-counted as freight).
 
+### Print panel split (legacy `prints/delivery_receipt.blade.php`)
+
+```
+thella / carriage = cartage_charge
+DR panel TOTAL     = max(final_amount − carriage, 0)   // carriage omitted from DR charge list
+Gate Pass Freight  = same DR panel TOTAL
+Gate Pass Carriage = cartage_charge
+Gate Pass Grand    = final_amount
+```
+
+Nexus print now mirrors this split (`delivery-receipts/print.tsx`).
+
+## Legacy audit cross-check
+
+Confirmed against `_legacy_refs/truckbill_partload` audit: Cash mode has no bank selector (Nexus still requires a cash account for GL); inward status is not flipped on DR save (eligibility = live DR presence); soft-delete frees the GR.
+
 ## Browser verification (2026-12-14)
 
 - Create: three sections; GR select; Consignee RO; Haste = Consignee; TBB freight readonly 0; Carriage Charge; FINAL AMOUNT.
@@ -49,7 +65,7 @@ Plus LEG-PAR inward→DR settlement case.
 ## Remaining gaps
 
 1. Formal screenshot packaging and Playwright e2e.
-2. Print visual PO (already Certified populated historically — reconfirm after UI labels).
+2. Print visual PO (carriage/TOTAL split restored — formal PO still Pending).
 3. Cash account required for Cash (Nexus) vs legacy Cash without account selector — keep for GL posting.
 4. ADR-010 full ledger polish Pending.
 
@@ -62,3 +78,4 @@ Plus LEG-PAR inward→DR settlement case.
 | Haste / charges / GST | `f7cef591` |
 | Tests                 | `4758ea46` |
 | Docs / matrix         | `3a2412ba` |
+| Print carriage split  | `2763e4ea` |
