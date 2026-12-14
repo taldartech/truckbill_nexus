@@ -15,11 +15,11 @@ Status values: **Improved** · **Verified — No Changes Required** · **Respons
 | Metric                                                              | Count |
 | ------------------------------------------------------------------- | ----: |
 | Unique product screens                                              |   216 |
-| Page-level UI/UX reviews completed                                  |    10 |
-| Corrected at page level                                             |    10 |
-| Verified without changes                                            |     0 |
+| Page-level UI/UX reviews completed                                  |    24 |
+| Corrected at page level                                             |    16 |
+| Verified without changes                                            |     8 |
 | Owner Panel layout 10-viewport certified (UX review still required) |    22 |
-| Remaining page-level cycles                                         |   206 |
+| Remaining page-level cycles                                         |   192 |
 
 ## Owner Panel — responsive layout evidence
 
@@ -55,15 +55,28 @@ Responsive certification does **not** close page-specific UX review for these ro
 
 ## Page-level reviews
 
-| Screen                    | Route                             | UI Issues                | UX Issues            | Corrections                             | Browser Verified | Responsive Verified | Status   |
-| ------------------------- | --------------------------------- | ------------------------ | -------------------- | --------------------------------------- | ---------------- | ------------------- | -------- |
-| Login                     | `/login`                          | Loose card padding       | Long description     | Compact auth card                       | Yes (desktop)    | Pending             | Improved |
-| Branch Dashboard          | `/operations`                     | Oversized KPIs           | Extra vertical space | Compact MetricCard                      | Yes (desktop)    | Pending             | Improved |
-| Owner home                | `/management`                     | Large metric gaps        | Long intro           | Compact MetricCard                      | Yes (desktop)    | Pending             | Improved |
-| Owner company dashboard   | `/management/companies/{company}` | Large metric gaps        | Same                 | Tighter grid                            | Pending          | Pending             | Improved |
-| Bilty register            | `/lorry-receipts`                 | Loose cells; rigid dates | Filter overflow      | Tighter table; fluid dates              | Yes (desktop)    | Pending             | Improved |
-| Bilty create              | `/lorry-receipts/create`          | Gradient LRF heads       | Full-page Back       | Solid heads; Inertia Back               | Yes (desktop)    | Pending             | Improved |
-| Lorry Hire register       | `/broker/lorry-hires`             | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
-| Partload Bilty register   | `/partload/bilties`               | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
-| Day Book                  | `/accounting/vouchers`            | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
-| Remaining product screens | —                                 | —                        | —                    | Page-level pass continues (Masters → …) | Pending          | Pending             | Pending  |
+| Screen                    | Route                             | UI Issues                | UX Issues            | Corrections                         | Browser Verified | Responsive Verified | Status                         |
+| ------------------------- | --------------------------------- | ------------------------ | -------------------- | ----------------------------------- | ---------------- | ------------------- | ------------------------------ |
+| Login                     | `/login`                          | Loose card padding       | Long description     | Compact auth card                   | Yes (desktop)    | Pending             | Improved                       |
+| Branch Dashboard          | `/operations`                     | Oversized KPIs           | Extra vertical space | Compact MetricCard                  | Yes (desktop)    | Pending             | Improved                       |
+| Owner home                | `/management`                     | Large metric gaps        | Long intro           | Compact MetricCard                  | Yes (desktop)    | Pending             | Improved                       |
+| Owner company dashboard   | `/management/companies/{company}` | Large metric gaps        | Same                 | Tighter grid                        | Pending          | Pending             | Improved                       |
+| Bilty register            | `/lorry-receipts`                 | Loose cells; rigid dates | Filter overflow      | Tighter table; fluid dates          | Yes (desktop)    | Pending             | Improved                       |
+| Bilty create              | `/lorry-receipts/create`          | Gradient LRF heads       | Full-page Back       | Solid heads; Inertia Back           | Yes (desktop)    | Pending             | Improved                       |
+| Lorry Hire register       | `/broker/lorry-hires`             | Loose register chrome    | —                    | Compact table/filters               | Yes (desktop)    | Pending             | Improved                       |
+| Partload Bilty register   | `/partload/bilties`               | Loose register chrome    | —                    | Compact table/filters               | Yes (desktop)    | Pending             | Improved                       |
+| Day Book                  | `/accounting/vouchers`            | Loose register chrome    | —                    | Compact table/filters               | Yes (desktop)    | Pending             | Improved                       |
+| Parties register          | `/parties`                        | Redundant subtitle       | —                    | Title = Parties                     | Yes (desktop)    | Pending             | Improved                       |
+| Party create              | `/parties/create`                 | Loose AppFormCard        | —                    | Denser AppFormPage shell            | Yes (desktop)    | Pending             | Improved                       |
+| Vehicles register         | `/vehicles`                       | Missing ownership/status | Filter UX incomplete | Wired Ownership + Status filters    | Yes (desktop)    | Pending             | Improved                       |
+| Vehicle create            | `/vehicles/create`                | Inherited form density   | —                    | LRF + form shell denser             | Yes (desktop)    | Pending             | Improved                       |
+| Drivers register          | `/drivers`                        | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Stations register         | `/stations`                       | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Bank/Cash register        | `/bank-cash`                      | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
+| Goods types               | `/goods-types`                    | Redundant description    | —                    | Removed catalogue description strip | Yes (desktop)    | Pending             | Improved                       |
+| Expense categories        | `/expense-categories`             | Redundant description    | —                    | Removed catalogue description strip | Yes (desktop)    | Pending             | Improved                       |
+| Truck types               | `/truck-types`                    | Redundant description    | —                    | Removed catalogue description strip | Yes (desktop)    | Pending             | Improved                       |
+| Tyre layouts              | `/tyre-layouts`                   | Redundant intro banner   | —                    | Removed axle intro strip            | Yes (desktop)    | Pending             | Improved                       |
+| Package types             | `/package-types`                  | Redundant description    | —                    | Shared catalogue-type fix           | Pending          | Pending             | Improved                       |
+| Document types            | `/document-types`                 | Redundant description    | —                    | Shared catalogue-type fix           | Pending          | Pending             | Improved                       |
+| Remaining product screens | —                                 | —                        | —                    | Continues Broker → OwnFleet → …     | Pending          | Pending             | Pending                        |
