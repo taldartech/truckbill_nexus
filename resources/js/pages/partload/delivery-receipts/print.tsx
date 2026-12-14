@@ -72,6 +72,11 @@ type Props = {
     printTemplate?: PrintTemplateProps;
 };
 
+function moneyNumber(value: string | null | undefined): number {
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
+}
+
 export default function PartloadDeliveryReceiptPrint({
     company,
     branch,
@@ -81,6 +86,11 @@ export default function PartloadDeliveryReceiptPrint({
 }: Props) {
     const legacy = isLegacyPartloadLayout(printTemplate);
     const isSignatureLayout = printTemplate?.layout_variant === 'signature';
+    // Legacy print: carriage ("thella") is shown on Gate Pass only;
+    // DR panel TOTAL = final_amount − carriage (floored at 0).
+    const carriageCharge = moneyNumber(deliveryReceipt.cartage_charge);
+    const grandTotal = moneyNumber(deliveryReceipt.final_amount);
+    const deliveryReceiptTotal = Math.max(grandTotal - carriageCharge, 0);
     const amountWords = formatAmountInWords(deliveryReceipt.final_amount);
 
     return (
@@ -195,21 +205,9 @@ export default function PartloadDeliveryReceiptPrint({
                             </td>
                         </tr>
                         <tr>
-                            <td>Carriage</td>
-                            <td className="text-right">
-                                {formatAmount(deliveryReceipt.cartage_charge)}
-                            </td>
-                        </tr>
-                        <tr>
                             <td>Other Charge</td>
                             <td className="text-right">
                                 {formatAmount(deliveryReceipt.other_charge)}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td>GST ({deliveryReceipt.gst_pay_by})</td>
-                            <td className="text-right">
-                                {formatAmount(deliveryReceipt.gst_amount)}
                             </td>
                         </tr>
                         <tr>
@@ -218,10 +216,18 @@ export default function PartloadDeliveryReceiptPrint({
                                 {formatAmount(deliveryReceipt.less_amount)}
                             </td>
                         </tr>
+                        {moneyNumber(deliveryReceipt.gst_amount) > 0 ? (
+                            <tr>
+                                <td>GST ({deliveryReceipt.gst_pay_by})</td>
+                                <td className="text-right">
+                                    {formatAmount(deliveryReceipt.gst_amount)}
+                                </td>
+                            </tr>
+                        ) : null}
                         <tr>
-                            <td className="pl-lbl">Final Amount</td>
+                            <td className="pl-lbl">TOTAL</td>
                             <td className="pl-lbl text-right">
-                                {formatAmount(deliveryReceipt.final_amount)}
+                                {formatAmount(deliveryReceiptTotal)}
                             </td>
                         </tr>
                     </tbody>
@@ -349,7 +355,7 @@ export default function PartloadDeliveryReceiptPrint({
                             <tr>
                                 <td className="pl-lbl">Freight Amount</td>
                                 <td className="text-right">
-                                    {formatAmount(deliveryReceipt.freight)}
+                                    {formatAmount(deliveryReceiptTotal)}
                                 </td>
                                 <td className="pl-lbl">Carriage Charge</td>
                                 <td className="text-right">
