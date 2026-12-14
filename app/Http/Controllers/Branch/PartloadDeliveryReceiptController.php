@@ -206,7 +206,8 @@ class PartloadDeliveryReceiptController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $validated = $request->validate([
-            'lorry_receipt_id' => ['required', 'uuid'],
+            // Nullable for external Inward GRs that have no internal LorryReceipt.
+            'lorry_receipt_id' => ['nullable', 'uuid'],
             'partload_inward_line_id' => ['required', 'uuid'],
             'dr_date' => ['nullable', 'date'],
             'haste' => ['nullable', 'string', 'max:255'],
@@ -234,7 +235,7 @@ class PartloadDeliveryReceiptController extends Controller
         } catch (PartloadAuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (PartloadConflictException $e) {
-            throw ValidationException::withMessages(['lorry_receipt_id' => $e->getMessage()]);
+            throw ValidationException::withMessages(['partload_inward_line_id' => $e->getMessage()]);
         }
 
         return redirect()

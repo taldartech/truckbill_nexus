@@ -54,7 +54,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * One Delivery Receipt per GR / Partload Bilty (Rules §12). Marks LR Delivered.
+ * One Delivery Receipt per Delivery-disposition Inward GR (Rules §12 reconstruction).
+ * Does not write LorryReceipt Delivered (legacy parity / PL-WF-008).
  */
 final class PartloadDeliveryReceiptService
 {
@@ -590,8 +591,21 @@ final class PartloadDeliveryReceiptService
         $mode = PartloadDeliveryPaymentMode::from((string) ($payload['payment_mode'] ?? $dr->payment_mode->value));
         $this->validatePaymentParties($company, $branch, $mode, $payload);
 
-        $lr = LorryReceipt::query()->findOrFail($dr->lorry_receipt_id);
-        $charges = $this->normalizeChargesAndGst($company, $branch, $payload, $lr);
+        $lr = null;
+        if (filled($dr->lorry_receipt_id)) {
+            $lr = LorryReceipt::query()->findOrFail($dr->lorry_receipt_id);
+        }
+
+        $inwardLine = null;
+        if (filled($dr->partload_inward_line_id)) {
+            $inwardLine = PartloadInwardLine::query()
+                ->where('company_id', $company->id)
+                ->whereKey((string) $dr->partload_inward_line_id)
+                ->whereNull('deleted_at')
+                ->first();
+        }
+
+        $charges = $this->normalizeChargesAndGst($company, $branch, $payload, $lr, $inwardLine);
 
         return $this->auditedTransaction->run(function () use (
             $company,
