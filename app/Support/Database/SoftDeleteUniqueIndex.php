@@ -362,7 +362,11 @@ final class SoftDeleteUniqueIndex
             );
 
             return array_values(array_map(
-                static fn (object $row): string => (string) $row->column_name,
+                static function (object $row): string {
+                    $attrs = get_object_vars($row);
+
+                    return (string) ($attrs['column_name'] ?? '');
+                },
                 $rows,
             ));
         }
@@ -383,7 +387,11 @@ final class SoftDeleteUniqueIndex
             );
 
             return array_values(array_map(
-                static fn (object $row): string => (string) $row->column_name,
+                static function (object $row): string {
+                    $attrs = get_object_vars($row);
+
+                    return (string) ($attrs['column_name'] ?? '');
+                },
                 $rows,
             ));
         }
