@@ -149,6 +149,10 @@ export default function BatteriesIndex({
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const [search, setSearch] = useState(filters.search ?? '');
     const [statusFilter, setStatusFilter] = useState(filters.status ?? '');
+    const [storeFilter, setStoreFilter] = useState(filters.store_id ?? '');
+    const [vehicleFilter, setVehicleFilter] = useState(
+        filters.vehicle_id ?? '',
+    );
     const [registerOpen, setRegisterOpen] = useState(false);
     const [catalogueOpen, setCatalogueOpen] = useState(false);
     const [installTarget, setInstallTarget] = useState<BatteryRow | null>(null);
@@ -315,6 +319,8 @@ export default function BatteriesIndex({
             {
                 search: search || undefined,
                 status: statusFilter || undefined,
+                store_id: storeFilter || undefined,
+                vehicle_id: vehicleFilter || undefined,
             },
             { preserveState: true, preserveScroll: true },
         );
@@ -400,6 +406,36 @@ export default function BatteriesIndex({
                         {options.statuses.map((s) => (
                             <option key={s.value} value={s.value}>
                                 {s.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="w-44 space-y-1">
+                    <Label className="text-xs">Store</Label>
+                    <select
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                        value={storeFilter}
+                        onChange={(e) => setStoreFilter(e.target.value)}
+                    >
+                        <option value="">All stores</option>
+                        {options.stores.map((s) => (
+                            <option key={s.id} value={s.id}>
+                                {s.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="w-44 space-y-1">
+                    <Label className="text-xs">Vehicle</Label>
+                    <select
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                        value={vehicleFilter}
+                        onChange={(e) => setVehicleFilter(e.target.value)}
+                    >
+                        <option value="">All vehicles</option>
+                        {options.vehicles.map((v) => (
+                            <option key={v.id} value={v.id}>
+                                {v.registration_number}
                             </option>
                         ))}
                     </select>

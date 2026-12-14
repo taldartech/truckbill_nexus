@@ -24,6 +24,7 @@ import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TablePagination } from '@/components/table-pagination';
 import { formatAmount } from '@/lib/display-format';
 
 type InvoiceRow = {
@@ -63,7 +64,12 @@ type Props = {
     customerOptions: Array<{ id: string; name: string }>;
     invoices: {
         data: InvoiceRow[];
-        meta: { total: number };
+        meta: {
+            current_page: number;
+            last_page: number;
+            total: number;
+            per_page?: number;
+        };
     };
     urls: {
         index: string;
@@ -349,6 +355,17 @@ export default function CustomerInvoicesIndex({
                                 ) : null}
                             </div>
                         )}
+                    />
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={invoices.meta}
+                        query={{
+                            q: q || undefined,
+                            customer_id: customerId || undefined,
+                            source: source || undefined,
+                            payment_status: paymentStatus || undefined,
+                            invoice_status: invoiceStatus || undefined,
+                        }}
                     />
                 </AppIndexListCard>
             </AppIndexPage>

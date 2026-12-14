@@ -145,6 +145,37 @@ export default function JobCardsIndex({
                                 </option>
                             ))}
                         </select>
+                        <select
+                            className="h-9 w-44 rounded-md border border-input bg-background px-3 text-sm"
+                            value={filterForm.data.vehicle_id}
+                            onChange={(e) =>
+                                filterForm.setData('vehicle_id', e.target.value)
+                            }
+                        >
+                            <option value="">All vehicles</option>
+                            {options.vehicles.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                    {v.registration_number ?? v.name}
+                                </option>
+                            ))}
+                        </select>
+                        <select
+                            className="h-9 w-44 rounded-md border border-input bg-background px-3 text-sm"
+                            value={filterForm.data.workshop_id}
+                            onChange={(e) =>
+                                filterForm.setData(
+                                    'workshop_id',
+                                    e.target.value,
+                                )
+                            }
+                        >
+                            <option value="">All workshops</option>
+                            {options.workshops.map((w) => (
+                                <option key={w.id} value={w.id}>
+                                    {w.name}
+                                </option>
+                            ))}
+                        </select>
                         <Button type="submit" size="sm" variant="secondary">
                             Filter
                         </Button>

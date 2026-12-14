@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { TablePagination } from '@/components/table-pagination';
 import { BranchContextEnterControl } from '@/components/workspace/branch-context-enter-control';
 
 type BranchRow = {
@@ -206,13 +207,14 @@ export default function OwnerBranchesIndex({
                             </ul>
                         )}
 
-                        {branches.meta.last_page > 1 ? (
-                            <p className="text-sm text-muted-foreground">
-                                Page {branches.meta.current_page} of{' '}
-                                {branches.meta.last_page} ·{' '}
-                                {branches.meta.total} total
-                            </p>
-                        ) : null}
+                        <TablePagination
+                            baseUrl={links.index}
+                            meta={branches.meta}
+                            query={{
+                                q: filters.q || undefined,
+                                status: filters.status || undefined,
+                            }}
+                        />
                     </>
                 )}
             </CompanyOwnerPageShell>

@@ -1,5 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
-import { PageShell } from '@/components/page-shell';
+import { Eye } from 'lucide-react';
+import { AppIconAction } from '@/components/app-icon-action';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type TicketRow = {
@@ -20,43 +23,85 @@ type Props = {
     urls: { index: string };
 };
 
+const assignedTicketsUrl = '/admin/support/tickets/assigned';
+
 export default function AdminSupportAssignedTickets({ tickets, urls }: Props) {
     return (
         <>
             <Head title="Assigned Support Tickets" />
-            <PageShell
-                title="Assigned to me"
-                actions={
-                    <Link
-                        href={urls.index}
-                        className="text-sm font-medium text-primary hover:underline"
-                    >
-                        All tickets
-                    </Link>
-                }
-            >
-                <div className="space-y-3">
-                    {tickets.data.map((ticket) => (
+            <AppIndexPage>
+                <AppIndexListCard
+                    title="Assigned to me"
+                    toolbar={
                         <Link
-                            key={ticket.id}
-                            href={ticket.show_url}
-                            className="block rounded-lg border p-4 hover:bg-muted/30"
+                            href={urls.index}
+                            className="app-index-header-btn text-sm"
                         >
-                            <div className="flex items-center justify-between gap-3">
-                                <div>
-                                    <div className="font-medium">
-                                        {ticket.ticket_number}
-                                    </div>
-                                    <div className="text-sm text-muted-foreground">
-                                        {ticket.subject} · {ticket.company_name}
-                                    </div>
-                                </div>
-                                <WorkspaceStatusBadge status={ticket.status} />
-                            </div>
+                            All tickets
                         </Link>
-                    ))}
-                </div>
-            </PageShell>
+                    }
+                >
+                    <div className="overflow-x-auto">
+                        <table className="app-index-table min-w-[720px]">
+                            <thead>
+                                <tr>
+                                    <th>Ticket</th>
+                                    <th>Company</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th className="text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {tickets.data.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5}>
+                                            <p className="app-index-empty">
+                                                No tickets are assigned to you.
+                                            </p>
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    tickets.data.map((ticket) => (
+                                        <tr key={ticket.id}>
+                                            <td>
+                                                <div className="font-medium">
+                                                    {ticket.ticket_number}
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    {ticket.subject}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {ticket.company_name ?? '—'}
+                                            </td>
+                                            <td className="capitalize">
+                                                {ticket.priority}
+                                            </td>
+                                            <td>
+                                                <WorkspaceStatusBadge
+                                                    status={ticket.status}
+                                                />
+                                            </td>
+                                            <td className="text-right">
+                                                <AppIconAction
+                                                    href={ticket.show_url}
+                                                    label="View ticket"
+                                                    icon={Eye}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    <TablePagination
+                        baseUrl={assignedTicketsUrl}
+                        meta={tickets.meta}
+                    />
+                </AppIndexListCard>
+            </AppIndexPage>
         </>
     );
 }

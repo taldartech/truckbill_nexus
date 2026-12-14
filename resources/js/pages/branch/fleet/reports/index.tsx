@@ -5,6 +5,38 @@ import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+const REPORT_STATUS_OPTIONS: Record<
+    string,
+    Array<{ value: string; label: string }>
+> = {
+    documents: [
+        { value: 'valid', label: 'Valid' },
+        { value: 'expiring_soon', label: 'Expiring Soon' },
+        { value: 'expired', label: 'Expired' },
+        { value: 'renewal_pending', label: 'Renewal Pending' },
+        { value: 'superseded', label: 'Superseded' },
+    ],
+    tyres: [
+        { value: 'in_stock', label: 'In Stock' },
+        { value: 'installed', label: 'Installed on Vehicle' },
+        { value: 'under_repair', label: 'Under Repair' },
+        { value: 'retreading', label: 'Under Retreading' },
+        { value: 'warranty_claim', label: 'Warranty Claim' },
+        { value: 'scrapped', label: 'Scrapped' },
+        { value: 'disposed', label: 'Disposed / Sold' },
+    ],
+    batteries: [
+        { value: 'in_stock', label: 'In Store Stock' },
+        { value: 'installed', label: 'Installed on Vehicle' },
+        { value: 'under_charging', label: 'Under Charging' },
+        { value: 'under_repair', label: 'Under Repair' },
+        { value: 'warranty_claim', label: 'Warranty Claim' },
+        { value: 'disposed', label: 'Disposed / Sold' },
+        { value: 'scrapped', label: 'Scrapped' },
+    ],
+};
 
 type Props = {
     today: string;
@@ -132,17 +164,32 @@ export default function FleetReportsIndex({
                             }
                             className="h-9 w-48"
                         />
-                        {report === 'documents' ||
-                        report === 'tyres' ||
-                        report === 'batteries' ? (
-                            <Input
-                                placeholder="Status filter"
-                                value={filterForm.data.status}
-                                onChange={(e) =>
-                                    filterForm.setData('status', e.target.value)
-                                }
-                                className="h-9 w-36"
-                            />
+                        {REPORT_STATUS_OPTIONS[report] ? (
+                            <div className="space-y-1">
+                                <Label className="text-xs">Status</Label>
+                                <select
+                                    className="h-9 w-40 rounded-md border border-input bg-background px-3 text-sm"
+                                    value={filterForm.data.status}
+                                    onChange={(e) =>
+                                        filterForm.setData(
+                                            'status',
+                                            e.target.value,
+                                        )
+                                    }
+                                >
+                                    <option value="">All statuses</option>
+                                    {REPORT_STATUS_OPTIONS[report].map(
+                                        (opt) => (
+                                            <option
+                                                key={opt.value}
+                                                value={opt.value}
+                                            >
+                                                {opt.label}
+                                            </option>
+                                        ),
+                                    )}
+                                </select>
+                            </div>
                         ) : null}
                         {report === 'maintenance' || report === 'inventory' ? (
                             <select

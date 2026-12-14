@@ -190,6 +190,9 @@ export default function MaintenanceIndex({
     const [search, setSearch] = useState(filters.search ?? '');
     const [modeFilter, setModeFilter] = useState(filters.workflow_mode ?? '');
     const [statusFilter, setStatusFilter] = useState(filters.status ?? '');
+    const [vehicleFilter, setVehicleFilter] = useState(
+        filters.vehicle_id ?? '',
+    );
 
     const [entryOpen, setEntryOpen] = useState(false);
     const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
@@ -330,6 +333,7 @@ export default function MaintenanceIndex({
                 search: search || undefined,
                 workflow_mode: modeFilter || undefined,
                 status: statusFilter || undefined,
+                vehicle_id: vehicleFilter || undefined,
             },
             { preserveState: true, preserveScroll: true },
         );
@@ -492,6 +496,21 @@ export default function MaintenanceIndex({
                         {options.statuses.map((s) => (
                             <option key={s.value} value={s.value}>
                                 {s.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="w-44 space-y-1">
+                    <Label className="text-xs">Vehicle</Label>
+                    <select
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                        value={vehicleFilter}
+                        onChange={(e) => setVehicleFilter(e.target.value)}
+                    >
+                        <option value="">All vehicles</option>
+                        {options.vehicles.map((v) => (
+                            <option key={v.id} value={v.id}>
+                                {v.registration_number}
                             </option>
                         ))}
                     </select>

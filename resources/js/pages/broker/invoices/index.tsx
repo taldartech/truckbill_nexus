@@ -6,6 +6,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -114,7 +115,8 @@ export default function BrokerInvoicesIndex({
                                     <th>Invoice</th>
                                     <th>Customer</th>
                                     <th>Date</th>
-                                    <th>Status</th>
+                                    <th>Doc status</th>
+                                    <th>Payment</th>
                                     <th className="text-end">Total</th>
                                     <th className="text-end">Balance</th>
                                     <th className="text-center">Actions</th>
@@ -123,7 +125,7 @@ export default function BrokerInvoicesIndex({
                             <tbody>
                                 {invoices.data.length === 0 ? (
                                     <tr>
-                                        <td colSpan={7}>
+                                        <td colSpan={8}>
                                             <p className="app-index-empty">
                                                 No customer invoices yet.
                                             </p>
@@ -140,6 +142,11 @@ export default function BrokerInvoicesIndex({
                                                     '—'}
                                             </td>
                                             <td>{row.invoice_date ?? '—'}</td>
+                                            <td>
+                                                <WorkspaceStatusBadge
+                                                    status={row.status}
+                                                />
+                                            </td>
                                             <td>
                                                 <WorkspaceStatusBadge
                                                     status={row.payment_status}
@@ -169,6 +176,13 @@ export default function BrokerInvoicesIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={invoices.meta}
+                        query={{
+                            payment_status: filters.payment_status || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

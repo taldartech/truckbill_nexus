@@ -10,6 +10,7 @@ import {
 import { FormSection, PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDateSmart } from '@/lib/dates';
 
@@ -154,10 +155,16 @@ export default function CrmTicketsIndex({
                             />
                         )}
                     />
-                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                        Page {tickets.meta.current_page} of{' '}
-                        {tickets.meta.last_page} ({tickets.meta.total} total)
-                    </p>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={tickets.meta}
+                        query={{
+                            status:
+                                filters.status === 'all'
+                                    ? undefined
+                                    : filters.status,
+                        }}
+                    />
                 </div>
             </PageShell>
         </>

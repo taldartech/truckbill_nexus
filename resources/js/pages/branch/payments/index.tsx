@@ -112,6 +112,11 @@ export default function PaymentsIndex({ payments }: Props) {
                             tone="green"
                         />
                     </div>
+                    {payments.length >= 200 ? (
+                        <p className="border-b border-[#e5e7eb] px-4 py-2 text-xs text-muted-foreground">
+                            Showing {payments.length} payments (max 200)
+                        </p>
+                    ) : null}
                     <ResponsiveDataTable
                         caption="Invoice payments"
                         columns={columns}

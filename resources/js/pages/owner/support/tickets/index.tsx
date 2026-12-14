@@ -8,7 +8,7 @@ type Props = {
         data: SupportTicketRow[];
         meta: { current_page: number; last_page: number; total: number };
     };
-    links: { create: string };
+    links: { create: string; index: string };
 };
 
 export default function OwnerSupportTicketsIndex({ tickets, links }: Props) {
@@ -17,6 +17,8 @@ export default function OwnerSupportTicketsIndex({ tickets, links }: Props) {
             title="My Support Tickets"
             tickets={tickets.data}
             createUrl={links.create}
+            listUrl={links.index}
+            listMeta={tickets.meta}
         />
     );
 }

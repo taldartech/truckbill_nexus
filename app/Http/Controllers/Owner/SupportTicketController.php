@@ -78,6 +78,7 @@ class SupportTicketController extends Controller
             ],
             'links' => [
                 'create' => route('owner.support.tickets.create'),
+                'index' => route('owner.support.tickets.index'),
             ],
         ]);
     }

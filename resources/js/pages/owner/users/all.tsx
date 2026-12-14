@@ -10,6 +10,7 @@ import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type MembershipRow = {
@@ -211,11 +212,15 @@ export default function OwnerUsersAll({
                     }
                 />
 
-                <p className="text-xs text-muted-foreground">
-                    Page {memberships.meta.current_page} of{' '}
-                    {memberships.meta.last_page} · {memberships.meta.total}{' '}
-                    total
-                </p>
+                <TablePagination
+                    baseUrl={links.index}
+                    meta={memberships.meta}
+                    query={{
+                        q: filters.q || undefined,
+                        status: filters.status || undefined,
+                        company: filters.company || undefined,
+                    }}
+                />
             </OwnerPageHeader>
         </>
     );

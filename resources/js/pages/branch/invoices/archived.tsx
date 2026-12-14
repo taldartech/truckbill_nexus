@@ -79,6 +79,9 @@ export default function ArchivedInvoicesIndex({
     const [paymentStatus, setPaymentStatus] = useState(
         filters.payment_status ?? '',
     );
+    const [invoiceStatus, setInvoiceStatus] = useState(
+        filters.invoice_status ?? '',
+    );
 
     const columns = useMemo<DataTableColumn<ArchivedInvoiceRow>[]>(
         () => [
@@ -166,6 +169,7 @@ export default function ArchivedInvoicesIndex({
                 customer_id: customerId || undefined,
                 source: source || undefined,
                 payment_status: paymentStatus || undefined,
+                invoice_status: invoiceStatus || undefined,
             },
             { preserveState: true, replace: true },
         );
@@ -176,6 +180,7 @@ export default function ArchivedInvoicesIndex({
         setCustomerId('');
         setSource('');
         setPaymentStatus('');
+        setInvoiceStatus('');
         router.get(urls.index, {}, { preserveState: true, replace: true });
     };
 
@@ -240,14 +245,38 @@ export default function ArchivedInvoicesIndex({
                             <Label htmlFor="archived-inv-payment-status">
                                 Payment status
                             </Label>
-                            <Input
+                            <select
                                 id="archived-inv-payment-status"
                                 value={paymentStatus}
                                 onChange={(e) =>
                                     setPaymentStatus(e.target.value)
                                 }
-                                placeholder="unpaid, pending, paid…"
-                            />
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">All</option>
+                                <option value="unpaid">Unpaid</option>
+                                <option value="partial">Partial</option>
+                                <option value="paid">Paid</option>
+                            </select>
+                        </div>
+                        <div className="w-full space-y-1 sm:w-40">
+                            <Label htmlFor="archived-inv-invoice-status">
+                                Invoice status
+                            </Label>
+                            <select
+                                id="archived-inv-invoice-status"
+                                value={invoiceStatus}
+                                onChange={(e) =>
+                                    setInvoiceStatus(e.target.value)
+                                }
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">All</option>
+                                <option value="draft">Draft</option>
+                                <option value="issued">Issued</option>
+                                <option value="cancelled">Cancelled</option>
+                                <option value="paid">Paid</option>
+                            </select>
                         </div>
                         <div className="flex items-end gap-2">
                             <Button
@@ -294,6 +323,7 @@ export default function ArchivedInvoicesIndex({
                             customer_id: filters.customer_id || undefined,
                             source: filters.source || undefined,
                             payment_status: filters.payment_status || undefined,
+                            invoice_status: filters.invoice_status || undefined,
                         }}
                     />
                 </AppIndexListCard>

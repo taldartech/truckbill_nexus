@@ -11,6 +11,7 @@ import { FormSection, PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type CompanyRow = {
@@ -150,11 +151,17 @@ export default function AdminCompaniesIndex({
                             />
                         )}
                     />
-                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                        Showing page {companies.meta.current_page} of{' '}
-                        {companies.meta.last_page} ({companies.meta.total}{' '}
-                        total)
-                    </p>
+                    <TablePagination
+                        baseUrl={index_url}
+                        meta={companies.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            status:
+                                filters.status === 'all'
+                                    ? undefined
+                                    : filters.status,
+                        }}
+                    />
                 </div>
             </PageShell>
         </>

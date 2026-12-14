@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDateSmart } from '@/lib/dates';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type SubscriptionRow = {
@@ -200,10 +201,15 @@ export default function OwnerSubscriptionsIndex({
                     )}
                 />
 
-                <p className="text-xs text-muted-foreground">
-                    Page {companies.meta.current_page} of{' '}
-                    {companies.meta.last_page} · {companies.meta.total} total
-                </p>
+                <TablePagination
+                    baseUrl={links.index}
+                    meta={companies.meta}
+                    query={{
+                        q: filters.q || undefined,
+                        status: filters.status || undefined,
+                        company: filters.company || undefined,
+                    }}
+                />
             </OwnerPageHeader>
         </>
     );

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDateSmart } from '@/lib/dates';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type LeadRow = {
@@ -247,10 +248,21 @@ export default function CrmLeadsIndex({
                             />
                         )}
                     />
-                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                        Page {leads.meta.current_page} of {leads.meta.last_page}{' '}
-                        ({leads.meta.total} total)
-                    </p>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={leads.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            status:
+                                filters.status === 'all'
+                                    ? undefined
+                                    : filters.status,
+                            subscription_status:
+                                filters.subscription_status === 'all'
+                                    ? undefined
+                                    : filters.subscription_status,
+                        }}
+                    />
                 </div>
             </PageShell>
         </>

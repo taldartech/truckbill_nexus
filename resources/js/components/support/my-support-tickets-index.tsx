@@ -2,6 +2,10 @@ import { Head, Link } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
+import {
+    TablePagination,
+    type TablePaginationMeta,
+} from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 export type SupportTicketRow = {
@@ -22,6 +26,8 @@ type Props = {
     tickets: SupportTicketRow[];
     createUrl: string;
     emptyTitle?: string;
+    listUrl?: string;
+    listMeta?: TablePaginationMeta;
 };
 
 export function MySupportTicketsIndex({
@@ -30,6 +36,8 @@ export function MySupportTicketsIndex({
     tickets,
     createUrl,
     emptyTitle = 'No support tickets yet',
+    listUrl,
+    listMeta,
 }: Props) {
     return (
         <>
@@ -97,6 +105,9 @@ export function MySupportTicketsIndex({
                             </table>
                         </div>
                     )}
+                    {listUrl && listMeta ? (
+                        <TablePagination baseUrl={listUrl} meta={listMeta} />
+                    ) : null}
                 </AppIndexListCard>
             </AppIndexPage>
         </>

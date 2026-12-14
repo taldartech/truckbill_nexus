@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormSection } from '@/components/form-section';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type BranchRow = {
@@ -293,10 +294,17 @@ export default function OwnerBranchesAll({
                     )}
                 />
 
-                <p className="text-xs text-muted-foreground">
-                    Page {branches.meta.current_page} of{' '}
-                    {branches.meta.last_page} · {branches.meta.total} total
-                </p>
+                <TablePagination
+                    baseUrl={links.index}
+                    meta={branches.meta}
+                    query={{
+                        q: filters.q || undefined,
+                        status: filters.status || undefined,
+                        company: filters.company || undefined,
+                        sort: filters.sort || undefined,
+                        direction: filters.direction || undefined,
+                    }}
+                />
             </OwnerPageHeader>
         </>
     );

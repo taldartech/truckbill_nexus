@@ -91,7 +91,7 @@ export default function FleetStoresIndex() {
     const applyFilters = (e?: FormEvent) => {
         e?.preventDefault();
         router.get(
-            '/fleet/stores',
+            storeRoute,
             {
                 search: search || undefined,
                 active_only: activeOnly ? '1' : undefined,
@@ -203,7 +203,7 @@ export default function FleetStoresIndex() {
                                     setSearch('');
                                     setActiveOnly(false);
                                     router.get(
-                                        '/fleet/stores',
+                                        storeRoute,
                                         {},
                                         { replace: true },
                                     );

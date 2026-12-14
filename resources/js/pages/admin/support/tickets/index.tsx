@@ -10,6 +10,7 @@ import {
 } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type TicketRow = {
@@ -106,39 +107,70 @@ export default function AdminSupportTicketsIndex({
                                 <tr>
                                     <th>Ticket</th>
                                     <th>Company</th>
+                                    <th>Priority</th>
+                                    <th>Category</th>
+                                    <th>Assignee</th>
                                     <th>Status</th>
                                     <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {tickets.data.map((ticket) => (
-                                    <tr key={ticket.id}>
-                                        <td>
-                                            <div className="font-medium">
-                                                {ticket.ticket_number}
-                                            </div>
-                                            <div className="text-muted-foreground">
-                                                {ticket.subject}
-                                            </div>
-                                        </td>
-                                        <td>{ticket.company_name ?? '—'}</td>
-                                        <td>
-                                            <WorkspaceStatusBadge
-                                                status={ticket.status}
-                                            />
-                                        </td>
-                                        <td className="text-right">
-                                            <AppIconAction
-                                                href={ticket.show_url}
-                                                label="View ticket"
-                                                icon={Eye}
-                                            />
+                                {tickets.data.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={7}>
+                                            <p className="app-index-empty">
+                                                No support tickets match these
+                                                filters.
+                                            </p>
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    tickets.data.map((ticket) => (
+                                        <tr key={ticket.id}>
+                                            <td>
+                                                <div className="font-medium">
+                                                    {ticket.ticket_number}
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    {ticket.subject}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                {ticket.company_name ?? '—'}
+                                            </td>
+                                            <td className="capitalize">
+                                                {ticket.priority}
+                                            </td>
+                                            <td>{ticket.category ?? '—'}</td>
+                                            <td>{ticket.assignee ?? '—'}</td>
+                                            <td>
+                                                <WorkspaceStatusBadge
+                                                    status={ticket.status}
+                                                />
+                                            </td>
+                                            <td className="text-right">
+                                                <AppIconAction
+                                                    href={ticket.show_url}
+                                                    label="View ticket"
+                                                    icon={Eye}
+                                                />
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={tickets.meta}
+                        query={{
+                            status:
+                                filters.status === 'all'
+                                    ? undefined
+                                    : filters.status,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>
