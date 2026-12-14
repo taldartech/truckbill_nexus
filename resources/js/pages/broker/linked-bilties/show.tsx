@@ -152,13 +152,13 @@ export default function LinkedBiltyShow({
 
     return (
         <>
-            <Head title={`Linked Bilty ${group.group_number}`} />
-            <FbDetailPage>
+            <Head title={`Linked bilty ${group.group_number}`} />
+            <FbDetailPage title={`Linked bilty ${group.group_number}`}>
                 <FbDetailLayout
                     main={
                         <>
                             <FbDetailCard
-                                title={`Linked Bilty (${group.group_number})`}
+                                title="Overview"
                                 badges={
                                     <WorkspaceStatusBadge
                                         status={group.status}

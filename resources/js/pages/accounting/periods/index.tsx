@@ -33,10 +33,10 @@ export default function AccountingPeriodsIndex({
 
     return (
         <>
-            <Head title="Financial Years" />
+            <Head title="Financial years" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Financial Years"
+                    title="Financial years"
                     toolbar={<AccountingBackAction href={urls.workspace} />}
                 >
                     <p className="border-b px-4 py-2 text-sm text-muted-foreground">

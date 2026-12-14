@@ -180,10 +180,9 @@ export default function VoucherEdit({
 
     return (
         <>
-            <Head title={`Edit Voucher ${voucher.voucher_number}`} />
+            <Head title={`Edit voucher ${voucher.voucher_number}`} />
             <LrfPage
-                title={`Edit Voucher ${voucher.voucher_number}`}
-                subtitle={`${voucher.hire_number ?? 'Lorry Hire'}${voucher.transporter_name ? ` · ${voucher.transporter_name}` : ''}`}
+                title={`Edit voucher ${voucher.voucher_number}`}
                 backHref={urls.show}
                 backLabel="Back to voucher"
             >
@@ -192,7 +191,6 @@ export default function VoucherEdit({
                         step={1}
                         tone="receipt"
                         title="Voucher payment details"
-                        description="Adjust payment amount, mode, date or reference before settlement."
                     >
                         <div className="grid gap-4 md:grid-cols-2">
                             <div className="space-y-2">

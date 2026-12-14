@@ -36,10 +36,10 @@ export default function LinkedBiltiesIndex({
 }: Props) {
     return (
         <>
-            <Head title="Linked Bilties" />
+            <Head title="Linked bilties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Linked Bilties"
+                    title="Linked bilties"
                     toolbar={
                         permissions.can_create ? (
                             <Link

@@ -41,11 +41,13 @@ export default function NotificationsIndex({
     return (
         <>
             <Head title="Notifications" />
-            <div className="mx-auto max-w-3xl space-y-6 p-6">
-                <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="mx-auto max-w-3xl space-y-4 p-4">
+                <header className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <Bell className="size-5" aria-hidden />
-                        <h1 className="text-lg font-semibold">Notifications</h1>
+                        <h1 className="text-base font-semibold">
+                            Notifications
+                        </h1>
                         <WorkspaceStatusBadge
                             status={
                                 unread_count > 0

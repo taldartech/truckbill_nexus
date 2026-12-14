@@ -66,10 +66,10 @@ export default function PartloadPendingLoadingIndex({
 }: Props) {
     return (
         <>
-            <Head title="Pending Loading" />
+            <Head title="Pending loading" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Pending Loading"
+                    title="Pending loading"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             {urls.loading_report ? (

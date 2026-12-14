@@ -56,10 +56,10 @@ export default function AccountingTdsPeriodsIndex({
 
     return (
         <>
-            <Head title="TDS Periods" />
+            <Head title="TDS periods" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="TDS Periods"
+                    title="TDS periods"
                     toolbar={<AccountingBackAction href={urls.workspace} />}
                 >
                     <p className="border-b px-4 py-2 text-sm text-muted-foreground">
@@ -95,7 +95,7 @@ export default function AccountingTdsPeriodsIndex({
                             <select
                                 id="financial_year"
                                 name="financial_year"
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                                className="h-9 w-52 rounded-md border border-input bg-background px-2 text-sm"
                                 defaultValue={filters.financial_year ?? ''}
                             >
                                 <option value="">All years</option>

@@ -328,7 +328,7 @@ export default function AccountingVoucherCreate({
 
     return (
         <>
-            <Head title="New Accounting Voucher" />
+            <Head title="New voucher" />
             <AppIndexPage>
                 <AppIndexListCard
                     title="New Voucher"

@@ -41,10 +41,10 @@ export default function PartloadPendingDeliveryIndex({
 }: Props) {
     return (
         <>
-            <Head title="Pending Delivery" />
+            <Head title="Pending delivery" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Pending Delivery"
+                    title="Pending delivery"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             <Button asChild variant="outline">

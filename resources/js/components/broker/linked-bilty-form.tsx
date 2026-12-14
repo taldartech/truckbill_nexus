@@ -935,15 +935,7 @@ export function LinkedBiltyForm({
     return (
         <>
             <Head title={title} />
-            <LrfPage
-                title={title}
-                subtitle={
-                    truckSelected
-                        ? 'Shared transport details apply to every Linked Bilty; each card keeps its own customer, parties and goods.'
-                        : 'Select a Market Vehicle to start creating Linked Bilties.'
-                }
-                backHref={urls.cancel}
-            >
+            <LrfPage title={title} backHref={urls.cancel}>
                 <form
                     noValidate
                     data-testid="linked-bilty-form"
@@ -957,7 +949,6 @@ export function LinkedBiltyForm({
                             <LrfSection
                                 step={1}
                                 title="Select Market Vehicle"
-                                description="Choose the Market Vehicle carrying these Linked Bilties."
                                 tone="receipt"
                             >
                                 <div className="max-w-md space-y-2">
@@ -982,11 +973,6 @@ export function LinkedBiltyForm({
                                         emptyMessage="No Market vehicles in this branch."
                                         error={errorFor('vehicle_id')}
                                     />
-                                    <p className="text-xs text-muted-foreground">
-                                        Shared Transport Details, Pay To and
-                                        Linked Bilty cards appear once a Market
-                                        Vehicle is selected.
-                                    </p>
                                 </div>
                             </LrfSection>
                             <LrfActions>
@@ -1004,7 +990,6 @@ export function LinkedBiltyForm({
                             <LrfSection
                                 step={1}
                                 title="Shared Transport Details"
-                                description="Bilty date, Market vehicle and payee shared by all Linked Bilties"
                                 tone="receipt"
                             >
                                 <div className="grid gap-3 lg:grid-cols-2">
@@ -1318,7 +1303,6 @@ export function LinkedBiltyForm({
                             <LrfSection
                                 step={2}
                                 title="Linked Bilties"
-                                description={`Each Linked Bilty keeps its own customer, consignor, consignee and goods (minimum ${limits.min_members}).`}
                                 tone="route"
                                 headRight={
                                     canAddCard ? (
@@ -1427,7 +1411,6 @@ export function LinkedBiltyForm({
                             <LrfSection
                                 step={3}
                                 title="Consolidated Summary"
-                                description="Totals across all Linked Bilties; the server recalculates freight on save"
                                 tone="goods"
                             >
                                 <LrfSummaryMetrics

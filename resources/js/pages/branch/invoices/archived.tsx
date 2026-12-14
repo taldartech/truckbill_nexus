@@ -204,6 +204,7 @@ export default function ArchivedInvoicesIndex({
                                 id="archived-inv-q"
                                 value={q}
                                 onChange={(e) => setQ(e.target.value)}
+                                className="h-9 w-52"
                             />
                         </div>
                         <div className="w-full min-w-[12rem] space-y-1 sm:w-52">

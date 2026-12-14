@@ -392,7 +392,7 @@ export default function LorryHireShow({
                     main={
                         <>
                             <FbDetailCard
-                                title={`Good Hire Information (${lorryHire.hire_number})`}
+                                title={`Good hire ${lorryHire.hire_number}`}
                                 actions={
                                     <>
                                         <AppIconAction

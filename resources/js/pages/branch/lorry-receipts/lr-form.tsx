@@ -953,11 +953,6 @@ export default function LrForm({
         showVehicle &&
         Boolean(vehicleId) &&
         selectedVehicle?.ownership === 'own';
-    const subtitle = isTruckFirstGate
-        ? 'Enter the receipt details and select a Truck. Broker or OwnFleet fields load automatically from the Truck ownership.'
-        : isOwnVehicle
-          ? 'Complete steps 1–4 to save. Reference, End Meter & Notes are optional.'
-          : 'Complete steps 1–3 to save. Optional details can be added anytime.';
     const showPayTo = isMarketVehicle;
     const marketVehicleHasOwner = Boolean(selectedVehicle?.owner_party_id);
     const showPayeeRow =
@@ -3179,7 +3174,6 @@ export default function LrForm({
             <LrfPage
                 className={isOwnVehicle ? 'lrf-page--ownfleet' : undefined}
                 title={title}
-                subtitle={subtitle}
                 backHref={urls.show ?? urls.index}
                 actions={
                     urls.parties_store || urls.parties_create ? (
@@ -3258,11 +3252,6 @@ export default function LrForm({
                             <LrfSection
                                 step={1}
                                 title="Receipt Details"
-                                description={
-                                    isOwnVehicle
-                                        ? 'Who is shipping, which own truck, and who drives'
-                                        : 'Who is shipping, which truck, and who gets paid'
-                                }
                                 tone="receipt"
                             >
                                 <div className="lrf-receipt-grid">
@@ -3914,7 +3903,6 @@ export default function LrForm({
                                         <LrfSection
                                             step={2}
                                             title="Parties & Route"
-                                            description="Goods travel from consignor to consignee."
                                             tone="route"
                                         >
                                             <div
@@ -4310,7 +4298,6 @@ export default function LrForm({
                                         <LrfSection
                                             step={goodsStep}
                                             title="Goods & Charges"
-                                            description="Cargo details and auto-calculated freight amount"
                                             tone="goods"
                                         >
                                             <div className="space-y-3">

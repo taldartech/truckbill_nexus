@@ -1,4 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
 import {
     AccountingReportExportActions,
@@ -40,12 +41,24 @@ export default function AccountingAccountGroupsIndex({
     urls,
     export_urls,
 }: Props) {
+    const [search, setSearch] = useState('');
+    const visibleGroups = useMemo(() => {
+        const needle = search.trim().toLowerCase();
+        if (needle === '') {
+            return groups;
+        }
+
+        return groups.filter((group) =>
+            group.name.toLowerCase().includes(needle),
+        );
+    }, [groups, search]);
+
     return (
         <>
-            <Head title="Account Groups" />
+            <Head title="Account groups" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Account Groups"
+                    title="Account groups"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             {export_urls ? (
@@ -128,13 +141,25 @@ export default function AccountingAccountGroupsIndex({
                                             size="sm"
                                             disabled={processing}
                                         >
-                                            Create Account Group
+                                            Create group
                                         </Button>
                                     </div>
                                 </>
                             )}
                         </Form>
                     ) : null}
+
+                    <div className="mb-3 px-1">
+                        <Label htmlFor="account-group-search">Search</Label>
+                        <Input
+                            id="account-group-search"
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Group name"
+                            className="mt-1 h-9 w-52"
+                        />
+                    </div>
 
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-left text-sm">
@@ -158,7 +183,7 @@ export default function AccountingAccountGroupsIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {groups.map((group) => (
+                                {visibleGroups.map((group) => (
                                     <tr
                                         key={group.id}
                                         className="border-b last:border-0"

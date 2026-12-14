@@ -62,10 +62,10 @@ export default function PartloadInTransitIndex({
 }: Props) {
     return (
         <>
-            <Head title="In Transit" />
+            <Head title="In transit" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="In Transit"
+                    title="In transit"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             <Button asChild variant="outline">

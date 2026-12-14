@@ -116,10 +116,10 @@ export default function AccountingOpeningBalanceCreate({
 
     return (
         <>
-            <Head title="Opening Balances" />
+            <Head title="Opening balances" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Opening Balances"
+                    title="Opening balances"
                     toolbar={<AccountingBackAction />}
                 >
                     <Form

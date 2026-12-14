@@ -19,7 +19,7 @@ export default function SelectCompany({
     companies,
     mode,
     heading,
-    description,
+    description: _description,
     canCreateCompany = false,
     links,
 }: SelectCompanyProps) {
@@ -29,7 +29,6 @@ export default function SelectCompany({
             <PageShell
                 width="form"
                 title={heading}
-                description={description}
                 actions={
                     canCreateCompany && links?.createCompany ? (
                         <Button asChild>

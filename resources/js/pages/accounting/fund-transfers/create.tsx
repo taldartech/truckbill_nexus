@@ -75,10 +75,10 @@ export default function AccountingFundTransferCreate({ urls }: Props) {
 
     return (
         <>
-            <Head title="Fund Transfer" />
+            <Head title="Transfer" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Cash / Bank Transfer"
+                    title="Transfer"
                     toolbar={<AccountingBackAction />}
                 >
                     <Form

@@ -124,7 +124,7 @@ export default function VoucherShow({
                     main={
                         <>
                             <FbDetailCard
-                                title={`Voucher Payment (${voucher.voucher_number})`}
+                                title="Payment"
                                 badges={
                                     <WorkspaceStatusBadge
                                         status={voucher.status}
@@ -134,20 +134,11 @@ export default function VoucherShow({
                                     <>
                                         <AppIconAction
                                             icon={ArrowLeft}
-                                            label="Back"
+                                            label="Back to list"
                                             href={urls.index}
                                             variant="outline"
                                             size="sm"
                                         />
-                                        <Button
-                                            asChild
-                                            variant="outline"
-                                            size="sm"
-                                        >
-                                            <Link href={urls.index}>
-                                                Back to List
-                                            </Link>
-                                        </Button>
                                         {permissions.can_edit && urls.edit ? (
                                             <AppIconAction
                                                 icon={Pencil}

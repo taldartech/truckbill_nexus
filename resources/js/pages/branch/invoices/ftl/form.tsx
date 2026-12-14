@@ -69,9 +69,8 @@ type Props = {
  * by Memo / POD, invoice details and the server-calculated summary, confirmed before saving.
  */
 export default function FtlInvoiceForm(props: Props) {
-    const { mode, customer, customerOptions, urls, entryCopy = 'ftl' } = props;
+    const { mode, customer, customerOptions, urls } = props;
     const isEdit = mode === 'edit';
-    const partloadOnly = entryCopy === 'partload';
 
     const selectCustomer = (customerId: string) => {
         router.get(urls.create, customerId ? { customer_id: customerId } : {}, {
@@ -89,24 +88,10 @@ export default function FtlInvoiceForm(props: Props) {
                         ? `Edit Invoice ${props.invoice?.invoice_number ?? ''}`
                         : 'Create Invoice'
                 }
-                subtitle={
-                    partloadOnly
-                        ? 'Partload To-Be-Billed Bilties for one billing customer on the unified customer invoice.'
-                        : 'Broker and OwnFleet Bilties delivered to one customer, billed together.'
-                }
                 backHref={isEdit ? urls.show : urls.index}
                 backLabel={isEdit ? 'Invoice' : 'Invoices'}
             >
-                <LrfSection
-                    step={1}
-                    title="Customer"
-                    description={
-                        isEdit
-                            ? 'The billing customer cannot change on an issued invoice.'
-                            : 'Select the billing customer to load their Delivered Bilties.'
-                    }
-                    tone="receipt"
-                >
+                <LrfSection step={1} title="Customer" tone="receipt">
                     {isEdit && customer ? (
                         <CustomerCard customer={customer} />
                     ) : (
@@ -186,10 +171,8 @@ function InvoiceWorkspace({
     chargeDefaults,
     deductionDefaults = [],
     urls,
-    entryCopy = 'ftl',
 }: Props & { customer: FtlCustomer }) {
     const isEdit = mode === 'edit';
-    const partloadOnly = entryCopy === 'partload';
     const canViewFreight = permissions.can_view_freight;
     const [selected, setSelected] = useState<Set<string>>(
         () => new Set(selectedLorryReceiptIds),
@@ -331,16 +314,7 @@ function InvoiceWorkspace({
 
     return (
         <>
-            <LrfSection
-                step={2}
-                title="Delivered Bilties"
-                description={
-                    partloadOnly
-                        ? 'Eligible Partload Bilties awaiting invoice for this customer. Selection and totals follow unified FTL invoice rules (no separate Memo / POD step on Partload).'
-                        : 'Broker and OwnFleet Bilties awaiting invoice, grouped by Memo / POD. Bilties without a Memo are under NO POD.'
-                }
-                tone="route"
-            >
+            <LrfSection step={2} title="Delivered Bilties" tone="route">
                 {totalCount === 0 ? (
                     <p
                         className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
@@ -748,7 +722,6 @@ function InvoiceWorkspace({
                     <LrfSection
                         step={4}
                         title="Invoice Summary"
-                        description="Calculated by the server from the selected Bilties."
                         tone="optional"
                     >
                         <FtlInvoiceSummary

@@ -838,11 +838,6 @@ export default function LorryHireForm({
             />
             <LrfPage
                 title={title}
-                subtitle={
-                    isEdit
-                        ? 'Linked bilty is read-only. Update hire charges and optional details below.'
-                        : 'Linked bilty is shown for reference. Complete hire charges to continue.'
-                }
                 backHref={urls.lr_show}
                 backLabel={isEdit ? 'Back to Lorry Hire' : 'Back to bilty'}
                 actions={
@@ -1018,11 +1013,6 @@ export default function LorryHireForm({
                                         ? 'Remarks & Edit Reason'
                                         : 'Optional Details'
                                 }
-                                description={
-                                    isEdit
-                                        ? 'Optional note and mandatory audit reason for edit'
-                                        : 'Optional booking remarks'
-                                }
                                 tone="optional"
                                 collapsible={!isEdit}
                                 defaultOpen={
@@ -1081,7 +1071,6 @@ export default function LorryHireForm({
                                 <LrfSection
                                     step={3}
                                     title="Financial summary"
-                                    description="Effective freight, TDS, payable and revised balance after payments"
                                     tone="optional"
                                 >
                                     <LrfSummaryMetrics

@@ -1,4 +1,5 @@
 import { Form, Head, router } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
 import {
     AccountingReportExportActions,
@@ -57,12 +58,26 @@ export default function AccountingCostCentresIndex({
     urls,
     export_urls,
 }: Props) {
+    const [search, setSearch] = useState('');
+    const visibleCentres = useMemo(() => {
+        const needle = search.trim().toLowerCase();
+        if (needle === '') {
+            return centres;
+        }
+
+        return centres.filter(
+            (centre) =>
+                centre.name.toLowerCase().includes(needle) ||
+                (centre.code?.toLowerCase().includes(needle) ?? false),
+        );
+    }, [centres, search]);
+
     return (
         <>
-            <Head title="Cost Centres" />
+            <Head title="Cost centres" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Cost Centres"
+                    title="Cost centres"
                     toolbar={
                         <>
                             {export_urls ? (
@@ -155,6 +170,18 @@ export default function AccountingCostCentresIndex({
                         </Form>
                     ) : null}
 
+                    <div className="mb-3 px-1">
+                        <Label htmlFor="cost-centre-search">Search</Label>
+                        <Input
+                            id="cost-centre-search"
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Name or code"
+                            className="mt-1 h-9 w-52"
+                        />
+                    </div>
+
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-left text-sm">
                             <thead className="border-b text-muted-foreground">
@@ -177,7 +204,7 @@ export default function AccountingCostCentresIndex({
                                 </tr>
                             </thead>
                             <tbody>
-                                {centres.map((centre) => (
+                                {visibleCentres.map((centre) => (
                                     <tr
                                         key={centre.id}
                                         className="border-b last:border-0"
@@ -206,9 +233,7 @@ export default function AccountingCostCentresIndex({
                     </div>
 
                     <div className="mt-8">
-                        <h3 className="mb-3 text-sm font-medium">
-                            Cost Centre Summary
-                        </h3>
+                        <h3 className="mb-3 text-sm font-medium">Summary</h3>
                         <AppIndexFilters
                             onSubmit={(event) => {
                                 event.preventDefault();
@@ -240,6 +265,7 @@ export default function AccountingCostCentresIndex({
                                     name="from_date"
                                     type="date"
                                     defaultValue={filters.from_date ?? ''}
+                                    className="h-9 w-52"
                                 />
                             </div>
                             <div className="space-y-1">
@@ -249,6 +275,7 @@ export default function AccountingCostCentresIndex({
                                     name="to_date"
                                     type="date"
                                     defaultValue={filters.to_date ?? ''}
+                                    className="h-9 w-52"
                                 />
                             </div>
                             <Button type="submit" size="sm" variant="outline">

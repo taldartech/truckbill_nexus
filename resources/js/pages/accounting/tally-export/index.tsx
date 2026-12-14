@@ -113,19 +113,17 @@ export default function AccountingTallyExportIndex({
 
     return (
         <>
-            <Head title="Tally Export" />
+            <Head title="Tally export" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Tally Export"
+                    title="Tally export"
                     toolbar={<AccountingBackAction href={urls.workspace} />}
                 >
-                    <div className="mb-6 space-y-4 rounded-lg border p-4 text-sm">
-                        <p>
-                            Export Accounting masters and posted vouchers using
-                            TallyPrime Default Template layouts (minimum
-                            TallyPrime {minimum_tally_version}). Native import
-                            certification in a disposable TallyPrime company
-                            remains pending until executed by the Product Owner.
+                    <div className="mb-6 space-y-2 rounded-lg border p-4 text-sm">
+                        <p className="text-muted-foreground">
+                            TallyPrime {minimum_tally_version}+ Default Template
+                            export. Disposable-company import certification
+                            remains pending PO execution.
                         </p>
                         <p className="text-muted-foreground">
                             Target version: {settings.target_tally_version}
