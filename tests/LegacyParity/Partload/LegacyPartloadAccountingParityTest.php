@@ -1481,9 +1481,31 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
     app(PartloadChallanService::class)->cancel($releasedDispatched->fresh(), $ctx['member'], 'Wrong truck');
     expect(AccountingVoucher::query()->findOrFail($chVoucherId)->status)->toBe(AccountingVoucherStatus::Reversed);
 
-    // 01099: Main Challan HTTP path no longer accepts To Account (PO field removal); service-layer
-    // settlement remains available for accounting. A Challan with its own settlement party can still
-    // be consolidated onto a Main Challan that does not set to_account_party_id.
+    // 01099: Main Challan HTTP store persists To Account; print still omits settlement (01101).
+    parAccActAsBranch($ctx, $ctx['member']);
+    $lrHttp = parAccBilty($ctx, PartloadFreightPaymentTerm::ToPay);
+    $challanHttp = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'challan_date' => parAccToday(),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lorry_receipt_ids' => [$lrHttp->id],
+    ]);
+    $this->post(route('branch.partload.main-challans.store'), [
+        'main_challan_date' => parAccToday(),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'partload_challan_ids' => [$challanHttp->id],
+        'to_account_party_id' => $agent->id,
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $httpMain = PartloadMainChallan::query()->latest('created_at')->firstOrFail();
+    expect($httpMain->to_account_party_id)->toBe($agent->id);
+
+    // A Challan with its own settlement party can still be consolidated onto a Main Challan without To Account.
     $settledChallan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'challan_date' => parAccToday(),
         'from_station_id' => $ctx['fromStation']->id,

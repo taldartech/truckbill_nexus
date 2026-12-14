@@ -143,7 +143,7 @@ it('stores the legacy total from child challans and ignores posted crossing and 
     $main = PartloadMainChallan::query()->latest('created_at')->firstOrFail();
 
     expect($main->status)->toBe(PartloadMainChallanStatus::Created)
-        ->and($main->to_account_party_id)->toBeNull()
+        ->and($main->to_account_party_id)->toBe($ctx['customer']->id)
         ->and((string) $main->crossing_freight)->toBe('0.00')
         ->and((string) $main->cartage_dalali_pf)->toBe('50.00')
         ->and((string) $main->gst_amount)->toBe('18.00')
@@ -152,6 +152,29 @@ it('stores the legacy total from child challans and ignores posted crossing and 
         ->and((string) $main->total_amount)->toBe('2725.00')
         ->and($first->fresh()->status)->toBe(PartloadChallanStatus::InProgress)
         ->and($second->fresh()->status)->toBe(PartloadChallanStatus::InProgress);
+});
+
+it('persists to_account_party_id on create when provided', function (): void {
+    $ctx = partloadWorkspace();
+    $bilty = partloadCreateBilty($ctx);
+    $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'lorry_receipt_ids' => [$bilty->id],
+    ]);
+
+    $main = app(PartloadMainChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'partload_challan_ids' => [$challan->id],
+        'to_account_party_id' => $ctx['transporter']->id,
+    ]);
+
+    expect($main->to_account_party_id)->toBe($ctx['transporter']->id);
 });
 
 it('blocks duplicate challan attachment and releases on cancel', function (): void {
