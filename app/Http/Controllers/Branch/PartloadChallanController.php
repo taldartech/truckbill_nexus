@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
@@ -18,6 +19,7 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
 use App\Http\Controllers\Controller;
@@ -29,6 +31,7 @@ use App\Models\PartloadChallanLine;
 use App\Models\PartloadInwardLine;
 use App\Models\Station;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -124,6 +127,7 @@ class PartloadChallanController extends Controller
             'urls' => [
                 'index' => route('branch.partload.challans.index', absolute: false),
                 'create' => route('branch.partload.challans.create', absolute: false),
+                'vehicles_options' => route('branch.vehicles.options', absolute: false),
             ],
         ]);
     }
@@ -144,7 +148,7 @@ class PartloadChallanController extends Controller
 
         return Inertia::render('partload/challans/create', [
             'eligibleBilties' => $eligible
-                ->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr, null, $maySeeFreight))
+                ->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow($lr, null, $maySeeFreight, $company, $branch))
                 ->concat($externalForward->map(
                     fn (PartloadInwardLine $line): array => $this->eligibleExternalInwardRow($line, null, $maySeeFreight),
                 ))
@@ -281,6 +285,8 @@ class PartloadChallanController extends Controller
                     $lr,
                     $loadedLinesByLr->get($lr->id),
                     $maySeeFreight,
+                    $company,
+                    $branch,
                 ))
                 ->concat($mergedExternal->map(
                     fn (PartloadInwardLine $line): array => $this->eligibleExternalInwardRow(
@@ -389,6 +395,8 @@ class PartloadChallanController extends Controller
             'mainChallan',
             'inwardRegister',
             'lines.lorryReceipt.goodsRows.goodsType',
+            'lines.lorryReceipt.partloadInwardLines.inwardRegister',
+            'lines.inwardLine.consignee',
         ]);
 
         $primaryOperation = app(PartloadPrimaryOperationResolver::class)->forChallan(
@@ -539,11 +547,22 @@ class PartloadChallanController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function eligibleBiltyRow(LorryReceipt $lr, ?PartloadChallanLine $loadedLine = null, bool $maySeeFreight = true): array
-    {
-        $quantities = $loadedLine !== null
-            ? ['packages' => (string) $loadedLine->packages, 'weight_kg' => (string) $loadedLine->weight_kg]
-            : $this->challans->effectiveLoadingQuantities($lr);
+    private function eligibleBiltyRow(
+        LorryReceipt $lr,
+        ?PartloadChallanLine $loadedLine = null,
+        bool $maySeeFreight = true,
+        ?Company $company = null,
+        ?Branch $branch = null,
+    ): array {
+        if ($loadedLine !== null) {
+            $quantities = [
+                'packages' => (string) $loadedLine->packages,
+                'weight_kg' => (string) $loadedLine->weight_kg,
+                'is_transshipment' => $this->challans->effectiveLoadingQuantities($lr)['is_transshipment'],
+            ];
+        } else {
+            $quantities = $this->challans->effectiveLoadingQuantities($lr);
+        }
 
         $goodsName = $lr->goodsRows->first()?->goodsType?->name
             ?? $lr->goodsRows->first()?->goods_description
@@ -567,6 +586,18 @@ class PartloadChallanController extends Controller
             'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
+            'cartage_amount' => $this->freightPresentation->presentAmount(
+                $company !== null && $branch !== null
+                    ? $this->biltyCartageAmount($lr)
+                    : '0',
+                $maySeeFreight,
+            ),
+            'gst_amount' => $this->freightPresentation->presentAmount(
+                $company !== null && $branch !== null
+                    ? $this->biltyGstAmount($lr, $company, $branch)
+                    : '0',
+                $maySeeFreight,
+            ),
         ];
     }
 
@@ -610,6 +641,8 @@ class PartloadChallanController extends Controller
             'freight_total' => $this->freightPresentation->presentAmount($line->freight, $maySeeFreight),
             'freight_payment_term' => $term?->value,
             'freight_payment_term_label' => $term?->label() ?? $line->basis_of_booking,
+            'cartage_amount' => $this->freightPresentation->presentAmount('0', $maySeeFreight),
+            'gst_amount' => $this->freightPresentation->presentAmount('0', $maySeeFreight),
         ];
     }
 
@@ -677,6 +710,9 @@ class PartloadChallanController extends Controller
             'line_count' => $challan->lines->count(),
             'total_packages' => (string) $challan->total_packages,
             'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
+            'truck_freight' => $this->freightPresentation->presentAmount($challan->truck_freight, $maySeeFreight),
+            'cash_payment' => $this->freightPresentation->presentAmount($challan->cash_payment, $maySeeFreight),
+            'can_cancel' => $this->rowMayCancel($challan, $actor, $company, $branch),
             'primary_operation' => app(PartloadPrimaryOperationResolver::class)->forChallan(
                 $challan,
                 $actor,
@@ -689,6 +725,9 @@ class PartloadChallanController extends Controller
                     ? route('branch.partload.challans.edit', $challan, absolute: false)
                     : null,
                 'print' => route('branch.partload.challans.print', $challan, absolute: false),
+                'cancel' => $this->rowMayCancel($challan, $actor, $company, $branch)
+                    ? route('branch.partload.challans.cancel', $challan, absolute: false)
+                    : null,
             ],
         ];
     }
@@ -740,14 +779,24 @@ class PartloadChallanController extends Controller
                     ->unique()
                     ->implode(', ');
 
+                $lineType = filled($line->partload_inward_line_id)
+                    ? 'Crossing'
+                    : ($line->lorryReceipt !== null
+                        && $this->challans->effectiveLoadingQuantities($line->lorryReceipt)['is_transshipment']
+                        ? 'Crossing'
+                        : 'Booking');
+
                 return [
                     'id' => $line->id,
                     'lorry_receipt_id' => $line->lorry_receipt_id,
-                    'lr_number' => $line->lorryReceipt?->lr_number,
+                    'partload_inward_line_id' => $line->partload_inward_line_id,
+                    'line_type' => $lineType,
+                    'lr_number' => $line->lorryReceipt?->lr_number ?? $line->inwardLine?->displayGrNumber(),
                     'private_marka' => $line->lorryReceipt?->reference_by,
                     'item_name' => filled($itemNames) ? $itemNames : null,
                     'billing_customer_name' => $line->lorryReceipt?->billingCustomer?->name,
-                    'consignee_name' => $line->lorryReceipt?->consignee?->name,
+                    'consignee_name' => $line->lorryReceipt?->consignee?->name
+                        ?? $line->inwardLine?->consignee?->name,
                     'to_station_id' => $line->to_station_id,
                     'to_station_name' => $line->toStation?->name,
                     'packages' => (string) $line->packages,
@@ -794,5 +843,54 @@ class PartloadChallanController extends Controller
         if (! $this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
             abort(403);
         }
+    }
+
+    private function rowMayCancel(PartloadChallan $challan, User $actor, Company $company, Branch $branch): bool
+    {
+        if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
+            return false;
+        }
+
+        if ($challan->inwardRegister !== null) {
+            return false;
+        }
+
+        if ((int) $actor->id === (int) $company->owner_user_id) {
+            return true;
+        }
+
+        return $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_CANCEL, $company, $branch);
+    }
+
+    private function biltyCartageAmount(LorryReceipt $lr): string
+    {
+        $sum = '0.00';
+        $lr->loadMissing('additionalCharges');
+
+        foreach ($lr->additionalCharges->whereNull('deleted_at') as $charge) {
+            if (strtolower(trim((string) $charge->description)) === 'cartage') {
+                $sum = bcadd($sum, DecimalMoney::normalize($charge->amount, 2), 2);
+            }
+        }
+
+        return $sum;
+    }
+
+    private function biltyGstAmount(LorryReceipt $lr, Company $company, Branch $branch): string
+    {
+        $effectiveGst = app(EffectiveGstConfigurationResolver::class)->resolve($company, $branch);
+        $subtotalAmount = bcadd(
+            DecimalMoney::normalize($lr->freight_total, 2),
+            DecimalMoney::normalize($lr->additional_charges_total, 2),
+            2,
+        );
+        $gstSummary = BiltyPrintConfig::calculatePrintGstSummary(
+            subtotalAmount: $subtotalAmount,
+            gstRatePercent: DecimalMoney::normalize($effectiveGst->gstRateSnapshot['rate_percent'] ?? 0, 4),
+            exemptionLimit: DecimalMoney::normalize($effectiveGst->gstExemptionLimit, 2),
+            gstLiabilityBy: $lr->gst_liability_by,
+        );
+
+        return DecimalMoney::normalize($gstSummary['gst_amount'], 2);
     }
 }

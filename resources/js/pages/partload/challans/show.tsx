@@ -17,6 +17,7 @@ import {
     formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
+import { PartloadBiltyFormSection } from '@/pages/partload/bilties/partload-bilty-form-sections';
 
 type Props = {
     permissions: {
@@ -64,7 +65,9 @@ type Props = {
         lines: Array<{
             id: string;
             lr_number: string | null;
+            line_type?: string | null;
             billing_customer_name: string | null;
+            consignee_name?: string | null;
             to_station_id: string | null;
             to_station_name: string | null;
             packages: string;
@@ -91,6 +94,15 @@ type Props = {
     } | null;
     communication?: DocumentCommunicationSummary | null;
 };
+
+function ChargeRow({ label, value }: { label: string; value: string | null }) {
+    return (
+        <div className="flex justify-between gap-3 text-sm">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-medium tabular-nums">{formatAmount(value)}</dd>
+        </div>
+    );
+}
 
 export default function PartloadChallanShow({
     permissions,
@@ -225,178 +237,310 @@ export default function PartloadChallanShow({
                                     Create Inward
                                 </Button>
                             ) : null}
+                            {permissions.can_cancel && urls.cancel ? (
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={() => show('cancel')}
+                                >
+                                    Cancel Challan
+                                </Button>
+                            ) : null}
                         </div>
                     }
                 >
-                    <div className="grid gap-3 p-4 md:grid-cols-3">
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                Status
-                            </div>
-                            <div className="font-medium">
-                                {challan.status_label}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                Route
-                            </div>
-                            <div className="font-medium">
-                                {challan.from_station_name} →{' '}
-                                {challan.to_station_name}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                Vehicle / Driver
-                            </div>
-                            <div className="font-medium">
-                                {challan.vehicle_registration} ·{' '}
-                                {challan.driver_name}
-                            </div>
-                        </div>
-                        {challan.to_account_party_name ? (
-                            <div>
-                                <div className="text-xs text-muted-foreground">
-                                    To Account
+                    <div className="space-y-4 p-4">
+                        <PartloadBiltyFormSection
+                            step={1}
+                            title="Challan Details"
+                            accent="booking"
+                        >
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        Challan Number
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.challan_number}
+                                    </div>
                                 </div>
-                                <div className="font-medium">
-                                    {challan.to_account_party_name}
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        Challan Date
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.challan_date ?? '—'}
+                                    </div>
                                 </div>
-                            </div>
-                        ) : null}
-                        {challan.delivery_at_party_name ? (
-                            <div>
-                                <div className="text-xs text-muted-foreground">
-                                    Delivery At
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        Status
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.status_label}
+                                    </div>
                                 </div>
-                                <div className="font-medium">
-                                    {challan.delivery_at_party_name}
-                                </div>
+                                {challan.main_challan ? (
+                                    <div className="sm:col-span-3">
+                                        <div className="text-xs text-muted-foreground">
+                                            Main Challan
+                                        </div>
+                                        <div className="font-medium">
+                                            <Link
+                                                href={challan.main_challan.url}
+                                                className="text-[#2D8CFF] hover:underline"
+                                            >
+                                                {challan.main_challan.number}
+                                            </Link>
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                ·{' '}
+                                                {
+                                                    challan.main_challan
+                                                        .status_label
+                                                }
+                                            </span>
+                                        </div>
+                                    </div>
+                                ) : null}
                             </div>
-                        ) : null}
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                Packages / Weight
-                            </div>
-                            <div className="font-medium">
-                                {formatQuantity(challan.total_packages)} /{' '}
-                                {formatWeightKg(challan.total_weight_kg)}
-                            </div>
-                        </div>
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                To Pay / Paid
-                            </div>
-                            <div className="font-medium">
-                                {formatAmount(challan.to_pay_amount)} /{' '}
-                                {formatAmount(challan.paid_amount)}
-                            </div>
-                        </div>
-                        {challan.main_challan ? (
-                            <div>
-                                <div className="text-xs text-muted-foreground">
-                                    Main Challan
-                                </div>
-                                <div className="font-medium">
-                                    <Link
-                                        href={challan.main_challan.url}
-                                        className="text-[#2D8CFF] hover:underline"
-                                    >
-                                        {challan.main_challan.number}
-                                    </Link>
-                                    <span className="text-muted-foreground">
-                                        {' '}
-                                        · {challan.main_challan.status_label}
-                                    </span>
-                                </div>
-                            </div>
-                        ) : null}
-                        <div>
-                            <div className="text-xs text-muted-foreground">
-                                TOTAL
-                            </div>
-                            <div className="font-medium">
-                                {formatAmount(challan.total_amount)}
-                            </div>
-                        </div>
-                    </div>
+                        </PartloadBiltyFormSection>
 
-                    <div className="overflow-x-auto border-t">
-                        <table className="w-full min-w-[720px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
-                                <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Bilty
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Customer
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
+                        <PartloadBiltyFormSection
+                            step={2}
+                            title="Route & Vehicle"
+                            accent="parties"
+                        >
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        From
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.from_station_name}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
                                         To
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Pkgs
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Weight
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Freight
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Term
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {challan.lines.map((line) => (
-                                    <tr
-                                        key={line.id}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="px-3 py-2 font-medium">
-                                            {line.lr_number}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.billing_customer_name}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.to_station_name}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {formatQuantity(line.packages)}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {formatWeightKg(line.weight_kg)}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {formatAmount(line.freight_amount)}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {line.freight_payment_term_label ??
-                                                freightTermLabel(
-                                                    line.freight_payment_term,
-                                                )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.to_station_name}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        Truck
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.vehicle_registration}
+                                    </div>
+                                </div>
+                                <div>
+                                    <div className="text-xs text-muted-foreground">
+                                        Driver
+                                    </div>
+                                    <div className="font-medium">
+                                        {challan.driver_name}
+                                    </div>
+                                </div>
+                            </div>
+                        </PartloadBiltyFormSection>
 
-                    {permissions.can_cancel && urls.cancel ? (
-                        <div className="border-t p-4">
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => show('cancel')}
+                        <PartloadBiltyFormSection
+                            step={3}
+                            title="Bilty Details"
+                            accent="goods"
+                        >
+                            <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
+                                <table className="w-full min-w-[880px] text-left text-sm">
+                                    <thead className="border-b bg-muted/40 text-muted-foreground">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">
+                                                GR / Bilty
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Type
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Customer
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                To
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Packages
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Weight (KG)
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Freight
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                B.O.B.
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {challan.lines.map((line) => (
+                                            <tr
+                                                key={line.id}
+                                                className="border-b last:border-0"
+                                            >
+                                                <td className="px-3 py-2 font-medium">
+                                                    {line.lr_number}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {line.line_type ??
+                                                        'Booking'}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {line.billing_customer_name ??
+                                                        line.consignee_name}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {line.to_station_name}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {formatQuantity(
+                                                        line.packages,
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {formatWeightKg(
+                                                        line.weight_kg,
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {formatAmount(
+                                                        line.freight_amount,
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {line.freight_payment_term_label ??
+                                                        freightTermLabel(
+                                                            line.freight_payment_term,
+                                                        )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </PartloadBiltyFormSection>
+
+                        <PartloadBiltyFormSection
+                            step={4}
+                            title="Charges & Total"
+                            accent="charges"
+                        >
+                            <div className="grid gap-4 lg:grid-cols-2">
+                                <dl className="space-y-2 rounded-md border bg-muted/15 p-3">
+                                    <div className="flex justify-between gap-3 text-sm">
+                                        <dt className="text-muted-foreground">
+                                            Total Weight (KG)
+                                        </dt>
+                                        <dd className="font-medium tabular-nums">
+                                            {formatWeightKg(
+                                                challan.total_weight_kg,
+                                            )}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3 text-sm">
+                                        <dt className="text-muted-foreground">
+                                            Total Nugs (packages)
+                                        </dt>
+                                        <dd className="font-medium tabular-nums">
+                                            {formatQuantity(
+                                                challan.total_packages,
+                                            )}
+                                        </dd>
+                                    </div>
+                                    <ChargeRow
+                                        label="To Pay Amount"
+                                        value={challan.to_pay_amount}
+                                    />
+                                    <ChargeRow
+                                        label="Paid Amt / Adv. Rec."
+                                        value={challan.paid_amount}
+                                    />
+                                    <ChargeRow
+                                        label="Crossing Freight"
+                                        value={challan.crossing_freight}
+                                    />
+                                    <ChargeRow
+                                        label="Cartage / Dalali / PF"
+                                        value={challan.cartage_dalali_pf}
+                                    />
+                                    <ChargeRow
+                                        label="GST Tax"
+                                        value={challan.gst_amount}
+                                    />
+                                </dl>
+                                <dl className="space-y-2 rounded-md border p-3">
+                                    <ChargeRow
+                                        label="Labour Commission"
+                                        value={challan.labour_charge}
+                                    />
+                                    <ChargeRow
+                                        label="Kat"
+                                        value={challan.kat}
+                                    />
+                                    <ChargeRow
+                                        label="Home Delivery"
+                                        value={challan.home_delivery_charge}
+                                    />
+                                    <ChargeRow
+                                        label="Truck Freight"
+                                        value={challan.truck_freight}
+                                    />
+                                    <ChargeRow
+                                        label="Cash Receive"
+                                        value={challan.cash_received}
+                                    />
+                                    <ChargeRow
+                                        label="Cash Paid"
+                                        value={challan.cash_payment}
+                                    />
+                                    <ChallanTotalRow
+                                        total={challan.total_amount}
+                                    />
+                                    <div className="flex justify-between gap-3 border-t pt-2 text-sm">
+                                        <dt className="text-muted-foreground">
+                                            To (Account)
+                                        </dt>
+                                        <dd className="font-medium">
+                                            {challan.to_account_party_name ??
+                                                '—'}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3 text-sm">
+                                        <dt className="text-muted-foreground">
+                                            Delivery At
+                                        </dt>
+                                        <dd className="font-medium">
+                                            {challan.delivery_at_party_name ??
+                                                '—'}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </div>
+                        </PartloadBiltyFormSection>
+
+                        {challan.remark ? (
+                            <PartloadBiltyFormSection
+                                step={5}
+                                title="Remark"
+                                accent="shipment"
                             >
-                                Cancel Challan
-                            </Button>
-                        </div>
-                    ) : null}
+                                <p className="text-sm whitespace-pre-wrap">
+                                    {challan.remark}
+                                </p>
+                            </PartloadBiltyFormSection>
+                        ) : null}
+                    </div>
                 </AppIndexListCard>
                 <div className="mt-4">
                     <DocumentCommunicationPanel communication={communication} />
@@ -485,5 +629,16 @@ export default function PartloadChallanShow({
                 />
             ) : null}
         </>
+    );
+}
+
+function ChallanTotalRow({ total }: { total: string | null }) {
+    return (
+        <div className="flex justify-between gap-3 border-t pt-2">
+            <dt className="font-semibold">TOTAL</dt>
+            <dd className="text-base font-bold text-[#2FB36F] tabular-nums">
+                {formatAmount(total)}
+            </dd>
+        </div>
     );
 }
