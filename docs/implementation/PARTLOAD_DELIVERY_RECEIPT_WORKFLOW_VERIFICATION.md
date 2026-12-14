@@ -55,10 +55,10 @@ Plus LEG-PAR inward→DR settlement case.
 
 ## Commit hashes
 
-| Milestone             | SHA         |
-| --------------------- | ----------- |
-| Register + view       | _(pending)_ |
-| Create/edit forms     | _(pending)_ |
-| Haste / charges / GST | _(pending)_ |
-| Tests                 | _(pending)_ |
-| Docs / matrix         | _(pending)_ |
+| Milestone             | SHA        |
+| --------------------- | ---------- |
+| Register + view       | `a3ac7af8` |
+| Create/edit forms     | `6f3817f2` |
+| Haste / charges / GST | `f7cef591` |
+| Tests                 | `4758ea46` |
+| Docs / matrix         | `3a2412ba` |
