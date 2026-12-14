@@ -39,10 +39,9 @@ export default function AccountingPeriodsIndex({
                     title="Financial Years"
                     toolbar={<AccountingBackAction href={urls.workspace} />}
                 >
-                    <p className="mb-4 text-sm text-muted-foreground">
-                        Indian Financial Years run 1 April to 31 March. Closed
-                        periods reject new postings until reopened with an audit
-                        remark.
+                    <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+                        Closed periods reject new postings until reopened with
+                        an audit remark.
                     </p>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[760px] text-left text-sm">

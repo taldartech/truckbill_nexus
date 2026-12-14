@@ -79,9 +79,7 @@ export default function AccountingWorkspace({
             <PageShell
                 title="Accounting"
                 description={
-                    periodLabel
-                        ? `Financial Year ${periodLabel}`
-                        : 'Books of accounts for this branch.'
+                    periodLabel ? `Financial Year ${periodLabel}` : undefined
                 }
                 actions={
                     <>

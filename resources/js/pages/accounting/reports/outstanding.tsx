@@ -154,13 +154,13 @@ export default function AccountingOutstanding({
                                     <th className="px-3 py-2 font-medium">
                                         Ledger
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Closing Dr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Closing Cr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Net
                                     </th>
                                 </tr>
@@ -174,13 +174,13 @@ export default function AccountingOutstanding({
                                         <td className="px-3 py-2 font-medium">
                                             {row.ledger_name}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.credit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.net)} {row.side}
                                         </td>
                                     </tr>
@@ -230,19 +230,19 @@ export default function AccountingOutstanding({
                                             <th className="py-1.5 font-medium">
                                                 Customer
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 0–30d
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 31–60d
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 61–90d
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 90+d
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 Total Pending
                                             </th>
                                             <th className="py-1.5 font-medium">
@@ -259,27 +259,27 @@ export default function AccountingOutstanding({
                                                 <td className="py-1.5 font-medium">
                                                     {c.customer_name}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         c.bucket_0_30,
                                                     )}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         c.bucket_31_60,
                                                     )}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         c.bucket_61_90,
                                                     )}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         c.bucket_90_plus,
                                                     )}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         c.total_pending,
                                                     )}
@@ -322,16 +322,16 @@ export default function AccountingOutstanding({
                                                 <th className="py-1.5 font-medium">
                                                     GSTIN
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Taxable
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Tax
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Invoice Value
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     RCM
                                                 </th>
                                             </tr>
@@ -352,22 +352,22 @@ export default function AccountingOutstanding({
                                                         {inv.customer_gstin ||
                                                             '—'}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.taxable_value,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.total_tax,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.invoice_value,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.reverse_charge,
                                                         )}
@@ -396,16 +396,16 @@ export default function AccountingOutstanding({
                                                 <th className="py-1.5 font-medium">
                                                     GSTIN
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Taxable
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Tax
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     Invoice Value
                                                 </th>
-                                                <th className="py-1.5 font-medium">
+                                                <th className="py-1.5 text-right font-medium">
                                                     RCM
                                                 </th>
                                             </tr>
@@ -426,22 +426,22 @@ export default function AccountingOutstanding({
                                                         {inv.customer_gstin ||
                                                             '—'}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.taxable_value,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.total_tax,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.invoice_value,
                                                         )}
                                                     </td>
-                                                    <td className="py-1.5">
+                                                    <td className="py-1.5 text-right tabular-nums">
                                                         {formatAmount(
                                                             inv.reverse_charge,
                                                         )}

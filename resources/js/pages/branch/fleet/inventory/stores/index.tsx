@@ -138,13 +138,13 @@ export default function FleetStoresIndex() {
 
     return (
         <AppIndexPage>
-            <Head title={`Fleet Stores · ${branch.name}`} />
+            <Head title={`Stores · ${branch.name}`} />
 
             <AppIndexListCard
                 title={
                     <span className="flex items-center gap-2">
                         <Warehouse className="size-4" />
-                        Authorized Stores ({stores.length})
+                        Stores ({stores.length})
                     </span>
                 }
                 toolbar={
@@ -168,14 +168,15 @@ export default function FleetStoresIndex() {
                 }
             >
                 <AppIndexFilters onSubmit={applyFilters}>
-                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-4">
-                        <div className="sm:col-span-2">
+                    <div className="flex w-full flex-wrap items-end gap-3">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="store-search">Search</Label>
                             <Input
                                 id="store-search"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Code, store name, or location"
+                                className="h-9 w-52"
                             />
                         </div>
                         <div className="flex items-end gap-2">

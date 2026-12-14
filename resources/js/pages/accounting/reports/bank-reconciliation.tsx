@@ -268,10 +268,10 @@ export default function AccountingBankReconciliation({
                                     <th className="px-3 py-2 font-medium">
                                         Particulars
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Debit
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Credit
                                     </th>
                                     <th className="px-3 py-2 font-medium">
@@ -294,10 +294,10 @@ export default function AccountingBankReconciliation({
                                         <td className="px-3 py-2">
                                             {row.particulars}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.credit)}
                                         </td>
                                         <td className="px-3 py-2">

@@ -26,7 +26,7 @@ export default function AccountingLedgersIndex({
             <Head title="Ledgers" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Chart of Accounts — Ledgers"
+                    title="Ledgers"
                     toolbar={
                         <>
                             {export_urls ? (

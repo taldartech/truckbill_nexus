@@ -175,12 +175,12 @@ export default function StockTransfersIndex() {
                         );
                     }}
                 >
-                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
+                    <div className="flex w-full flex-wrap items-end gap-3">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="st-status">Status</Label>
                             <select
                                 id="st-status"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={statusFilter}
                                 onChange={(e) =>
                                     setStatusFilter(e.target.value)
@@ -198,7 +198,7 @@ export default function StockTransfersIndex() {
                             <Label htmlFor="st-store">Store</Label>
                             <select
                                 id="st-store"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={storeFilter}
                                 onChange={(e) => setStoreFilter(e.target.value)}
                             >

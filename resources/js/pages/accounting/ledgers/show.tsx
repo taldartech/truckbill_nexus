@@ -140,7 +140,7 @@ export default function AccountingLedgerShow({
                                 defaultValue={filters.to_date ?? ''}
                             />
                         </div>
-                        <div className="space-y-1">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="q">Search</Label>
                             <Input
                                 id="q"
@@ -148,6 +148,7 @@ export default function AccountingLedgerShow({
                                 type="search"
                                 placeholder="Voucher, truck, LR, narration"
                                 defaultValue={filters.q ?? ''}
+                                className="h-9 w-52"
                             />
                         </div>
                         <Button type="submit" variant="outline" size="sm">
@@ -189,13 +190,13 @@ export default function AccountingLedgerShow({
                                     <th className="px-3 py-2 font-medium">
                                         Particulars
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Debit
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Credit
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Balance
                                     </th>
                                 </tr>
@@ -226,13 +227,13 @@ export default function AccountingLedgerShow({
                                             <td className="px-3 py-2">
                                                 {row.particulars}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatAmount(row.debit)}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatAmount(row.credit)}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatAmount(row.balance)}{' '}
                                                 {row.balance_side}
                                             </td>
@@ -267,10 +268,10 @@ export default function AccountingLedgerShow({
                                             <th className="py-1.5 font-medium">
                                                 Date
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 Billed
                                             </th>
-                                            <th className="py-1.5 font-medium">
+                                            <th className="py-1.5 text-right font-medium">
                                                 Pending
                                             </th>
                                             <th className="py-1.5 font-medium">
@@ -290,12 +291,12 @@ export default function AccountingLedgerShow({
                                                 <td className="py-1.5">
                                                     {bill.invoice_date}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         bill.invoice_total,
                                                     )}
                                                 </td>
-                                                <td className="py-1.5">
+                                                <td className="py-1.5 text-right tabular-nums">
                                                     {formatAmount(
                                                         bill.balance_due,
                                                     )}

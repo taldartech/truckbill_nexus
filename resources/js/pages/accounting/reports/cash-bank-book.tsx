@@ -132,13 +132,13 @@ export default function AccountingCashBankBook({
                                     <th className="px-3 py-2 font-medium">
                                         Particulars
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Debit
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Credit
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Balance
                                     </th>
                                 </tr>
@@ -159,13 +159,13 @@ export default function AccountingCashBankBook({
                                         <td className="px-3 py-2">
                                             {row.particulars}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.credit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.balance)}{' '}
                                             {row.balance_side}
                                         </td>

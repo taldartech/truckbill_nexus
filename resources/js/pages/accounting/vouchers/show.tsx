@@ -237,10 +237,10 @@ export default function AccountingVoucherShow({
                                         <th className="px-3 py-2 font-medium">
                                             Ledger
                                         </th>
-                                        <th className="px-3 py-2 font-medium">
+                                        <th className="px-3 py-2 text-right font-medium">
                                             Debit
                                         </th>
-                                        <th className="px-3 py-2 font-medium">
+                                        <th className="px-3 py-2 text-right font-medium">
                                             Credit
                                         </th>
                                         <th className="px-3 py-2 font-medium">
@@ -257,12 +257,12 @@ export default function AccountingVoucherShow({
                                             <td className="px-3 py-2 font-medium">
                                                 {line.ledger_name}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatAmount(
                                                     line.debit_amount,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatAmount(
                                                     line.credit_amount,
                                                 )}

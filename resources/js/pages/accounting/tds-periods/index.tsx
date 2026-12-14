@@ -59,16 +59,15 @@ export default function AccountingTdsPeriodsIndex({
             <Head title="TDS Periods" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="TDS Period Management"
+                    title="TDS Periods"
                     toolbar={<AccountingBackAction href={urls.workspace} />}
                 >
-                    <p className="mb-3 text-sm text-muted-foreground">
-                        Company TDS locking / submission day:{' '}
+                    <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+                        Submission day{' '}
                         <span className="font-medium text-foreground">
                             {submissionDay}
                         </span>{' '}
-                        of the following month (Asia/Kolkata). Internal
-                        submission tracking is not government filing.
+                        of the following month. Not a government filing.
                     </p>
 
                     <AppIndexFilters

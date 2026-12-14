@@ -389,7 +389,7 @@ export default function InventoryPurchasesIndex() {
 
     return (
         <AppIndexPage>
-            <Head title={`Purchase Register · ${branch.name}`} />
+            <Head title={`Purchases · ${branch.name}`} />
 
             {permissions.can_view_amounts &&
             vendorOutstanding.vendors.length > 0 ? (
@@ -475,21 +475,22 @@ export default function InventoryPurchasesIndex() {
                 }
             >
                 <AppIndexFilters onSubmit={applyFilters}>
-                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-5">
-                        <div>
+                    <div className="flex w-full flex-wrap items-end gap-3">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="pur-q">Search</Label>
                             <Input
                                 id="pur-q"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="PUR #, invoice #, vendor"
+                                className="h-9 w-52"
                             />
                         </div>
                         <div>
                             <Label htmlFor="pur-store">Store</Label>
                             <select
                                 id="pur-store"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={storeId}
                                 onChange={(e) => setStoreId(e.target.value)}
                             >
@@ -505,7 +506,7 @@ export default function InventoryPurchasesIndex() {
                             <Label htmlFor="pur-sup">Supplier</Label>
                             <select
                                 id="pur-sup"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={supplierId}
                                 onChange={(e) => setSupplierId(e.target.value)}
                             >
@@ -521,7 +522,7 @@ export default function InventoryPurchasesIndex() {
                             <Label htmlFor="pur-pay">Payment Status</Label>
                             <select
                                 id="pur-pay"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={payStatus}
                                 onChange={(e) => setPayStatus(e.target.value)}
                             >

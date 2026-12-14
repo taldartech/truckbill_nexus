@@ -199,7 +199,7 @@ export default function StockRegisterIndex() {
                 </div>
                 <div className="rounded-lg border bg-card p-3">
                     <div className="text-xs text-muted-foreground">
-                        Weighted-Average Stock Value
+                        Stock value
                     </div>
                     <div className="mt-1 text-xl font-semibold">
                         {permissions.can_view_amounts &&
@@ -241,7 +241,7 @@ export default function StockRegisterIndex() {
                 title={
                     <span className="flex items-center gap-2">
                         <ClipboardList className="size-4" />
-                        Stock Register &amp; Valuation ({rows.meta.total})
+                        Stock Register ({rows.meta.total})
                     </span>
                 }
                 toolbar={
@@ -291,21 +291,22 @@ export default function StockRegisterIndex() {
                 }
             >
                 <AppIndexFilters onSubmit={applyFilters}>
-                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-6">
-                        <div className="sm:col-span-2">
+                    <div className="flex w-full flex-wrap items-end gap-3">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="sr-q">Search Part</Label>
                             <Input
                                 id="sr-q"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Code, name, MPN"
+                                className="h-9 w-52"
                             />
                         </div>
                         <div>
                             <Label htmlFor="sr-store">Store</Label>
                             <select
                                 id="sr-store"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={storeId}
                                 onChange={(e) => setStoreId(e.target.value)}
                             >
@@ -321,7 +322,7 @@ export default function StockRegisterIndex() {
                             <Label htmlFor="sr-avail">Availability</Label>
                             <select
                                 id="sr-avail"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={availability}
                                 onChange={(e) =>
                                     setAvailability(e.target.value)
@@ -338,7 +339,7 @@ export default function StockRegisterIndex() {
                             <Label htmlFor="sr-cat">Category</Label>
                             <select
                                 id="sr-cat"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={category}
                                 onChange={(e) => setCategory(e.target.value)}
                             >
@@ -369,6 +370,7 @@ export default function StockRegisterIndex() {
                                 type="date"
                                 value={fromDate}
                                 onChange={(e) => setFromDate(e.target.value)}
+                                className="h-9 w-40"
                             />
                         </div>
                         <div>
@@ -378,9 +380,10 @@ export default function StockRegisterIndex() {
                                 type="date"
                                 value={toDate}
                                 onChange={(e) => setToDate(e.target.value)}
+                                className="h-9 w-40"
                             />
                         </div>
-                        <div className="flex items-end gap-2 sm:col-span-2">
+                        <div className="flex items-end gap-2">
                             <Button type="submit" size="sm" variant="secondary">
                                 Apply Filters
                             </Button>
@@ -548,7 +551,7 @@ export default function StockRegisterIndex() {
 
             <div className="mt-4">
                 <AppIndexListCard
-                    title={`Recent Stock Ledger Movements (${movements.length})`}
+                    title={`Recent movements (${movements.length})`}
                 >
                     {movements.length === 0 ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">

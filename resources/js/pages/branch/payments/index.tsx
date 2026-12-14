@@ -2,11 +2,7 @@ import { Head } from '@inertiajs/react';
 import { Eye, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
-import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
@@ -68,18 +64,21 @@ export default function PaymentsIndex({ payments }: Props) {
                 id: 'received',
                 header: 'Received',
                 priority: 2,
+                align: 'right',
                 cell: (row) => formatAmount(row.amount_received),
             },
             {
                 id: 'tds',
                 header: 'TDS',
                 priority: 2,
+                align: 'right',
                 cell: (row) => formatAmount(row.tds_amount),
             },
             {
                 id: 'settlement',
                 header: 'Settlement',
                 priority: 1,
+                align: 'right',
                 cell: (row) => formatAmount(row.settlement_amount),
             },
             {
@@ -94,29 +93,25 @@ export default function PaymentsIndex({ payments }: Props) {
 
     return (
         <>
-            <Head title="Customer Invoice Receipts" />
+            <Head title="Receipts" />
             <AppIndexPage>
-                <AppIndexListCard title="Customer Invoice Receipts">
-                    <AppIndexFilters
-                        onSubmit={(event) => event.preventDefault()}
-                    >
-                        <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            <MetricCard
-                                label="Payments"
-                                value={payments.length}
-                                tone="blue"
-                            />
-                            <MetricCard
-                                label="Settlement total"
-                                value={
-                                    Number.isFinite(settlementTotal)
-                                        ? formatAmount(settlementTotal)
-                                        : '—'
-                                }
-                                tone="green"
-                            />
-                        </div>
-                    </AppIndexFilters>
+                <AppIndexListCard title="Receipts">
+                    <div className="grid w-full gap-3 border-b border-[#e5e7eb] bg-[#f8fafc] px-3 py-2.5 sm:grid-cols-2 sm:px-4 lg:grid-cols-3">
+                        <MetricCard
+                            label="Payments"
+                            value={payments.length}
+                            tone="blue"
+                        />
+                        <MetricCard
+                            label="Settlement total"
+                            value={
+                                Number.isFinite(settlementTotal)
+                                    ? formatAmount(settlementTotal)
+                                    : '—'
+                            }
+                            tone="green"
+                        />
+                    </div>
                     <ResponsiveDataTable
                         caption="Invoice payments"
                         columns={columns}

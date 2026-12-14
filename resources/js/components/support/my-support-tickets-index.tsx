@@ -18,7 +18,7 @@ export type SupportTicketRow = {
 
 type Props = {
     title: string;
-    description: string;
+    description?: string;
     tickets: SupportTicketRow[];
     createUrl: string;
     emptyTitle?: string;
@@ -50,9 +50,11 @@ export function MySupportTicketsIndex({
                         </Button>
                     }
                 >
-                    <p className="border-b border-[#e5e7eb] bg-[#f8fafc] px-4 py-2 text-sm text-muted-foreground">
-                        {description}
-                    </p>
+                    {description ? (
+                        <p className="border-b border-[#e5e7eb] bg-[#f8fafc] px-4 py-2 text-sm text-muted-foreground">
+                            {description}
+                        </p>
+                    ) : null}
                     {tickets.length === 0 ? (
                         <div className="px-4 py-10 text-center text-sm text-muted-foreground">
                             {emptyTitle}

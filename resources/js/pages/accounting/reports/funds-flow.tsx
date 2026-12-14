@@ -102,13 +102,12 @@ export default function AccountingFundsFlow({
                         </Button>
                     </AppIndexFilters>
 
-                    <p className="mb-4 text-sm text-muted-foreground">
-                        Sources and applications of funds from period balance
-                        movements. Net profit for the period:{' '}
-                        <span className="font-medium text-foreground">
+                    <p className="border-b px-4 py-2 text-sm">
+                        Net profit{' '}
+                        <span className="font-medium tabular-nums">
                             {formatAmount(report.net_profit)}
                         </span>
-                        .{' '}
+                        {' · '}
                         {report.balanced ? (
                             <span className="text-emerald-700">Balanced</span>
                         ) : (

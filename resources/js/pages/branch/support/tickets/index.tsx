@@ -15,7 +15,6 @@ export default function BranchSupportTicketsIndex({ tickets, links }: Props) {
     return (
         <MySupportTicketsIndex
             title="My Support Tickets"
-            description="Track platform support requests across your companies."
             tickets={tickets.data}
             createUrl={links.create}
         />

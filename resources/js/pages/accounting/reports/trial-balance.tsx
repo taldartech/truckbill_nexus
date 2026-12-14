@@ -115,22 +115,22 @@ export default function AccountingTrialBalance({
                                     <th className="px-3 py-2 font-medium">
                                         Group
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Opening Dr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Opening Cr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Period Dr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Period Cr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Closing Dr
                                     </th>
-                                    <th className="px-3 py-2 font-medium">
+                                    <th className="px-3 py-2 text-right font-medium">
                                         Closing Cr
                                     </th>
                                 </tr>
@@ -152,22 +152,22 @@ export default function AccountingTrialBalance({
                                         <td className="px-3 py-2">
                                             {row.group_name}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.opening_debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.opening_credit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.period_debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.period_credit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.closing_debit)}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 text-right tabular-nums">
                                             {formatAmount(row.closing_credit)}
                                         </td>
                                     </tr>
@@ -187,10 +187,10 @@ export default function AccountingTrialBalance({
                                             </span>
                                         )}
                                     </td>
-                                    <td className="px-3 py-2">
+                                    <td className="px-3 py-2 text-right tabular-nums">
                                         {formatAmount(totals.closing_debit)}
                                     </td>
-                                    <td className="px-3 py-2">
+                                    <td className="px-3 py-2 text-right tabular-nums">
                                         {formatAmount(totals.closing_credit)}
                                     </td>
                                 </tr>

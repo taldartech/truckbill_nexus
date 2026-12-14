@@ -159,12 +159,12 @@ export default function StockAdjustmentsIndex() {
                         );
                     }}
                 >
-                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
+                    <div className="flex w-full flex-wrap items-end gap-3">
+                        <div className="w-full space-y-1 sm:w-52">
                             <Label htmlFor="sa-store">Store</Label>
                             <select
                                 id="sa-store"
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
                                 value={storeFilter}
                                 onChange={(e) => setStoreFilter(e.target.value)}
                             >
