@@ -342,6 +342,56 @@ final class SoftDeleteUniqueIndex
     }
 
     /**
+     * Database-generated column names for a table (MySQL VIRTUAL/STORED, PostgreSQL GENERATED).
+     *
+     * Used when cloning/replicating rows so INSERT never writes values into generated keys
+     * such as SoftDeleteUniqueIndex active-uniqueness helpers (`*_ak`).
+     *
+     * @return list<string>
+     */
+    public static function generatedColumnNames(string $table): array
+    {
+        if (self::isMysqlFamily()) {
+            $rows = DB::select(
+                'SELECT COLUMN_NAME AS column_name
+                 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = ?
+                   AND EXTRA LIKE ?',
+                [$table, '%GENERATED%'],
+            );
+
+            return array_values(array_map(
+                static fn (object $row): string => (string) $row->column_name,
+                $rows,
+            ));
+        }
+
+        if (self::isPgsql()) {
+            $rows = DB::select(
+                'SELECT a.attname AS column_name
+                 FROM pg_attribute a
+                 INNER JOIN pg_class c ON c.oid = a.attrelid
+                 INNER JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE c.relkind = \'r\'
+                   AND n.nspname = current_schema()
+                   AND c.relname = ?
+                   AND a.attnum > 0
+                   AND NOT a.attisdropped
+                   AND a.attgenerated <> \'\'',
+                [$table],
+            );
+
+            return array_values(array_map(
+                static fn (object $row): string => (string) $row->column_name,
+                $rows,
+            ));
+        }
+
+        return [];
+    }
+
+    /**
      * @param  list<string>  $columns
      */
     private static function createMysqlGeneratedUniqueIndex(

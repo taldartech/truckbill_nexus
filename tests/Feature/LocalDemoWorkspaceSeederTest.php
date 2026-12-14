@@ -21,7 +21,10 @@ use App\Models\Role;
 use App\Models\RolePermission;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
+use App\Models\Trip;
 use App\Models\User;
+use App\Models\Vehicle;
+use App\Support\Database\SoftDeleteUniqueIndex;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\LocalDemoWorkspaceSeeder;
 use Database\Seeders\RbacSeeder;
@@ -294,4 +297,34 @@ test('database seeder does not invoke local demo workspace seeder', function () 
     (new RbacSeeder)->run();
 
     expect(User::query()->where('email', LocalDemoWorkspaceSeeder::OWNER_A_EMAIL)->exists())->toBeFalse();
+});
+
+test('local demo seeder archives trip vehicle and invoice clones without writing generated columns', function () {
+    runLocalDemoSeeder('small');
+
+    $company = Company::query()->where('name', LocalDemoWorkspaceSeeder::COMPANY_A_NAME)->firstOrFail();
+
+    $archivedTrips = Trip::query()->where('company_id', $company->id)->onlyTrashed()->count();
+    $archivedVehicles = Vehicle::query()->where('company_id', $company->id)->onlyTrashed()->count();
+    $archivedInvoices = BrokerInvoice::query()->where('company_id', $company->id)->onlyTrashed()->count();
+    $archivedReceipts = LorryReceipt::query()->where('company_id', $company->id)->onlyTrashed()->count();
+
+    expect($archivedTrips)->toBeGreaterThanOrEqual(1)
+        ->and($archivedVehicles)->toBeGreaterThanOrEqual(1)
+        ->and($archivedInvoices)->toBeGreaterThanOrEqual(1)
+        ->and($archivedReceipts)->toBeGreaterThanOrEqual(1);
+
+    $tripGeneratedColumns = SoftDeleteUniqueIndex::generatedColumnNames('trips');
+    if (SoftDeleteUniqueIndex::isMysqlFamily()) {
+        expect($tripGeneratedColumns)->toContain('trips_company_lr_active_unique_ak');
+    } else {
+        expect($tripGeneratedColumns)->toBe([]);
+    }
+
+    runLocalDemoSeeder('small');
+
+    expect(Trip::query()->where('company_id', $company->id)->onlyTrashed()->count())->toBe($archivedTrips)
+        ->and(Vehicle::query()->where('company_id', $company->id)->onlyTrashed()->count())->toBe($archivedVehicles)
+        ->and(BrokerInvoice::query()->where('company_id', $company->id)->onlyTrashed()->count())->toBe($archivedInvoices)
+        ->and(LorryReceipt::query()->where('company_id', $company->id)->onlyTrashed()->count())->toBe($archivedReceipts);
 });

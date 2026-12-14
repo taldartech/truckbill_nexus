@@ -138,6 +138,7 @@ use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditEntry;
 use App\Support\Audit\AuditWriter;
+use App\Support\Database\SoftDeleteUniqueIndex;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -1691,11 +1692,22 @@ class LocalDemoWorkspaceSeeder extends Seeder
     }
 
     /**
+     * Persist a soft-deleted clone for certification archived routes.
+     *
+     * MySQL SoftDeleteUniqueIndex helpers use VIRTUAL generated columns (`*_ak`).
+     * Eloquent replicate() copies those attributes from the source SELECT, and MySQL
+     * rejects INSERT values into generated columns (HY000 3105). Exclude them on every
+     * driver so PostgreSQL and MySQL share one clone path.
+     *
      * @param  array<string, mixed>  $overrides
      */
     private function insertAlreadyArchivedClone(Model $source, array $overrides): void
     {
-        $clone = $source->replicate();
+        $generatedColumns = SoftDeleteUniqueIndex::generatedColumnNames($source->getTable());
+        $clone = $source->replicate(except: $generatedColumns);
+        foreach ($generatedColumns as $column) {
+            $clone->offsetUnset($column);
+        }
         $clone->forceFill([
             ...$overrides,
             'deleted_at' => now(),
