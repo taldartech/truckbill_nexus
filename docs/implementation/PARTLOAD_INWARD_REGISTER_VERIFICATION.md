@@ -73,10 +73,12 @@ Delivery Receipt reconstruction: external GR create, Paid rejection, To Pay coll
 
 ## Commit hashes
 
-| Commit      | Message                                                                     |
-| ----------- | --------------------------------------------------------------------------- |
-| `77578f11`  | refactor(partload): decouple partload inward registers from challan parents |
-| (follow-up) | test/docs/e2e: independent inward vs outgoing workflows                     |
+| Commit     | Message                                                                     |
+| ---------- | --------------------------------------------------------------------------- |
+| `77578f11` | refactor(partload): decouple partload inward registers from challan parents |
+| `c5853e4d` | fix(partload): separate incoming and outgoing document relationships        |
+| `362249d7` | test(partload): verify independent incoming and outgoing workflows          |
+| `7d15924d` | docs(partload): correct operational workflow and parity matrix              |
 
 ## Browser verification (2026-12-14)
 
