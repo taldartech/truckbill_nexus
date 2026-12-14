@@ -28,7 +28,6 @@ export default function SelectBranch({ company, branches }: SelectBranchProps) {
             <PageShell
                 width="form"
                 title="Select a branch"
-                description={`Company ${company.name}`}
                 badges={<WorkspaceStatusBadge status={company.status} />}
             >
                 <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">

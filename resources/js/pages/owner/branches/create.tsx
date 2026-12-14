@@ -283,11 +283,6 @@ export default function OwnerBranchesCreate({
             <Head title={title} />
             <AppFormPage
                 title="Create branch"
-                description={
-                    mode === 'global'
-                        ? 'Select the company this branch belongs to. This does not change your operational workspace.'
-                        : `Creating a branch for ${company?.name ?? 'the selected company'}.`
-                }
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.index}>Back to branches</Link>

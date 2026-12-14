@@ -125,10 +125,11 @@ export default function OwnerBranchesIndex({
                             onSubmit={applyFilters}
                             className="flex flex-col gap-2 rounded-xl border border-border p-3 sm:flex-row sm:items-end"
                         >
-                            <div className="flex-1 space-y-2">
+                            <div className="space-y-2">
                                 <Label htmlFor="branch-search">Search</Label>
                                 <Input
                                     id="branch-search"
+                                    className="h-9 w-52"
                                     value={search}
                                     onChange={(event) =>
                                         setSearch(event.target.value)

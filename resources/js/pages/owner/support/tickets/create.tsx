@@ -33,10 +33,7 @@ export default function OwnerSupportTicketCreate({
     return (
         <>
             <Head title="Raise Support Ticket" />
-            <PageShell
-                title="Raise Support Ticket"
-                description="Contact TruckBill Support about billing, access, or workflow issues."
-            >
+            <PageShell title="Raise ticket">
                 <Form
                     action={store_url}
                     method="post"

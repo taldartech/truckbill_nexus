@@ -130,11 +130,8 @@ export default function AdminSummaryDashboard({
 
     return (
         <>
-            <Head title="Operational Summary Dashboard" />
-            <PageShell
-                title="Operational Summary Dashboard"
-                description="Cross-company operational counts and freight totals across active dates."
-            >
+            <Head title="Summary dashboard" />
+            <PageShell title="Summary dashboard">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <MetricCard
                         label="Companies"

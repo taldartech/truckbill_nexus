@@ -76,8 +76,8 @@ export default function AdminCommunicationDeliveriesIndex({
     };
 
     return (
-        <PageShell title="Communication Deliveries & Usage">
-            <Head title="Communication deliveries" />
+        <PageShell title="Deliveries">
+            <Head title="Deliveries" />
             <PortalFlashBanner />
 
             <div className="grid gap-3 md:grid-cols-4">

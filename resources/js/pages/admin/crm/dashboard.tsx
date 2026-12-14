@@ -181,8 +181,7 @@ export default function CrmDashboard({ metrics, urls }: Props) {
         <>
             <Head title="CRM Dashboard" />
             <PageShell
-                title="CRM Dashboard"
-                description={`Pipeline overview · ${scopeLabel}`}
+                title={`CRM dashboard · ${scopeLabel}`}
                 actions={
                     <>
                         <Button asChild variant="outline">

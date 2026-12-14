@@ -205,7 +205,7 @@ export default function AdminDirectPaymentsIndex({
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Company, UTR, payer…"
-                            className="h-8"
+                            className="h-9 w-52"
                         />
                     </div>
                     <div className="space-y-1">

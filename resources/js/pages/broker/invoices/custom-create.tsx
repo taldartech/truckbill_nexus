@@ -176,7 +176,6 @@ export default function BrokerCustomInvoiceCreate({
             <Head title="Create Custom Invoice" />
             <LrfPage
                 title="Create Custom Invoice"
-                subtitle="Rate Difference or Shortage / Damage supplementary customer invoice."
                 backHref={urls.index}
                 backLabel="Invoices"
             >

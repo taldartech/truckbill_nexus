@@ -63,11 +63,11 @@ export default function AdminSupportTicketsIndex({
 
     return (
         <>
-            <Head title="Platform Support Tickets" />
+            <Head title="Support tickets" />
             <AppIndexPage>
                 <PortalFlashBanner message={flash?.success} />
                 <AppIndexListCard
-                    title="All Tickets"
+                    title="All tickets"
                     toolbar={
                         <Link
                             href={urls.assigned}

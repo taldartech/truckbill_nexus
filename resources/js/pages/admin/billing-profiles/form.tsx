@@ -201,7 +201,7 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
                 }
                 description={
                     mode === 'create'
-                        ? 'Register a TruckBill billing entity for subscription tax invoice issuance.'
+                        ? undefined
                         : 'Changes require confirmation and audit remark. Historical approved invoices remain immutable.'
                 }
                 actions={

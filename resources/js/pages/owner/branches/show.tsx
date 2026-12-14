@@ -357,7 +357,6 @@ export default function OwnerBranchesShow({
             <Head title={`${branch.name} · Branches`} />
             <OwnerPageHeader
                 title={branch.name}
-                description={`${company.name} · Branch details`}
                 badges={<WorkspaceStatusBadge status={branch.status} />}
             >
                 {flash?.success ? (

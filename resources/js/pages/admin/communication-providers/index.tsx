@@ -286,8 +286,8 @@ export default function CommunicationProvidersIndex({
     providers,
 }: Props) {
     return (
-        <PageShell title="Communication providers">
-            <Head title="Communication providers" />
+        <PageShell title="Providers">
+            <Head title="Providers" />
             <div className="space-y-6">
                 <div className="grid gap-3 sm:grid-cols-3">
                     {Object.entries(channelStatus).map(([channel, status]) => (

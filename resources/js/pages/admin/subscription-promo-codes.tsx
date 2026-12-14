@@ -191,10 +191,9 @@ export default function SubscriptionPromoCodes({
 
     return (
         <>
-            <Head title="Subscription Promo Codes" />
+            <Head title="Promo codes" />
             <PageShell
-                title="Subscription Promo Codes"
-                description="Configure promotional coupon codes with module eligibility, validity windows and atomic usage limits (30% combined monetary discount cap enforced by pricing engine)."
+                title="Promo codes"
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline" size="sm">
@@ -227,10 +226,11 @@ export default function SubscriptionPromoCodes({
                 <PortalFlashBanner message={flash?.success} />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4 shadow-xs">
-                    <div className="min-w-56 flex-1 space-y-1.5">
+                    <div className="space-y-1.5">
                         <Label htmlFor="promo_search">Search Code</Label>
                         <Input
                             id="promo_search"
+                            className="h-9 w-52"
                             placeholder="Search by coupon code..."
                             value={search}
                             onChange={(e) => {

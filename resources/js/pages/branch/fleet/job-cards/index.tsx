@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ClipboardList, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -119,39 +119,12 @@ export default function JobCardsIndex({
     return (
         <AppIndexPage>
             <Head title="Job Cards" />
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
-                        <ClipboardList className="size-5 text-primary" />
-                        Job Cards
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Detailed workshop job cards with tasks, spare parts,
-                        labour and next-service scheduling.
-                    </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={links.workshops}>Workshops</Link>
-                    </Button>
-                    {can_create ? (
-                        <Button
-                            size="sm"
-                            onClick={() => setOpen(true)}
-                            data-testid="job-card-create"
-                        >
-                            <Plus className="mr-1 size-4" />
-                            Create Job Card
-                        </Button>
-                    ) : null}
-                </div>
-            </div>
-
             <AppIndexListCard
-                title={`Job Card Register (${job_cards.meta.total})`}
+                title="Job Cards"
                 toolbar={
                     <AppIndexFilters onSubmit={applyFilter}>
                         <Input
+                            className="h-9 w-52"
                             placeholder="Search JC / vehicle / issue"
                             value={filterForm.data.search}
                             onChange={(e) =>
@@ -175,6 +148,19 @@ export default function JobCardsIndex({
                         <Button type="submit" size="sm" variant="secondary">
                             Filter
                         </Button>
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={links.workshops}>Workshops</Link>
+                        </Button>
+                        {can_create ? (
+                            <Button
+                                size="sm"
+                                onClick={() => setOpen(true)}
+                                data-testid="job-card-create"
+                            >
+                                <Plus className="mr-1 size-4" />
+                                Create Job Card
+                            </Button>
+                        ) : null}
                     </AppIndexFilters>
                 }
             >

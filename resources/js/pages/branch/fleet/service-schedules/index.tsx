@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CalendarClock, Plus, Wrench, XCircle } from 'lucide-react';
+import { Plus, Wrench, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -124,7 +124,7 @@ export default function ServiceSchedulesIndex({
 
     return (
         <AppIndexPage>
-            <Head title="Preventive Service Schedules" />
+            <Head title="Service schedules" />
             {flash?.success ? (
                 <p
                     role="status"
@@ -134,72 +134,50 @@ export default function ServiceSchedulesIndex({
                 </p>
             ) : null}
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
-                        <CalendarClock className="size-5 text-primary" />
-                        Preventive Service Schedules
-                    </h1>
-                    <p className="text-xs text-muted-foreground">
-                        Independent task schedules per vehicle (Engine Oil,
-                        Brakes, Tyre Rotation, General Service) tracked by date,
-                        kilometres, or whichever occurs first.
-                    </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <Button asChild size="sm" variant="outline">
-                        <Link href={links.maintenance}>
-                            <Wrench className="mr-1.5 size-3.5" />
-                            Maintenance Register
-                        </Link>
-                    </Button>
-                    {can_schedule ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            onClick={() => setCreateOpen(true)}
-                        >
-                            <Plus className="mr-1.5 size-3.5" />
-                            New Schedule
-                        </Button>
-                    ) : null}
-                </div>
-            </div>
-
-            <AppIndexFilters onSubmit={applyFilter}>
-                <div className="min-w-[200px] flex-1 space-y-1">
-                    <Label className="text-xs">
-                        Search Vehicle / Schedule Title
-                    </Label>
-                    <Input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="MH12..., Engine Oil..."
-                    />
-                </div>
-                <div className="w-44 space-y-1">
-                    <Label className="text-xs">Due Status</Label>
-                    <select
-                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                    >
-                        <option value="">All Statuses</option>
-                        {options.statuses.map((s) => (
-                            <option key={s.value} value={s.value}>
-                                {s.label}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-                <Button type="submit" size="sm" variant="secondary">
-                    Apply
-                </Button>
-            </AppIndexFilters>
-
             <AppIndexListCard
-                title={`Service Schedules (${schedules.data.length})`}
+                title="Service schedules"
+                toolbar={
+                    <AppIndexFilters onSubmit={applyFilter}>
+                        <Input
+                            className="h-9 w-52"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search vehicle / schedule"
+                        />
+                        <select
+                            className="h-9 w-44 rounded-md border border-input bg-background px-2 text-sm"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                            <option value="">All statuses</option>
+                            {options.statuses.map((s) => (
+                                <option key={s.value} value={s.value}>
+                                    {s.label}
+                                </option>
+                            ))}
+                        </select>
+                        <Button type="submit" size="sm" variant="secondary">
+                            Apply
+                        </Button>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={links.maintenance}>
+                                <Wrench className="mr-1.5 size-3.5" />
+                                Maintenance
+                            </Link>
+                        </Button>
+                        {can_schedule ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                onClick={() => setCreateOpen(true)}
+                            >
+                                <Plus className="mr-1.5 size-3.5" />
+                                New Schedule
+                            </Button>
+                        ) : null}
+                    </AppIndexFilters>
+                }
             >
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">

@@ -97,10 +97,7 @@ export default function OwnerCommunicationSettingsIndex({
     return (
         <>
             <Head title={`Communication · ${company.name}`} />
-            <OwnerPageHeader
-                title="Notification & Communication Settings"
-                description={`${company.name} · session-independent company & branch communication controls, provider status, credits, and retry queue`}
-            >
+            <OwnerPageHeader title="Communication settings">
                 <section className="grid gap-4 md:grid-cols-3">
                     {(['email', 'sms', 'whatsapp'] as const).map((channel) => {
                         const avail = channel_availability[channel];

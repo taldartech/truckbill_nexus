@@ -65,10 +65,10 @@ export default function FleetAssetHistoryIndex({
 }: Props) {
     return (
         <>
-            <Head title="Vehicle Asset History" />
+            <Head title="Asset history" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Vehicle Asset Lifecycle History"
+                    title="Asset history"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             <select

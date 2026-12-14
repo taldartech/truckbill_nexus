@@ -27,7 +27,6 @@ export default function CrmTicketCreate({
             <Head title="Create support ticket" />
             <PageShell
                 title="Create support ticket"
-                description="Capture the issue clearly so Support can triage and respond."
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}

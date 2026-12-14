@@ -36,11 +36,8 @@ export default function AdminSupportTicketCreate({
 }: Props) {
     return (
         <>
-            <Head title="Create Support Ticket" />
-            <PageShell
-                title="Create Support Ticket"
-                description="Raise a ticket on behalf of a customer. Source attribution remains Internal."
-            >
+            <Head title="Create ticket" />
+            <PageShell title="Create ticket">
                 <Form
                     action={urls.store}
                     method="post"

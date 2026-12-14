@@ -229,10 +229,10 @@ export default function AccountingActivation({ activation, urls }: Props) {
 
     return (
         <>
-            <Head title="Accounting Activation & Cutover" />
+            <Head title="Accounting activation" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Accounting Activation, Opening Cutover & Catch-up"
+                    title="Activation & cutover"
                     toolbar={<AccountingBackAction />}
                 >
                     <div className="grid gap-3 border-b p-4 md:grid-cols-4">

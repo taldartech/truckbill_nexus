@@ -163,7 +163,7 @@ export default function BillingProfilesIndex({
         <>
             <Head title="Billing Profiles" />
             <PageShell
-                title="Company Billing Profiles"
+                title="Billing profiles"
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline" size="sm">
@@ -196,6 +196,7 @@ export default function BillingProfilesIndex({
                         <Label htmlFor="bp_search">Search</Label>
                         <Input
                             id="bp_search"
+                            className="h-9 w-52"
                             placeholder="Company name, GSTIN, PAN, city, email"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}

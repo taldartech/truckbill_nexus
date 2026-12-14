@@ -100,10 +100,10 @@ export default function DriversIndex({
 
     return (
         <>
-            <Head title="Driver Master" />
+            <Head title="Drivers" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Driver Master"
+                    title="Drivers"
                     toolbar={
                         permissions.can_create ? (
                             <Link

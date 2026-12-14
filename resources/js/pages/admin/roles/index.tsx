@@ -45,8 +45,8 @@ export default function AdminRolesIndex({
 
     return (
         <>
-            <Head title="Roles & Permissions" />
-            <PageShell title="Roles & Permissions Management">
+            <Head title="Roles" />
+            <PageShell title="Roles">
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} keys={['role', 'name']} />
 

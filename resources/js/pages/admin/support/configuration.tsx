@@ -38,10 +38,7 @@ export default function AdminSupportConfiguration({
     return (
         <>
             <Head title="Support Configuration" />
-            <PageShell
-                title="Support Configuration"
-                description="Platform support SLA toggle and ticket numbering (next sequence is read-only here)."
-            >
+            <PageShell title="Support configuration">
                 <PortalFlashBanner message={flash?.success} />
                 <p className="mb-4 text-sm text-muted-foreground">
                     Next ticket sequence: {settings.next_ticket_sequence}

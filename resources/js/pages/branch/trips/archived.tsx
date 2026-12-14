@@ -146,7 +146,7 @@ export default function TripsArchivedIndex({
                                 value={q}
                                 onChange={(e) => setQ(e.target.value)}
                                 placeholder="Bilty #, truck, party…"
-                                className="h-8 text-xs"
+                                className="h-9 w-52"
                             />
                         </div>
                         {canFilterWorkflow && workflowOptions.length > 1 ? (

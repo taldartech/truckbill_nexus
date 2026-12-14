@@ -83,9 +83,9 @@ export default function DailyPaymentsIndex({
 
     return (
         <>
-            <Head title="Daily Transporter Payments" />
+            <Head title="Daily payments" />
             <AppIndexPage className="daily-payments-index">
-                <AppIndexListCard title="Daily Transporter Payments">
+                <AppIndexListCard title="Daily payments">
                     <AppIndexFilters
                         className="app-index-filters--legacy"
                         onSubmit={(event) => {

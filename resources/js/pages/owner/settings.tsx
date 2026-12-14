@@ -132,10 +132,7 @@ export default function OwnerSettings({
                 </div>
 
                 <AppFormCard>
-                    <AppFormSection
-                        title="Company profile"
-                        description="Legal identity, contact details, GST and data visibility for this company."
-                    >
+                    <AppFormSection title="Company profile">
                         {canEditProfile ? (
                             <Form
                                 {...OwnerSettingsController.update[

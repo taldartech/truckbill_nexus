@@ -178,11 +178,12 @@ export default function AdminCities({
 
                 <form onSubmit={applyFilters}>
                     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4 shadow-xs">
-                        <div className="w-full min-w-0 flex-1 space-y-2 sm:min-w-[12rem]">
+                        <div className="space-y-2">
                             <Label htmlFor="city_q">Search</Label>
                             <Input
                                 id="city_q"
                                 name="q"
+                                className="h-9 w-52"
                                 defaultValue={filters.q}
                                 placeholder="City name"
                             />

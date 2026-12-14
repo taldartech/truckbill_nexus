@@ -57,7 +57,7 @@ export default function RazorpayPaymentGatewayPage({
             <Head title="Razorpay Configuration" />
             <PageShell
                 title="Razorpay"
-                description="Credential-driven online payments. Razorpay determines test or live behaviour from the API keys you configure."
+                description="Test or live mode follows the API keys you configure."
             >
                 <div className="mx-auto flex max-w-2xl flex-col gap-6">
                     <section className="space-y-3 border-b border-border pb-4">

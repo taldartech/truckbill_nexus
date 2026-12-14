@@ -291,6 +291,7 @@ export default function AdminRoleEdit({
                         <Label htmlFor="perm_search">Search Permissions</Label>
                         <Input
                             id="perm_search"
+                            className="h-9 w-52"
                             placeholder="Search resource, group, or code…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}

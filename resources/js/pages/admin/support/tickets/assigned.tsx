@@ -25,8 +25,7 @@ export default function AdminSupportAssignedTickets({ tickets, urls }: Props) {
         <>
             <Head title="Assigned Support Tickets" />
             <PageShell
-                title="Assigned to Me"
-                description="Open platform support tickets assigned to you."
+                title="Assigned to me"
                 actions={
                     <Link
                         href={urls.index}

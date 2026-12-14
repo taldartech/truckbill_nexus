@@ -131,7 +131,6 @@ export default function AdminCompanyShow({
             <Head title={`${company.name} · lifecycle`} />
             <PageShell
                 title={company.name}
-                description="Company lifecycle, ownership transfer, and audit trail."
                 badges={
                     <WorkspaceStatusBadge
                         status={company.is_active ? 'active' : 'deactivated'}

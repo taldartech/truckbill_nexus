@@ -182,7 +182,6 @@ export default function CrmLeadEdit({
             <Head title={`Edit ${lead.contact_name}`} />
             <PageShell
                 title="Edit lead"
-                description="Update prospect details and geography."
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}

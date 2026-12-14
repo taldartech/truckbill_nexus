@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { Landmark, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
@@ -75,35 +75,26 @@ export default function WorkshopsIndex({
     return (
         <AppIndexPage>
             <Head title="Workshops" />
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h1 className="flex items-center gap-2 text-lg font-semibold">
-                        <Landmark className="size-5 text-primary" />
-                        Workshops
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Internal and external maintenance workshops linked to
-                        authorized stores and Party Master vendors.
-                    </p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                        <a href={links.job_cards}>Job Cards</a>
-                    </Button>
-                    {can_manage ? (
-                        <Button
-                            size="sm"
-                            onClick={() => setOpen(true)}
-                            data-testid="workshop-create"
-                        >
-                            <Plus className="mr-1 size-4" />
-                            Add Workshop
+            <AppIndexListCard
+                title="Workshops"
+                toolbar={
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild variant="outline" size="sm">
+                            <a href={links.job_cards}>Job Cards</a>
                         </Button>
-                    ) : null}
-                </div>
-            </div>
-
-            <AppIndexListCard title={`Workshop Register (${workshops.length})`}>
+                        {can_manage ? (
+                            <Button
+                                size="sm"
+                                onClick={() => setOpen(true)}
+                                data-testid="workshop-create"
+                            >
+                                <Plus className="mr-1 size-4" />
+                                Add Workshop
+                            </Button>
+                        ) : null}
+                    </div>
+                }
+            >
                 {workshops.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                         No workshops configured yet.

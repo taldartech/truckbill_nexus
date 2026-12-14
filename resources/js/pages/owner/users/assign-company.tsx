@@ -114,7 +114,6 @@ export default function OwnerUsersAssignCompany({
             <Head title={`Assign company · ${targetUser.name}`} />
             <AppFormPage
                 title="Assign to another company"
-                description="Grant access to an additional company for this existing user. Their profile, password, and previous company assignments remain unchanged."
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.back}>Back to user</Link>

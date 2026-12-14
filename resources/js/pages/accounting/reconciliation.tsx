@@ -48,10 +48,10 @@ export default function AccountingReconciliation({
 
     return (
         <>
-            <Head title="Operational vs GL Reconciliation" />
+            <Head title="GL reconciliation" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Operational vs General Ledger Reconciliation"
+                    title="GL reconciliation"
                     toolbar={<AccountingBackAction />}
                 >
                     <form

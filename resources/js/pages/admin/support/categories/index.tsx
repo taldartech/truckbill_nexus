@@ -30,8 +30,8 @@ export default function AdminSupportCategoriesIndex({
 
     return (
         <>
-            <Head title="Support Categories" />
-            <PageShell title="Support Categories">
+            <Head title="Categories" />
+            <PageShell title="Categories">
                 <PortalFlashBanner message={flash?.success} />
                 <div className="mb-8 overflow-hidden rounded-lg border">
                     <table className="w-full text-sm">

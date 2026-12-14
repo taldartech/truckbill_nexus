@@ -145,6 +145,7 @@ export default function AdminInternalUsersIndex({
                                 <Input
                                     id="q"
                                     name="q"
+                                    className="h-9 w-52"
                                     defaultValue={filters.q}
                                     placeholder="Name or email"
                                 />

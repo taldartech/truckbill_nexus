@@ -592,8 +592,7 @@ export default function SubscriptionPurchase({
         <>
             <Head title={`Subscribe · ${company.name}`} />
             <OwnerPageHeader
-                title="Subscription Purchase"
-                description="Choose modules, period, and optional add-ons. All pricing and GST are calculated authoritatively on the server."
+                title="Subscription purchase"
                 breadcrumbs={[
                     { label: 'Subscriptions', href: links.subscriptions },
                     { label: company.name },

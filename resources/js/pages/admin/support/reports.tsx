@@ -19,10 +19,7 @@ export default function AdminSupportReports({ summary }: Props) {
     return (
         <>
             <Head title="Support Reports" />
-            <PageShell
-                title="Support Reports"
-                description="Snapshot counts for the platform support module."
-            >
+            <PageShell title="Support reports">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {rows.map(([key, value]) => (
                         <div key={key} className="rounded-lg border p-4">

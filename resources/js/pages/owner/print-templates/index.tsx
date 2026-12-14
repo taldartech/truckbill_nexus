@@ -499,12 +499,7 @@ export default function OwnerPrintTemplatesIndex({
                 }
             />
             <OwnerPageHeader
-                title="Print Configuration"
-                description={
-                    company
-                        ? `${company.name} · Manage document templates, copies, freight visibility, paper size & orientation.`
-                        : 'All Companies · Configure common compatible templates and overwrite applicable companies.'
-                }
+                title="Print configuration"
                 badges={
                     company ? (
                         <WorkspaceStatusBadge status={company.status} />

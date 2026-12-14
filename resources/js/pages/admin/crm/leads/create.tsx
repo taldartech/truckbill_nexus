@@ -48,7 +48,6 @@ export default function CrmLeadCreate({
             <Head title="Create lead" />
             <PageShell
                 title="Create lead"
-                description="Capture prospect details for qualification and follow-up."
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}

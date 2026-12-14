@@ -365,8 +365,7 @@ export default function AdminDirectPaymentCreate({
         <>
             <Head title="Record payment & activate subscription" />
             <PageShell
-                title="Record Payment & Activate Subscription"
-                description="Record an offline bank transfer and optionally verify funds to activate entitlements."
+                title="Record payment"
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}

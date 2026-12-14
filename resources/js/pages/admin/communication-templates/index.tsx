@@ -195,7 +195,7 @@ export default function CommunicationTemplatesIndex({
 
     return (
         <PageShell
-            title="Communication Templates"
+            title="Templates"
             actions={
                 canManage && urls.store ? (
                     <Button type="button" size="sm" onClick={openCreate}>
@@ -205,7 +205,7 @@ export default function CommunicationTemplatesIndex({
                 ) : null
             }
         >
-            <Head title="Communication templates" />
+            <Head title="Templates" />
             <PortalFlashBanner />
 
             <div className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-4">

@@ -182,6 +182,7 @@ export default function CrmLeadsIndex({
                             <Input
                                 id="q"
                                 name="q"
+                                className="h-9 w-52"
                                 defaultValue={filters.q}
                                 placeholder="Name, email, company, GSTIN"
                             />

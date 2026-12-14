@@ -107,6 +107,7 @@ export default function AdminCompaniesIndex({
                             <Input
                                 id="q"
                                 name="q"
+                                className="h-9 w-52"
                                 defaultValue={filters.q}
                                 placeholder="Name, PAN, or owner"
                             />

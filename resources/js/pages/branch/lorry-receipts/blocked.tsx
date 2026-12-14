@@ -15,8 +15,7 @@ export default function LorryReceiptBlocked({ reason, urls }: Props) {
         <>
             <Head title="LR unavailable" />
             <PageShell
-                title="Cannot create Lorry Receipt"
-                description="Workflow context is not available for a new LR."
+                title="Cannot create lorry receipt"
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}

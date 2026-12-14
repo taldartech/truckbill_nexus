@@ -202,8 +202,7 @@ export default function AdminSubscriptionInvoices({
         <>
             <Head title="Subscription Invoice Register" />
             <PageShell
-                title="Subscription Invoices"
-                description="Approve pending subscription invoices with a Billing Profile and manual Invoice Number, or download issued documents."
+                title="Subscription invoices"
                 actions={
                     <Button asChild variant="outline" size="sm">
                         <Link href={links.billing_profiles}>
@@ -226,6 +225,7 @@ export default function AdminSubscriptionInvoices({
                         <Label htmlFor="inv_search">Search</Label>
                         <Input
                             id="inv_search"
+                            className="h-9 w-52"
                             placeholder="Invoice #, company, payment ref"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}

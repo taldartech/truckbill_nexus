@@ -91,7 +91,6 @@ export default function AdminDirectPaymentShow({
             <Head title={`Direct payment · ${receipt.company ?? receipt.id}`} />
             <PageShell
                 title="Direct payment"
-                description="Offline subscription payment receipt, verification, and activation status."
                 badges={
                     <div className="flex flex-wrap gap-2">
                         <WorkspaceStatusBadge

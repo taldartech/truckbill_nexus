@@ -185,11 +185,7 @@ export default function OwnerCompanyCreate({
     return (
         <>
             <Head title="Create company" />
-            <PageShell
-                width="full"
-                title="New company"
-                description="Enter company legal and contact details. The first eligible company receives the applicable trial."
-            >
+            <PageShell width="full" title="New company">
                 <Form
                     {...OwnerCompaniesController.store.form()}
                     {...confirmation.formProps}

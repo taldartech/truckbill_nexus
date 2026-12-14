@@ -365,10 +365,10 @@ export default function SubscriptionCalculator({
 
     return (
         <>
-            <Head title="Subscription Simulator & Calculator" />
+            <Head title="Subscription simulator" />
             <PageShell
-                title="Subscription Simulator"
-                description="Simulate initial, mid-term upgrade, and renewal quotes across effective dates and draft or live catalogue versions. Zero persistence or payment side effects."
+                title="Subscription simulator"
+                description="Live quote simulation only — no persistence or payments."
                 actions={
                     <Button asChild variant="outline" size="sm">
                         <Link href={links.catalogue}>
@@ -379,11 +379,7 @@ export default function SubscriptionCalculator({
             >
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,440px)] print:block">
                     <div className="space-y-6 print:hidden">
-                        <FormSection
-                            title="Simulation Context"
-                            description="Test effective-dated rules, draft catalogues, or an existing company scenario."
-                            columns={2}
-                        >
+                        <FormSection title="Simulation context" columns={2}>
                             <div className="space-y-1.5">
                                 <Label htmlFor="sim_mode">Pricing Flow</Label>
                                 <select

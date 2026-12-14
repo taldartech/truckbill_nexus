@@ -147,7 +147,6 @@ export default function OwnerUsersCreate({
             <Head title="Owner · Add user" />
             <AppFormPage
                 title="Add user"
-                description="Create a new Customer user with a direct password and explicit branch/role access."
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.index}>Back to users</Link>
