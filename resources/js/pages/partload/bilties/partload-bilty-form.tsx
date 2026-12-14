@@ -1027,7 +1027,6 @@ export default function PartloadBiltyForm({
                         ? 'Add Partload Bilty'
                         : `Edit Partload Bilty ${bilty?.lr_number ?? ''}`
                 }
-                subtitle="Booking, parties, goods, charges & shipment"
                 backHref={urls.index}
                 backLabel="Booking Register"
                 actions={
@@ -1044,7 +1043,6 @@ export default function PartloadBiltyForm({
                     <PartloadBiltyFormSection
                         step={1}
                         title="Booking"
-                        description="Payment type, stations and bilty identity"
                         accent="booking"
                         headRight={
                             <div className="flex flex-wrap items-end gap-3">
@@ -1265,7 +1263,6 @@ export default function PartloadBiltyForm({
                     <PartloadBiltyFormSection
                         step={2}
                         title="Parties"
-                        description="Consignor and consignee"
                         accent="parties"
                     >
                         <div className="grid items-start gap-4 md:grid-cols-2">
@@ -1373,7 +1370,6 @@ export default function PartloadBiltyForm({
                     <PartloadBiltyFormSection
                         step={3}
                         title="Goods"
-                        description="Line items, packing, weight and freight"
                         accent="goods"
                     >
                         <div className="space-y-3">
@@ -1841,7 +1837,6 @@ export default function PartloadBiltyForm({
                     <PartloadBiltyFormSection
                         step={4}
                         title="Charges & Total"
-                        description="Freight, extras and payable amount"
                         accent="charges"
                     >
                         <div className="grid gap-4 lg:grid-cols-12">
@@ -1927,7 +1922,6 @@ export default function PartloadBiltyForm({
 
                                 <PartloadBiltySubPanel
                                     title="Addon Charges"
-                                    description="Optional — add particulars and amount"
                                     action={
                                         <button
                                             type="button"
@@ -2147,7 +2141,6 @@ export default function PartloadBiltyForm({
                     <PartloadBiltyFormSection
                         step={5}
                         title="Shipment Details"
-                        description="Marka, delivery, weight, invoice and e-way bills"
                         accent="shipment"
                     >
                         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">

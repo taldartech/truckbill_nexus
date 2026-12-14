@@ -234,14 +234,14 @@ export default function PartloadBiltiesIndex({
                             );
                         }}
                     >
-                        <div className="min-w-[10rem] flex-1 space-y-1">
+                        <div className="w-52 space-y-1">
                             <Label htmlFor="q">Search</Label>
                             <Input
                                 id="q"
                                 name="q"
                                 defaultValue={filters.q}
                                 placeholder="Bilty#, party, station"
-                                className="h-9"
+                                className="h-9 w-52"
                             />
                         </div>
                         <DateRangeFilterFields

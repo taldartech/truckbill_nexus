@@ -161,10 +161,6 @@ export default function PartloadReportsIndex({
                         </div>
                     }
                 >
-                    <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-                        {report.description}
-                    </p>
-
                     <div className="grid gap-3 border-b bg-muted/15 p-4 sm:grid-cols-2 lg:grid-cols-4">
                         {report.summary.map((metric) => (
                             <div

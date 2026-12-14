@@ -564,7 +564,6 @@ export default function PartloadChallanForm({
                                 <PartloadBiltyFormSection
                                     step={1}
                                     title="Route & Vehicle"
-                                    description="Stations, truck and driver"
                                     accent="booking"
                                     headRight={
                                         <div className="space-y-1">
@@ -726,7 +725,6 @@ export default function PartloadChallanForm({
                                 <PartloadBiltyFormSection
                                     step={2}
                                     title="Loading Items"
-                                    description="Pending bookings and inward forward (crossing) GR lines on this challan"
                                     accent="parties"
                                     headRight={
                                         <div className="space-y-1">
@@ -966,7 +964,6 @@ export default function PartloadChallanForm({
                                 <PartloadBiltyFormSection
                                     step={3}
                                     title="Charges & Total"
-                                    description="Freight summary, settlement charges and challan total"
                                     accent="charges"
                                 >
                                     <div className="grid gap-4 lg:grid-cols-2">

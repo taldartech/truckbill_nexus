@@ -560,7 +560,6 @@ export default function PartloadMainChallanForm({
                                 <PartloadBiltyFormSection
                                     step={1}
                                     title="Route & Vehicle"
-                                    description="Stations, truck and driver"
                                     accent="booking"
                                     headRight={
                                         <div className="flex flex-wrap items-end gap-3">
@@ -719,7 +718,6 @@ export default function PartloadMainChallanForm({
                                 <PartloadBiltyFormSection
                                     step={2}
                                     title="Linked Challans"
-                                    description="Created Challans included in this main challan"
                                     accent="parties"
                                     headRight={
                                         <div className="flex gap-2">
@@ -916,7 +914,6 @@ export default function PartloadMainChallanForm({
                                 <PartloadBiltyFormSection
                                     step={3}
                                     title="Charges & Total"
-                                    description="Summary, charges and balance"
                                     accent="charges"
                                 >
                                     <div className="grid gap-4 lg:grid-cols-2">

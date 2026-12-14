@@ -244,7 +244,7 @@ export default function PartloadLoadingReportCreate({
 
     return (
         <>
-            <Head title="Loading Report" />
+            <Head title="Generate Loading Report" />
             <AppIndexPage>
                 <AppIndexListCard
                     title="Generate Loading Report"

@@ -125,6 +125,7 @@ export default function PartloadChallansIndex({
                                 name="search"
                                 defaultValue={filters.search ?? ''}
                                 placeholder="Challan#, Vehicle, Driver"
+                                className="h-9 w-52"
                             />
                         </div>
                         <DateRangeFilterFields

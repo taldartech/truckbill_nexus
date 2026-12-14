@@ -128,7 +128,7 @@ export default function PartloadDeliveryReceiptsIndex({
                                 name="search"
                                 defaultValue={filters.search}
                                 placeholder="DR#, Bilty#, Consignee, Haste"
-                                className="h-9"
+                                className="h-9 w-52"
                             />
                         </div>
                         <DateRangeFilterFields

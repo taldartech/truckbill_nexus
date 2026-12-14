@@ -504,11 +504,6 @@ export default function PartloadInwardsCreate({
 
                         {mode === 'manual' ? (
                             <div className="space-y-4">
-                                <p className="text-sm text-muted-foreground">
-                                    Legacy-compatible path: type the arriving
-                                    Challan number and date, then select Bilties
-                                    received at this Branch.
-                                </p>
                                 <div className="grid gap-3 md:grid-cols-3">
                                     <div className="space-y-1">
                                         <Label
@@ -880,11 +875,6 @@ export default function PartloadInwardsCreate({
                                             </div>
                                         </div>
 
-                                        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                                            Goods Receipt — number, date,
-                                            parties, goods, basis, freight, and
-                                            agent stay on the Bilty
-                                        </p>
                                         <div className="overflow-x-auto rounded-md border">
                                             <table className="w-full min-w-[1200px] text-left text-sm">
                                                 <thead className="border-b bg-muted/40 text-muted-foreground">

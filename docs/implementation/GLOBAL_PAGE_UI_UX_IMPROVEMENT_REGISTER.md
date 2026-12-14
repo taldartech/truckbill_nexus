@@ -15,11 +15,11 @@ Status values: **Improved** · **Verified — No Changes Required** · **Respons
 | Metric                                                              | Count |
 | ------------------------------------------------------------------- | ----: |
 | Unique product screens                                              |   216 |
-| Page-level UI/UX reviews completed                                  |    38 |
-| Corrected at page level                                             |    28 |
-| Verified without changes                                            |    10 |
+| Page-level UI/UX reviews completed                                  |    48 |
+| Corrected at page level                                             |    37 |
+| Verified without changes                                            |    11 |
 | Owner Panel layout 10-viewport certified (UX review still required) |    22 |
-| Remaining page-level cycles                                         |   178 |
+| Remaining page-level cycles                                         |   168 |
 
 ## Owner Panel — responsive layout evidence
 
@@ -95,4 +95,14 @@ Responsive certification does **not** close page-specific UX review for these ro
 | Vehicle Documents         | `/fleet/documents`                | —                        | —                    | Meets compact register pattern      | Yes (desktop)    | Pending             | Verified — No Changes Required |
 | Customer Invoices         | `/invoices`                       | Free-text status filters | Hard to filter       | Payment/Invoice status selects      | Yes (desktop)    | Pending             | Improved                       |
 | Delivery Receipt show     | `/partload/delivery-receipts/{id}`| Duplicate Private mark/Basis | —               | Removed duplicate field pair        | Pending          | Pending             | Improved                       |
-| Remaining product screens | —                                 | —                        | —                    | Continues Partload → Owner → …      | Pending          | Pending             | Pending                        |
+| Partload Bilty register   | `/partload/bilties`               | Search flex-1 overflow   | Filter wrap      | Fixed search width w-52             | Yes (desktop)    | Pending             | Improved                       |
+| Partload Bilty form       | `/partload/bilties/create`        | Redundant section descs  | Subtitle restates | Removed subtitle + descriptions     | Pending          | Pending             | Improved                       |
+| Partload Challans         | `/partload/challans`              | Search full-width        | —                | Search `h-9 w-52`                   | Yes (desktop)    | Pending             | Improved                       |
+| Challan form              | `/partload/challans/create`       | Redundant section descs  | —                | Removed description props           | Pending          | Pending             | Improved                       |
+| Main Challans             | `/partload/main-challans`         | Search full-width        | —                | Search `h-9 w-52`                   | Pending          | Pending             | Improved                       |
+| Main Challan form         | `/partload/main-challans/create`  | Redundant section descs  | —                | Removed description props           | Pending          | Pending             | Improved                       |
+| Inward create             | `/partload/inwards/create`        | Legacy intro copy        | —                | Removed implementation language     | Pending          | Pending             | Improved                       |
+| Delivery Receipts index   | `/partload/delivery-receipts`     | Search width             | —                | Search `h-9 w-52`                   | Pending          | Pending             | Improved                       |
+| Loading Report            | `/partload/loading-reports/create`| Head/title mismatch      | —                | Aligned Head title                  | Pending          | Pending             | Improved                       |
+| Partload Reports          | `/partload/reports`               | Description strip        | —                | Removed report description strip    | Pending          | Pending             | Improved                       |
+| Remaining product screens | —                                 | —                        | —                    | Continues Owner → Admin → Reports   | Pending          | Pending             | Pending                        |
