@@ -49,7 +49,6 @@ export default function OwnerDashboard({
             <Head title={`Owner Panel · ${company.name}`} />
             <OwnerPageHeader
                 title={company.name}
-                description="Company settings, branches, users, and subscription."
                 breadcrumbs={[
                     { label: 'Companies', href: '/management/companies' },
                     { label: company.name },

@@ -59,7 +59,6 @@ export default function OwnerAuditAll({
             <Head title="Owner · Audit" />
             <OwnerPageHeader
                 title="Audit"
-                description="Audited actions across your owned companies. Filter, inspect field changes, and export matching history."
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.companies}>Companies</Link>

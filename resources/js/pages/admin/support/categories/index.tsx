@@ -31,10 +31,7 @@ export default function AdminSupportCategoriesIndex({
     return (
         <>
             <Head title="Support Categories" />
-            <PageShell
-                title="Support Categories"
-                description="Manage customer-visible ticket categories."
-            >
+            <PageShell title="Support Categories">
                 <PortalFlashBanner message={flash?.success} />
                 <div className="mb-8 overflow-hidden rounded-lg border">
                     <table className="w-full text-sm">

@@ -240,7 +240,6 @@ export default function SubscriptionOverview({
             <Head title={`Subscription — ${company.name}`} />
             <OwnerPageHeader
                 title={`Subscription — ${company.name}`}
-                description="Subscription and capacity for this company."
                 breadcrumbs={[
                     { label: 'Owner Panel', href: links.dashboard },
                     {

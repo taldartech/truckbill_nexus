@@ -174,7 +174,6 @@ export default function OwnerBranchesAll({
             <Head title="Owner · Branches" />
             <OwnerPageHeader
                 title="Branches"
-                description="Branches across every company you own. Create Branch selects the target company explicitly — it does not use a previous operational session."
                 actions={
                     <>
                         <Button asChild variant="outline">

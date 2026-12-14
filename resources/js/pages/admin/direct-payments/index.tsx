@@ -177,7 +177,6 @@ export default function AdminDirectPaymentsIndex({
             <Head title="Direct payments" />
             <PageShell
                 title="Direct payments"
-                description="Offline bank-transfer receipts for subscription purchases and renewals."
                 actions={
                     can_record ? (
                         <Button asChild size="sm">

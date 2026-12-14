@@ -100,7 +100,6 @@ export default function CrmTicketsIndex({
             <Head title="Support tickets" />
             <PageShell
                 title="Support tickets"
-                description="Internal CRM · triage, assign, and resolve customer issues."
                 actions={
                     <Button asChild variant="default">
                         <Link href={urls.create}>

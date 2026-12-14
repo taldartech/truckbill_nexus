@@ -164,7 +164,6 @@ export default function CrmLeadsIndex({
             <Head title="CRM Leads" />
             <PageShell
                 title="Leads"
-                description="Internal CRM · qualify prospects, subscriptions, and billing in one register."
                 actions={
                     <Button asChild variant="default">
                         <Link href={urls.create}>
