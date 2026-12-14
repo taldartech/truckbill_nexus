@@ -24,15 +24,19 @@ class PartloadInwardLine extends Model
 
     protected $fillable = [
         'id', 'company_id', 'partload_inward_register_id', 'lorry_receipt_id',
+        'gr_number', 'gr_date', 'from_station_id', 'to_station_id',
+        'consignor_party_id', 'consignee_party_id', 'goods_type_id',
         'partload_challan_line_id', 'position', 'packages', 'weight_kg',
         'shortage_packages', 'shortage_weight_kg', 'is_damaged',
-        'freight', 'basis_of_booking', 'home_delivery_charge', 'private_marka', 'agent_name',
+        'freight', 'basis_of_booking', 'home_delivery_charge', 'private_marka',
+        'agent_name', 'agent_party_id',
         'disposition', 'status', 'remark',
     ];
 
     protected function casts(): array
     {
         return [
+            'gr_date' => 'date',
             'packages' => 'decimal:3',
             'weight_kg' => 'decimal:3',
             'shortage_packages' => 'decimal:3',
@@ -66,6 +70,42 @@ class PartloadInwardLine extends Model
         return $this->belongsTo(LorryReceipt::class, 'lorry_receipt_id');
     }
 
+    /** @return BelongsTo<Station, $this> */
+    public function fromStation(): BelongsTo
+    {
+        return $this->belongsTo(Station::class, 'from_station_id');
+    }
+
+    /** @return BelongsTo<Station, $this> */
+    public function toStation(): BelongsTo
+    {
+        return $this->belongsTo(Station::class, 'to_station_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function consignor(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'consignor_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function consignee(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'consignee_party_id');
+    }
+
+    /** @return BelongsTo<OwnerCatalogueItem, $this> */
+    public function goodsType(): BelongsTo
+    {
+        return $this->belongsTo(OwnerCatalogueItem::class, 'goods_type_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function agent(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'agent_party_id');
+    }
+
     /** @return BelongsTo<PartloadChallanLine, $this> */
     public function challanLine(): BelongsTo
     {
@@ -76,5 +116,19 @@ class PartloadInwardLine extends Model
     public function deliveryReceipt(): HasOne
     {
         return $this->hasOne(PartloadDeliveryReceipt::class, 'partload_inward_line_id');
+    }
+
+    public function isExternal(): bool
+    {
+        return ! filled($this->lorry_receipt_id);
+    }
+
+    public function displayGrNumber(): string
+    {
+        if (filled($this->gr_number)) {
+            return (string) $this->gr_number;
+        }
+
+        return (string) ($this->lorryReceipt?->lr_number ?? '');
     }
 }

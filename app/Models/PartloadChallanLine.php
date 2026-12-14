@@ -20,7 +20,8 @@ class PartloadChallanLine extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'company_id', 'partload_challan_id', 'lorry_receipt_id', 'to_station_id',
+        'id', 'company_id', 'partload_challan_id', 'lorry_receipt_id',
+        'partload_inward_line_id', 'to_station_id',
         'position', 'packages', 'weight_kg', 'freight_amount', 'freight_payment_term',
     ];
 
@@ -53,6 +54,12 @@ class PartloadChallanLine extends Model
     public function lorryReceipt(): BelongsTo
     {
         return $this->belongsTo(LorryReceipt::class, 'lorry_receipt_id');
+    }
+
+    /** @return BelongsTo<PartloadInwardLine, $this> */
+    public function inwardLine(): BelongsTo
+    {
+        return $this->belongsTo(PartloadInwardLine::class, 'partload_inward_line_id');
     }
 
     /** @return BelongsTo<Station, $this> */

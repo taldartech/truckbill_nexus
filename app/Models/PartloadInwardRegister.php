@@ -28,7 +28,8 @@ class PartloadInwardRegister extends Model
         'id', 'company_id', 'branch_id', 'inward_number', 'inward_date',
         'partload_challan_id', 'challan_number', 'challan_date',
         'from_station_id', 'to_station_id',
-        'vehicle_id', 'driver_party_id', 'driver_name', 'status', 'remark', 'created_by_user_id',
+        'vehicle_id', 'driver_party_id', 'driver_name', 'status', 'remark',
+        'edit_remark', 'delete_remark', 'created_by_user_id',
         'total_packages', 'total_delivery_freight', 'total_crossing_freight',
     ];
 
