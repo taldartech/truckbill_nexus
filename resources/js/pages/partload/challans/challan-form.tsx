@@ -118,6 +118,8 @@ type Eligible = {
     goods_name?: string | null;
     source?: 'bilty' | 'inward';
     partload_inward_line_id?: string | null;
+    cartage_amount?: string | null;
+    gst_amount?: string | null;
 };
 
 function poolOptionKey(row: Eligible): string {
@@ -449,6 +451,30 @@ export default function PartloadChallanForm({
                 : crossingFreightFromLines.toFixed(2);
         setCrossingFreight(formatted);
     }, [crossingFreightFromLines]);
+
+    const cartageGstFromBookingLines = useMemo(() => {
+        let cartage = 0;
+        let gst = 0;
+
+        for (const line of filledLines) {
+            const row = poolByKey.get(line.optionKey);
+
+            if (row === undefined || row.is_transshipment) {
+                continue;
+            }
+
+            cartage += numVal(row.cartage_amount);
+            gst += numVal(row.gst_amount);
+        }
+
+        return { cartage, gst };
+    }, [filledLines, poolByKey]);
+
+    useEffect(() => {
+        const { cartage, gst } = cartageGstFromBookingLines;
+        setCartageDalaliPf(cartage === 0 ? '0' : cartage.toFixed(2));
+        setGstAmount(gst === 0 ? '0' : gst.toFixed(2));
+    }, [cartageGstFromBookingLines]);
 
     const totalsPreview = useMemo(() => {
         let toPay = 0;
@@ -832,7 +858,20 @@ export default function PartloadChallanForm({
                                         </div>
                                     }
                                 >
-                                    <div className="grid gap-3 lg:grid-cols-4">
+                                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                                        <div className="space-y-1">
+                                            <Label>Challan Number</Label>
+                                            <Input
+                                                readOnly
+                                                className="h-9 bg-muted/40"
+                                                value={
+                                                    mode === 'edit'
+                                                        ? (challan?.challan_number ??
+                                                          '')
+                                                        : 'Auto'
+                                                }
+                                            />
+                                        </div>
                                         <SearchableStationSelect
                                             id="from_station_id"
                                             name="from_station_id"
@@ -1226,23 +1265,26 @@ export default function PartloadChallanForm({
                                     title="Charges & Total"
                                     accent="charges"
                                 >
+                                    <input
+                                        type="hidden"
+                                        name="crossing_freight"
+                                        value={crossingFreight}
+                                    />
+                                    <input
+                                        type="hidden"
+                                        name="cartage_dalali_pf"
+                                        value={cartageDalaliPf}
+                                    />
+                                    <input
+                                        type="hidden"
+                                        name="gst_amount"
+                                        value={gstAmount}
+                                    />
                                     <div className="grid gap-4 lg:grid-cols-2">
                                         <dl className="space-y-2 rounded-md border bg-muted/15 p-3 text-sm">
                                             <div className="flex justify-between gap-2">
                                                 <dt className="text-muted-foreground">
-                                                    Total packages
-                                                </dt>
-                                                <dd className="font-medium tabular-nums">
-                                                    {formatQuantity(
-                                                        String(
-                                                            loadingSummary.packages,
-                                                        ),
-                                                    )}
-                                                </dd>
-                                            </div>
-                                            <div className="flex justify-between gap-2">
-                                                <dt className="text-muted-foreground">
-                                                    Total weight (KG)
+                                                    Total Weight (KG)
                                                 </dt>
                                                 <dd className="font-medium tabular-nums">
                                                     {formatQuantity(
@@ -1254,7 +1296,19 @@ export default function PartloadChallanForm({
                                             </div>
                                             <div className="flex justify-between gap-2">
                                                 <dt className="text-muted-foreground">
-                                                    To Pay freight
+                                                    Total Nugs (packages)
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatQuantity(
+                                                        String(
+                                                            loadingSummary.packages,
+                                                        ),
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    To Pay Amount
                                                 </dt>
                                                 <dd className="font-medium tabular-nums">
                                                     {formatAmount(
@@ -1264,7 +1318,7 @@ export default function PartloadChallanForm({
                                             </div>
                                             <div className="flex justify-between gap-2">
                                                 <dt className="text-muted-foreground">
-                                                    Paid / advance
+                                                    Paid Amt / Adv. Rec.
                                                 </dt>
                                                 <dd className="font-medium tabular-nums">
                                                     {formatAmount(
@@ -1272,69 +1326,39 @@ export default function PartloadChallanForm({
                                                     )}
                                                 </dd>
                                             </div>
-                                            <div className="flex justify-between gap-2 border-t pt-2">
-                                                <dt className="font-semibold">
-                                                    Challan TOTAL
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Crossing Freight
                                                 </dt>
-                                                <dd className="text-base font-bold text-[#2FB36F] tabular-nums">
+                                                <dd className="font-medium tabular-nums">
                                                     {formatAmount(
-                                                        totalsPreview.netTotal,
+                                                        crossingFreight,
                                                     )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    Cartage / Dalali / PF
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatAmount(
+                                                        cartageDalaliPf,
+                                                    )}
+                                                </dd>
+                                            </div>
+                                            <div className="flex justify-between gap-2">
+                                                <dt className="text-muted-foreground">
+                                                    GST Tax
+                                                </dt>
+                                                <dd className="font-medium tabular-nums">
+                                                    {formatAmount(gstAmount)}
                                                 </dd>
                                             </div>
                                         </dl>
                                         <div className="grid gap-3 sm:grid-cols-2">
-                                            <div className="space-y-1 sm:col-span-2">
-                                                <SearchablePartySelect
-                                                    id="to_account_party_id"
-                                                    name="to_account_party_id"
-                                                    label="To Account (Settlement)"
-                                                    options={
-                                                        toAccountPartyOptions
-                                                    }
-                                                    value={toAccountPartyId}
-                                                    onValueChange={
-                                                        setToAccountPartyId
-                                                    }
-                                                    emptyMessage="No settlement accounts."
-                                                    error={
-                                                        errors.to_account_party_id
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="space-y-1 sm:col-span-2">
-                                                <SearchablePartySelect
-                                                    id="delivery_at_party_id"
-                                                    name="delivery_at_party_id"
-                                                    label="Delivery At"
-                                                    options={
-                                                        deliveryAtPartyOptions
-                                                    }
-                                                    value={deliveryAtPartyId}
-                                                    onValueChange={
-                                                        setDeliveryAtPartyId
-                                                    }
-                                                    emptyMessage="No Delivery At parties."
-                                                    error={
-                                                        errors.delivery_at_party_id
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label htmlFor="truck_freight">
-                                                    Truck Freight
-                                                </Label>
-                                                <NumericInput
-                                                    id="truck_freight"
-                                                    name="truck_freight"
-                                                    decimals={2}
-                                                    value={truckFreight}
-                                                    onChange={setTruckFreight}
-                                                />
-                                            </div>
                                             <div className="space-y-1">
                                                 <Label htmlFor="labour_charge">
-                                                    Labour
+                                                    Labour Commission
                                                 </Label>
                                                 <NumericInput
                                                     id="labour_charge"
@@ -1369,48 +1393,32 @@ export default function PartloadChallanForm({
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <Label htmlFor="crossing_freight">
-                                                    Crossing Freight
+                                                <Label htmlFor="truck_freight">
+                                                    Truck Freight
                                                 </Label>
                                                 <NumericInput
-                                                    id="crossing_freight"
-                                                    name="crossing_freight"
+                                                    id="truck_freight"
+                                                    name="truck_freight"
                                                     decimals={2}
-                                                    value={crossingFreight}
-                                                    onChange={
-                                                        setCrossingFreight
-                                                    }
+                                                    value={truckFreight}
+                                                    onChange={setTruckFreight}
                                                 />
                                             </div>
                                             <div className="space-y-1">
-                                                <Label htmlFor="cartage_dalali_pf">
-                                                    Cartage / Dalali / PF
+                                                <Label htmlFor="cash_received">
+                                                    Cash Receive
                                                 </Label>
                                                 <NumericInput
-                                                    id="cartage_dalali_pf"
-                                                    name="cartage_dalali_pf"
+                                                    id="cash_received"
+                                                    name="cash_received"
                                                     decimals={2}
-                                                    value={cartageDalaliPf}
-                                                    onChange={
-                                                        setCartageDalaliPf
-                                                    }
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label htmlFor="gst_amount">
-                                                    GST Amount
-                                                </Label>
-                                                <NumericInput
-                                                    id="gst_amount"
-                                                    name="gst_amount"
-                                                    decimals={2}
-                                                    value={gstAmount}
-                                                    onChange={setGstAmount}
+                                                    value={cashReceived}
+                                                    onChange={setCashReceived}
                                                 />
                                             </div>
                                             <div className="space-y-1">
                                                 <Label htmlFor="cash_payment">
-                                                    Cash Payment (+)
+                                                    Cash Paid
                                                 </Label>
                                                 <NumericInput
                                                     id="cash_payment"
@@ -1420,16 +1428,50 @@ export default function PartloadChallanForm({
                                                     onChange={setCashPayment}
                                                 />
                                             </div>
-                                            <div className="space-y-1">
-                                                <Label htmlFor="cash_received">
-                                                    Cash Received (-)
-                                                </Label>
-                                                <NumericInput
-                                                    id="cash_received"
-                                                    name="cash_received"
-                                                    decimals={2}
-                                                    value={cashReceived}
-                                                    onChange={setCashReceived}
+                                            <div className="flex justify-between gap-2 border-t pt-2 sm:col-span-2">
+                                                <span className="font-semibold">
+                                                    TOTAL
+                                                </span>
+                                                <span className="text-base font-bold text-[#2FB36F] tabular-nums">
+                                                    {formatAmount(
+                                                        totalsPreview.netTotal,
+                                                    )}
+                                                </span>
+                                            </div>
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="to_account_party_id"
+                                                    name="to_account_party_id"
+                                                    label="To (Account)"
+                                                    options={
+                                                        toAccountPartyOptions
+                                                    }
+                                                    value={toAccountPartyId}
+                                                    onValueChange={
+                                                        setToAccountPartyId
+                                                    }
+                                                    emptyMessage="No settlement accounts."
+                                                    error={
+                                                        errors.to_account_party_id
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <SearchablePartySelect
+                                                    id="delivery_at_party_id"
+                                                    name="delivery_at_party_id"
+                                                    label="Delivery At"
+                                                    options={
+                                                        deliveryAtPartyOptions
+                                                    }
+                                                    value={deliveryAtPartyId}
+                                                    onValueChange={
+                                                        setDeliveryAtPartyId
+                                                    }
+                                                    emptyMessage="No Delivery At parties."
+                                                    error={
+                                                        errors.delivery_at_party_id
+                                                    }
                                                 />
                                             </div>
                                         </div>
