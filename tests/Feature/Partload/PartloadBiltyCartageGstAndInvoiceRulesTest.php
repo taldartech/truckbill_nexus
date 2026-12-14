@@ -348,6 +348,9 @@ it('loading report create page exposes kg weights and eligible pools without che
             ->component('partload/loading-reports/create')
             ->has('bilties', 1)
             ->where('bilties.0.weight_kg', fn ($weight): bool => (float) $weight === 1000.0)
+            ->has('bilties.0.private_marka')
+            ->where('defaults.from_station_id', $ctx['fromStation']->id)
+            ->where('defaults.to_station_id', $ctx['toStation']->id)
             ->has('inwardDetails')
             ->missing('pendingRows')
         );
