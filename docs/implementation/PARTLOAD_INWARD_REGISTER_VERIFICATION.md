@@ -57,13 +57,14 @@ Focused suites cover external multi-line create, disposition/totals, TBB rejecti
 
 ## Commit hashes
 
-| Commit | Message                                                                   |
-| ------ | ------------------------------------------------------------------------- |
-|        | feat(partload): support external inward GR lines without bilty FK         |
-|        | feat(partload): implement external inward GR create, update and delete    |
-|        | feat(partload): reconstruct inward register form with legacy Add Entry UI |
-|        | feat(partload): wire inward register HTTP to external GR workflow         |
-|        | feat(partload): integrate external inward GRs with challan and delivery   |
-|        | test(partload): verify inward register external GR workflow               |
+| Commit     | Message                                                                   |
+| ---------- | ------------------------------------------------------------------------- |
+| `2a78eec5` | feat(partload): support external inward GR lines without bilty FK         |
+| `588c23dd` | feat(partload): implement external inward GR create, update and delete    |
+| `51dbae37` | feat(partload): reconstruct inward register form with legacy Add Entry UI |
+| `bb912d5a` | feat(partload): wire inward register HTTP to external GR workflow         |
+| `4eb077bd` | feat(partload): integrate external inward GRs with challan and delivery   |
+| `ae5a83f1` | test(partload): verify inward register external GR workflow               |
+| `9c7624ae` | docs(partload): update inward register legacy parity evidence             |
 
-Docs commit SHA recorded in the same docs commit message / git log.
+Local only — no push.
