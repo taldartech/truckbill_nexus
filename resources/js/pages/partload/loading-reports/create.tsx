@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatQuantity } from '@/lib/display-format';
+import { formatQuantity, formatWeightKg } from '@/lib/display-format';
 import {
     PartloadBiltyFormActions,
     PartloadBiltyFormSection,
@@ -53,6 +53,7 @@ type EligibleRow = {
     goods_name: string;
     packages: string;
     weight_kg: string;
+    private_marka?: string | null;
 };
 
 type Props = {
@@ -62,8 +63,17 @@ type Props = {
     bilties: EligibleRow[];
     inwardDetails: EligibleRow[];
     defaultDate: string;
+    defaults?: {
+        from_station_id?: string;
+        to_station_id?: string;
+    };
     errors?: Record<string, string>;
-    urls: { print: string; pending_loading: string };
+    urls: {
+        print: string;
+        pending_loading: string;
+        vehicles_options?: string;
+        parties_options?: string;
+    };
 };
 
 type PoolRow = EligibleRow & {
@@ -121,16 +131,21 @@ export default function PartloadLoadingReportCreate({
     bilties,
     inwardDetails,
     defaultDate,
+    defaults,
     errors = {},
     urls,
 }: Props) {
     const { url: pageUrl } = usePage();
 
-    const [fromStationId, setFromStationId] = useState(() =>
-        queryParamFromUrl(pageUrl, 'from_station_id'),
+    const [fromStationId, setFromStationId] = useState(
+        () =>
+            defaults?.from_station_id ||
+            queryParamFromUrl(pageUrl, 'from_station_id'),
     );
-    const [toStationId, setToStationId] = useState(() =>
-        queryParamFromUrl(pageUrl, 'to_station_id'),
+    const [toStationId, setToStationId] = useState(
+        () =>
+            defaults?.to_station_id ||
+            queryParamFromUrl(pageUrl, 'to_station_id'),
     );
     const [vehicleId, setVehicleId] = useState('');
     const [driverValue, setDriverValue] = useState('');
@@ -298,7 +313,7 @@ export default function PartloadLoadingReportCreate({
                 .map((row) => ({
                     id: row.optionKey,
                     label: row.lr_number,
-                    description: `${row.lineType} · ${row.consignee_name ?? '—'}`,
+                    description: `${row.lineType} · ${row.to_station_name ?? '—'} · ${row.consignee_name ?? '—'}`,
                 })),
         [poolRows, usedOptionKeys],
     );
@@ -309,9 +324,16 @@ export default function PartloadLoadingReportCreate({
     );
 
     const setLineOptionKey = (lineId: string, optionKey: string) => {
+        const marka =
+            optionKey === ''
+                ? ''
+                : (poolByKey.get(optionKey)?.private_marka ?? '');
+
         setLines((current) =>
             current.map((line) =>
-                line.lineId === lineId ? { ...line, optionKey } : line,
+                line.lineId === lineId
+                    ? { ...line, optionKey, privateMarka: marka }
+                    : line,
             ),
         );
 
@@ -368,7 +390,7 @@ export default function PartloadLoadingReportCreate({
                 .map((optionKey) => ({
                     lineId: newLineId(),
                     optionKey,
-                    privateMarka: '',
+                    privateMarka: poolByKey.get(optionKey)?.private_marka ?? '',
                 }));
 
             if (appended.length === 0) {
@@ -594,12 +616,13 @@ export default function PartloadLoadingReportCreate({
                                 <SearchableVehicleSelect
                                     id="vehicle_id"
                                     name="vehicle_id"
-                                    label="Truck Number"
+                                    label="Truck No."
                                     options={trucks}
                                     value={vehicleId}
                                     onValueChange={(value) =>
                                         setVehicleId(value)
                                     }
+                                    searchUrl={urls.vehicles_options}
                                     required
                                     error={errors.vehicle_id}
                                 />
@@ -626,7 +649,7 @@ export default function PartloadLoadingReportCreate({
 
                         <PartloadBiltyFormSection
                             step={2}
-                            title="Loaded Items"
+                            title="Bilty Details"
                             accent="parties"
                             headRight={
                                 <div className="min-w-[14rem] space-y-1">
@@ -670,157 +693,174 @@ export default function PartloadLoadingReportCreate({
                                     <thead className="border-b bg-muted/40 text-muted-foreground">
                                         <tr>
                                             <th className="w-12 px-3 py-2 font-medium">
-                                                Sr.
+                                                S.N.
                                             </th>
                                             <th className="min-w-[10rem] px-3 py-2 font-medium">
-                                                GR / Bilty No.
+                                                GR/Bilty No.
                                             </th>
                                             <th className="px-3 py-2 font-medium">
-                                                Type
+                                                Pvt. Marka
                                             </th>
                                             <th className="px-3 py-2 font-medium">
-                                                Consignee
+                                                No. of Units/Pkg
                                             </th>
                                             <th className="px-3 py-2 font-medium">
-                                                Goods
+                                                Goods Name
                                             </th>
                                             <th className="px-3 py-2 font-medium">
-                                                Packages
+                                                To Station
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Consignee Name
                                             </th>
                                             <th className="px-3 py-2 font-medium">
                                                 Weight (KG)
                                             </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Private Marka
-                                            </th>
                                             <th className="w-20 px-3 py-2 font-medium">
-                                                Remove
+                                                Action
                                             </th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {stationGroups.map((group) => (
-                                            <Fragment key={group.key}>
-                                                {group.stationName ? (
-                                                    <tr className="border-b bg-muted/30">
-                                                        <td
-                                                            colSpan={5}
-                                                            className="px-3 py-2 text-xs font-semibold tracking-wide uppercase"
-                                                        >
-                                                            {group.stationName}
-                                                            <span className="ms-2 font-normal normal-case text-muted-foreground">
-                                                                (
-                                                                {
-                                                                    group.rows
-                                                                        .length
-                                                                }
-                                                                )
-                                                            </span>
-                                                        </td>
-                                                        <td className="px-3 py-2 font-semibold tabular-nums">
-                                                            {formatQuantity(
-                                                                String(
-                                                                    group.packages,
-                                                                ),
-                                                            )}
-                                                        </td>
-                                                        <td className="px-3 py-2 font-semibold tabular-nums">
-                                                            {formatQuantity(
-                                                                String(
-                                                                    group.weightKg,
-                                                                ),
-                                                            )}
-                                                        </td>
-                                                        <td colSpan={2} />
-                                                    </tr>
-                                                ) : null}
-                                                {group.rows.map(
-                                                    (
-                                                        {
-                                                            line,
-                                                            index,
-                                                            row,
-                                                        },
-                                                        serial,
-                                                    ) => (
-                                                        <tr
-                                                            key={line.lineId}
-                                                            className="border-b last:border-0"
-                                                        >
-                                                            <td className="px-3 py-2 text-muted-foreground tabular-nums">
-                                                                {serial + 1}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                <span className="font-medium">
-                                                                    {row?.lr_number ??
-                                                                        '—'}
-                                                                </span>
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                {row?.lineType ??
-                                                                    '—'}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                {row?.consignee_name ??
-                                                                    '—'}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                {row?.goods_name ??
-                                                                    '—'}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                {row
-                                                                    ? formatQuantity(
-                                                                          row.packages,
-                                                                      )
-                                                                    : '—'}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                {row
-                                                                    ? formatQuantity(
-                                                                          row.weight_kg,
-                                                                      )
-                                                                    : '—'}
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                <Input
-                                                                    className="h-9 min-w-[5rem]"
-                                                                    value={
-                                                                        line.privateMarka
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        setLineMarka(
-                                                                            line.lineId,
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        )
-                                                                    }
-                                                                    placeholder="—"
-                                                                    aria-label={`Private marka line ${index + 1}`}
-                                                                />
-                                                            </td>
-                                                            <td className="px-3 py-2">
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="outline"
-                                                                    size="sm"
-                                                                    onClick={() =>
-                                                                        removeLine(
-                                                                            line.lineId,
-                                                                        )
-                                                                    }
+                                        {(() => {
+                                            let serial = 0;
+
+                                            return stationGroups.map(
+                                                (group) => (
+                                                    <Fragment key={group.key}>
+                                                        {group.stationName ? (
+                                                            <tr className="border-b bg-muted/30">
+                                                                <td
+                                                                    colSpan={3}
+                                                                    className="px-3 py-2 text-xs font-semibold tracking-wide uppercase"
                                                                 >
-                                                                    Remove
-                                                                </Button>
-                                                            </td>
-                                                        </tr>
-                                                    ),
-                                                )}
-                                            </Fragment>
-                                        ))}
+                                                                    {
+                                                                        group.stationName
+                                                                    }
+                                                                    <span className="ms-2 font-normal normal-case text-muted-foreground">
+                                                                        (
+                                                                        {
+                                                                            group
+                                                                                .rows
+                                                                                .length
+                                                                        }
+                                                                        )
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-3 py-2 font-semibold tabular-nums">
+                                                                    {formatQuantity(
+                                                                        String(
+                                                                            group.packages,
+                                                                        ),
+                                                                    )}
+                                                                </td>
+                                                                <td colSpan={3} />
+                                                                <td className="px-3 py-2 font-semibold tabular-nums">
+                                                                    {formatWeightKg(
+                                                                        group.weightKg,
+                                                                    )}
+                                                                </td>
+                                                                <td />
+                                                            </tr>
+                                                        ) : null}
+                                                        {group.rows.map(
+                                                            ({
+                                                                line,
+                                                                index,
+                                                                row,
+                                                            }) => {
+                                                                serial += 1;
+
+                                                                return (
+                                                                    <tr
+                                                                        key={
+                                                                            line.lineId
+                                                                        }
+                                                                        className="border-b last:border-0"
+                                                                    >
+                                                                        <td className="px-3 py-2 text-muted-foreground tabular-nums">
+                                                                            {
+                                                                                serial
+                                                                            }
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            <span className="font-medium">
+                                                                                {row?.lr_number ??
+                                                                                    '—'}
+                                                                            </span>
+                                                                            <div className="text-xs text-muted-foreground">
+                                                                                {row?.lineType ??
+                                                                                    ''}
+                                                                            </div>
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            <Input
+                                                                                className="h-9 min-w-[5rem]"
+                                                                                value={
+                                                                                    line.privateMarka
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    setLineMarka(
+                                                                                        line.lineId,
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                    )
+                                                                                }
+                                                                                placeholder="—"
+                                                                                aria-label={`Private marka line ${index + 1}`}
+                                                                            />
+                                                                        </td>
+                                                                        <td className="px-3 py-2 tabular-nums">
+                                                                            {row
+                                                                                ? formatQuantity(
+                                                                                      row.packages,
+                                                                                  )
+                                                                                : '—'}
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            {row?.goods_name ??
+                                                                                '—'}
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            {row?.to_station_name ??
+                                                                                '—'}
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            {row?.consignee_name ??
+                                                                                '—'}
+                                                                        </td>
+                                                                        <td className="px-3 py-2 tabular-nums">
+                                                                            {row
+                                                                                ? formatWeightKg(
+                                                                                      row.weight_kg,
+                                                                                  )
+                                                                                : '—'}
+                                                                        </td>
+                                                                        <td className="px-3 py-2">
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="sm"
+                                                                                onClick={() =>
+                                                                                    removeLine(
+                                                                                        line.lineId,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                Remove
+                                                                            </Button>
+                                                                        </td>
+                                                                    </tr>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </Fragment>
+                                                ),
+                                            );
+                                        })()}
                                         {emptyLines.map((line, emptyIndex) => {
                                             const index = lines.findIndex(
                                                 (candidate) =>
@@ -865,21 +905,6 @@ export default function PartloadLoadingReportCreate({
                                                         />
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        —
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        —
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        —
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        —
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        —
-                                                    </td>
-                                                    <td className="px-3 py-2">
                                                         <Input
                                                             className="h-9 min-w-[5rem]"
                                                             value={
@@ -895,6 +920,21 @@ export default function PartloadLoadingReportCreate({
                                                             placeholder="—"
                                                             aria-label={`Private marka line ${index + 1}`}
                                                         />
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        —
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        —
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        —
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        —
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        —
                                                     </td>
                                                     <td className="px-3 py-2">
                                                         <Button
@@ -950,7 +990,7 @@ export default function PartloadLoadingReportCreate({
                             <dl className="grid gap-3 sm:grid-cols-2">
                                 <div className="flex justify-between gap-2 rounded-md border bg-muted/15 px-3 py-2 text-sm">
                                     <dt className="text-muted-foreground">
-                                        Total packages
+                                        Packages
                                     </dt>
                                     <dd className="font-semibold tabular-nums">
                                         {formatQuantity(
@@ -960,12 +1000,10 @@ export default function PartloadLoadingReportCreate({
                                 </div>
                                 <div className="flex justify-between gap-2 rounded-md border bg-muted/15 px-3 py-2 text-sm">
                                     <dt className="text-muted-foreground">
-                                        Total weight (KG)
+                                        Total Weight (KG)
                                     </dt>
                                     <dd className="font-semibold tabular-nums">
-                                        {formatQuantity(
-                                            String(totals.weightKg),
-                                        )}
+                                        {formatWeightKg(totals.weightKg)}
                                     </dd>
                                 </div>
                             </dl>

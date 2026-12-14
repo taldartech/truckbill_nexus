@@ -3,7 +3,7 @@ import {
     PartloadLegacyCompanyHeader,
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
-import { formatQuantity } from '@/lib/display-format';
+import { formatQuantity, formatWeightKg } from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -168,12 +168,12 @@ export default function PartloadLoadingReportPrint({
                             >
                                 <thead>
                                     <tr>
-                                        <th>#</th>
-                                        <th>Bilty No.</th>
-                                        <th>Private Marka</th>
-                                        <th>Nugs</th>
-                                        <th>Goods</th>
-                                        <th>Consignee</th>
+                                        <th>S.N.</th>
+                                        <th>GR/Bilty No.</th>
+                                        <th>Pvt. Marka</th>
+                                        <th>No. of Units/Pkg</th>
+                                        <th>Goods Name</th>
+                                        <th>Consignee Name</th>
                                         <th>Weight (KG)</th>
                                     </tr>
                                 </thead>
@@ -191,7 +191,7 @@ export default function PartloadLoadingReportPrint({
                                             <td>{row.goods_name}</td>
                                             <td>{row.consignee_name}</td>
                                             <td>
-                                                {formatQuantity(row.weight)}
+                                                {formatWeightKg(row.weight)}
                                             </td>
                                         </tr>
                                     ))}
@@ -206,7 +206,7 @@ export default function PartloadLoadingReportPrint({
                                         </td>
                                         <td colSpan={2} />
                                         <td>
-                                            {formatQuantity(
+                                            {formatWeightKg(
                                                 group.subtotal.weight,
                                             )}
                                         </td>
@@ -218,9 +218,9 @@ export default function PartloadLoadingReportPrint({
                 )}
 
                 <footer className="pl-summary-lines font-semibold">
-                    Grand Total — Nugs:{' '}
+                    Grand Total — Packages:{' '}
                     {formatQuantity(printData.grand_total.nugs)} · Weight:{' '}
-                    {formatQuantity(printData.grand_total.weight)} KG
+                    {formatWeightKg(printData.grand_total.weight)}
                 </footer>
             </PartloadLegacyPrintShell>
         </>
