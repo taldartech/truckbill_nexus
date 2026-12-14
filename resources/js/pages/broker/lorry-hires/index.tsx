@@ -242,6 +242,8 @@ export default function LorryHiresIndex({
         status: filters.status || undefined,
         pending_memo: filters.pending_memo ? 1 : undefined,
         payable_only: filters.payable_only ? 1 : undefined,
+        sort_by: filters.sort_by || undefined,
+        sort_dir: filters.sort_dir || undefined,
     };
     const columnCount = canSelect ? 12 : 11;
 
@@ -291,6 +293,12 @@ export default function LorryHiresIndex({
                                     payable_only: data.get('payable_only')
                                         ? 1
                                         : undefined,
+                                    sort_by:
+                                        (data.get('sort_by') as string) ||
+                                        undefined,
+                                    sort_dir:
+                                        (data.get('sort_dir') as string) ||
+                                        undefined,
                                 },
                                 { preserveState: true },
                             );
@@ -433,6 +441,37 @@ export default function LorryHiresIndex({
                             />
                             Payable balance
                         </label>
+                        <div className="broker-filter-field">
+                            <Label htmlFor="sort_by">Sort by</Label>
+                            <select
+                                id="sort_by"
+                                name="sort_by"
+                                defaultValue={filters.sort_by || 'created_at'}
+                                className="broker-filter-control"
+                            >
+                                <option value="created_at">Created</option>
+                                <option value="lr_date">Bilty date</option>
+                                <option value="hire_number">Hire number</option>
+                                <option value="freight_total">Freight</option>
+                                <option value="outstanding_amount">
+                                    Outstanding
+                                </option>
+                            </select>
+                        </div>
+                        <div className="broker-filter-field">
+                            <Label htmlFor="sort_dir">Direction</Label>
+                            <select
+                                id="sort_dir"
+                                name="sort_dir"
+                                defaultValue={filters.sort_dir || 'desc'}
+                                className="broker-filter-control"
+                            >
+                                <option value="desc">
+                                    Newest / high first
+                                </option>
+                                <option value="asc">Oldest / low first</option>
+                            </select>
+                        </div>
                         <Button
                             type="submit"
                             className="h-8 bg-[#2FB36F] px-3 text-xs text-white hover:bg-[#279960]"
@@ -448,6 +487,13 @@ export default function LorryHiresIndex({
                             Reset
                         </Button>
                     </AppIndexFilters>
+
+                    {canSelect ? (
+                        <p className="border-b border-[#e5e7eb] bg-white px-4 py-2 text-xs text-slate-600">
+                            Select rows to record a voucher payment or assign a
+                            memo.
+                        </p>
+                    ) : null}
 
                     {filters.search ? (
                         <p className="border-b border-[#e5e7eb] bg-white px-4 py-2 text-xs text-slate-600">

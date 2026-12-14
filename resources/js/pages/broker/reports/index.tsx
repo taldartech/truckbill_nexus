@@ -161,6 +161,8 @@ export default function BrokerReportsIndex({
             to_date: filters.to_date || undefined,
             party_id: filters.party_id || undefined,
             search: filters.search || undefined,
+            payment_mode: filters.payment_mode || undefined,
+            status: filters.status || undefined,
         });
     };
 

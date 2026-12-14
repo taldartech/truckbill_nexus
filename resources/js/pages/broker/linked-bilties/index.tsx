@@ -1,7 +1,13 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Eye, Plus } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
-import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
+import { TablePagination } from '@/components/table-pagination';
+import { Button } from '@/components/ui/button';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type GroupRow = {
@@ -29,11 +35,22 @@ type Props = {
     urls: { index: string; create: string };
 };
 
+const STATUS_OPTIONS = [
+    { value: '', label: 'All statuses' },
+    { value: 'open', label: 'Open' },
+    { value: 'closed', label: 'Closed' },
+] as const;
+
 export default function LinkedBiltiesIndex({
+    filters,
     permissions,
     groups,
     urls,
 }: Props) {
+    const filterQuery = {
+        status: filters.status || undefined,
+    };
+
     return (
         <>
             <Head title="Linked bilties" />
@@ -41,15 +58,57 @@ export default function LinkedBiltiesIndex({
                 <AppIndexListCard
                     title="Linked bilties"
                     toolbar={
-                        permissions.can_create ? (
-                            <Link
-                                href={urls.create}
-                                className="app-index-header-btn"
+                        <>
+                            <AppIndexFilters
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    const form = event.currentTarget;
+                                    const data = new FormData(form);
+                                    router.get(
+                                        urls.index,
+                                        {
+                                            status:
+                                                (data.get(
+                                                    'status',
+                                                ) as string) || undefined,
+                                        },
+                                        { preserveState: true },
+                                    );
+                                }}
                             >
-                                <Plus className="h-3.5 w-3.5" />
-                                Add Linked Bilty
-                            </Link>
-                        ) : null
+                                <select
+                                    name="status"
+                                    className="h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
+                                    defaultValue={filters.status}
+                                    aria-label="Status"
+                                >
+                                    {STATUS_OPTIONS.map((option) => (
+                                        <option
+                                            key={option.value || 'all'}
+                                            value={option.value}
+                                        >
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="secondary"
+                                >
+                                    Filter
+                                </Button>
+                            </AppIndexFilters>
+                            {permissions.can_create ? (
+                                <Link
+                                    href={urls.create}
+                                    className="app-index-header-btn"
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Add Linked Bilty
+                                </Link>
+                            ) : null}
+                        </>
                     }
                 >
                     <div className="overflow-x-auto">
@@ -108,6 +167,11 @@ export default function LinkedBiltiesIndex({
                             </tbody>
                         </table>
                     </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={groups.meta}
+                        query={filterQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

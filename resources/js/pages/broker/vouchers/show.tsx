@@ -139,6 +139,20 @@ export default function VoucherShow({
                                             variant="outline"
                                             size="sm"
                                         />
+                                        {permissions.can_status &&
+                                        nextStatus ? (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() =>
+                                                    setStatusOpen(true)
+                                                }
+                                                className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                            >
+                                                Mark as{' '}
+                                                {voucherStatusLabel(nextStatus)}
+                                            </Button>
+                                        ) : null}
                                         {permissions.can_edit && urls.edit ? (
                                             <AppIconAction
                                                 icon={Pencil}
@@ -376,21 +390,6 @@ export default function VoucherShow({
                                         </tr>
                                     ))}
                                 </FbCompactTable>
-                            ) : null}
-
-                            {permissions.can_status && nextStatus ? (
-                                <FbDetailCard title="Status action">
-                                    <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-                                        <Button
-                                            type="button"
-                                            onClick={() => setStatusOpen(true)}
-                                            className="bg-[#2FB36F] text-white hover:bg-[#279960]"
-                                        >
-                                            Mark as{' '}
-                                            {voucherStatusLabel(nextStatus)}
-                                        </Button>
-                                    </div>
-                                </FbDetailCard>
                             ) : null}
                         </>
                     }
