@@ -6,76 +6,39 @@ import { ConfirmationSummaryCards } from '@/components/form-confirmation/confirm
 import {
     ConfirmationErrorSummary,
     ConfirmationInfoGrid,
-    ConfirmationNotice,
     ConfirmationSection,
 } from '@/components/form-confirmation/confirmation-layout';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatWeightKg, formatQuantity } from '@/lib/display-format';
+import { formatQuantity } from '@/lib/display-format';
+import { formatInr } from '@/lib/money';
 
-/** One Bilty line of the Inward; weights are canonical KG. */
 export type InwardLineReview = {
     id: string;
-    biltyNumber: string;
-    consignee: string | null;
+    grNumber: string;
+    grDate: string;
     to: string | null;
-    dispatchedPackages: number;
-    dispatchedWeightKg: number;
-    receivedPackages: number;
-    receivedWeightKg: number;
-    damaged: boolean;
     disposition: 'delivery' | 'forward';
-    note: string;
+    packages: number;
+    freight: number;
+    basis?: string;
 };
 
 export type PartloadInwardReview = {
+    inwardNumber?: string;
     challanNumber: string;
+    challanDate: string;
     inwardDate: string;
     from: string;
     to: string;
     vehicle: string;
     driver: string;
-    remark: string;
+    totalPackages: number;
+    totalDeliveryFreight: number;
+    totalCrossingFreight: number;
     lines: InwardLineReview[];
 };
 
-function totals(lines: InwardLineReview[]) {
-    return lines.reduce(
-        (sum, line) => ({
-            dispatchedPackages:
-                sum.dispatchedPackages + line.dispatchedPackages,
-            receivedPackages: sum.receivedPackages + line.receivedPackages,
-            dispatchedWeightKg:
-                sum.dispatchedWeightKg + line.dispatchedWeightKg,
-            receivedWeightKg: sum.receivedWeightKg + line.receivedWeightKg,
-            damaged: sum.damaged + (line.damaged ? 1 : 0),
-            forward: sum.forward + (line.disposition === 'forward' ? 1 : 0),
-        }),
-        {
-            dispatchedPackages: 0,
-            receivedPackages: 0,
-            dispatchedWeightKg: 0,
-            receivedWeightKg: 0,
-            damaged: 0,
-            forward: 0,
-        },
-    );
-}
-
-function exceedsDispatch(line: InwardLineReview): boolean {
-    return (
-        line.receivedPackages > line.dispatchedPackages ||
-        line.receivedWeightKg > line.dispatchedWeightKg
-    );
-}
-
-function hasShortage(line: InwardLineReview): boolean {
-    return (
-        line.receivedPackages < line.dispatchedPackages ||
-        line.receivedWeightKg < line.dispatchedWeightKg
-    );
-}
-
-/** Inward Register entry: dispatched vs received with shortage, damage and next step. */
+/** External G.R. inward register: header, lines, and delivery/crossing freight totals. */
 export function PartloadInwardConfirmationDialog({
     open,
     onOpenChange,
@@ -94,12 +57,10 @@ export function PartloadInwardConfirmationDialog({
     if (review === null) {
         return null;
     }
-    const sum = totals(review.lines);
-    const overReceived = review.lines.filter(exceedsDispatch);
-    const shortageLines = review.lines.filter(
-        (line) => !exceedsDispatch(line) && hasShortage(line),
-    );
-    const shortageKg = sum.dispatchedWeightKg - sum.receivedWeightKg;
+
+    const forwardLines = review.lines.filter(
+        (line) => line.disposition === 'forward',
+    ).length;
 
     return (
         <ConfirmationDialog
@@ -107,11 +68,10 @@ export function PartloadInwardConfirmationDialog({
             onOpenChange={onOpenChange}
             tone="delivery"
             size="large"
-            title={`Confirm Inward for Challan ${review.challanNumber}`}
-            description="Back to Edit keeps every received quantity and note."
+            title={`Confirm Inward${review.inwardNumber ? ` ${review.inwardNumber}` : ''}`}
+            description="Back to Edit keeps every field on the form."
             confirmLabel="Confirm Inward"
             processing={processing}
-            confirmDisabled={overReceived.length > 0}
             error={
                 errors.length > 0 ? (
                     <ConfirmationErrorSummary
@@ -130,10 +90,17 @@ export function PartloadInwardConfirmationDialog({
                 <ConfirmationInfoGrid
                     columns={4}
                     items={[
-                        { label: 'Challan No.', value: review.challanNumber },
+                        {
+                            label: 'Inward No.',
+                            value: review.inwardNumber ?? null,
+                        },
                         {
                             label: 'Inward Date',
                             value: formatDisplayDate(review.inwardDate),
+                        },
+                        {
+                            label: 'Challan',
+                            value: `${review.challanNumber} · ${formatDisplayDate(review.challanDate)}`,
                         },
                         {
                             label: 'Route',
@@ -142,131 +109,65 @@ export function PartloadInwardConfirmationDialog({
                         {
                             label: 'Vehicle / Driver',
                             value: `${review.vehicle} · ${review.driver}`,
-                        },
-                        {
-                            label: 'Remark',
-                            value: review.remark || null,
                             span: 'full',
                         },
                     ]}
                 />
             </ConfirmationSection>
-            {overReceived.length > 0 ? (
-                <ConfirmationNotice
-                    tone="danger"
-                    title="Received quantity exceeds the dispatched quantity"
-                    items={overReceived.map(
-                        (line) =>
-                            `${line.biltyNumber}: received ${formatQuantity(line.receivedPackages)} units / ${formatWeightKg(line.receivedWeightKg)} against ${formatQuantity(line.dispatchedPackages)} units / ${formatWeightKg(line.dispatchedWeightKg)} dispatched.`,
-                    )}
-                    testId="inward-over-received"
-                />
-            ) : null}
-            {shortageLines.length > 0 ? (
-                <ConfirmationNotice
-                    tone="warning"
-                    title="Received quantity is below dispatched (shortage)"
-                    items={shortageLines.map((line) => {
-                        const units =
-                            line.dispatchedPackages - line.receivedPackages;
-                        const weight =
-                            line.dispatchedWeightKg - line.receivedWeightKg;
-
-                        return `${line.biltyNumber}: short ${formatQuantity(Math.max(units, 0))} units / ${formatWeightKg(Math.max(weight, 0))}.`;
-                    })}
-                    testId="inward-shortage"
-                />
-            ) : null}
             <ConfirmationDataTable
-                caption="Bilties received"
+                caption="Goods receipt lines"
                 testId="inward-lines-review"
                 rows={review.lines}
                 rowKey={(row) => row.id}
-                pageSize={6}
+                pageSize={8}
                 columns={[
                     {
-                        key: 'bilty',
-                        header: 'Bilty',
+                        key: 'gr',
+                        header: 'G.R.',
                         render: (row) => (
                             <>
                                 <span className="font-medium">
-                                    {row.biltyNumber}
+                                    {row.grNumber}
                                 </span>
                                 <span className="block text-xs text-muted-foreground">
-                                    {row.consignee ?? '—'}
+                                    {formatDisplayDate(row.grDate)} · To{' '}
+                                    {row.to ?? '—'}
                                 </span>
-                                {row.note ? (
-                                    <span className="block text-xs text-muted-foreground">
-                                        Note: {row.note}
-                                    </span>
-                                ) : null}
                             </>
                         ),
                     },
                     {
-                        key: 'dispatched',
-                        header: 'Dispatched',
-                        align: 'right',
-                        render: (row) =>
-                            `${formatQuantity(row.dispatchedPackages)} · ${formatWeightKg(row.dispatchedWeightKg)}`,
+                        key: 'basis',
+                        header: 'Basis',
+                        render: (row) => row.basis ?? '—',
                     },
                     {
-                        key: 'received',
-                        header: 'Received',
+                        key: 'packages',
+                        header: 'Pkg.',
+                        align: 'right',
+                        render: (row) => formatQuantity(row.packages),
+                    },
+                    {
+                        key: 'freight',
+                        header: 'Freight',
                         align: 'right',
                         render: (row) => (
-                            <span className="font-semibold">
-                                {formatQuantity(row.receivedPackages)} ·{' '}
-                                {formatWeightKg(row.receivedWeightKg)}
+                            <span className="font-semibold tabular-nums">
+                                {formatInr(row.freight)}
                             </span>
                         ),
                     },
                     {
-                        key: 'shortage',
-                        header: 'Shortage',
-                        align: 'right',
-                        render: (row) => {
-                            const units =
-                                row.dispatchedPackages - row.receivedPackages;
-                            const weight =
-                                row.dispatchedWeightKg - row.receivedWeightKg;
-                            if (units <= 0 && weight <= 0) {
-                                return '—';
-                            }
-
-                            return (
-                                <span className="font-semibold text-destructive">
-                                    {formatQuantity(Math.max(units, 0))} ·{' '}
-                                    {formatWeightKg(Math.max(weight, 0))}
-                                </span>
-                            );
-                        },
-                    },
-                    {
-                        key: 'condition',
-                        header: 'Condition',
-                        render: (row) =>
-                            row.damaged ? (
-                                <ConfirmationBadge tone="danger">
-                                    Damaged
-                                </ConfirmationBadge>
-                            ) : (
-                                <ConfirmationBadge tone="success">
-                                    Good
-                                </ConfirmationBadge>
-                            ),
-                    },
-                    {
-                        key: 'next',
-                        header: 'Next Step',
+                        key: 'classification',
+                        header: 'Delivery / Forward',
                         render: (row) =>
                             row.disposition === 'forward' ? (
                                 <ConfirmationBadge tone="warning">
-                                    Forward to {row.to ?? 'next station'}
+                                    Forward · {row.to ?? 'next station'}
                                 </ConfirmationBadge>
                             ) : (
                                 <ConfirmationBadge tone="info">
-                                    Pending Delivery
+                                    Delivery
                                 </ConfirmationBadge>
                             ),
                     },
@@ -276,40 +177,27 @@ export function PartloadInwardConfirmationDialog({
                 testId="inward-summary"
                 items={[
                     {
-                        label: 'Units Received',
-                        value: sum.receivedPackages,
+                        label: 'Total Packages',
+                        value: review.totalPackages,
                         format: 'quantity',
-                        hint: `of ${formatQuantity(sum.dispatchedPackages)} dispatched`,
                     },
                     {
-                        label: 'Weight Received',
-                        value: sum.receivedWeightKg,
-                        format: 'weightKg',
-                        hint: `of ${formatWeightKg(sum.dispatchedWeightKg)} dispatched`,
+                        label: 'Delivery Freight',
+                        value: review.totalDeliveryFreight,
+                        format: 'amount',
                     },
                     {
-                        label: 'Weight Shortage',
-                        value: Math.max(shortageKg, 0),
-                        format: 'weightKg',
-                        role: shortageKg > 0 ? 'deduction' : 'neutral',
+                        label: 'Crossing Freight',
+                        value: review.totalCrossingFreight,
+                        format: 'amount',
                     },
                     {
-                        label: 'Damaged Bilties',
-                        value: sum.damaged,
-                        format: 'quantity',
-                        role: sum.damaged > 0 ? 'outstanding' : 'neutral',
-                    },
-                    {
-                        label: 'To Forward',
-                        value: sum.forward,
+                        label: 'Forward Lines',
+                        value: forwardLines,
                         format: 'quantity',
                     },
                 ]}
             />
-            <p className="text-xs text-muted-foreground">
-                Confirming marks the Challan as Received; it can no longer be
-                cancelled.
-            </p>
         </ConfirmationDialog>
     );
 }

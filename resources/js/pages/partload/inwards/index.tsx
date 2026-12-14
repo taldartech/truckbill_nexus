@@ -1,16 +1,45 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import {
     AppIndexFilters,
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
+import { ConfirmationErrorSummary } from '@/components/form-confirmation/confirmation-layout';
+import {
+    SearchableStationSelect,
+    type StationSelectOption,
+} from '@/components/searchable-station-select';
+import {
+    SearchableVehicleSelect,
+    type VehicleSelectOption,
+} from '@/components/searchable-vehicle-select';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatQuantity } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
+
+type InwardRow = {
+    id: string;
+    inward_number: string;
+    inward_date: string | null;
+    challan_number: string | null;
+    challan_date?: string | null;
+    from_station_name: string | null;
+    to_station_name: string | null;
+    vehicle_registration: string | null;
+    driver_name: string | null;
+    total_packages?: string;
+    total_delivery_freight?: string;
+    total_crossing_freight?: string;
+    line_count: number;
+    urls: { show: string; edit?: string; destroy?: string };
+};
 
 type Props = {
     filters: {
@@ -21,30 +50,11 @@ type Props = {
         vehicle_id?: string;
     };
     filterOptions?: {
-        stations: Array<{ id: string; name: string }>;
-        vehicles: Array<{
-            id: string;
-            label?: string;
-            registration_number?: string;
-        }>;
+        stations: StationSelectOption[];
+        vehicles: VehicleSelectOption[];
     };
     inwards: {
-        data: Array<{
-            id: string;
-            inward_number: string;
-            inward_date: string | null;
-            challan_number: string | null;
-            challan_date?: string | null;
-            from_station_name: string | null;
-            to_station_name: string | null;
-            vehicle_registration: string | null;
-            driver_name: string | null;
-            total_packages?: string;
-            total_delivery_freight?: string;
-            total_crossing_freight?: string;
-            line_count: number;
-            urls: { show: string; edit?: string };
-        }>;
+        data: InwardRow[];
         meta: {
             current_page: number;
             last_page: number;
@@ -52,8 +62,13 @@ type Props = {
             per_page: number;
         };
     };
-    permissions: { can_create: boolean };
-    urls: { index: string; create: string };
+    permissions: { can_create: boolean; can_delete?: boolean };
+    urls: {
+        index: string;
+        create: string;
+        stations_options?: string;
+        vehicles_options?: string;
+    };
 };
 
 export default function PartloadInwardsIndex({
@@ -63,6 +78,30 @@ export default function PartloadInwardsIndex({
     permissions,
     urls,
 }: Props) {
+    const [fromStationId, setFromStationId] = useState(
+        filters.from_station_id ?? '',
+    );
+    const [vehicleId, setVehicleId] = useState(filters.vehicle_id ?? '');
+    const [deleteTarget, setDeleteTarget] = useState<InwardRow | null>(null);
+    const [deleteProcessing, setDeleteProcessing] = useState(false);
+    const [deleteErrors, setDeleteErrors] = useState<string[]>([]);
+
+    const submitDelete = (remark: string) => {
+        if (!deleteTarget?.urls.destroy) {
+            return;
+        }
+
+        router.delete(deleteTarget.urls.destroy, {
+            data: { remark },
+            preserveScroll: true,
+            onStart: () => setDeleteProcessing(true),
+            onFinish: () => setDeleteProcessing(false),
+            onSuccess: () => setDeleteTarget(null),
+            onError: (errors: Record<string, string>) =>
+                setDeleteErrors([...new Set(Object.values(errors))]),
+        });
+    };
+
     return (
         <>
             <Head title="Inward Register" />
@@ -98,9 +137,8 @@ export default function PartloadInwardsIndex({
                                     search: val('search') || undefined,
                                     from_date: val('from_date') || undefined,
                                     to_date: val('to_date') || undefined,
-                                    from_station_id:
-                                        val('from_station_id') || undefined,
-                                    vehicle_id: val('vehicle_id') || undefined,
+                                    from_station_id: fromStationId || undefined,
+                                    vehicle_id: vehicleId || undefined,
                                     all_dates: '1',
                                 },
                                 { preserveState: true },
@@ -122,41 +160,32 @@ export default function PartloadInwardsIndex({
                             toDefaultValue={filters.to_date ?? ''}
                         />
                         {filterOptions?.stations ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="from_station_id">
-                                    From Station
-                                </Label>
-                                <select
+                            <div className="min-w-[12rem] space-y-1">
+                                <SearchableStationSelect
                                     id="from_station_id"
                                     name="from_station_id"
-                                    defaultValue={filters.from_station_id ?? ''}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">All</option>
-                                    {filterOptions.stations.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    label="From Station"
+                                    options={filterOptions.stations}
+                                    searchUrl={urls.stations_options}
+                                    value={fromStationId}
+                                    onValueChange={setFromStationId}
+                                    placeholder="All from stations..."
+                                    emptyMessage="No stations found."
+                                />
                             </div>
                         ) : null}
                         {filterOptions?.vehicles ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="vehicle_id">Vehicle</Label>
-                                <select
+                            <div className="min-w-[12rem] space-y-1">
+                                <SearchableVehicleSelect
                                     id="vehicle_id"
                                     name="vehicle_id"
-                                    defaultValue={filters.vehicle_id ?? ''}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">All</option>
-                                    {filterOptions.vehicles.map((v) => (
-                                        <option key={v.id} value={v.id}>
-                                            {v.label ?? v.registration_number}
-                                        </option>
-                                    ))}
-                                </select>
+                                    label="Vehicle"
+                                    options={filterOptions.vehicles}
+                                    searchUrl={urls.vehicles_options}
+                                    value={vehicleId}
+                                    onValueChange={setVehicleId}
+                                    emptyMessage="No vehicles found."
+                                />
                             </div>
                         ) : null}
                         <Button type="submit" variant="outline" className="h-9">
@@ -289,6 +318,25 @@ export default function PartloadInwardsIndex({
                                                             </Link>
                                                         </Button>
                                                     ) : null}
+                                                    {permissions.can_delete &&
+                                                    row.urls.destroy ? (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="text-destructive"
+                                                            onClick={() => {
+                                                                setDeleteErrors(
+                                                                    [],
+                                                                );
+                                                                setDeleteTarget(
+                                                                    row,
+                                                                );
+                                                            }}
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                        </Button>
+                                                    ) : null}
                                                 </div>
                                             </td>
                                         </tr>
@@ -314,6 +362,40 @@ export default function PartloadInwardsIndex({
                     </div>
                 </AppIndexListCard>
             </AppIndexPage>
+
+            <ConfirmationDialog
+                open={deleteTarget !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setDeleteTarget(null);
+                    }
+                }}
+                tone="delete"
+                size="medium"
+                title={
+                    deleteTarget
+                        ? `Delete Inward ${deleteTarget.inward_number}`
+                        : 'Delete Inward'
+                }
+                description="This inward register will be removed. The audit trail keeps the record and your remark."
+                confirmLabel="Delete Inward"
+                processing={deleteProcessing}
+                reason={{
+                    label: 'Delete Remark',
+                    placeholder: 'Why is this inward being deleted?',
+                }}
+                error={
+                    deleteErrors.length > 0 ? (
+                        <ConfirmationErrorSummary
+                            subject="The Inward Register"
+                            outcome="deleted"
+                            errors={deleteErrors}
+                            hint={null}
+                        />
+                    ) : undefined
+                }
+                onConfirm={(remark) => submitDelete(remark ?? '')}
+            />
         </>
     );
 }
