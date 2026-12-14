@@ -201,7 +201,8 @@ final class PartloadDeliveryReceiptService
                         : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                     'freight_collectable' => $collectsFreight,
                     'collection_timing' => $this->collectionTiming(null, $line),
-                    'haste' => $line->private_marka,
+                    // Approved DR reconstruction: Haste defaults to Consignee name (editable free text).
+                    'haste' => $line->consignee?->name,
                 ];
 
                 continue;
@@ -224,7 +225,7 @@ final class PartloadDeliveryReceiptService
                     : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'freight_collectable' => $collectsFreight,
                 'collection_timing' => $this->collectionTiming($lr, $line),
-                'haste' => $line->private_marka,
+                'haste' => $lr->consignee?->name ?? $line->consignee?->name,
             ];
         }
 
@@ -293,7 +294,7 @@ final class PartloadDeliveryReceiptService
                     : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'freight_collectable' => $collectsFreight,
                 'collection_timing' => $this->collectionTiming(null, $inwardLine),
-                'haste' => $inwardLine->private_marka,
+                'haste' => $inwardLine->consignee?->name,
                 'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
                 'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -326,7 +327,7 @@ final class PartloadDeliveryReceiptService
                 : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'freight_collectable' => $collectsFreight,
             'collection_timing' => $this->collectionTiming($lr, $inwardLine),
-            'haste' => $inwardLine->private_marka,
+            'haste' => $lr->consignee?->name ?? $inwardLine->consignee?->name,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),

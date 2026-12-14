@@ -66,10 +66,10 @@ export function computeDeliveryCharges(
     };
 }
 
+/** Legacy DeliveryReceipts/Create.vue gst_on options (freight_only is not offered). */
 export const GST_ON_LABEL: Record<string, string> = {
     total_charge: 'Total Charge',
     delivery_charge: 'Delivery Charge (excluding freight)',
-    freight_only: 'Freight Only',
 };
 
 export const GST_PAY_BY_OPTIONS = [
