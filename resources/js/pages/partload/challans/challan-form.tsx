@@ -980,9 +980,7 @@ export default function PartloadChallanForm({
                                                 ]}
                                                 value={addForStationId}
                                                 onValueChange={handleAddFor}
-                                                disabled={
-                                                    poolRows.length === 0
-                                                }
+                                                disabled={poolRows.length === 0}
                                                 placeholder="Search and select destination station..."
                                             />
                                             {addForMessage ? (

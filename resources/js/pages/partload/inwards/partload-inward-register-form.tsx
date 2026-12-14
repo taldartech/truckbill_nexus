@@ -214,9 +214,7 @@ function freightTotals(
 
 function lineIsLocked(line: InwardRegisterLine): boolean {
     return Boolean(
-        line.locked ||
-            line.status === 'challaned' ||
-            line.has_delivery_receipt,
+        line.locked || line.status === 'challaned' || line.has_delivery_receipt,
     );
 }
 
@@ -254,7 +252,10 @@ export function PartloadInwardRegisterForm({
         inward?.from_station_id ?? stationOptions[0]?.id ?? '',
     );
     const [toStationId, setToStationId] = useState(
-        inward?.to_station_id ?? defaultToStationId ?? stationOptions[1]?.id ?? '',
+        inward?.to_station_id ??
+            defaultToStationId ??
+            stationOptions[1]?.id ??
+            '',
     );
     const [challanNumber, setChallanNumber] = useState(
         inward?.challan_number ?? '',
@@ -821,7 +822,9 @@ export function PartloadInwardRegisterForm({
                                 placeholder="To..."
                             />
                             {entryDraft.to_station_id ? (
-                                <div>{entryToBadge(entryDraft.to_station_id)}</div>
+                                <div>
+                                    {entryToBadge(entryDraft.to_station_id)}
+                                </div>
                             ) : null}
                         </div>
                         <SearchablePartySelect
@@ -922,7 +925,9 @@ export function PartloadInwardRegisterForm({
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label htmlFor="entry_hdc">Home Delivery Charge</Label>
+                            <Label htmlFor="entry_hdc">
+                                Home Delivery Charge
+                            </Label>
                             <NumericInput
                                 id="entry_hdc"
                                 decimals={2}
@@ -1179,7 +1184,9 @@ export function PartloadInwardRegisterForm({
                                                         variant="outline"
                                                         disabled={locked}
                                                         onClick={() => {
-                                                            if (!line.clientKey) {
+                                                            if (
+                                                                !line.clientKey
+                                                            ) {
                                                                 return;
                                                             }
 
