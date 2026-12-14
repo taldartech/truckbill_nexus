@@ -1219,101 +1219,60 @@ export default function LorryReceiptShow({
                                     ) : undefined
                                 }
                             />
-                            <FbDetailCard title="Record Info">
-                                <FbInfoGrid>
-                                    <FbInfoItem
-                                        label="Bilty No."
-                                        value={lorryReceipt.lr_number}
-                                    />
-                                    <FbInfoItem
-                                        label="GR Date"
-                                        value={formatDisplayDate(
-                                            lorryReceipt.lr_date,
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label="Service"
-                                        value={workflowContextLabel(
-                                            lorryReceipt.workflow_context,
-                                        )}
-                                    />
-                                    <FbInfoItem
-                                        label="Status"
-                                        value={
-                                            lorryReceipt.status_label ??
-                                            lorryReceipt.status.replaceAll(
-                                                '_',
-                                                ' ',
-                                            )
-                                        }
-                                    />
-                                    {linkedTrip ? (
-                                        <>
-                                            <FbInfoItem
-                                                label="Linked trip"
-                                                value={
-                                                    <Link
-                                                        href={tripManageUrl!}
-                                                        className="text-[#2A6FDB] capitalize underline"
-                                                    >
-                                                        {linkedTrip.status.replaceAll(
-                                                            '_',
-                                                            ' ',
-                                                        )}
-                                                    </Link>
-                                                }
-                                            />
-                                            {linkedTrip.driver_name ? (
+                            {linkedTrip ||
+                            lorryReceipt.delivered_at ||
+                            lorryReceipt.cancelled_at ? (
+                                <FbDetailCard title="Operational linkage">
+                                    <FbInfoGrid>
+                                        {linkedTrip ? (
+                                            <>
                                                 <FbInfoItem
-                                                    label="Trip driver"
+                                                    label="Linked trip"
                                                     value={
-                                                        linkedTrip.is_substitute_driver
-                                                            ? `${linkedTrip.driver_name} (Substitute)`
-                                                            : linkedTrip.driver_name
+                                                        <Link
+                                                            href={
+                                                                tripManageUrl!
+                                                            }
+                                                            className="text-[#2A6FDB] capitalize underline"
+                                                        >
+                                                            {linkedTrip.status.replaceAll(
+                                                                '_',
+                                                                ' ',
+                                                            )}
+                                                        </Link>
                                                     }
                                                 />
-                                            ) : null}
-                                        </>
-                                    ) : null}
-                                    {linkedLorryHire ? (
-                                        <FbInfoItem
-                                            label="Linked hire"
-                                            value={
-                                                linkedLorryHire.show_url ? (
-                                                    <Link
-                                                        href={
-                                                            linkedLorryHire.show_url
+                                                {linkedTrip.driver_name ? (
+                                                    <FbInfoItem
+                                                        label="Trip driver"
+                                                        value={
+                                                            linkedTrip.is_substitute_driver
+                                                                ? `${linkedTrip.driver_name} (Substitute)`
+                                                                : linkedTrip.driver_name
                                                         }
-                                                        className="text-[#2A6FDB] underline"
-                                                    >
-                                                        {
-                                                            linkedLorryHire.hire_number
-                                                        }
-                                                    </Link>
-                                                ) : (
-                                                    linkedLorryHire.hire_number
-                                                )
-                                            }
-                                        />
-                                    ) : null}
-                                    {lorryReceipt.delivered_at ? (
-                                        <FbInfoItem
-                                            label="Delivered"
-                                            value={formatDisplayDate(
-                                                lorryReceipt.delivered_at,
-                                            )}
-                                        />
-                                    ) : null}
-                                    {lorryReceipt.cancelled_at ? (
-                                        <FbInfoItem
-                                            label="Cancelled"
-                                            value={formatDisplayDate(
-                                                lorryReceipt.cancelled_at,
-                                            )}
-                                        />
-                                    ) : null}
-                                </FbInfoGrid>
-                            </FbDetailCard>
+                                                    />
+                                                ) : null}
+                                            </>
+                                        ) : null}
+                                        {lorryReceipt.delivered_at ? (
+                                            <FbInfoItem
+                                                label="Delivered"
+                                                value={formatDisplayDate(
+                                                    lorryReceipt.delivered_at,
+                                                )}
+                                            />
+                                        ) : null}
+                                        {lorryReceipt.cancelled_at ? (
+                                            <FbInfoItem
+                                                label="Cancelled"
+                                                value={formatDisplayDate(
+                                                    lorryReceipt.cancelled_at,
+                                                )}
+                                            />
+                                        ) : null}
+                                    </FbInfoGrid>
+                                </FbDetailCard>
+                            ) : null}
                         </>
                     }
                 />

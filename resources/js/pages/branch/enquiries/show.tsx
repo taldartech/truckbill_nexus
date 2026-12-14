@@ -299,10 +299,10 @@ export default function BranchEnquiryShow({
         <>
             <Head title={`${enquiry.enquiry_number} · ${branch.name}`} />
             <PageShell>
-                <div className="space-y-5">
+                <div className="space-y-4">
                     {/* Compact Page Header (§13) */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
-                        <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 md:p-4">
+                        <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <Link
                                     href={urls.index ?? '/enquiries'}
@@ -312,8 +312,11 @@ export default function BranchEnquiryShow({
                                     Enquiries
                                 </Link>
                                 <span className="text-muted-foreground">/</span>
-                                <h1 className="font-mono text-xl font-bold">
-                                    {enquiry.enquiry_number}
+                                <h1 className="text-base font-semibold md:text-lg">
+                                    Enquiry{' '}
+                                    <span className="font-mono">
+                                        {enquiry.enquiry_number}
+                                    </span>
                                 </h1>
                                 <WorkspaceStatusBadge
                                     status={enquiry.status_label}
