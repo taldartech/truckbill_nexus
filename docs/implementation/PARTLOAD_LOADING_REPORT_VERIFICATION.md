@@ -42,6 +42,13 @@
 | Playwright suite not installed — browser MCP spot-check only | Blocker for full AC packaging |
 | Formal before/after screenshot package | Pending |
 
-## Commit hashes
+## Commit hashes (local, no push)
 
-Recorded after local commits in this batch (see git log / matrix work log).
+| SHA | Message |
+| --- | --- |
+| `b3dc96fa` | fix(partload): keep loading report pool complete and print eligibility tight |
+| `a51169b7` | refactor(partload): align loading report form and print with approved columns |
+| `dd7938d3` | test(partload): assert loading report defaults and private marka payload |
+| `13d2d489` | docs(partload): record loading report print-only parity evidence |
+
+(Follow-up docs hash may append this table.)
