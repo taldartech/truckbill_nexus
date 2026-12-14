@@ -636,6 +636,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/partload/inwards', [PartloadInwardController::class, 'store'])->name('branch.partload.inwards.store');
             Route::get('/partload/inwards/{partloadInward}/edit', [PartloadInwardController::class, 'edit'])->name('branch.partload.inwards.edit');
             Route::match(['put', 'patch'], '/partload/inwards/{partloadInward}', [PartloadInwardController::class, 'update'])->name('branch.partload.inwards.update');
+            Route::delete('/partload/inwards/{partloadInward}', [PartloadInwardController::class, 'destroy'])->name('branch.partload.inwards.destroy');
             Route::get('/partload/inwards/{partloadInward}', [PartloadInwardController::class, 'show'])->name('branch.partload.inwards.show');
         });
         Route::middleware('company.capability:partload.delivery_receipts')->group(function () {
