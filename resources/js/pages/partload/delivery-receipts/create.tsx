@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
+import { PartloadBiltyFormSection } from '@/pages/partload/bilties/partload-bilty-form-sections';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 
 type PartyOption = {
@@ -45,6 +46,7 @@ type GrSource = PartloadDeliveryReceiptBiltyContext & {
     lorry_receipt_id: string;
     partload_inward_line_id: string | null;
     freight: string | null;
+    haste?: string | null;
 };
 
 type Props = {
@@ -97,6 +99,7 @@ export default function PartloadDeliveryReceiptCreate({
 }: Props) {
     const [selectedLrId, setSelectedLrId] = useState(lorryReceipt?.id ?? '');
     const [inwardLineId, setInwardLineId] = useState(initialInwardLineId ?? '');
+    const [consigneePartyId, setConsigneePartyId] = useState('');
     const initialCollectable =
         initialBiltyContext?.freight_collectable !== false;
     const [freight, setFreight] = useState(
@@ -112,7 +115,11 @@ export default function PartloadDeliveryReceiptCreate({
     const [gstPayBy, setGstPayBy] = useState('Consignee');
     const [lessAmount, setLessAmount] = useState('0');
     const [drDate, setDrDate] = useState('');
-    const [haste, setHaste] = useState('');
+    const [haste, setHaste] = useState(
+        initialBiltyContext?.consignee_name ??
+            lorryReceipt?.consignee_name ??
+            '',
+    );
     const [freightCollectable, setFreightCollectable] =
         useState(initialCollectable);
     const [collectionTiming, setCollectionTiming] = useState(
@@ -187,6 +194,24 @@ export default function PartloadDeliveryReceiptCreate({
         gst_exemption_limit,
     );
 
+    const showGstFields = computed.gross > gst_exemption_limit && gst_rate > 0;
+    const showGstLiability = computed.gstAmount > 0 || gstPayBy === 'Exempted';
+
+    const applyPaymentMode = (next: string) => {
+        setPaymentMode(next);
+        setBankCashAccountId('');
+        if (next !== 'due') {
+            setDueFromPartyId('');
+            setDueFromName('');
+            return;
+        }
+        if (!dueFromPartyId && consigneePartyId) {
+            setDueFromPartyId(consigneePartyId);
+            const party = dueFromParties.find((p) => p.id === consigneePartyId);
+            setDueFromName(party?.name ?? biltyContext?.consignee_name ?? '');
+        }
+    };
+
     const openReview = () => {
         const formElement = document.getElementById(
             'partload-delivery-receipt-form',
@@ -204,7 +229,10 @@ export default function PartloadDeliveryReceiptCreate({
             haste: haste.trim(),
             biltyNumber: lorryReceipt?.lr_number ?? source?.lr_number ?? '—',
             consignee:
-                lorryReceipt?.consignee_name ?? source?.consignee_name ?? null,
+                biltyContext?.consignee_name ??
+                lorryReceipt?.consignee_name ??
+                source?.consignee_name ??
+                null,
             customer: lorryReceipt?.billing_customer_name ?? null,
             collection: {
                 mode: paymentMode,
@@ -242,7 +270,7 @@ export default function PartloadDeliveryReceiptCreate({
             setFreightCollectable(collects);
             setCollectionTiming(matched.collection_timing ?? '');
             setFreight(collects ? (matched.freight ?? '0.00') : '0.00');
-            setHaste(matched.private_marka ?? '');
+            setHaste(matched.haste ?? matched.consignee_name ?? '');
             setBiltyContext(matched);
         }
         if (urls.gr_lookup) {
@@ -258,6 +286,7 @@ export default function PartloadDeliveryReceiptCreate({
                         setInwardLineId(
                             body.data.partload_inward_line_id ?? '',
                         );
+                        setConsigneePartyId(body.data.consignee_party_id ?? '');
                         const collects =
                             body.data.freight_collectable !== false;
                         setFreightCollectable(collects);
@@ -265,10 +294,24 @@ export default function PartloadDeliveryReceiptCreate({
                         setFreight(
                             collects ? (body.data.freight ?? '0.00') : '0.00',
                         );
+                        setHandlingCharge(body.data.handling_charge ?? '0');
                         setDeliveryCharge(body.data.delivery_charge ?? '0');
+                        setStationeryCharge(body.data.stationery_charge ?? '0');
+                        setDemurrage(body.data.demurrage ?? '0');
+                        setCartageCharge(body.data.cartage_charge ?? '0');
+                        setOtherCharge(body.data.other_charge ?? '0');
+                        setGstOn(body.data.gst_on ?? 'total_charge');
+                        setGstPayBy(body.data.gst_pay_by ?? 'Consignee');
                         setHaste(
-                            body.data.haste ?? body.data.private_marka ?? '',
+                            body.data.haste ?? body.data.consignee_name ?? '',
                         );
+                        if (
+                            paymentMode === 'due' &&
+                            body.data.consignee_party_id
+                        ) {
+                            setDueFromPartyId(body.data.consignee_party_id);
+                            setDueFromName(body.data.consignee_name ?? '');
+                        }
                         setBiltyContext({
                             lr_number: body.data.lr_number ?? '—',
                             consignor_name: body.data.consignor_name,
@@ -367,22 +410,6 @@ export default function PartloadDeliveryReceiptCreate({
                     >
                         {({ errors, processing }) => (
                             <>
-                                {!lorryReceipt && gr_sources.length > 0 ? (
-                                    <SearchableCombobox
-                                        id="gr_source"
-                                        name="gr_source"
-                                        label="Select inward GR line / Bilty"
-                                        options={grOptions}
-                                        value={grSourceKey}
-                                        onValueChange={(key) =>
-                                            void handleGrSelect(key)
-                                        }
-                                        placeholder="Search pending delivery GR…"
-                                        emptyMessage="No pending delivery GR lines."
-                                        required
-                                    />
-                                ) : null}
-
                                 <input
                                     type="hidden"
                                     name="lorry_receipt_id"
@@ -396,234 +423,77 @@ export default function PartloadDeliveryReceiptCreate({
                                     />
                                 ) : null}
 
-                                <p className="text-xs text-muted-foreground">
-                                    Receipt number is assigned when you save.
-                                    Consignee comes from the selected GR.
-                                </p>
-                                {collectionTiming ? (
-                                    <p className="text-xs text-muted-foreground">
-                                        {collectionTiming}
-                                    </p>
-                                ) : null}
-
-                                <div className="grid gap-3 md:grid-cols-3">
-                                    <div className="space-y-1">
-                                        <Label htmlFor="consignee_name">
-                                            Consignee
-                                        </Label>
-                                        <Input
-                                            id="consignee_name"
-                                            value={
-                                                biltyContext?.consignee_name ??
-                                                lorryReceipt?.consignee_name ??
-                                                ''
-                                            }
-                                            readOnly
-                                            tabIndex={-1}
-                                            className="bg-muted"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="dr_date">Date</Label>
-                                        <Input
-                                            id="dr_date"
-                                            name="dr_date"
-                                            type="date"
-                                            value={drDate}
-                                            onChange={(e) =>
-                                                setDrDate(e.target.value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="haste">Haste</Label>
-                                        <Input
-                                            id="haste"
-                                            name="haste"
-                                            value={haste}
-                                            onChange={(e) =>
-                                                setHaste(e.target.value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="freight">Freight</Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="freight"
-                                            name="freight"
-                                            value={freight}
-                                            onChange={setFreight}
-                                            readOnly={!freightCollectable}
-                                            className={
-                                                freightCollectable
-                                                    ? undefined
-                                                    : 'bg-muted'
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="handling_charge">
-                                            Handling
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="handling_charge"
-                                            name="handling_charge"
-                                            value={handlingCharge}
-                                            onChange={(value) =>
-                                                setHandlingCharge(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="delivery_charge">
-                                            Delivery
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="delivery_charge"
-                                            name="delivery_charge"
-                                            value={deliveryCharge}
-                                            onChange={(value) =>
-                                                setDeliveryCharge(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="stationery_charge">
-                                            Stationery
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="stationery_charge"
-                                            name="stationery_charge"
-                                            value={stationeryCharge}
-                                            onChange={(value) =>
-                                                setStationeryCharge(value)
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="demurrage">
-                                            Demurrage
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="demurrage"
-                                            name="demurrage"
-                                            value={demurrage}
-                                            onChange={setDemurrage}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="cartage_charge">
-                                            Cartage
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="cartage_charge"
-                                            name="cartage_charge"
-                                            value={cartageCharge}
-                                            onChange={setCartageCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="other_charge">
-                                            Other Charge
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="other_charge"
-                                            name="other_charge"
-                                            value={otherCharge}
-                                            onChange={setOtherCharge}
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="gst_on">GST On</Label>
-                                        <select
-                                            id="gst_on"
-                                            name="gst_on"
-                                            value={gstOn}
-                                            onChange={(e) =>
-                                                setGstOn(e.target.value)
-                                            }
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                        >
-                                            {Object.entries(GST_ON_LABEL).map(
-                                                ([value, label]) => (
-                                                    <option
-                                                        key={value}
-                                                        value={value}
-                                                    >
-                                                        {label}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="gst_pay_by">
-                                            GST Pay By
-                                        </Label>
-                                        <select
-                                            id="gst_pay_by"
-                                            name="gst_pay_by"
-                                            value={gstPayBy}
-                                            onChange={(e) =>
-                                                setGstPayBy(e.target.value)
-                                            }
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                        >
-                                            {GST_PAY_BY_OPTIONS.map((value) => (
-                                                <option
-                                                    key={value}
-                                                    value={value}
-                                                >
-                                                    {value}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="less_amount">
-                                            Less Amount
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            min={0}
-                                            id="less_amount"
-                                            name="less_amount"
-                                            value={lessAmount}
-                                            onChange={setLessAmount}
-                                        />
-                                    </div>
-                                </div>
-
-                                <fieldset className="space-y-3 rounded-md border px-3 py-3">
-                                    <legend className="px-1 text-sm font-medium">
-                                        To Pay collection
-                                    </legend>
-                                    <p className="text-xs text-muted-foreground">
-                                        Choose how delivery freight is collected
-                                        when the bilty term is To Pay. Paid
-                                        bilties should not be re-collected here.
-                                    </p>
-                                    <div className="grid gap-3 md:grid-cols-3">
-                                        <div className="space-y-1 sm:col-span-1 md:col-span-3">
+                                <PartloadBiltyFormSection
+                                    step={1}
+                                    title="Receipt Details"
+                                    description="GR reference, payment and consignee"
+                                    accent="booking"
+                                    headRight={
+                                        <div className="flex flex-wrap gap-3">
+                                            <div className="space-y-1">
+                                                <Label>Receipt No.</Label>
+                                                <Input
+                                                    readOnly
+                                                    className="h-9 w-40 bg-muted/40"
+                                                    value="Auto on save"
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label htmlFor="dr_date">
+                                                    Date
+                                                </Label>
+                                                <Input
+                                                    id="dr_date"
+                                                    name="dr_date"
+                                                    type="date"
+                                                    className="h-9 w-40"
+                                                    value={drDate}
+                                                    onChange={(e) =>
+                                                        setDrDate(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+                                    }
+                                >
+                                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                        {!lorryReceipt &&
+                                        gr_sources.length > 0 ? (
+                                            <SearchableCombobox
+                                                id="gr_source"
+                                                name="gr_source"
+                                                label="GR No."
+                                                options={grOptions}
+                                                value={grSourceKey}
+                                                onValueChange={(key) =>
+                                                    void handleGrSelect(key)
+                                                }
+                                                placeholder="Select GR No."
+                                                emptyMessage="No pending delivery GR lines."
+                                                required
+                                            />
+                                        ) : (
+                                            <div className="space-y-1">
+                                                <Label>GR No.</Label>
+                                                <Input
+                                                    readOnly
+                                                    className="h-9 bg-muted/40"
+                                                    value={
+                                                        lorryReceipt?.lr_number ??
+                                                        biltyContext?.lr_number ??
+                                                        '—'
+                                                    }
+                                                />
+                                            </div>
+                                        )}
+                                        <div className="space-y-1">
                                             <Label
                                                 htmlFor="payment_mode"
                                                 required
                                             >
-                                                Collection mode
+                                                Mode of Payment
                                             </Label>
                                             <select
                                                 id="payment_mode"
@@ -631,15 +501,11 @@ export default function PartloadDeliveryReceiptCreate({
                                                 required
                                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                                 value={paymentMode}
-                                                onChange={(event) => {
-                                                    const next =
-                                                        event.target.value;
-                                                    setPaymentMode(next);
-                                                    setBankCashAccountId('');
-                                                    if (next !== 'due') {
-                                                        setDueFromPartyId('');
-                                                    }
-                                                }}
+                                                onChange={(event) =>
+                                                    applyPaymentMode(
+                                                        event.target.value,
+                                                    )
+                                                }
                                             >
                                                 {paymentModeOptions.map(
                                                     (option) => (
@@ -658,12 +524,75 @@ export default function PartloadDeliveryReceiptCreate({
                                                 </p>
                                             ) : null}
                                         </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="consignee_name">
+                                                Consignee
+                                            </Label>
+                                            <Input
+                                                id="consignee_name"
+                                                value={
+                                                    biltyContext?.consignee_name ??
+                                                    lorryReceipt?.consignee_name ??
+                                                    ''
+                                                }
+                                                readOnly
+                                                tabIndex={-1}
+                                                className="h-9 bg-muted"
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="haste">Haste</Label>
+                                            <Input
+                                                id="haste"
+                                                name="haste"
+                                                className="h-9"
+                                                value={haste}
+                                                onChange={(e) =>
+                                                    setHaste(e.target.value)
+                                                }
+                                            />
+                                        </div>
+                                        {needsBankCash ? (
+                                            <div className="space-y-1 sm:col-span-2">
+                                                <SearchableBankCashSelect
+                                                    id="bank_cash_account_id"
+                                                    name="bank_cash_account_id"
+                                                    label={
+                                                        paymentMode === 'bank'
+                                                            ? 'Bank Account'
+                                                            : 'Cash Account'
+                                                    }
+                                                    accounts={accountOptions}
+                                                    value={bankCashAccountId}
+                                                    onValueChange={
+                                                        setBankCashAccountId
+                                                    }
+                                                    required
+                                                    placeholder="Search account…"
+                                                    emptyMessage="No bank/cash accounts in this branch."
+                                                    error={
+                                                        errors.bank_cash_account_id
+                                                    }
+                                                    addAction={
+                                                        canQuickCreateBankCash
+                                                            ? {
+                                                                  label: 'Add',
+                                                                  onClick: () =>
+                                                                      setBankCashQuickCreateOpen(
+                                                                          true,
+                                                                      ),
+                                                              }
+                                                            : undefined
+                                                    }
+                                                />
+                                            </div>
+                                        ) : null}
                                         {needsDueFrom ? (
-                                            <div className="space-y-1 md:col-span-2">
+                                            <div className="space-y-1 sm:col-span-2">
                                                 <SearchablePartySelect
                                                     id="payment_due_from_party_id"
                                                     name="payment_due_from_party_id"
-                                                    label="Due from (party)"
+                                                    label="Payment Due From"
                                                     options={dueFromParties}
                                                     searchUrl={
                                                         urls.parties_options
@@ -695,67 +624,308 @@ export default function PartloadDeliveryReceiptCreate({
                                                 />
                                             </div>
                                         ) : null}
-                                        {needsBankCash ? (
-                                            <div className="space-y-1 md:col-span-2">
-                                                <SearchableBankCashSelect
-                                                    id="bank_cash_account_id"
-                                                    name="bank_cash_account_id"
-                                                    label={
-                                                        paymentMode === 'bank'
-                                                            ? 'Bank account'
-                                                            : 'Cash account'
-                                                    }
-                                                    accounts={accountOptions}
-                                                    value={bankCashAccountId}
-                                                    onValueChange={
-                                                        setBankCashAccountId
-                                                    }
-                                                    required
-                                                    placeholder="Search account…"
-                                                    emptyMessage="No bank/cash accounts in this branch."
-                                                    error={
-                                                        errors.bank_cash_account_id
-                                                    }
-                                                    addAction={
-                                                        canQuickCreateBankCash
-                                                            ? {
-                                                                  label: 'Add',
-                                                                  onClick: () =>
-                                                                      setBankCashQuickCreateOpen(
-                                                                          true,
-                                                                      ),
-                                                              }
-                                                            : undefined
-                                                    }
+                                    </div>
+                                    {collectionTiming ? (
+                                        <p className="mt-2 text-xs text-muted-foreground">
+                                            {collectionTiming}
+                                        </p>
+                                    ) : null}
+                                </PartloadBiltyFormSection>
+
+                                <PartloadBiltyFormSection
+                                    step={2}
+                                    title="Charges"
+                                    description="Freight, handling and other charges"
+                                    accent="charges"
+                                >
+                                    <div className="grid gap-4 lg:grid-cols-2">
+                                        <div className="space-y-2">
+                                            {(
+                                                [
+                                                    [
+                                                        'freight',
+                                                        'Freight',
+                                                        freight,
+                                                        setFreight,
+                                                        !freightCollectable,
+                                                    ],
+                                                    [
+                                                        'handling_charge',
+                                                        'Handling Charge',
+                                                        handlingCharge,
+                                                        setHandlingCharge,
+                                                        false,
+                                                    ],
+                                                    [
+                                                        'delivery_charge',
+                                                        'Delivery Charge',
+                                                        deliveryCharge,
+                                                        setDeliveryCharge,
+                                                        false,
+                                                    ],
+                                                    [
+                                                        'stationery_charge',
+                                                        'Stationery Charge',
+                                                        stationeryCharge,
+                                                        setStationeryCharge,
+                                                        false,
+                                                    ],
+                                                ] as const
+                                            ).map(
+                                                ([
+                                                    name,
+                                                    label,
+                                                    value,
+                                                    onChange,
+                                                    readOnly,
+                                                ]) => (
+                                                    <div
+                                                        key={name}
+                                                        className="grid grid-cols-[1fr_8rem] items-center gap-2"
+                                                    >
+                                                        <Label htmlFor={name}>
+                                                            {label}
+                                                        </Label>
+                                                        <NumericInput
+                                                            decimals={2}
+                                                            min={0}
+                                                            id={name}
+                                                            name={name}
+                                                            value={value}
+                                                            onChange={onChange}
+                                                            readOnly={readOnly}
+                                                            className={
+                                                                readOnly
+                                                                    ? 'bg-muted'
+                                                                    : undefined
+                                                            }
+                                                        />
+                                                    </div>
+                                                ),
+                                            )}
+                                        </div>
+                                        <div className="space-y-2">
+                                            {(
+                                                [
+                                                    [
+                                                        'demurrage',
+                                                        'Demurrage',
+                                                        demurrage,
+                                                        setDemurrage,
+                                                    ],
+                                                    [
+                                                        'other_charge',
+                                                        'Other Charge',
+                                                        otherCharge,
+                                                        setOtherCharge,
+                                                    ],
+                                                    [
+                                                        'cartage_charge',
+                                                        'Carriage Charge',
+                                                        cartageCharge,
+                                                        setCartageCharge,
+                                                    ],
+                                                ] as const
+                                            ).map(
+                                                ([
+                                                    name,
+                                                    label,
+                                                    value,
+                                                    onChange,
+                                                ]) => (
+                                                    <div
+                                                        key={name}
+                                                        className="grid grid-cols-[1fr_8rem] items-center gap-2"
+                                                    >
+                                                        <Label htmlFor={name}>
+                                                            {label}
+                                                        </Label>
+                                                        <NumericInput
+                                                            decimals={2}
+                                                            min={0}
+                                                            id={name}
+                                                            name={name}
+                                                            value={value}
+                                                            onChange={onChange}
+                                                        />
+                                                    </div>
+                                                ),
+                                            )}
+                                            <div className="grid grid-cols-[1fr_8rem] items-center gap-2">
+                                                <Label
+                                                    htmlFor="sub_total_amount"
+                                                    className="font-semibold"
+                                                >
+                                                    Sub Total Amount
+                                                </Label>
+                                                <Input
+                                                    id="sub_total_amount"
+                                                    readOnly
+                                                    className="h-9 bg-muted font-semibold tabular-nums"
+                                                    value={formatAmount(
+                                                        computed.gross,
+                                                    )}
                                                 />
                                             </div>
-                                        ) : null}
+                                        </div>
                                     </div>
-                                </fieldset>
+                                </PartloadBiltyFormSection>
 
-                                <div className="rounded border bg-muted/30 px-3 py-2 text-sm">
-                                    Estimated GST ({formatPercent(gst_rate)}):{' '}
-                                    <strong>
-                                        {formatAmount(computed.gstAmount)}
-                                    </strong>{' '}
-                                    · Final Total:{' '}
-                                    <strong>
-                                        {formatAmount(computed.finalAmount)}
-                                    </strong>
-                                </div>
+                                <PartloadBiltyFormSection
+                                    step={3}
+                                    title="GST & Total"
+                                    description="Tax details and payable amount"
+                                    accent="shipment"
+                                >
+                                    <div className="grid gap-4 lg:grid-cols-[1fr_16rem]">
+                                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                            <div className="space-y-1">
+                                                <Label htmlFor="gst_on">
+                                                    GST On
+                                                </Label>
+                                                <select
+                                                    id="gst_on"
+                                                    name="gst_on"
+                                                    value={gstOn}
+                                                    onChange={(e) =>
+                                                        setGstOn(e.target.value)
+                                                    }
+                                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                >
+                                                    {Object.entries(
+                                                        GST_ON_LABEL,
+                                                    ).map(([value, label]) => (
+                                                        <option
+                                                            key={value}
+                                                            value={value}
+                                                        >
+                                                            {label} (
+                                                            {formatAmount(
+                                                                value ===
+                                                                    'delivery_charge'
+                                                                    ? computed.otherCharges
+                                                                    : computed.gross,
+                                                            )}
+                                                            )
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            {showGstFields ? (
+                                                <div className="space-y-1">
+                                                    <Label>
+                                                        GST (
+                                                        {formatPercent(
+                                                            gst_rate,
+                                                        )}
+                                                        )
+                                                    </Label>
+                                                    <Input
+                                                        readOnly
+                                                        className="h-9 bg-muted tabular-nums"
+                                                        value={formatAmount(
+                                                            computed.gstAmount,
+                                                        )}
+                                                    />
+                                                    <input
+                                                        type="hidden"
+                                                        name="gst_amount"
+                                                        value={computed.gstAmount.toFixed(
+                                                            2,
+                                                        )}
+                                                    />
+                                                </div>
+                                            ) : null}
+                                            {showGstFields &&
+                                            showGstLiability ? (
+                                                <div className="space-y-1">
+                                                    <Label htmlFor="gst_pay_by">
+                                                        GST Pay By
+                                                    </Label>
+                                                    <select
+                                                        id="gst_pay_by"
+                                                        name="gst_pay_by"
+                                                        value={gstPayBy}
+                                                        onChange={(e) =>
+                                                            setGstPayBy(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                    >
+                                                        {GST_PAY_BY_OPTIONS.map(
+                                                            (value) => (
+                                                                <option
+                                                                    key={value}
+                                                                    value={
+                                                                        value
+                                                                    }
+                                                                >
+                                                                    {value}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </select>
+                                                </div>
+                                            ) : (
+                                                <input
+                                                    type="hidden"
+                                                    name="gst_pay_by"
+                                                    value={gstPayBy}
+                                                />
+                                            )}
+                                            <div className="space-y-1">
+                                                <Label htmlFor="less_amount">
+                                                    Less
+                                                </Label>
+                                                <NumericInput
+                                                    decimals={2}
+                                                    min={0}
+                                                    id="less_amount"
+                                                    name="less_amount"
+                                                    value={lessAmount}
+                                                    onChange={setLessAmount}
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="rounded-md border bg-muted/20 p-3">
+                                            <div className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                                FINAL AMOUNT
+                                            </div>
+                                            <div className="mt-1 text-2xl font-semibold tabular-nums">
+                                                {formatAmount(
+                                                    computed.finalAmount,
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </PartloadBiltyFormSection>
 
                                 {errors.lorry_receipt_id ? (
                                     <p className="text-sm text-destructive">
                                         {errors.lorry_receipt_id}
                                     </p>
                                 ) : null}
-                                <Button
-                                    type="button"
-                                    disabled={processing}
-                                    onClick={openReview}
-                                >
-                                    Review Delivery Receipt
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                    {urls.index ? (
+                                        <Button
+                                            asChild
+                                            type="button"
+                                            variant="outline"
+                                        >
+                                            <Link href={urls.index}>
+                                                Cancel
+                                            </Link>
+                                        </Button>
+                                    ) : null}
+                                    <Button
+                                        type="button"
+                                        disabled={processing}
+                                        onClick={openReview}
+                                    >
+                                        Save
+                                    </Button>
+                                </div>
                             </>
                         )}
                     </Form>
