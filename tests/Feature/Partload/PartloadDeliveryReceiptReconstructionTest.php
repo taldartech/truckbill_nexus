@@ -144,7 +144,7 @@ it('offers only pending delivery inward lines and keeps the consignee from that 
 
     $lookup = $service->grLookup($ctx['company'], $ctx['branch'], 'inward:'.$deliveryLine->id);
     expect($lookup['consignee_party_id'])->toBe($delivery->consignee_party_id)
-        ->and($lookup['haste'])->toBe('Blue mark')
+        ->and($lookup['haste'])->toBe($delivery->consignee?->name)
         ->and($lookup['freight_collectable'])->toBeTrue()
         ->and($lookup['packages'])->toBe((string) $deliveryLine->packages);
 
