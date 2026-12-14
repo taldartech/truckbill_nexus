@@ -294,6 +294,10 @@ final class PartloadChallanService
                     ];
                     $aggregates = $this->aggregateLines($lineSnapshots);
                     $amounts = $this->normalizeHeaderAmounts($payload);
+                    $amounts['crossing_freight'] = $this->sumCrossingFreightFromLineSnapshots(
+                        $lineSnapshots,
+                        $bilties,
+                    );
                     $totalAmount = PartloadChallanTotals::computeTotal([
                         ...$amounts,
                         'to_pay_amount' => $aggregates['to_pay_amount'],
@@ -405,7 +409,7 @@ final class PartloadChallanService
             ->where('status', LrStatus::Pending->value)
             ->whereNull('deleted_at')
             ->whereNull('cancelled_at')
-            ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows.goodsType'])
+            ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows.goodsType', 'additionalCharges'])
             ->orderBy('lr_date')
             ->orderBy('lr_number');
 
@@ -457,6 +461,7 @@ final class PartloadChallanService
                 'fromStation',
                 'toStation',
                 'goodsRows.goodsType',
+                'additionalCharges',
                 'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', PartloadChallanStatus::occupyingValues())),
                 'partloadInwardLines' => fn ($q) => $q->whereNull('deleted_at')->with('inwardRegister')->orderByDesc('created_at'),
             ])
@@ -684,6 +689,10 @@ final class PartloadChallanService
                     ];
                     $aggregates = $this->aggregateLines($lineSnapshots);
                     $amounts = $this->normalizeHeaderAmounts($payload);
+                    $amounts['crossing_freight'] = $this->sumCrossingFreightFromLineSnapshots(
+                        $lineSnapshots,
+                        $bilties,
+                    );
                     $totalAmount = PartloadChallanTotals::computeTotal([
                         ...$amounts,
                         'to_pay_amount' => $aggregates['to_pay_amount'],
@@ -1288,6 +1297,40 @@ final class PartloadChallanService
         }
 
         return $out;
+    }
+
+    /**
+     * @param  list<array{
+     *     lorry_receipt_id: string|null,
+     *     partload_inward_line_id: string|null,
+     *     freight_amount: string
+     * }>  $lineSnapshots
+     * @param  Collection<int, LorryReceipt>  $bilties
+     */
+    private function sumCrossingFreightFromLineSnapshots(array $lineSnapshots, Collection $bilties): string
+    {
+        $biltyById = $bilties->keyBy('id');
+        $sum = '0.00';
+
+        foreach ($lineSnapshots as $snapshot) {
+            $isCrossing = false;
+
+            if (filled($snapshot['partload_inward_line_id'] ?? null)) {
+                $isCrossing = true;
+            } elseif (filled($snapshot['lorry_receipt_id'] ?? null)) {
+                /** @var LorryReceipt|null $bilty */
+                $bilty = $biltyById->get($snapshot['lorry_receipt_id']);
+                if ($bilty !== null) {
+                    $isCrossing = $this->effectiveLoadingQuantities($bilty)['is_transshipment'];
+                }
+            }
+
+            if ($isCrossing) {
+                $sum = bcadd($sum, DecimalMoney::normalize($snapshot['freight_amount'], 2), 2);
+            }
+        }
+
+        return $sum;
     }
 
     private function requireStation(Company $company, string $stationId, string $field): Station
