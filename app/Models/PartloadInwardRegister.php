@@ -13,7 +13,6 @@ use Illuminate\Support\Str;
 /**
  * @property Carbon|null $inward_date
  * @property Carbon|null $challan_date
- * @property string|null $partload_challan_id Manual inwards have no challan. Nullable via raw SQL that schema inference does not see.
  * @property-read Collection<int, PartloadInwardLine> $lines
  */
 class PartloadInwardRegister extends Model
@@ -26,7 +25,7 @@ class PartloadInwardRegister extends Model
 
     protected $fillable = [
         'id', 'company_id', 'branch_id', 'inward_number', 'inward_date',
-        'partload_challan_id', 'challan_number', 'challan_date',
+        'challan_number', 'challan_date',
         'from_station_id', 'to_station_id',
         'vehicle_id', 'driver_party_id', 'driver_name', 'status', 'remark',
         'edit_remark', 'delete_remark', 'created_by_user_id',
@@ -63,12 +62,6 @@ class PartloadInwardRegister extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
-    }
-
-    /** @return BelongsTo<PartloadChallan, $this> */
-    public function challan(): BelongsTo
-    {
-        return $this->belongsTo(PartloadChallan::class, 'partload_challan_id');
     }
 
     /** @return BelongsTo<Station, $this> */

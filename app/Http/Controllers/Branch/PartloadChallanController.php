@@ -393,7 +393,6 @@ class PartloadChallanController extends Controller
             'toAccountParty',
             'deliveryAtParty',
             'mainChallan',
-            'inwardRegister',
             'lines.lorryReceipt.goodsRows.goodsType',
             'lines.lorryReceipt.partloadInwardLines.inwardRegister',
             'lines.inwardLine.consignee',
@@ -419,12 +418,6 @@ class PartloadChallanController extends Controller
                 'dispatch' => null,
                 'cancel' => in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)
                     ? route('branch.partload.challans.cancel', $challan, absolute: false)
-                    : null,
-                'create_inward' => $challan->status === PartloadChallanStatus::InProgress
-                    ? route('branch.partload.inwards.store', absolute: false)
-                    : null,
-                'create_inward_form' => $challan->status === PartloadChallanStatus::InProgress
-                    ? route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false)
                     : null,
                 'create_main_challan' => $challan->status === PartloadChallanStatus::Created
                     && blank($challan->partload_main_challan_id)
@@ -695,7 +688,7 @@ class PartloadChallanController extends Controller
      */
     private function listRow(PartloadChallan $challan, bool $maySeeFreight, User $actor, Company $company, Branch $branch): array
     {
-        $challan->loadMissing(['mainChallan', 'inwardRegister']);
+        $challan->loadMissing(['mainChallan']);
 
         return [
             'id' => $challan->id,
@@ -806,7 +799,6 @@ class PartloadChallanController extends Controller
                     'freight_payment_term_label' => $line->freight_payment_term?->label(),
                 ];
             })->values()->all(),
-            'inward_id' => $challan->inwardRegister?->id,
             'partload_main_challan_id' => $challan->partload_main_challan_id,
             'main_challan' => $challan->mainChallan !== null ? [
                 'number' => $challan->mainChallan->main_challan_number,
@@ -848,10 +840,6 @@ class PartloadChallanController extends Controller
     private function rowMayCancel(PartloadChallan $challan, User $actor, Company $company, Branch $branch): bool
     {
         if (! in_array($challan->status, [PartloadChallanStatus::Created, PartloadChallanStatus::InProgress], true)) {
-            return false;
-        }
-
-        if ($challan->inwardRegister !== null) {
             return false;
         }
 

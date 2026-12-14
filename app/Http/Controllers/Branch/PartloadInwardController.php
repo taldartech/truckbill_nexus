@@ -99,22 +99,16 @@ class PartloadInwardController extends Controller
             ],
             'inwards' => [
                 'data' => collect($page->items())->map(function (PartloadInwardRegister $inward): array {
-                    $vehicleRegistration = $inward->vehicle?->registration_number;
-                    $challanVehicleRegistration = $inward->challan?->vehicle?->registration_number;
-                    $driverName = $inward->driver?->name;
-                    $challanDriverName = $inward->challan?->driver?->name;
-
                     return [
                         'id' => $inward->id,
                         'inward_number' => $inward->inward_number,
                         'inward_date' => $inward->inward_date?->toDateString(),
-                        'challan_number' => $inward->challan?->challan_number,
+                        'challan_number' => $inward->challan_number,
                         'from_station_name' => $inward->fromStation?->name,
                         'to_station_name' => $inward->toStation?->name,
-                        'challan_date' => $inward->challan_date?->toDateString()
-                            ?? $inward->challan?->challan_date?->toDateString(),
-                        'vehicle_registration' => $vehicleRegistration ?? $challanVehicleRegistration,
-                        'driver_name' => $driverName ?? $inward->driver_name ?? $challanDriverName,
+                        'challan_date' => $inward->challan_date?->toDateString(),
+                        'vehicle_registration' => $inward->vehicle?->registration_number,
+                        'driver_name' => $inward->driver?->name ?? $inward->driver_name,
                         'total_packages' => (string) ($inward->total_packages ?? '0.000'),
                         'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
                         'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
@@ -169,78 +163,39 @@ class PartloadInwardController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
 
-        $electronic = filled($request->input('partload_challan_id'));
-        $manualBilty = ! $electronic && filled($request->input('lines.0.lorry_receipt_id'));
-
         try {
-            if ($electronic) {
-                $validated = $request->validate([
-                    'partload_challan_id' => ['required', 'uuid'],
-                    'inward_date' => ['nullable', 'date'],
-                    'remark' => ['nullable', 'string', 'max:2000'],
-                    'lines' => ['nullable', 'array'],
-                    'lines.*.lorry_receipt_id' => ['required_with:lines', 'uuid'],
-                    'lines.*.disposition' => ['required_with:lines.*.lorry_receipt_id', 'in:delivery,forward'],
-                    'lines.*.packages' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
-                    'lines.*.weight_kg' => ['required_with:lines.*.lorry_receipt_id', 'numeric', 'min:0'],
-                    'lines.*.is_damaged' => ['nullable', 'boolean'],
-                    'lines.*.remark' => ['nullable', 'string', 'max:1000'],
-                ]);
-                $inward = $this->inwards->createFromChallan($company, $branch, $actor, $validated);
-            } elseif ($manualBilty) {
-                $validated = $request->validate([
-                    'challan_number' => ['required', 'string', 'max:64'],
-                    'challan_date' => ['required', 'date'],
-                    'from_station_id' => ['required', 'uuid'],
-                    'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
-                    'vehicle_id' => ['nullable', 'uuid'],
-                    'driver_party_id' => ['nullable', 'uuid'],
-                    'driver_name' => ['required', 'string', 'max:120'],
-                    'inward_date' => ['nullable', 'date'],
-                    'remark' => ['nullable', 'string', 'max:2000'],
-                    'lines' => ['required', 'array', 'min:1'],
-                    'lines.*.lorry_receipt_id' => ['required', 'uuid'],
-                    'lines.*.disposition' => ['nullable', 'in:delivery,forward'],
-                    'lines.*.packages' => ['required', 'numeric', 'min:0.001'],
-                    'lines.*.weight_kg' => ['required', 'numeric', 'min:0.001'],
-                    'lines.*.is_damaged' => ['nullable', 'boolean'],
-                    'lines.*.remark' => ['nullable', 'string', 'max:1000'],
-                ]);
-                $inward = $this->inwards->createManual($company, $branch, $actor, $validated);
-            } else {
-                $validated = $request->validate([
-                    'challan_number' => ['required', 'string', 'max:64'],
-                    'challan_date' => ['required', 'date'],
-                    'from_station_id' => ['required', 'uuid'],
-                    'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
-                    'vehicle_id' => ['required', 'uuid'],
-                    'driver_party_id' => ['nullable', 'uuid'],
-                    'driver_name' => ['required_without:driver_party_id', 'nullable', 'string', 'max:120'],
-                    'inward_date' => ['nullable', 'date'],
-                    'remark' => ['nullable', 'string', 'max:2000'],
-                    'lines' => ['required', 'array', 'min:1'],
-                    'lines.*.gr_number' => ['required', 'string', 'max:64'],
-                    'lines.*.gr_date' => ['required', 'date'],
-                    'lines.*.from_station_id' => ['required', 'uuid'],
-                    'lines.*.to_station_id' => ['required', 'uuid'],
-                    'lines.*.consignor_party_id' => ['required', 'uuid'],
-                    'lines.*.consignee_party_id' => ['required', 'uuid'],
-                    'lines.*.goods_type_id' => ['required', 'uuid'],
-                    'lines.*.packages' => ['required', 'numeric', 'min:0.001'],
-                    'lines.*.weight_kg' => ['required', 'numeric', 'min:0.001'],
-                    'lines.*.basis_of_booking' => ['required', 'in:Paid,To Pay'],
-                    'lines.*.freight' => ['required', 'numeric', 'min:0.01'],
-                    'lines.*.home_delivery_charge' => ['nullable', 'numeric', 'min:0'],
-                    'lines.*.private_marka' => ['nullable', 'string', 'max:120'],
-                    'lines.*.agent_party_id' => ['required', 'uuid'],
-                ]);
-                $inward = $this->inwards->createExternal($company, $branch, $actor, $validated);
-            }
+            $validated = $request->validate([
+                'challan_number' => ['required', 'string', 'max:64'],
+                'challan_date' => ['required', 'date'],
+                'from_station_id' => ['required', 'uuid'],
+                'to_station_id' => ['required', 'uuid', 'different:from_station_id'],
+                'vehicle_id' => ['required', 'uuid'],
+                'driver_party_id' => ['nullable', 'uuid'],
+                'driver_name' => ['required_without:driver_party_id', 'nullable', 'string', 'max:120'],
+                'inward_date' => ['nullable', 'date'],
+                'remark' => ['nullable', 'string', 'max:2000'],
+                'lines' => ['required', 'array', 'min:1'],
+                'lines.*.gr_number' => ['required', 'string', 'max:64'],
+                'lines.*.gr_date' => ['required', 'date'],
+                'lines.*.from_station_id' => ['required', 'uuid'],
+                'lines.*.to_station_id' => ['required', 'uuid'],
+                'lines.*.consignor_party_id' => ['required', 'uuid'],
+                'lines.*.consignee_party_id' => ['required', 'uuid'],
+                'lines.*.goods_type_id' => ['required', 'uuid'],
+                'lines.*.packages' => ['required', 'numeric', 'min:0.001'],
+                'lines.*.weight_kg' => ['required', 'numeric', 'min:0.001'],
+                'lines.*.basis_of_booking' => ['required', 'in:Paid,To Pay'],
+                'lines.*.freight' => ['required', 'numeric', 'min:0.01'],
+                'lines.*.home_delivery_charge' => ['nullable', 'numeric', 'min:0'],
+                'lines.*.private_marka' => ['nullable', 'string', 'max:120'],
+                'lines.*.agent_party_id' => ['required', 'uuid'],
+            ]);
+            $inward = $this->inwards->createExternal($company, $branch, $actor, $validated);
         } catch (PartloadAuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (PartloadConflictException $e) {
             throw ValidationException::withMessages([
-                $electronic ? 'partload_challan_id' : 'challan_number' => $e->getMessage(),
+                'challan_number' => $e->getMessage(),
             ]);
         }
 
@@ -265,9 +220,6 @@ class PartloadInwardController extends Controller
                 'index' => route('branch.partload.inwards.index', absolute: false),
                 'create' => route('branch.partload.inwards.create', absolute: false),
                 'edit' => route('branch.partload.inwards.edit', $inward, absolute: false),
-                'challan' => $inward->challan
-                    ? route('branch.partload.challans.show', $inward->challan, absolute: false)
-                    : null,
             ],
         ]);
     }
@@ -494,12 +446,11 @@ class PartloadInwardController extends Controller
             'inward_date' => $inward->inward_date?->toDateString(),
             'from_station_id' => $inward->from_station_id,
             'to_station_id' => $inward->to_station_id,
-            'challan_number' => $inward->challan_number ?: $inward->challan?->challan_number,
-            'challan_date' => $inward->challan_date?->toDateString()
-                ?? $inward->challan?->challan_date?->toDateString(),
+            'challan_number' => $inward->challan_number,
+            'challan_date' => $inward->challan_date?->toDateString(),
             'vehicle_id' => $inward->vehicle_id,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $inward->driver?->name ?? $inward->driver_name ?? $inward->challan?->driver?->name,
+            'driver_name' => $inward->driver?->name ?? $inward->driver_name,
             'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line))->values()->all(),
         ];
     }
@@ -509,28 +460,22 @@ class PartloadInwardController extends Controller
      */
     private function presentInward(PartloadInwardRegister $inward, bool $canEdit): array
     {
-        $vehicleRegistration = $inward->vehicle?->registration_number;
-        $challanVehicleRegistration = $inward->challan?->vehicle?->registration_number;
-        $driverName = $inward->driver?->name;
-        $challanDriverName = $inward->challan?->driver?->name;
-
         return [
             'id' => $inward->id,
             'inward_number' => $inward->inward_number,
             'inward_date' => $inward->inward_date?->toDateString(),
-            'challan_number' => $inward->challan_number ?: $inward->challan?->challan_number,
-            'challan_date' => $inward->challan_date?->toDateString()
-                ?? $inward->challan?->challan_date?->toDateString(),
+            'challan_number' => $inward->challan_number,
+            'challan_date' => $inward->challan_date?->toDateString(),
             'from_station_id' => $inward->from_station_id,
             'to_station_id' => $inward->to_station_id,
             'from_station_name' => $inward->fromStation?->name,
             'to_station_name' => $inward->toStation?->name,
             'vehicle_id' => $inward->vehicle_id,
-            'vehicle_registration' => $vehicleRegistration ?? $challanVehicleRegistration,
+            'vehicle_registration' => $inward->vehicle?->registration_number,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $driverName ?? $inward->driver_name ?? $challanDriverName,
+            'driver_name' => $inward->driver?->name ?? $inward->driver_name,
             'remark' => $inward->remark,
-            'manual' => $inward->partload_challan_id === null,
+            'manual' => true,
             'total_packages' => (string) ($inward->total_packages ?? '0.000'),
             'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
             'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),

@@ -81,7 +81,6 @@ final class PartloadInTransitService
                 'total_weight_kg' => (string) $challan->total_weight_kg,
                 'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
                 'show_url' => route('branch.partload.challans.show', $challan, absolute: false),
-                'create_inward_url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),
             ])->values()->all();
 
             $packages = '0';

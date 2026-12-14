@@ -6,10 +6,8 @@ use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
-use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\PermissionCodes;
@@ -185,19 +183,41 @@ if (! function_exists('partloadDeliveryInwardLine')) {
      */
     function partloadDeliveryInwardLine(array $ctx, LorryReceipt $lr): PartloadInwardLine
     {
-        $challan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        $lr->loadMissing(['goodsRows.goodsType', 'billingCustomer']);
+        $goodsRow = $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->first();
+        if ($goodsRow === null) {
+            throw new RuntimeException('Partload Bilty is missing goods rows.');
+        }
+
+        $packages = max((float) $goodsRow->package_count, 0.001);
+        $weight = max((float) ($goodsRow->charged_weight ?? $goodsRow->actual_weight), 0.001);
+        $freight = max((float) $lr->freight_total, 0.01);
+        $basis = $lr->freight_payment_term?->label() ?? 'To Pay';
+        if (! in_array($basis, ['Paid', 'To Pay'], true)) {
+            $basis = 'To Pay';
+        }
+
+        $inward = app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
+            'challan_number' => 'TEST-IN-'.Str::upper(Str::random(4)),
+            'challan_date' => tripCompanyToday($ctx),
             'from_station_id' => $lr->from_station_id,
             'to_station_id' => $lr->to_station_id,
             'vehicle_id' => $ctx['vehicle']->id,
             'driver_party_id' => $ctx['primaryDriver']->id,
-            'lorry_receipt_ids' => [$lr->id],
-        ]);
-        $challan = partloadMoveChallanInProgress($ctx, $challan);
-        $inward = app(PartloadInwardService::class)->createFromChallan($ctx['company'], $ctx['branch'], $ctx['member'], [
-            'partload_challan_id' => $challan->id,
             'lines' => [[
-                'lorry_receipt_id' => $lr->id,
-                'disposition' => PartloadInwardDisposition::Delivery->value,
+                'gr_number' => $lr->lr_number,
+                'gr_date' => $lr->lr_date?->toDateString() ?? tripCompanyToday($ctx),
+                'from_station_id' => $lr->from_station_id,
+                'to_station_id' => $lr->to_station_id,
+                'consignor_party_id' => $lr->consignor_party_id,
+                'consignee_party_id' => $lr->consignee_party_id,
+                'goods_type_id' => $goodsRow->goods_type_id,
+                'packages' => $packages,
+                'weight_kg' => $weight,
+                'basis_of_booking' => $basis,
+                'freight' => $freight,
+                'private_marka' => filled($lr->reference_by) ? trim((string) $lr->reference_by) : null,
+                'agent_party_id' => $ctx['transporter']->id,
             ]],
         ]);
 

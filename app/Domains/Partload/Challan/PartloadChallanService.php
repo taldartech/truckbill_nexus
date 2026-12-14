@@ -141,7 +141,6 @@ final class PartloadChallanService
                 'lines.lorryReceipt.billingCustomer',
                 'lines.lorryReceipt.consignee',
                 'lines.toStation',
-                'inwardRegister',
             ])
             ->find($challanId);
 
@@ -837,10 +836,6 @@ final class PartloadChallanService
                     throw new PartloadConflictException('Completed Challans cannot be cancelled.');
                 }
 
-                if ($locked->inwardRegister()->whereNull('deleted_at')->exists()) {
-                    throw new PartloadConflictException('Challan already has an Inward Register and cannot be cancelled.');
-                }
-
                 $before = ['status' => $locked->status->value];
 
                 $cancelledInwardLineIds = PartloadChallanLine::query()
@@ -1497,8 +1492,7 @@ final class PartloadChallanService
      * @return TReturn
      */
     /**
-     * Forward inward lines stay pending until another occupying Challan holds them.
-     * The inbound Challan recorded on the inward register does not count as that onward allocation.
+     * Forward inward lines stay pending until an occupying Challan holds them.
      *
      * @param  iterable<int, mixed>  $lorryReceiptIds
      */
@@ -1521,20 +1515,14 @@ final class PartloadChallanService
             ->whereHas('inwardRegister', fn (Builder $query) => $query
                 ->where('branch_id', $branch->id)
                 ->whereNull('deleted_at'))
-            ->with('inwardRegister')
             ->orderByDesc('created_at')
             ->get()
             ->unique('lorry_receipt_id');
 
         foreach ($lines as $line) {
-            $sourceChallanId = $line->inwardRegister?->partload_challan_id;
             $allocated = PartloadChallanLine::query()
                 ->where('lorry_receipt_id', $line->lorry_receipt_id)
                 ->whereNull('deleted_at')
-                ->when(
-                    filled($sourceChallanId),
-                    fn (Builder $query) => $query->where('partload_challan_id', '!=', $sourceChallanId),
-                )
                 ->whereHas('challan', function (Builder $query): void {
                     $query->whereNull('deleted_at')
                         ->whereIn('status', PartloadChallanStatus::occupyingValues());

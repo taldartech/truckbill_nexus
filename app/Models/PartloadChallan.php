@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -20,7 +19,6 @@ use Illuminate\Support\Str;
  * @property Carbon|null $challan_date
  * @property CarbonImmutable|null $dispatched_at
  * @property-read Collection<int, PartloadChallanLine> $lines
- * @property-read PartloadInwardRegister|null $inwardRegister
  */
 class PartloadChallan extends Model
 {
@@ -134,11 +132,5 @@ class PartloadChallan extends Model
     public function mainChallan(): BelongsTo
     {
         return $this->belongsTo(PartloadMainChallan::class, 'partload_main_challan_id');
-    }
-
-    /** @return HasOne<PartloadInwardRegister, $this> */
-    public function inwardRegister(): HasOne
-    {
-        return $this->hasOne(PartloadInwardRegister::class, 'partload_challan_id');
     }
 }

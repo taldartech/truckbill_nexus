@@ -26,7 +26,7 @@ class PartloadInwardLine extends Model
         'id', 'company_id', 'partload_inward_register_id', 'lorry_receipt_id',
         'gr_number', 'gr_date', 'from_station_id', 'to_station_id',
         'consignor_party_id', 'consignee_party_id', 'goods_type_id',
-        'partload_challan_line_id', 'position', 'packages', 'weight_kg',
+        'position', 'packages', 'weight_kg',
         'shortage_packages', 'shortage_weight_kg', 'is_damaged',
         'freight', 'basis_of_booking', 'home_delivery_charge', 'private_marka',
         'agent_name', 'agent_party_id',
@@ -104,12 +104,6 @@ class PartloadInwardLine extends Model
     public function agent(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'agent_party_id');
-    }
-
-    /** @return BelongsTo<PartloadChallanLine, $this> */
-    public function challanLine(): BelongsTo
-    {
-        return $this->belongsTo(PartloadChallanLine::class, 'partload_challan_line_id');
     }
 
     /** @return HasOne<PartloadDeliveryReceipt, $this> */

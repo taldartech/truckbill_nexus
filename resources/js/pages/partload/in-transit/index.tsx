@@ -26,7 +26,6 @@ type InTransitRow = {
     total_weight_kg: string;
     total_amount: string | null;
     show_url: string;
-    create_inward_url?: string;
 };
 
 type Props = {
@@ -241,21 +240,6 @@ export default function PartloadInTransitIndex({
                                             </td>
                                             <td className="px-3 py-2 text-right">
                                                 <div className="flex justify-end gap-1.5">
-                                                    {row.create_inward_url ? (
-                                                        <Button
-                                                            asChild
-                                                            size="sm"
-                                                            className="bg-[#2FB36F] text-white hover:bg-[#279960]"
-                                                        >
-                                                            <Link
-                                                                href={
-                                                                    row.create_inward_url
-                                                                }
-                                                            >
-                                                                Create Inward
-                                                            </Link>
-                                                        </Button>
-                                                    ) : null}
                                                     <Button
                                                         asChild
                                                         variant="outline"

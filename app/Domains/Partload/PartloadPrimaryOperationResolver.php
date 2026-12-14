@@ -134,23 +134,8 @@ class PartloadPrimaryOperationResolver
             return null;
         }
 
-        $hasInward = $challan->inwardRegister !== null;
-
         if (filled($challan->partload_main_challan_id)) {
             return $this->mainChallanOperationForChallan($challan, $actor, $company, $branch);
-        }
-
-        if (
-            $challan->status === PartloadChallanStatus::InProgress
-            && ! $hasInward
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
-        ) {
-            return [
-                'kind' => 'create_inward',
-                'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),
-            ];
         }
 
         return null;
@@ -206,22 +191,6 @@ class PartloadPrimaryOperationResolver
             if ($mainOperation !== null) {
                 return $mainOperation;
             }
-        }
-
-        if (
-            $challan !== null
-            && $challan->status === PartloadChallanStatus::InProgress
-            && ! $hasInward
-            && $this->capabilities->allowsMutate($company, CompanyCapabilities::PARTLOAD_INWARDS)
-            && $this->customerAllows($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE)
-        ) {
-            return [
-                'kind' => 'create_inward',
-                'label' => 'Receive Inward',
-                'url' => route('branch.partload.inwards.create', [
-                    'challan_id' => $challan->id,
-                ], absolute: false),
-            ];
         }
 
         if (

@@ -6,7 +6,6 @@ import type { DocumentCommunicationSummary } from '@/components/communications/t
 import {
     PartloadChallanCancelDialog,
     PartloadChallanDispatchDialog,
-    PartloadInwardFromChallanDialog,
     type ChallanBiltyReview,
     type ChallanHeaderReview,
 } from '@/components/partload/partload-challan-dialogs';
@@ -23,7 +22,6 @@ type Props = {
     permissions: {
         can_dispatch: boolean;
         can_cancel: boolean;
-        can_create_inward: boolean;
         can_view_freight?: boolean;
     };
     challan: {
@@ -54,7 +52,6 @@ type Props = {
         total_weight_kg: string;
         total_amount: string | null;
         remark: string | null;
-        inward_id: string | null;
         to_station_id: string | null;
         partload_main_challan_id?: string | null;
         main_challan?: {
@@ -83,8 +80,6 @@ type Props = {
         print?: string | null;
         dispatch: string | null;
         cancel: string | null;
-        create_inward: string | null;
-        create_inward_form?: string | null;
         create_main_challan?: string | null;
     };
     primaryOperation?: {
@@ -111,9 +106,9 @@ export default function PartloadChallanShow({
     primaryOperation = null,
     communication = null,
 }: Props) {
-    const [openDialog, setOpenDialog] = useState<
-        'dispatch' | 'cancel' | 'inward' | null
-    >(null);
+    const [openDialog, setOpenDialog] = useState<'dispatch' | 'cancel' | null>(
+        null,
+    );
     const [processing, setProcessing] = useState(false);
     const [dialogErrors, setDialogErrors] = useState<string[]>([]);
 
@@ -138,7 +133,7 @@ export default function PartloadChallanShow({
     const amount = (value: string | null) =>
         value === null ? null : Number(value || 0);
 
-    const show = (dialog: 'dispatch' | 'cancel' | 'inward') => {
+    const show = (dialog: 'dispatch' | 'cancel') => {
         setDialogErrors([]);
         setOpenDialog(dialog);
     };
@@ -210,31 +205,6 @@ export default function PartloadChallanShow({
                                     <Link href={urls.create_main_challan}>
                                         Create Main Challan
                                     </Link>
-                                </Button>
-                            ) : null}
-                            {permissions.can_create_inward &&
-                            urls.create_inward_form &&
-                            primaryOperation?.kind !== 'create_inward' ? (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.create_inward_form}>
-                                        Inward Entry
-                                    </Link>
-                                </Button>
-                            ) : null}
-                            {permissions.can_create_inward &&
-                            urls.create_inward ? (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={
-                                        primaryOperation?.kind ===
-                                        'create_inward'
-                                            ? 'outline'
-                                            : 'secondary'
-                                    }
-                                    onClick={() => show('inward')}
-                                >
-                                    Create Inward
                                 </Button>
                             ) : null}
                             {permissions.can_cancel && urls.cancel ? (
@@ -604,30 +574,6 @@ export default function PartloadChallanShow({
                 />
             ) : null}
 
-            {urls.create_inward ? (
-                <PartloadInwardFromChallanDialog
-                    open={openDialog === 'inward'}
-                    onOpenChange={closeDialog}
-                    processing={processing}
-                    errors={dialogErrors}
-                    header={header}
-                    lines={bilties.map((bilty, index) => ({
-                        ...bilty,
-                        disposition:
-                            challan.lines[index].to_station_id ===
-                            challan.to_station_id
-                                ? 'delivery'
-                                : 'forward',
-                    }))}
-                    onConfirm={() =>
-                        router.post(
-                            urls.create_inward!,
-                            { partload_challan_id: challan.id },
-                            visitOptions,
-                        )
-                    }
-                />
-            ) : null}
         </>
     );
 }

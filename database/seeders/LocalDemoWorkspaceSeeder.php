@@ -70,7 +70,6 @@ use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Rbac\Enums\PermissionDomain;
@@ -914,6 +913,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $customerParty,
                 $consignorParty,
                 $consigneeParty,
+                $transporterParty,
                 $marketVehicle,
                 $substituteDriver,
                 $fromStation,
@@ -4147,6 +4147,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         Party $customer,
         Party $consignor,
         Party $consignee,
+        Party $transporter,
         Vehicle $vehicle,
         Party $driver,
         Station $fromStation,
@@ -4279,15 +4280,41 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'partload_challan_ids' => [$inwardChallan->id],
             'truck_freight' => 900,
         ]);
-        $inward = $inwards->createFromChallan($company, $branch, $owner, [
-            'partload_challan_id' => $inwardChallan->id,
+        $externalGrLine = static function (LorryReceipt $lr, Party $agent) use ($catalogues): array {
+            $lr->loadMissing('goodsRows');
+            $goodsRow = $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->firstOrFail();
+
+            return [
+                'gr_number' => $lr->lr_number,
+                'gr_date' => $lr->lr_date?->toDateString() ?? CarbonImmutable::now()->toDateString(),
+                'from_station_id' => $lr->from_station_id,
+                'to_station_id' => $lr->to_station_id,
+                'consignor_party_id' => $lr->consignor_party_id,
+                'consignee_party_id' => $lr->consignee_party_id,
+                'goods_type_id' => $goodsRow->goods_type_id ?? $catalogues['goods']->id,
+                'packages' => max((float) $goodsRow->package_count, 0.001),
+                'weight_kg' => max((float) ($goodsRow->charged_weight ?? $goodsRow->actual_weight), 0.001),
+                'basis_of_booking' => $lr->freight_payment_term?->label() === 'Paid' ? 'Paid' : 'To Pay',
+                'freight' => max((float) $lr->freight_total, 0.01),
+                'agent_party_id' => $agent->id,
+            ];
+        };
+
+        $inwardChallan->loadMissing(['vehicle', 'driver']);
+        $inward = $inwards->createExternal($company, $branch, $owner, [
+            'challan_number' => $inwardChallan->challan_number,
+            'challan_date' => $inwardChallan->challan_date?->toDateString() ?? CarbonImmutable::now()->subDays(2)->toDateString(),
+            'from_station_id' => $inwardChallan->from_station_id,
+            'to_station_id' => $inwardChallan->to_station_id,
+            'vehicle_id' => $inwardChallan->vehicle_id,
+            'driver_party_id' => $inwardChallan->driver_party_id,
             'inward_date' => CarbonImmutable::now()->subDay()->toDateString(),
             'lines' => [
-                ['lorry_receipt_id' => $pendingDrLr->id, 'disposition' => PartloadInwardDisposition::Delivery->value],
-                ['lorry_receipt_id' => $deliveredLr->id, 'disposition' => PartloadInwardDisposition::Delivery->value],
+                $externalGrLine($pendingDrLr, $transporter),
+                $externalGrLine($deliveredLr, $transporter),
             ],
         ]);
-        $deliveredInwardLine = $inward->lines()->where('lorry_receipt_id', $deliveredLr->id)->firstOrFail();
+        $deliveredInwardLine = $inward->lines()->where('gr_number', $deliveredLr->lr_number)->firstOrFail();
 
         $dr = $deliveryReceipts->create($company, $branch, $owner, [
             'lorry_receipt_id' => $deliveredLr->id,
