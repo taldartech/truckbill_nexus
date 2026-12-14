@@ -9,6 +9,10 @@ import {
 import { useLayoutEffect, useRef } from 'react';
 import InputError from '@/components/input-error';
 import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
+import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
@@ -97,6 +101,38 @@ export function OwnFleetMultiPointSection({
 
     const stationName = (id: string) =>
         stations.find((s) => s.id === id)?.name || 'Select station';
+
+    const goodsTypeOptions: ComboboxOption[] = goodsTypes.map((gt) => ({
+        id: gt.id,
+        label: gt.name,
+    }));
+
+    const renderStationCombobox = (
+        id: string,
+        name: string,
+        label: string,
+        value: string,
+        onChange: (stationId: string) => void,
+        error?: string,
+        onAdd?: () => void,
+    ) => (
+        <SearchableCombobox
+            id={id}
+            name={name}
+            label={label}
+            options={stations.map((s) => ({ id: s.id, label: s.name }))}
+            value={value}
+            onValueChange={onChange}
+            required
+            clearable={false}
+            placeholder="Search and select station..."
+            emptyMessage="No stations available."
+            error={error}
+            addAction={
+                onAdd ? { label: 'Add', onClick: onAdd } : undefined
+            }
+        />
+    );
 
     // Default allocation pickup_key to P001 cleanly when empty.
     useLayoutEffect(() => {
@@ -475,60 +511,28 @@ export function OwnFleetMultiPointSection({
                             <div className="tmp-fields tmp-fields--pickup">
                                 {/* 1. Station* */}
                                 <div className="trf-lf">
-                                    <div className="trf-field-head">
-                                        <label
-                                            htmlFor={`mp_pickup_${pIdx}_station`}
-                                            className="trf-lf__lbl"
-                                        >
-                                            Station
-                                            <span className="trf-pf__req">
-                                                *
-                                            </span>
-                                        </label>
-                                        {canQuickCreateStations &&
-                                        onQuickCreateStation ? (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    onQuickCreateStation((id) =>
-                                                        updatePickup(pIdx, {
-                                                            station_id: id,
-                                                        }),
-                                                    )
-                                                }
-                                                className="trf-mini-icon-btn"
-                                                title="Add Station"
-                                            >
-                                                +
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                    <select
-                                        id={`mp_pickup_${pIdx}_station`}
-                                        name={`multi_point_pickups[${pIdx}][station_id]`}
-                                        value={pickup.station_id}
-                                        required
-                                        onChange={(e) =>
+                                    {renderStationCombobox(
+                                        `mp_pickup_${pIdx}_station`,
+                                        `multi_point_pickups[${pIdx}][station_id]`,
+                                        'Station',
+                                        pickup.station_id,
+                                        (stationId) =>
                                             updatePickup(pIdx, {
-                                                station_id: e.target.value,
-                                            })
-                                        }
-                                        className="trf-input"
-                                    >
-                                        <option value="">Select station</option>
-                                        {stations.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <InputError
-                                        message={
-                                            errors[
-                                                `multi_point_pickups.${pIdx}.station_id`
-                                            ]
-                                        }
-                                    />
+                                                station_id: stationId,
+                                            }),
+                                        errors[
+                                            `multi_point_pickups.${pIdx}.station_id`
+                                        ],
+                                        canQuickCreateStations &&
+                                            onQuickCreateStation
+                                            ? () =>
+                                                  onQuickCreateStation((id) =>
+                                                      updatePickup(pIdx, {
+                                                          station_id: id,
+                                                      }),
+                                                  )
+                                            : undefined,
+                                    )}
                                 </div>
 
                                 {/* 2. Consignor */}
@@ -556,55 +560,42 @@ export function OwnFleetMultiPointSection({
 
                                 {/* 3. Goods* */}
                                 <div className="trf-lf">
-                                    <div className="trf-field-head">
-                                        <label
-                                            htmlFor={`mp_pickup_${pIdx}_goods`}
-                                            className="trf-lf__lbl"
-                                        >
-                                            Goods
-                                            <span className="trf-pf__req">
-                                                *
-                                            </span>
-                                        </label>
-                                        {canQuickCreateCatalogues &&
-                                        onQuickCreateCatalogue ? (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    onQuickCreateCatalogue(
-                                                        'goods',
-                                                        (id) =>
-                                                            updatePickup(pIdx, {
-                                                                goods_type_id:
-                                                                    id,
-                                                            }),
-                                                    )
-                                                }
-                                                className="trf-mini-icon-btn"
-                                                title="Add Goods Type"
-                                            >
-                                                +
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                    <select
+                                    <SearchableCombobox
                                         id={`mp_pickup_${pIdx}_goods`}
                                         name={`multi_point_pickups[${pIdx}][goods_type_id]`}
+                                        label="Goods"
+                                        options={goodsTypeOptions}
                                         value={pickup.goods_type_id}
-                                        onChange={(e) =>
+                                        onValueChange={(nextId) =>
                                             updatePickup(pIdx, {
-                                                goods_type_id: e.target.value,
+                                                goods_type_id: nextId,
                                             })
                                         }
-                                        className="trf-input"
-                                    >
-                                        <option value="">Select goods</option>
-                                        {goodsTypes.map((g) => (
-                                            <option key={g.id} value={g.id}>
-                                                {g.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        required
+                                        clearable={false}
+                                        placeholder="Search and select goods..."
+                                        emptyMessage="No goods types available."
+                                        addAction={
+                                            canQuickCreateCatalogues &&
+                                            onQuickCreateCatalogue
+                                                ? {
+                                                      label: 'Add',
+                                                      onClick: () =>
+                                                          onQuickCreateCatalogue(
+                                                              'goods',
+                                                              (id) =>
+                                                                  updatePickup(
+                                                                      pIdx,
+                                                                      {
+                                                                          goods_type_id:
+                                                                              id,
+                                                                      },
+                                                                  ),
+                                                          ),
+                                                  }
+                                                : undefined
+                                        }
+                                    />
                                     <input
                                         type="hidden"
                                         name={`multi_point_pickups[${pIdx}][goods_description]`}
@@ -728,60 +719,28 @@ export function OwnFleetMultiPointSection({
                             <div className="tmp-fields tmp-fields--drop">
                                 {/* Station* */}
                                 <div className="trf-lf">
-                                    <div className="trf-field-head">
-                                        <label
-                                            htmlFor={`mp_drop_${dIdx}_station`}
-                                            className="trf-lf__lbl"
-                                        >
-                                            Station
-                                            <span className="trf-pf__req">
-                                                *
-                                            </span>
-                                        </label>
-                                        {canQuickCreateStations &&
-                                        onQuickCreateStation ? (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    onQuickCreateStation((id) =>
-                                                        updateDrop(dIdx, {
-                                                            station_id: id,
-                                                        }),
-                                                    )
-                                                }
-                                                className="trf-mini-icon-btn"
-                                                title="Add Station"
-                                            >
-                                                +
-                                            </button>
-                                        ) : null}
-                                    </div>
-                                    <select
-                                        id={`mp_drop_${dIdx}_station`}
-                                        name={`multi_point_drops[${dIdx}][station_id]`}
-                                        value={drop.station_id}
-                                        required
-                                        onChange={(e) =>
+                                    {renderStationCombobox(
+                                        `mp_drop_${dIdx}_station`,
+                                        `multi_point_drops[${dIdx}][station_id]`,
+                                        'Station',
+                                        drop.station_id,
+                                        (stationId) =>
                                             updateDrop(dIdx, {
-                                                station_id: e.target.value,
-                                            })
-                                        }
-                                        className="trf-input"
-                                    >
-                                        <option value="">Select station</option>
-                                        {stations.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <InputError
-                                        message={
-                                            errors[
-                                                `multi_point_drops.${dIdx}.station_id`
-                                            ]
-                                        }
-                                    />
+                                                station_id: stationId,
+                                            }),
+                                        errors[
+                                            `multi_point_drops.${dIdx}.station_id`
+                                        ],
+                                        canQuickCreateStations &&
+                                            onQuickCreateStation
+                                            ? () =>
+                                                  onQuickCreateStation((id) =>
+                                                      updateDrop(dIdx, {
+                                                          station_id: id,
+                                                      }),
+                                                  )
+                                            : undefined,
+                                    )}
                                 </div>
 
                                 {/* Consignee */}

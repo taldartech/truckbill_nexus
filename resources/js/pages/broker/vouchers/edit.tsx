@@ -12,6 +12,7 @@ import {
 } from '@/components/form-confirmation/confirmation-layout';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import InputError from '@/components/input-error';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
 import {
     type PartyOption,
     SearchablePartySelect,
@@ -307,32 +308,22 @@ export default function VoucherEdit({
 
                             {form.data.payment_mode === 'bank' ? (
                                 <div className="space-y-2">
-                                    <Label htmlFor="bank_cash_account_id">
-                                        Bank account
-                                    </Label>
-                                    <select
+                                    <SearchableBankCashSelect
                                         id="bank_cash_account_id"
                                         name="bank_cash_account_id"
+                                        label="Bank account"
+                                        accounts={bankCashAccounts}
                                         value={form.data.bank_cash_account_id}
-                                        onChange={(e) =>
+                                        onValueChange={(nextId) =>
                                             form.setData(
                                                 'bank_cash_account_id',
-                                                e.target.value,
+                                                nextId,
                                             )
                                         }
-                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    >
-                                        <option value="">Select bank</option>
-                                        {bankCashAccounts.map((acc) => (
-                                            <option key={acc.id} value={acc.id}>
-                                                {acc.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <InputError
-                                        message={
+                                        error={
                                             form.errors.bank_cash_account_id
                                         }
+                                        placeholder="Search and select bank account..."
                                     />
                                 </div>
                             ) : null}

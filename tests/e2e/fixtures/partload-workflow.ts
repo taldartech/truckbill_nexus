@@ -100,7 +100,7 @@ export async function fillPartloadBiltyForm(
         await date.fill(todayIsoDate());
     }
 
-    // TBB derives Billing Customer from Consignor — must have Customer role.
+    // TBB derives Billing Customer from Consignor — Customer role is not required.
     if ((await page.locator('#consignor_party_id').count()) > 0) {
         await selectOptionByLabel(
             page,

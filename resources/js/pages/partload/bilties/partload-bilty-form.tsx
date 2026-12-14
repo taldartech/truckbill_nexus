@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
@@ -12,6 +12,11 @@ import {
     PartloadBiltyConfirmationDialog,
     type PartloadBiltyConfirmationReview,
 } from '@/components/partload/partload-bilty-confirmation-dialog';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import {
     SearchableStationSelect,
     type StationSelectOption,
@@ -407,6 +412,16 @@ export default function PartloadBiltyForm({
     );
     const [packageTypes, setPackageTypes] = useState<NamedOption[]>(
         formOptions.packageTypes ?? [],
+    );
+    const goodsTypeComboboxOptions = useMemo(
+        (): ComboboxOption[] =>
+            goodsTypes.map((item) => ({ id: item.id, label: item.name })),
+        [goodsTypes],
+    );
+    const packageTypeComboboxOptions = useMemo(
+        (): ComboboxOption[] =>
+            packageTypes.map((item) => ({ id: item.id, label: item.name })),
+        [packageTypes],
     );
 
     const [numberMode, setNumberMode] = useState<'auto' | 'manual'>('auto');
@@ -1237,28 +1252,21 @@ export default function PartloadBiltyForm({
                                     </select>
                                     {paidReceivedMode === 'bank' &&
                                     bankAccounts.length > 0 ? (
-                                        <select
-                                            id="paid_received_bank_account_id"
-                                            className={`${fieldClass} mt-1`}
-                                            value={paidReceivedBankAccountId}
-                                            onChange={(e) =>
-                                                setPaidReceivedBankAccountId(
-                                                    e.target.value,
-                                                )
-                                            }
-                                        >
-                                            <option value="">
-                                                Select bank account
-                                            </option>
-                                            {bankAccounts.map((account) => (
-                                                <option
-                                                    key={account.id}
-                                                    value={account.id}
-                                                >
-                                                    {account.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        <div className="mt-1">
+                                            <SearchableBankCashSelect
+                                                id="paid_received_bank_account_id"
+                                                name="paid_received_bank_account_id"
+                                                label="Bank account"
+                                                accounts={bankAccounts}
+                                                value={
+                                                    paidReceivedBankAccountId
+                                                }
+                                                onValueChange={
+                                                    setPaidReceivedBankAccountId
+                                                }
+                                                placeholder="Search and select bank account..."
+                                            />
+                                        </div>
                                     ) : null}
                                     <p className="text-xs text-muted-foreground">
                                         Received-in selection is shown for
@@ -1460,147 +1468,88 @@ export default function PartloadBiltyForm({
 
                                         {/* Line 1: Goods Type, Package Type, Description */}
                                         <div className="grid gap-3 md:grid-cols-3">
-                                            <div
-                                                className="space-y-1"
-                                                data-quick-add-control=""
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <Label
-                                                        htmlFor={`goods-${index}-goods-type`}
-                                                        required
-                                                    >
-                                                        Goods Type
-                                                    </Label>
-                                                    {canQuickCreateCatalogues &&
-                                                    urls.goods_types_store ? (
-                                                        <button
-                                                            type="button"
-                                                            data-quick-add-action=""
-                                                            aria-label={`Add goods type row ${index + 1}`}
-                                                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
-                                                            onClick={() =>
-                                                                setCatalogueSheetTarget(
-                                                                    {
-                                                                        type: 'goods_type',
-                                                                        rowIndex:
-                                                                            index,
-                                                                    },
-                                                                )
-                                                            }
-                                                        >
-                                                            <Plus
-                                                                className="size-3.5"
-                                                                aria-hidden="true"
-                                                            />
-                                                            <span>Add</span>
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                                <select
+                                            <div data-quick-add-control="">
+                                                <SearchableCombobox
                                                     id={`goods-${index}-goods-type`}
                                                     name={`goods[${index}][goods_type_id]`}
-                                                    aria-label={`Goods type row ${index + 1}`}
-                                                    className={fieldClass}
+                                                    label="Goods Type"
+                                                    options={
+                                                        goodsTypeComboboxOptions
+                                                    }
                                                     value={row.goods_type_id}
-                                                    onChange={(e) =>
+                                                    onValueChange={(next) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 goods_type_id:
-                                                                    e.target
-                                                                        .value,
+                                                                    next,
                                                             },
                                                             'other',
                                                         )
                                                     }
                                                     required
-                                                >
-                                                    <option value="">
-                                                        Select goods type
-                                                    </option>
-                                                    {goodsTypes.map((g) => (
-                                                        <option
-                                                            key={g.id}
-                                                            value={g.id}
-                                                        >
-                                                            {g.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <InputError
-                                                    message={
+                                                    addAction={
+                                                        canQuickCreateCatalogues &&
+                                                        urls.goods_types_store
+                                                            ? {
+                                                                  label: 'Add',
+                                                                  onClick: () =>
+                                                                      setCatalogueSheetTarget(
+                                                                          {
+                                                                              type: 'goods_type',
+                                                                              rowIndex:
+                                                                                  index,
+                                                                          },
+                                                                      ),
+                                                              }
+                                                            : undefined
+                                                    }
+                                                    error={
                                                         errors[
                                                             `goods.${index}.goods_type_id`
                                                         ]
                                                     }
+                                                    placeholder="Search and select goods type..."
                                                 />
                                             </div>
 
-                                            <div
-                                                className="space-y-1"
-                                                data-quick-add-control=""
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <Label
-                                                        htmlFor={`goods-${index}-package-type`}
-                                                    >
-                                                        Package Type
-                                                    </Label>
-                                                    {canQuickCreateCatalogues &&
-                                                    urls.package_types_store ? (
-                                                        <button
-                                                            type="button"
-                                                            data-quick-add-action=""
-                                                            aria-label={`Add package type row ${index + 1}`}
-                                                            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-green hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-brand-green/40 focus-visible:outline-none"
-                                                            onClick={() =>
-                                                                setCatalogueSheetTarget(
-                                                                    {
-                                                                        type: 'package_type',
-                                                                        rowIndex:
-                                                                            index,
-                                                                    },
-                                                                )
-                                                            }
-                                                        >
-                                                            <Plus
-                                                                className="size-3.5"
-                                                                aria-hidden="true"
-                                                            />
-                                                            <span>Add</span>
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                                <select
+                                            <div data-quick-add-control="">
+                                                <SearchableCombobox
                                                     id={`goods-${index}-package-type`}
                                                     name={`goods[${index}][package_type_id]`}
-                                                    aria-label={`Package type row ${index + 1}`}
-                                                    className={fieldClass}
+                                                    label="Package Type"
+                                                    options={
+                                                        packageTypeComboboxOptions
+                                                    }
                                                     value={row.package_type_id}
-                                                    onChange={(e) =>
+                                                    onValueChange={(next) =>
                                                         updateGoodsRow(
                                                             index,
                                                             {
                                                                 package_type_id:
-                                                                    e.target
-                                                                        .value,
+                                                                    next,
                                                             },
                                                             'other',
                                                         )
                                                     }
-                                                >
-                                                    <option value="">
-                                                        Select packing
-                                                    </option>
-                                                    {packageTypes.map((p) => (
-                                                        <option
-                                                            key={p.id}
-                                                            value={p.id}
-                                                        >
-                                                            {p.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    addAction={
+                                                        canQuickCreateCatalogues &&
+                                                        urls.package_types_store
+                                                            ? {
+                                                                  label: 'Add',
+                                                                  onClick: () =>
+                                                                      setCatalogueSheetTarget(
+                                                                          {
+                                                                              type: 'package_type',
+                                                                              rowIndex:
+                                                                                  index,
+                                                                          },
+                                                                      ),
+                                                              }
+                                                            : undefined
+                                                    }
+                                                    placeholder="Search and select package type..."
+                                                />
                                             </div>
 
                                             <div className="space-y-1">
@@ -1996,46 +1945,24 @@ export default function PartloadBiltyForm({
                                             {cartageType === 'Due' &&
                                             bankCashAccounts.length > 0 ? (
                                                 <div className="space-y-1">
-                                                    <Label
-                                                        htmlFor="cartage_account_id"
-                                                        required
-                                                    >
-                                                        Cartage account
-                                                    </Label>
-                                                    <select
+                                                    <SearchableBankCashSelect
                                                         id="cartage_account_id"
-                                                        className={fieldClass}
-                                                        value={cartageAccountId}
-                                                        onChange={(e) =>
-                                                            setCartageAccountId(
-                                                                e.target.value,
-                                                            )
+                                                        name="cartage_account_id"
+                                                        label="Cartage account"
+                                                        accounts={
+                                                            bankCashAccounts
                                                         }
-                                                    >
-                                                        <option value="">
-                                                            Select account
-                                                        </option>
-                                                        {bankCashAccounts.map(
-                                                            (account) => (
-                                                                <option
-                                                                    key={
-                                                                        account.id
-                                                                    }
-                                                                    value={
-                                                                        account.id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        account.name
-                                                                    }
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
-                                                    <InputError
-                                                        message={
+                                                        value={
+                                                            cartageAccountId
+                                                        }
+                                                        onValueChange={
+                                                            setCartageAccountId
+                                                        }
+                                                        required
+                                                        error={
                                                             errors.cartage_account_id
                                                         }
+                                                        placeholder="Search and select account..."
                                                     />
                                                 </div>
                                             ) : null}

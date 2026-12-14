@@ -17,6 +17,7 @@ use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
 use App\Domains\OwnFleet\Invoice\TripInvoiceTdsResolver;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
+use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoiceCharge;
@@ -65,25 +66,62 @@ final class FtlInvoiceService
         private readonly AuditWriter $audit = new AuditWriter,
     ) {}
 
-    /** Active Customer-role Party visible in the Branch. */
+    /**
+     * Invoice party visible in the Branch.
+     *
+     * Broker / OwnFleet require an active Customer role. Partload TBB invoices may bill the
+     * Consignor without requiring an extra Customer role on that party.
+     */
     public function resolveCustomer(Company $company, Branch $branch, string $customerId): Party
     {
-        $customer = Party::query()
+        $party = Party::query()
             ->visibleInBranch($company->id, $branch->id)
             ->whereNull('deleted_at')
             ->whereKey($customerId)
-            ->whereHas('roles', fn ($role) => $role->where('role', PartyRoleType::Customer->value)
-                ->whereNull('deleted_at')
-                ->whereNull('deactivated_at'))
             ->first();
 
-        if ($customer === null) {
+        if ($party === null) {
             throw ValidationException::withMessages([
                 'billing_customer_party_id' => 'Select a valid Customer.',
             ]);
         }
 
-        return $customer;
+        $hasCustomerRole = $party->roles()
+            ->where('role', PartyRoleType::Customer->value)
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
+            ->exists();
+
+        if ($hasCustomerRole) {
+            return $party;
+        }
+
+        if ($this->isPartloadTbbInvoiceParty($company, $branch, $party->id)) {
+            return $party;
+        }
+
+        throw ValidationException::withMessages([
+            'billing_customer_party_id' => 'Select a valid Customer.',
+        ]);
+    }
+
+    /**
+     * Whether this party is (or was) the derived billing party for a Partload TBB Bilty
+     * in this branch — used to allow invoice selection without a Customer role.
+     */
+    public function isPartloadTbbInvoiceParty(Company $company, Branch $branch, string $partyId): bool
+    {
+        return LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->where('workflow_context', LrWorkflowContext::Partload->value)
+            ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($partyId): void {
+                $query->where('consignor_party_id', $partyId)
+                    ->orWhere('billing_customer_party_id', $partyId);
+            })
+            ->exists();
     }
 
     /**

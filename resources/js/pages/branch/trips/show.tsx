@@ -47,6 +47,12 @@ import {
     WorkflowProgress,
     type WorkflowStep,
 } from '@/components/workflow-progress';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
+import {
+    SearchablePartySelect,
+    type PartyOption,
+} from '@/components/searchable-party-select';
+import { SearchableStationSelect } from '@/components/searchable-station-select';
 import { Button } from '@/components/ui/button';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatAmount, formatKgAsMt } from '@/lib/display-format';
@@ -168,8 +174,8 @@ type Props = {
     };
     formOptions: {
         stations: Array<{ id: string; name: string }>;
-        consignors: Array<{ id: string; name: string }>;
-        consignees: Array<{ id: string; name: string }>;
+        consignors: PartyOption[];
+        consignees: PartyOption[];
         expense_categories: Array<{ id: string; name: string }>;
         payment_modes: Array<{ id: string; name: string }>;
         bank_cash_accounts: Array<{ id: string; name: string }>;
@@ -865,63 +871,29 @@ export default function TripShow({
                                                 )}
                                                 className="grid gap-2 rounded-md border border-dashed border-border p-3"
                                             >
-                                                <div className="space-y-1">
-                                                    <Label
-                                                        htmlFor="pickup_station_id"
-                                                        required
-                                                    >
-                                                        Pickup station
-                                                    </Label>
-                                                    <select
-                                                        id="pickup_station_id"
-                                                        name="station_id"
-                                                        required
-                                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                                        defaultValue=""
-                                                    >
-                                                        <option
-                                                            value=""
-                                                            disabled
-                                                        >
-                                                            Station
-                                                        </option>
-                                                        {formOptions.stations.map(
-                                                            (station) => (
-                                                                <option
-                                                                    key={
-                                                                        station.id
-                                                                    }
-                                                                    value={
-                                                                        station.id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        station.name
-                                                                    }
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </select>
-                                                </div>
-                                                <select
-                                                    name="consignor_party_id"
-                                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                <SearchableStationSelect
+                                                    id="pickup_station_id"
+                                                    name="station_id"
+                                                    label="Pickup station"
+                                                    options={
+                                                        formOptions.stations
+                                                    }
+                                                    required
                                                     defaultValue=""
-                                                >
-                                                    <option value="">
-                                                        Consignor (optional)
-                                                    </option>
-                                                    {formOptions.consignors.map(
-                                                        (party) => (
-                                                            <option
-                                                                key={party.id}
-                                                                value={party.id}
-                                                            >
-                                                                {party.name}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </select>
+                                                    placeholder="Search and select pickup station..."
+                                                    emptyMessage="No stations available."
+                                                />
+                                                <SearchablePartySelect
+                                                    id="pickup_consignor_party_id"
+                                                    name="consignor_party_id"
+                                                    label="Consignor"
+                                                    options={
+                                                        formOptions.consignors
+                                                    }
+                                                    role="consignor"
+                                                    defaultValue=""
+                                                    emptyMessage="No consignors available."
+                                                />
                                                 <Input
                                                     name="goods_description"
                                                     placeholder="Goods"
@@ -1538,28 +1510,16 @@ export default function TripShow({
                                                         ),
                                                     )}
                                                 </select>
-                                                <select
+                                                <SearchableBankCashSelect
+                                                    id="show_paid_from_bank_cash_account_id"
                                                     name="paid_from_bank_cash_account_id"
-                                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                    label="Bank / cash account"
+                                                    accounts={
+                                                        formOptions.bank_cash_accounts
+                                                    }
                                                     defaultValue=""
-                                                >
-                                                    <option value="">
-                                                        Bank / cash account
-                                                        (optional)
-                                                    </option>
-                                                    {formOptions.bank_cash_accounts.map(
-                                                        (account) => (
-                                                            <option
-                                                                key={account.id}
-                                                                value={
-                                                                    account.id
-                                                                }
-                                                            >
-                                                                {account.name}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </select>
+                                                    placeholder="Search and select account..."
+                                                />
                                                 <NumericInput
                                                     decimals={2}
                                                     min={0.01}

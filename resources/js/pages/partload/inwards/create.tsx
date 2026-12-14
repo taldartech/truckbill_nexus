@@ -6,6 +6,11 @@ import {
     PartloadInwardConfirmationDialog,
     type PartloadInwardReview,
 } from '@/components/partload/partload-inward-confirmation-dialog';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
+import { SearchableStationSelect } from '@/components/searchable-station-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
@@ -172,6 +177,15 @@ export default function PartloadInwardsCreate({
     const activeChallan = useMemo(
         () => eligibleChallans.find((c) => c.id === challanId) ?? null,
         [challanId, eligibleChallans],
+    );
+
+    const challanComboboxOptions = useMemo(
+        (): ComboboxOption[] =>
+            eligibleChallans.map((c) => ({
+                id: c.id,
+                label: `${c.challan_number} (${c.from_station_name ?? '—'} → ${c.to_station_name ?? '—'})`,
+            })),
+        [eligibleChallans],
     );
 
     const [lineStates, setLineStates] = useState<Record<string, LineFormState>>(
@@ -553,55 +567,26 @@ export default function PartloadInwardsCreate({
                                             required
                                         />
                                     </div>
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="from_station_id"
-                                            required
-                                        >
-                                            From Station
-                                        </Label>
-                                        <select
-                                            id="from_station_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={fromStationId}
-                                            onChange={(e) =>
-                                                setFromStationId(e.target.value)
-                                            }
-                                            required
-                                        >
-                                            {stationOptions.map((station) => (
-                                                <option
-                                                    key={station.id}
-                                                    value={station.id}
-                                                >
-                                                    {station.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="to_station_id" required>
-                                            To Station
-                                        </Label>
-                                        <select
-                                            id="to_station_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={toStationId}
-                                            onChange={(e) =>
-                                                setToStationId(e.target.value)
-                                            }
-                                            required
-                                        >
-                                            {stationOptions.map((station) => (
-                                                <option
-                                                    key={station.id}
-                                                    value={station.id}
-                                                >
-                                                    {station.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                    <SearchableStationSelect
+                                        id="from_station_id"
+                                        name="from_station_id"
+                                        label="From Station"
+                                        options={stationOptions}
+                                        value={fromStationId}
+                                        onValueChange={setFromStationId}
+                                        required
+                                        placeholder="Search and select from station..."
+                                    />
+                                    <SearchableStationSelect
+                                        id="to_station_id"
+                                        name="to_station_id"
+                                        label="To Station"
+                                        options={stationOptions}
+                                        value={toStationId}
+                                        onValueChange={setToStationId}
+                                        required
+                                        placeholder="Search and select to station..."
+                                    />
                                     <div className="space-y-1">
                                         <Label htmlFor="driver_name" required>
                                             Driver
@@ -777,32 +762,18 @@ export default function PartloadInwardsCreate({
                         ) : (
                             <>
                                 <div className="grid gap-3 md:grid-cols-3">
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="partload_challan_id"
-                                            required
-                                        >
-                                            In Progress Challan
-                                        </Label>
-                                        <select
-                                            id="partload_challan_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            value={challanId}
-                                            onChange={(e) =>
-                                                setChallanId(e.target.value)
-                                            }
-                                            required
-                                        >
-                                            {eligibleChallans.map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.challan_number} (
-                                                    {c.from_station_name ?? '—'}{' '}
-                                                    → {c.to_station_name ?? '—'}
-                                                    )
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
+                                    <SearchableCombobox
+                                        id="partload_challan_id"
+                                        name="partload_challan_id"
+                                        label="In Progress Challan"
+                                        options={challanComboboxOptions}
+                                        value={challanId}
+                                        onValueChange={setChallanId}
+                                        required
+                                        clearable={false}
+                                        placeholder="Search and select in progress challan..."
+                                        emptyMessage="No in-progress challans available."
+                                    />
                                     <div className="space-y-1">
                                         <Label htmlFor="inward_date" required>
                                             Inward Date

@@ -4,6 +4,7 @@ import {
     AccountingReportExportActions,
     type AccountingReportExportUrls,
 } from '@/components/accounting/accounting-report-export-actions';
+import { SearchableLedgerSelect } from '@/components/accounting/searchable-ledger-select';
 import {
     AppIndexFilters,
     AppIndexListCard,
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
+import { useState } from 'react';
 
 type BrsRow = {
     line_id: string;
@@ -70,6 +72,8 @@ export default function AccountingBankReconciliation({
     urls,
     export_urls,
 }: Props) {
+    const [ledgerId, setLedgerId] = useState(filters.ledger_id);
+
     return (
         <>
             <Head title="Bank Reconciliation Statement (BRS)" />
@@ -92,12 +96,7 @@ export default function AccountingBankReconciliation({
                             router.get(
                                 urls.index,
                                 {
-                                    ledger_id:
-                                        (
-                                            form.elements.namedItem(
-                                                'ledger_id',
-                                            ) as HTMLSelectElement
-                                        ).value || undefined,
+                                    ledger_id: ledgerId || undefined,
                                     from_date:
                                         (
                                             form.elements.namedItem(
@@ -121,20 +120,16 @@ export default function AccountingBankReconciliation({
                             );
                         }}
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor="ledger_id">Bank Ledger</Label>
-                            <select
+                        <div className="min-w-[14rem] space-y-1">
+                            <SearchableLedgerSelect
                                 id="ledger_id"
                                 name="ledger_id"
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                defaultValue={filters.ledger_id}
-                            >
-                                {bankLedgers.map((l) => (
-                                    <option key={l.id} value={l.id}>
-                                        {l.name}
-                                    </option>
-                                ))}
-                            </select>
+                                label="Bank Ledger"
+                                ledgers={bankLedgers}
+                                value={ledgerId}
+                                onValueChange={setLedgerId}
+                                placeholder="Search and select bank ledger..."
+                            />
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="from_date">From</Label>

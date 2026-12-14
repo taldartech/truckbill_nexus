@@ -10,7 +10,6 @@ use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceAuthorizationException;
 use App\Domains\CustomerInvoice\Ftl\Exceptions\FtlInvoiceConflictException;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceAccess;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
-use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
@@ -78,7 +77,12 @@ class FtlInvoiceController extends Controller
             'mode' => 'create',
             'invoice' => null,
             'customer' => $customer === null ? null : $this->presentation->customer($customer),
-            'customerOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 50, selectedId: $customer?->id),
+            'customerOptions' => $this->partyOptions->forFtlInvoiceParties(
+                $company,
+                $branch,
+                50,
+                selectedId: $customer?->id,
+            ),
             'groups' => $customer === null
                 ? []
                 : $this->presentation->groups($eligibleReceipts, $maySeeFreight),

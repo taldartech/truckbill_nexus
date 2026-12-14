@@ -922,7 +922,7 @@ final class LorryReceiptService
         }
 
         $this->assertVehicleForContext($company, $context, $vehicleId, $forUpdate);
-        $this->assertBillingCustomer($company, $branch, $billingCustomerId);
+        $this->assertBillingCustomer($company, $branch, $billingCustomerId, context: $context);
 
         $this->assertWorkflowContextFields(
             $company,
@@ -1086,13 +1086,17 @@ final class LorryReceiptService
     }
 
     /**
-     * Active Customer-role Party visible in the Branch; `$field` keys the validation error.
+     * Billing party visible in the Branch; `$field` keys the validation error.
+     *
+     * Broker / OwnFleet require an active Customer role. Partload derives the payer from
+     * Consignor/Consignee and must not impose an extra Customer role on those parties.
      */
     public function assertBillingCustomer(
         Company $company,
         Branch $branch,
         ?string $partyId,
         string $field = 'billing_customer_party_id',
+        ?LrWorkflowContext $context = null,
     ): void {
         if ($partyId === null || $partyId === '') {
             throw ValidationException::withMessages([
@@ -1110,6 +1114,10 @@ final class LorryReceiptService
             throw ValidationException::withMessages([
                 $field => 'Billing Customer must belong to this company and be visible in the active branch.',
             ]);
+        }
+
+        if ($context === LrWorkflowContext::Partload) {
+            return;
         }
 
         $hasRole = PartyRole::query()

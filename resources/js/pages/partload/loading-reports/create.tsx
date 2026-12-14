@@ -560,32 +560,21 @@ export default function PartloadLoadingReportCreate({
                             accent="parties"
                             headRight={
                                 <div className="min-w-[14rem] space-y-1">
-                                    <Label htmlFor="add_for_station_id">
-                                        Add For
-                                    </Label>
-                                    <select
+                                    <SearchableStationSelect
                                         id="add_for_station_id"
+                                        name="add_for_station_id"
+                                        label="Add For"
+                                        options={[
+                                            {
+                                                id: ADD_FOR_ALL,
+                                                name: 'All stations',
+                                            },
+                                            ...destinationStations,
+                                        ]}
                                         value={addForStationId}
-                                        onChange={(e) =>
-                                            handleAddFor(e.target.value)
-                                        }
-                                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                    >
-                                        <option value="">
-                                            Select destination station…
-                                        </option>
-                                        <option value={ADD_FOR_ALL}>
-                                            All stations
-                                        </option>
-                                        {destinationStations.map((station) => (
-                                            <option
-                                                key={station.id}
-                                                value={station.id}
-                                            >
-                                                {station.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onValueChange={handleAddFor}
+                                        placeholder="Search and select destination station..."
+                                    />
                                     {addForMessage ? (
                                         <p className="text-xs text-muted-foreground">
                                             {addForMessage}

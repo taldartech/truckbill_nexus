@@ -103,6 +103,7 @@ export default function FtlInvoiceForm(props: Props) {
                                 options={customerOptions}
                                 searchUrl={urls.parties_options}
                                 role="customer"
+                                purpose="ftl_invoice"
                                 required
                                 value={customer?.id ?? ''}
                                 onValueChange={selectCustomer}

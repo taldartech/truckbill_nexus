@@ -297,6 +297,7 @@ class PartyController extends Controller
             'role' => ['required', Rule::enum(PartyRoleType::class)],
             'roles' => ['sometimes', 'array', 'max:8'],
             'roles.*' => [Rule::enum(PartyRoleType::class)],
+            'purpose' => ['nullable', 'string', Rule::in(['ftl_invoice'])],
             'q' => ['nullable', 'string', 'max:120'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
             'selected_id' => ['nullable', 'uuid'],
@@ -319,17 +320,36 @@ class PartyController extends Controller
             ),
         );
 
-        $options = app(PartyOptionQuery::class)->forRoles(
-            company: $company,
-            branch: $branch,
-            roles: $roles,
-            limit: (int) ($validated['limit'] ?? 50),
-            query: $validated['q'] ?? null,
-            selectedId: $validated['selected_id'] ?? null,
-            driverType: isset($validated['driver_type'])
-                ? DriverType::from((string) $validated['driver_type'])
-                : null,
-        );
+        $partyOptions = app(PartyOptionQuery::class);
+        $limit = (int) ($validated['limit'] ?? 50);
+        $query = $validated['q'] ?? null;
+        $selectedId = $validated['selected_id'] ?? null;
+
+        // FTL invoice party picker: Customers plus Partload TBB Consignors without Customer role.
+        if (($validated['purpose'] ?? null) === 'ftl_invoice'
+            && count($roles) === 1
+            && $roles[0] === PartyRoleType::Customer
+        ) {
+            $options = $partyOptions->forFtlInvoiceParties(
+                company: $company,
+                branch: $branch,
+                limit: $limit,
+                query: $query,
+                selectedId: $selectedId,
+            );
+        } else {
+            $options = $partyOptions->forRoles(
+                company: $company,
+                branch: $branch,
+                roles: $roles,
+                limit: $limit,
+                query: $query,
+                selectedId: $selectedId,
+                driverType: isset($validated['driver_type'])
+                    ? DriverType::from((string) $validated['driver_type'])
+                    : null,
+            );
+        }
 
         return response()->json([
             'data' => $options,

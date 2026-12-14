@@ -702,63 +702,47 @@ export function OwnFleetRouteStopsSection({
                         <div className="trf-leg__cargo-row">
                             {/* 1. Goods Type* */}
                             <div className="trf-lf">
-                                <div className="trf-field-head">
-                                    <label
-                                        htmlFor={`leg_${index}_goods_type`}
-                                        className="trf-lf__lbl"
-                                    >
-                                        Goods Type
-                                        {!leg.is_empty_leg && (
-                                            <span className="trf-pf__req">
-                                                *
-                                            </span>
-                                        )}
-                                    </label>
-                                    {canQuickCreateCatalogues &&
-                                    onQuickCreateCatalogue &&
-                                    !leg.is_empty_leg ? (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                onQuickCreateCatalogue(
-                                                    'goods',
-                                                    (id) =>
-                                                        updateLeg(index, {
-                                                            goods_type_id: id,
-                                                        }),
-                                                )
-                                            }
-                                            className="trf-mini-icon-btn"
-                                            title="Add Goods Type"
-                                        >
-                                            +
-                                        </button>
-                                    ) : null}
-                                </div>
-                                <select
+                                <SearchableCombobox
                                     id={`leg_${index}_goods_type`}
                                     name={`route_legs[${index}][goods_type_id]`}
+                                    label="Goods Type"
+                                    options={goodsTypes.map((gt) => ({
+                                        id: gt.id,
+                                        label: gt.name,
+                                    }))}
                                     value={leg.goods_type_id}
                                     disabled={leg.is_empty_leg}
-                                    onChange={(e) =>
+                                    onValueChange={(nextId) =>
                                         updateLeg(index, {
-                                            goods_type_id: e.target.value,
+                                            goods_type_id: nextId,
                                         })
                                     }
-                                    className="trf-input"
-                                >
-                                    <option value="">Select goods</option>
-                                    {goodsTypes.map((gt) => (
-                                        <option key={gt.id} value={gt.id}>
-                                            {gt.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError
-                                    message={
+                                    required={!leg.is_empty_leg}
+                                    clearable={false}
+                                    placeholder="Search and select goods..."
+                                    emptyMessage="No goods types available."
+                                    error={
                                         errors[
                                             `route_legs.${index}.goods_type_id`
                                         ]
+                                    }
+                                    addAction={
+                                        canQuickCreateCatalogues &&
+                                        onQuickCreateCatalogue &&
+                                        !leg.is_empty_leg
+                                            ? {
+                                                  label: 'Add',
+                                                  onClick: () =>
+                                                      onQuickCreateCatalogue(
+                                                          'goods',
+                                                          (id) =>
+                                                              updateLeg(index, {
+                                                                  goods_type_id:
+                                                                      id,
+                                                              }),
+                                                      ),
+                                              }
+                                            : undefined
                                     }
                                 />
                             </div>

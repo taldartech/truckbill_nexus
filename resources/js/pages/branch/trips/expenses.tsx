@@ -48,6 +48,11 @@ import {
     TripExpensesTable,
     type TripProfitProps,
 } from '@/components/trip-detail';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
+import {
+    SearchablePartySelect,
+    type PartyOption,
+} from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -1384,86 +1389,51 @@ export default function TripExpensesWorkspace({
                                         </div>
 
                                         <div className="space-y-1">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <Label htmlFor="paid_from_bank_cash_account_id">
-                                                    Bank / cash account
-                                                </Label>
-                                                {canQuickCreateBankCash ? (
-                                                    <button
-                                                        type="button"
-                                                        className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                        onClick={() =>
-                                                            setBankCashQuickCreateOpen(
-                                                                true,
-                                                            )
-                                                        }
-                                                    >
-                                                        + Add
-                                                    </button>
-                                                ) : null}
-                                            </div>
-                                            <select
+                                            <SearchableBankCashSelect
                                                 id="paid_from_bank_cash_account_id"
                                                 name="paid_from_bank_cash_account_id"
-                                                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                                label="Bank / cash account"
+                                                accounts={bankCashAccounts}
                                                 value={
                                                     paidFromBankCashAccountId
                                                 }
-                                                onChange={(event) =>
-                                                    setPaidFromBankCashAccountId(
-                                                        event.target.value,
-                                                    )
+                                                onValueChange={
+                                                    setPaidFromBankCashAccountId
                                                 }
-                                            >
-                                                <option value="">
-                                                    Optional
-                                                </option>
-                                                {bankCashAccounts.map(
-                                                    (account) => (
-                                                        <option
-                                                            key={account.id}
-                                                            value={account.id}
-                                                        >
-                                                            {account.name}
-                                                        </option>
-                                                    ),
-                                                )}
-                                            </select>
+                                                placeholder="Search and select account..."
+                                                emptyMessage="No accounts available."
+                                                addAction={
+                                                    canQuickCreateBankCash
+                                                        ? {
+                                                              label: 'Add',
+                                                              onClick: () =>
+                                                                  setBankCashQuickCreateOpen(
+                                                                      true,
+                                                                  ),
+                                                          }
+                                                        : undefined
+                                                }
+                                            />
                                         </div>
 
                                         <div className="space-y-1">
-                                            <Label
-                                                htmlFor="vendor_party_id"
-                                                required={isCreditPayable}
-                                            >
-                                                Vendor / Fuel Pump
-                                            </Label>
-                                            <select
+                                            <SearchablePartySelect
                                                 id="vendor_party_id"
                                                 name="vendor_party_id"
-                                                required={isCreditPayable}
-                                                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                                                value={vendorPartyId}
-                                                onChange={(event) =>
-                                                    setVendorPartyId(
-                                                        event.target.value,
-                                                    )
+                                                label="Vendor / Fuel Pump"
+                                                options={
+                                                    (formOptions.vendors ??
+                                                        []) as PartyOption[]
                                                 }
-                                            >
-                                                <option value="">
-                                                    Optional
-                                                </option>
-                                                {(
-                                                    formOptions.vendors ?? []
-                                                ).map((vendor) => (
-                                                    <option
-                                                        key={vendor.id}
-                                                        value={vendor.id}
-                                                    >
-                                                        {vendor.name}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                                roles={[
+                                                    'pump_vendor',
+                                                    'general_vendor',
+                                                ]}
+                                                required={isCreditPayable}
+                                                value={vendorPartyId}
+                                                onValueChange={setVendorPartyId}
+                                                emptyMessage="No vendors available."
+                                            />
                                         </div>
 
                                         {isDiesel ? (
@@ -1936,35 +1906,22 @@ export default function TripExpensesWorkspace({
                                         value={trip.id}
                                     />
                                     <div className="space-y-1">
-                                        <Label
-                                            htmlFor="adv_driver_party_id"
-                                            required
-                                        >
-                                            Driver
-                                        </Label>
-                                        <select
+                                        <SearchablePartySelect
                                             id="adv_driver_party_id"
                                             name="driver_party_id"
+                                            label="Driver"
+                                            options={
+                                                (formOptions.drivers ??
+                                                    []) as PartyOption[]
+                                            }
+                                            role="driver"
+                                            driverModule="ownfleet"
+                                            required
                                             defaultValue={
                                                 trip.driver_party_id ?? ''
                                             }
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                                        >
-                                            <option value="">
-                                                Select driver
-                                            </option>
-                                            {(formOptions.drivers ?? []).map(
-                                                (driver) => (
-                                                    <option
-                                                        key={driver.id}
-                                                        value={driver.id}
-                                                    >
-                                                        {driver.name}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
+                                            emptyMessage="No drivers available."
+                                        />
                                     </div>
                                     <div className="space-y-1">
                                         <Label
@@ -2046,27 +2003,15 @@ export default function TripExpensesWorkspace({
                                         </select>
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="adv_bank_cash_account_id">
-                                            Bank / Cash Account
-                                        </Label>
-                                        <select
+                                        <SearchableBankCashSelect
                                             id="adv_bank_cash_account_id"
                                             name="bank_cash_account_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                            label="Bank / Cash Account"
+                                            accounts={bankCashAccounts}
                                             defaultValue=""
-                                        >
-                                            <option value="">
-                                                Adjustment / None
-                                            </option>
-                                            {bankCashAccounts.map((account) => (
-                                                <option
-                                                    key={account.id}
-                                                    value={account.id}
-                                                >
-                                                    {account.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            placeholder="Search and select account..."
+                                            emptyMessage="No accounts available."
+                                        />
                                     </div>
                                     <div className="space-y-1 md:col-span-2">
                                         <Label htmlFor="adv_remark">
@@ -2151,43 +2096,28 @@ export default function TripExpensesWorkspace({
                                     className="grid gap-3 md:grid-cols-3"
                                 >
                                     <div className="space-y-1">
-                                        <Label
-                                            htmlFor="vp_vendor_party_id"
-                                            required
-                                        >
-                                            Vendor
-                                        </Label>
-                                        <select
+                                        <SearchablePartySelect
                                             id="vp_vendor_party_id"
                                             name="vendor_party_id"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                                        >
-                                            <option value="">
-                                                Select vendor
-                                            </option>
-                                            {vendorPayables.vendor_balances
+                                            label="Vendor"
+                                            options={vendorPayables.vendor_balances
                                                 .filter(
                                                     (v) =>
                                                         Number(
                                                             v.balance_due ?? 0,
                                                         ) > 0,
                                                 )
-                                                .map((v) => (
-                                                    <option
-                                                        key={v.vendor_party_id}
-                                                        value={
-                                                            v.vendor_party_id
-                                                        }
-                                                    >
-                                                        {v.vendor_name} (Due{' '}
-                                                        {formatAmount(
-                                                            v.balance_due,
-                                                        )}
-                                                        )
-                                                    </option>
-                                                ))}
-                                        </select>
+                                                .map((v) => ({
+                                                    id: v.vendor_party_id,
+                                                    name: `${v.vendor_name} (Due ${formatAmount(v.balance_due)})`,
+                                                }))}
+                                            roles={[
+                                                'pump_vendor',
+                                                'general_vendor',
+                                            ]}
+                                            required
+                                            emptyMessage="No vendors with balance due."
+                                        />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="vp_amount" required>
@@ -2202,30 +2132,18 @@ export default function TripExpensesWorkspace({
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label
-                                            htmlFor="vp_bank_cash_account_id"
-                                            required
-                                        >
-                                            Bank / Cash Account
-                                        </Label>
-                                        <select
+                                        <SearchableBankCashSelect
                                             id="vp_bank_cash_account_id"
                                             name="bank_cash_account_id"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                            label="Bank / Cash Account"
+                                            accounts={bankCashAccounts}
                                             defaultValue={
                                                 bankCashAccounts[0]?.id ?? ''
                                             }
-                                        >
-                                            {bankCashAccounts.map((account) => (
-                                                <option
-                                                    key={account.id}
-                                                    value={account.id}
-                                                >
-                                                    {account.name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            required
+                                            placeholder="Search and select account..."
+                                            emptyMessage="No accounts available."
+                                        />
                                     </div>
                                     <div className="md:col-span-3">
                                         <Button

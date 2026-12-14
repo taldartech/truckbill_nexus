@@ -42,9 +42,17 @@ import {
     type QuickCreatedStation,
 } from '@/components/masters/quick-create-station-sheet';
 import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
+import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
+import {
+    SearchableStationSelect,
+    type StationSelectOption,
+} from '@/components/searchable-station-select';
 import {
     SearchableVehicleSelect,
     type VehicleSelectOption,
@@ -851,9 +859,37 @@ export default function LrForm({
     const [toStationId, setToStationId] = useState(
         lorryReceipt?.to_station_id ?? '',
     );
-    const [stationQuickCreateTarget, setStationQuickCreateTarget] = useState<
-        'from' | 'to' | { onCreated: (stationId: string) => void } | null
-    >(null);
+    const [stationQuickCreateTarget, setStationQuickCreateTarget] = useState<{
+        onCreated: (stationId: string) => void;
+    } | null>(null);
+    const goodsTypeComboboxOptions = useMemo(
+        (): ComboboxOption[] =>
+            goodsTypes.map((item) => ({ id: item.id, label: item.name })),
+        [goodsTypes],
+    );
+    const packageTypeComboboxOptions = useMemo(
+        (): ComboboxOption[] =>
+            packageTypes.map((item) => ({ id: item.id, label: item.name })),
+        [packageTypes],
+    );
+    const rememberStation = useCallback((option: StationSelectOption | null) => {
+        if (!option) {
+            return;
+        }
+        setStations((current) =>
+            current.some((row) => row.id === option.id)
+                ? current
+                : [
+                      ...current,
+                      {
+                          id: option.id,
+                          name: option.name?.trim() || 'Station',
+                          city: option.city ?? null,
+                          state: option.state ?? null,
+                      },
+                  ],
+        );
+    }, []);
     const [goods, setGoods] = useState<GoodsRow[]>(() =>
         lorryReceipt?.goods?.length
             ? mapGoodsFromReceipt(lorryReceipt.goods)
@@ -3945,79 +3981,39 @@ export default function LrForm({
                                                                 />
                                                             </div>
                                                         ) : needsStations ? (
-                                                            <div className="space-y-1.5">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <Label
-                                                                        htmlFor="from_station_id"
-                                                                        required
-                                                                    >
-                                                                        Loading
-                                                                        Station
-                                                                    </Label>
-                                                                    {canQuickCreateCatalogues &&
-                                                                    urls.stations_store ? (
-                                                                        <button
-                                                                            type="button"
-                                                                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                                            onClick={() =>
-                                                                                setStationQuickCreateTarget(
-                                                                                    'from',
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            +
-                                                                            Add
-                                                                        </button>
-                                                                    ) : null}
-                                                                </div>
-                                                                <select
-                                                                    id="from_station_id"
-                                                                    name="from_station_id"
-                                                                    className={
-                                                                        fieldClass
-                                                                    }
-                                                                    value={
-                                                                        fromStationId
-                                                                    }
-                                                                    onChange={(
-                                                                        event,
-                                                                    ) =>
-                                                                        setFromStationId(
-                                                                            event
-                                                                                .target
-                                                                                .value,
-                                                                        )
-                                                                    }
-                                                                    required
-                                                                >
-                                                                    <option value="">
-                                                                        Select
-                                                                    </option>
-                                                                    {stations.map(
-                                                                        (
-                                                                            station,
-                                                                        ) => (
-                                                                            <option
-                                                                                key={
-                                                                                    station.id
-                                                                                }
-                                                                                value={
-                                                                                    station.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    station.name
-                                                                                }
-                                                                            </option>
-                                                                        ),
-                                                                    )}
-                                                                </select>
-                                                                <InputError
-                                                                    message={
-                                                                        errors.from_station_id
-                                                                    }
-                                                                />
-                                                            </div>
+                                                            <SearchableStationSelect
+                                                                id="from_station_id"
+                                                                name="from_station_id"
+                                                                label="Loading Station"
+                                                                options={
+                                                                    stations
+                                                                }
+                                                                value={
+                                                                    fromStationId
+                                                                }
+                                                                onValueChange={(
+                                                                    next,
+                                                                    option,
+                                                                ) => {
+                                                                    rememberStation(
+                                                                        option,
+                                                                    );
+                                                                    setFromStationId(
+                                                                        next,
+                                                                    );
+                                                                }}
+                                                                required
+                                                                createStoreUrl={
+                                                                    canQuickCreateCatalogues &&
+                                                                    urls.stations_store
+                                                                        ? urls.stations_store
+                                                                        : undefined
+                                                                }
+                                                                error={
+                                                                    errors.from_station_id
+                                                                }
+                                                                placeholder="Search and select loading station..."
+                                                            />
                                                         ) : null
                                                     }
                                                 >
@@ -4134,79 +4130,39 @@ export default function LrForm({
                                                                 />
                                                             </div>
                                                         ) : needsStations ? (
-                                                            <div className="space-y-1.5">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <Label
-                                                                        htmlFor="to_station_id"
-                                                                        required
-                                                                    >
-                                                                        Unloading
-                                                                        Station
-                                                                    </Label>
-                                                                    {canQuickCreateCatalogues &&
-                                                                    urls.stations_store ? (
-                                                                        <button
-                                                                            type="button"
-                                                                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                                            onClick={() =>
-                                                                                setStationQuickCreateTarget(
-                                                                                    'to',
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            +
-                                                                            Add
-                                                                        </button>
-                                                                    ) : null}
-                                                                </div>
-                                                                <select
-                                                                    id="to_station_id"
-                                                                    name="to_station_id"
-                                                                    className={
-                                                                        fieldClass
-                                                                    }
-                                                                    value={
-                                                                        toStationId
-                                                                    }
-                                                                    onChange={(
-                                                                        event,
-                                                                    ) =>
-                                                                        setToStationId(
-                                                                            event
-                                                                                .target
-                                                                                .value,
-                                                                        )
-                                                                    }
-                                                                    required
-                                                                >
-                                                                    <option value="">
-                                                                        Select
-                                                                    </option>
-                                                                    {stations.map(
-                                                                        (
-                                                                            station,
-                                                                        ) => (
-                                                                            <option
-                                                                                key={
-                                                                                    station.id
-                                                                                }
-                                                                                value={
-                                                                                    station.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    station.name
-                                                                                }
-                                                                            </option>
-                                                                        ),
-                                                                    )}
-                                                                </select>
-                                                                <InputError
-                                                                    message={
-                                                                        errors.to_station_id
-                                                                    }
-                                                                />
-                                                            </div>
+                                                            <SearchableStationSelect
+                                                                id="to_station_id"
+                                                                name="to_station_id"
+                                                                label="Unloading Station"
+                                                                options={
+                                                                    stations
+                                                                }
+                                                                value={
+                                                                    toStationId
+                                                                }
+                                                                onValueChange={(
+                                                                    next,
+                                                                    option,
+                                                                ) => {
+                                                                    rememberStation(
+                                                                        option,
+                                                                    );
+                                                                    setToStationId(
+                                                                        next,
+                                                                    );
+                                                                }}
+                                                                required
+                                                                createStoreUrl={
+                                                                    canQuickCreateCatalogues &&
+                                                                    urls.stations_store
+                                                                        ? urls.stations_store
+                                                                        : undefined
+                                                                }
+                                                                error={
+                                                                    errors.to_station_id
+                                                                }
+                                                                placeholder="Search and select unloading station..."
+                                                            />
                                                         ) : null
                                                     }
                                                 >
@@ -4335,169 +4291,101 @@ export default function LrForm({
                                                                     className="space-y-3 rounded-lg border border-border/70 p-3"
                                                                 >
                                                                     <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-                                                                        <div className="space-y-1">
-                                                                            <div className="flex items-center justify-between gap-2">
-                                                                                <Label
-                                                                                    className="text-xs"
-                                                                                    required={
-                                                                                        isMarketVehicle
-                                                                                    }
-                                                                                >
-                                                                                    Goods
-                                                                                    Type
-                                                                                </Label>
-                                                                                {canQuickCreateCatalogues &&
-                                                                                urls.goods_types_store ? (
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                                                        onClick={() =>
-                                                                                            setCatalogueQuickCreate(
-                                                                                                {
-                                                                                                    kind: 'goods',
-                                                                                                    rowIndex:
-                                                                                                        index,
-                                                                                                },
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        +
-                                                                                        Add
-                                                                                    </button>
-                                                                                ) : null}
-                                                                            </div>
-                                                                            <select
-                                                                                name={`goods[${index}][goods_type_id]`}
-                                                                                className={
-                                                                                    fieldClass
-                                                                                }
-                                                                                value={
-                                                                                    row.goods_type_id
-                                                                                }
-                                                                                onChange={(
-                                                                                    e,
-                                                                                ) =>
-                                                                                    applyGoodsField(
-                                                                                        index,
-                                                                                        {
-                                                                                            goods_type_id:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
-                                                                                        },
-                                                                                        'other',
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                <option value="">
-                                                                                    Select
-                                                                                </option>
-                                                                                {goodsTypes.map(
-                                                                                    (
-                                                                                        item,
-                                                                                    ) => (
-                                                                                        <option
-                                                                                            key={
-                                                                                                item.id
-                                                                                            }
-                                                                                            value={
-                                                                                                item.id
-                                                                                            }
-                                                                                        >
-                                                                                            {
-                                                                                                item.name
-                                                                                            }
-                                                                                        </option>
-                                                                                    ),
-                                                                                )}
-                                                                            </select>
-                                                                            <InputError
-                                                                                message={
-                                                                                    errors[
-                                                                                        `goods.${index}.goods_type_id`
-                                                                                    ]
-                                                                                }
-                                                                            />
-                                                                        </div>
-                                                                        <div className="space-y-1">
-                                                                            <div className="flex items-center justify-between gap-2">
-                                                                                <Label className="text-xs">
-                                                                                    Package
-                                                                                    Type
-                                                                                </Label>
-                                                                                {canQuickCreateCatalogues &&
-                                                                                urls.package_types_store ? (
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                                                                                        onClick={() =>
-                                                                                            setCatalogueQuickCreate(
-                                                                                                {
-                                                                                                    kind: 'package',
-                                                                                                    rowIndex:
-                                                                                                        index,
-                                                                                                },
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        +
-                                                                                        Add
-                                                                                    </button>
-                                                                                ) : null}
-                                                                            </div>
-                                                                            <select
-                                                                                name={`goods[${index}][package_type_id]`}
-                                                                                className={
-                                                                                    fieldClass
-                                                                                }
-                                                                                value={
-                                                                                    row.package_type_id
-                                                                                }
-                                                                                onChange={(
-                                                                                    e,
-                                                                                ) =>
-                                                                                    applyGoodsField(
-                                                                                        index,
-                                                                                        {
-                                                                                            package_type_id:
-                                                                                                e
-                                                                                                    .target
-                                                                                                    .value,
-                                                                                        },
-                                                                                        'other',
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                <option value="">
-                                                                                    Select
-                                                                                </option>
-                                                                                {packageTypes.map(
-                                                                                    (
-                                                                                        item,
-                                                                                    ) => (
-                                                                                        <option
-                                                                                            key={
-                                                                                                item.id
-                                                                                            }
-                                                                                            value={
-                                                                                                item.id
-                                                                                            }
-                                                                                        >
-                                                                                            {
-                                                                                                item.name
-                                                                                            }
-                                                                                        </option>
-                                                                                    ),
-                                                                                )}
-                                                                            </select>
-                                                                            <InputError
-                                                                                message={
-                                                                                    errors[
-                                                                                        `goods.${index}.package_type_id`
-                                                                                    ]
-                                                                                }
-                                                                            />
-                                                                        </div>
+                                                                        <SearchableCombobox
+                                                                            id={`goods_${index}_goods_type`}
+                                                                            name={`goods[${index}][goods_type_id]`}
+                                                                            label="Goods Type"
+                                                                            options={
+                                                                                goodsTypeComboboxOptions
+                                                                            }
+                                                                            value={
+                                                                                row.goods_type_id
+                                                                            }
+                                                                            onValueChange={(
+                                                                                next,
+                                                                            ) =>
+                                                                                applyGoodsField(
+                                                                                    index,
+                                                                                    {
+                                                                                        goods_type_id:
+                                                                                            next,
+                                                                                    },
+                                                                                    'other',
+                                                                                )
+                                                                            }
+                                                                            required={
+                                                                                isMarketVehicle
+                                                                            }
+                                                                            addAction={
+                                                                                canQuickCreateCatalogues &&
+                                                                                urls.goods_types_store
+                                                                                    ? {
+                                                                                          label: 'Add',
+                                                                                          onClick:
+                                                                                              () =>
+                                                                                                  setCatalogueQuickCreate(
+                                                                                                      {
+                                                                                                          kind: 'goods',
+                                                                                                          rowIndex:
+                                                                                                              index,
+                                                                                                      },
+                                                                                                  ),
+                                                                                      }
+                                                                                    : undefined
+                                                                            }
+                                                                            error={
+                                                                                errors[
+                                                                                    `goods.${index}.goods_type_id`
+                                                                                ]
+                                                                            }
+                                                                            placeholder="Search and select goods type..."
+                                                                        />
+                                                                        <SearchableCombobox
+                                                                            id={`goods_${index}_package_type`}
+                                                                            name={`goods[${index}][package_type_id]`}
+                                                                            label="Package Type"
+                                                                            options={
+                                                                                packageTypeComboboxOptions
+                                                                            }
+                                                                            value={
+                                                                                row.package_type_id
+                                                                            }
+                                                                            onValueChange={(
+                                                                                next,
+                                                                            ) =>
+                                                                                applyGoodsField(
+                                                                                    index,
+                                                                                    {
+                                                                                        package_type_id:
+                                                                                            next,
+                                                                                    },
+                                                                                    'other',
+                                                                                )
+                                                                            }
+                                                                            addAction={
+                                                                                canQuickCreateCatalogues &&
+                                                                                urls.package_types_store
+                                                                                    ? {
+                                                                                          label: 'Add',
+                                                                                          onClick:
+                                                                                              () =>
+                                                                                                  setCatalogueQuickCreate(
+                                                                                                      {
+                                                                                                          kind: 'package',
+                                                                                                          rowIndex:
+                                                                                                              index,
+                                                                                                      },
+                                                                                                  ),
+                                                                                      }
+                                                                                    : undefined
+                                                                            }
+                                                                            error={
+                                                                                errors[
+                                                                                    `goods.${index}.package_type_id`
+                                                                                ]
+                                                                            }
+                                                                            placeholder="Search and select package type..."
+                                                                        />
                                                                         <div className="space-y-1">
                                                                             <Label
                                                                                 htmlFor={`goods_${index}_package_count`}
@@ -5955,15 +5843,7 @@ export default function LrForm({
                                     },
                                 ];
                             });
-                            if (stationQuickCreateTarget === 'from') {
-                                setFromStationId(station.id);
-                            } else if (stationQuickCreateTarget === 'to') {
-                                setToStationId(station.id);
-                            } else if (
-                                typeof stationQuickCreateTarget === 'object'
-                            ) {
-                                stationQuickCreateTarget.onCreated(station.id);
-                            }
+                            stationQuickCreateTarget.onCreated(station.id);
                             setStationQuickCreateTarget(null);
                         }}
                     />

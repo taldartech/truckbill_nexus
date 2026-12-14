@@ -44,6 +44,8 @@ type Props = {
     role?: string;
     /** Optional multi-role remote search. */
     roles?: string[];
+    /** Optional purpose flag for specialized option sets (e.g. ftl_invoice). */
+    purpose?: string;
     required?: boolean;
     defaultValue?: string;
     value?: string;
@@ -100,6 +102,7 @@ export function SearchablePartySelect({
     searchUrl,
     role,
     roles,
+    purpose,
     required = false,
     defaultValue = '',
     value,
@@ -169,6 +172,9 @@ export function SearchablePartySelect({
                     params.append('roles[]', item);
                 }
             }
+            if (purpose && purpose.trim() !== '') {
+                params.set('purpose', purpose.trim());
+            }
             if (query.trim() !== '') {
                 params.set('q', query.trim());
             }
@@ -181,7 +187,7 @@ export function SearchablePartySelect({
             }
             return params;
         },
-        [role, roles, driverModule],
+        [role, roles, purpose, driverModule],
     );
 
     const mapResponse = useCallback((json: unknown): ComboboxOption[] => {

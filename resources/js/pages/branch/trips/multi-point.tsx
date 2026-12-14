@@ -14,6 +14,11 @@ import {
     tripTypeLabel,
     type OwnFleetTripSubject,
 } from '@/components/ownfleet/ownfleet-trip-confirmation-shared';
+import {
+    SearchablePartySelect,
+    type PartyOption,
+} from '@/components/searchable-party-select';
+import { SearchableStationSelect } from '@/components/searchable-station-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
@@ -88,8 +93,8 @@ type Props = {
     };
     formOptions: {
         stations: Array<{ id: string; name: string }>;
-        consignors: Array<{ id: string; name: string }>;
-        consignees: Array<{ id: string; name: string }>;
+        consignors: PartyOption[];
+        consignees: PartyOption[];
     };
     permissions: {
         can_edit: boolean;
@@ -278,52 +283,25 @@ export default function TripMultiPoint({
                                     onSubmit={confirmPointEntry('pickup')}
                                     className="grid gap-2 rounded-md border border-dashed border-border p-3"
                                 >
-                                    <div className="space-y-1">
-                                        <Label
-                                            htmlFor="pickup_station_id"
-                                            required
-                                        >
-                                            Pickup station
-                                        </Label>
-                                        <select
-                                            id="pickup_station_id"
-                                            name="station_id"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                            defaultValue=""
-                                        >
-                                            <option value="" disabled>
-                                                Station
-                                            </option>
-                                            {formOptions.stations.map(
-                                                (station) => (
-                                                    <option
-                                                        key={station.id}
-                                                        value={station.id}
-                                                    >
-                                                        {station.name}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                    </div>
-                                    <select
-                                        name="consignor_party_id"
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                    <SearchableStationSelect
+                                        id="pickup_station_id"
+                                        name="station_id"
+                                        label="Pickup station"
+                                        options={formOptions.stations}
+                                        required
                                         defaultValue=""
-                                    >
-                                        <option value="">
-                                            Consignor (optional)
-                                        </option>
-                                        {formOptions.consignors.map((party) => (
-                                            <option
-                                                key={party.id}
-                                                value={party.id}
-                                            >
-                                                {party.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        placeholder="Search and select pickup station..."
+                                        emptyMessage="No stations available."
+                                    />
+                                    <SearchablePartySelect
+                                        id="pickup_consignor_party_id"
+                                        name="consignor_party_id"
+                                        label="Consignor"
+                                        options={formOptions.consignors}
+                                        role="consignor"
+                                        defaultValue=""
+                                        emptyMessage="No consignors available."
+                                    />
                                     <Input
                                         name="goods_description"
                                         placeholder="Goods"
@@ -428,45 +406,25 @@ export default function TripMultiPoint({
                                     onSubmit={confirmPointEntry('drop')}
                                     className="grid gap-2 rounded-md border border-dashed border-border p-3"
                                 >
-                                    <Label htmlFor="drop_station_id" required>
-                                        Drop station
-                                    </Label>
-                                    <select
+                                    <SearchableStationSelect
                                         id="drop_station_id"
                                         name="station_id"
+                                        label="Drop station"
+                                        options={formOptions.stations}
                                         required
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                                         defaultValue=""
-                                    >
-                                        <option value="" disabled>
-                                            Station
-                                        </option>
-                                        {formOptions.stations.map((station) => (
-                                            <option
-                                                key={station.id}
-                                                value={station.id}
-                                            >
-                                                {station.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <select
+                                        placeholder="Search and select drop station..."
+                                        emptyMessage="No stations available."
+                                    />
+                                    <SearchablePartySelect
+                                        id="drop_consignee_party_id"
                                         name="consignee_party_id"
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                        label="Consignee"
+                                        options={formOptions.consignees}
+                                        role="consignee"
                                         defaultValue=""
-                                    >
-                                        <option value="">
-                                            Consignee (optional)
-                                        </option>
-                                        {formOptions.consignees.map((party) => (
-                                            <option
-                                                key={party.id}
-                                                value={party.id}
-                                            >
-                                                {party.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        emptyMessage="No consignees available."
+                                    />
                                     <Button
                                         type="submit"
                                         className="bg-[#2D8CFF] text-white hover:bg-[#2476db]"

@@ -1,6 +1,6 @@
 # Global Searchable Select — Exception Audit
 
-**HEAD:** `1e474806ba77e50058d829bc0f1d2c658d00ac13` (re-audited 2026-12-11)  
+**HEAD:** working tree (re-audited 2026-12-14)  
 **Standard:** `docs/implementation/GLOBAL_SEARCHABLE_SELECT_STANDARD.md`  
 **Cross-ref:** Per-screen static review — `tests/e2e/certification/global-ux/product-screen-inventory.json`
 
@@ -8,10 +8,34 @@
 
 | Metric                                                   |    Count | Notes                                                                         |
 | -------------------------------------------------------- | -------: | ----------------------------------------------------------------------------- |
-| Page modules using shared searchable wrappers            |   **17** | `SearchableCombobox` / Party / Vehicle / Station                              |
-| Native `<select>` occurrences under `resources/js/pages` | **~369** | Mostly justified exceptions (see below)                                       |
-| Operational master selectors converted (cumulative)      |    **2** | Accounting voucher + opening balance ledger lines → `SearchableLedgerSelect`  |
-| Product screens statically reviewed                      |  **215** | Full ledger — searchable paths verified on high-frequency + form rows in JSON |
+| Page modules using shared searchable wrappers            |   **22+** | `SearchableCombobox` / Party / Vehicle / Station / Ledger / BankCash         |
+| Native `<select>` occurrences under `resources/js/pages` + `components` | **~470** | Mostly justified exceptions (enums / filters / contextual short lists)       |
+| Convertible master / large-dataset selects (remaining)   |  **~150** | After this batch’s P0/P1 conversions; see backlog below                       |
+| Justified native exceptions                              |  **~300** | Short enums, pagination, dense filters, table-row enums                       |
+| Product screens statically reviewed                      |   **216** | Full ledger                                                                   |
+
+## Shared components
+
+| Component | Role |
+| --- | --- |
+| `searchable-combobox.tsx` | Core searchable control |
+| `searchable-party-select.tsx` | Parties (+ `purpose=ftl_invoice` for Partload TBB consignors) |
+| `searchable-vehicle-select.tsx` | Vehicles |
+| `searchable-station-select.tsx` | Stations |
+| `accounting/searchable-ledger-select.tsx` | GL / bank ledgers |
+| `searchable-bank-cash-select.tsx` | Bank / cash accounts (**this batch**) |
+
+## This batch — conversions
+
+| Surface | Change |
+| --- | --- |
+| Partload bilty paid/cartage bank | `SearchableBankCashSelect` |
+| Broker voucher edit bank account | `SearchableBankCashSelect` |
+| Accounting BRS bank ledger filter | `SearchableLedgerSelect` |
+| OwnFleet multi-point stations + goods | `SearchableCombobox` |
+| OwnFleet route-stop goods type | `SearchableCombobox` |
+| Trip expenses bank / vendor / driver | `SearchableBankCashSelect` + `SearchablePartySelect` |
+| FTL invoice customer options | Customers **plus** Partload TBB consignors without Customer role (`purpose=ftl_invoice`) |
 
 ## Legitimate native `<select>` categories
 
@@ -20,41 +44,26 @@
 | Short static enums                         | Payment term, rate type, voucher type, status, yes/no, Auto/Manual | ≤10 options; search adds noise       |
 | Register / archived filter strips          | Ownership, status, pagination page size                            | Dense toolbar; not master search     |
 | Table row enums                            | Hire charge rate type per row, trip expense category               | Fixed enum per cell                  |
+| Contextual short lists                     | Trip allocation pickup/drop among current trip points              | Tiny, trip-scoped lists              |
 | Geography when not using `StateCityFields` | Rare legacy strips                                                 | Prefer `StateCityFields` on new work |
 | Admin platform config                      | Role pickers, GST type on catalogue rows                           | Low-frequency internal admin         |
 | Fleet asset filter dialogs                 | Tyre/battery/stock status filters                                  | Filter-only, not booking path        |
-| Print / read-only surfaces                 | N/A                                                                | Not interactive selectors            |
 
-## High-frequency paths — searchable (verified)
+## Remaining convertible backlog (priority)
 
-| Workflow                             | Control                                                        | Component                                                                                           |
-| ------------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Bilty / hire / LR                    | Customer, consignor, consignee, transporter, vehicle, stations | `SearchablePartySelect`, `SearchableVehicleSelect`, `SearchableStationSelect`, `SearchableCombobox` |
-| Enquiry create                       | Parties, goods type, vehicle type                              | Searchable family + Quick Add                                                                       |
-| Partload bilty/challan/DR            | Stations, goods, parties, bank/cash                            | Searchable family                                                                                   |
-| Broker voucher edit                  | Payment mode (prior batch)                                     | Searchable                                                                                          |
-| Accounting voucher / opening balance | **GL ledger per line**                                         | **`SearchableLedgerSelect` (this batch)**                                                           |
-| FTL invoice                          | Customer, bilty selection UI                                   | Searchable customer; bilty groups are checkboxes                                                    |
+| Priority | Scope | Examples |
+| --- | --- | --- |
+| P0 residual | Fleet / accounting forms | Activation ledger lines; fleet install store/part pickers |
+| P1 | Masters / admin | Station transporter, vehicle truck type/tyre layout (documented exception), CRM assignees |
+| P2 | Index filter strips | Partload/Broker register party/vehicle/station filters |
 
-## Documented deferrals (not exceptions — backlog)
+Documented exceptions retained until PO prioritizes catalogue-row UX:
 
-| Surface                                | Issue                                             | Priority                                                                               |
-| -------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `accounting/vouchers/index` filters    | Ledger group / type filters                       | P2 — filter strip                                                                      |
-| `branch/trips/expenses`                | Category enums in table                           | P2 — enum cells                                                                        |
-| Fleet inventory purchase lines         | Part / store pickers on wide tables               | P2 — PO to prioritize                                                                  |
-| `branch/lorry-receipts/lr-form`        | Residual native catalogue strips inside mega-form | **Reviewed** — parties/stations searchable; truck/catalogue enums native (short lists) |
-| `branch/masters/vehicles/form`         | Truck type / tyre layout native `<select>`        | **Exception** — branch catalogue lists with inline text-link Quick Add                 |
-| `partload/bilties/partload-bilty-form` | Goods/package type per row native select          | **Exception** — catalogue quick-add uses `data-quick-add-action` text link             |
-
-## Accounting ledger correction (this batch)
-
-- **Before:** Native `<select>` over full COA list on every voucher line and opening-balance line (scroll hunt on large charts).
-- **After:** `resources/js/components/accounting/searchable-ledger-select.tsx` wraps `SearchableCombobox` with standard placeholder and optional header **Add** (voucher quick-create sheet unchanged).
-- **Files:** `resources/js/pages/accounting/vouchers/create.tsx`, `resources/js/pages/accounting/opening-balances/create.tsx`.
+- `branch/masters/vehicles/form` truck type / tyre layout (inline Quick Add text link)
+- Fleet inventory purchase **line** part pickers on wide tables
 
 ## Verification
 
-- `npm run types:check` — **PASS** (ledger select batch).
-- Existing `tests/e2e/branch/searchable-select-network.spec.ts` — unchanged; covers branch combobox preload.
-- Full native-select elimination **not** claimed; this audit documents what remains and why.
+- Partload bilty Customer-role fix: Pest `PartloadBiltyConsignorWithoutCustomerRoleTest` + related cartage/billing suites.
+- Searchable select: static re-audit + targeted browser interaction on converted controls.
+- Full native-select elimination **not** claimed; justified exceptions remain.
