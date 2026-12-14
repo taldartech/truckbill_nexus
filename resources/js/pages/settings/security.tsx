@@ -47,7 +47,6 @@ export default function Security(props: Props) {
                 {({ errors, processing }) => (
                     <FormSection
                         title="Update password"
-                        description="Ensure your account is using a long, random password to stay secure."
                         columns={2}
                         footer={
                             <Button

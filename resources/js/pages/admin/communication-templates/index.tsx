@@ -196,7 +196,6 @@ export default function CommunicationTemplatesIndex({
     return (
         <PageShell
             title="Communication Templates"
-            description="Internal Administration · versioned multilingual templates, approved tokens, provider approval status, and safe live preview"
             actions={
                 canManage && urls.store ? (
                     <Button type="button" size="sm" onClick={openCreate}>

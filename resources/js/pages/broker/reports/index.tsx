@@ -210,10 +210,6 @@ export default function BrokerReportsIndex({
                         </Button>
                     }
                 >
-                    <p className="border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
-                        {report.description}
-                    </p>
-
                     <AppIndexFilters
                         className="app-index-filters--legacy"
                         onSubmit={(event) => {

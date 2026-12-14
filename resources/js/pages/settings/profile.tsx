@@ -34,7 +34,7 @@ export default function Profile() {
                 {({ processing, errors }) => (
                     <FormSection
                         title="Profile"
-                        description="Update your name. Email changes require authorized administration."
+                        description="Email changes require authorized administration."
                         columns={2}
                         footer={
                             <Button

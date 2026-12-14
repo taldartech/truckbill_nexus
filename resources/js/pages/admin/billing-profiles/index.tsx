@@ -164,7 +164,6 @@ export default function BillingProfilesIndex({
             <Head title="Billing Profiles" />
             <PageShell
                 title="Company Billing Profiles"
-                description="Manage TruckBill supplier billing entities selected when approving Customer subscription invoices."
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline" size="sm">

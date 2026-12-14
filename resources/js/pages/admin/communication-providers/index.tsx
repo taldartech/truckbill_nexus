@@ -286,10 +286,7 @@ export default function CommunicationProvidersIndex({
     providers,
 }: Props) {
     return (
-        <PageShell
-            title="Communication providers"
-            description="Internal Admin · channel availability, sender identities, and encrypted provider credentials"
-        >
+        <PageShell title="Communication providers">
             <Head title="Communication providers" />
             <div className="space-y-6">
                 <div className="grid gap-3 sm:grid-cols-3">

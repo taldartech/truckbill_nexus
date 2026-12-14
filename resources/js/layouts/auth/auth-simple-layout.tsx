@@ -36,9 +36,11 @@ export default function AuthSimpleLayout({
                             <h1 className="text-xl font-semibold tracking-tight">
                                 {title}
                             </h1>
-                            <p className="text-center text-sm text-muted-foreground">
-                                {description}
-                            </p>
+                            {description ? (
+                                <p className="text-center text-sm text-muted-foreground">
+                                    {description}
+                                </p>
+                            ) : null}
                         </div>
                     </div>
                     {children}

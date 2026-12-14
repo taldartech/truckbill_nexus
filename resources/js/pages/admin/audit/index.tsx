@@ -59,7 +59,7 @@ export default function AdminAuditIndex({
             <Head title="Admin · Platform Audit" />
             <PageShell
                 title="Platform Audit"
-                description="Internal audit workspace across platform and company activity. Secrets remain redacted at write and export."
+                description="Secrets remain redacted at write and export."
             >
                 <AuditWorkspace
                     filters={filters}

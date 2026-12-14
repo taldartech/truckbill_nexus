@@ -10,11 +10,7 @@ export default function Appearance() {
 
             <h1 className="sr-only">Appearance settings</h1>
 
-            <FormSection
-                title="Appearance"
-                description="Update the appearance settings for your account."
-                columns={1}
-            >
+            <FormSection title="Appearance" columns={1}>
                 <AppearanceTabs />
             </FormSection>
         </>

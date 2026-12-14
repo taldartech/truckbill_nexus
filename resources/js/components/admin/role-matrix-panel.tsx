@@ -73,9 +73,11 @@ export function RoleMatrixPanel({
                         <Shield className="h-4 w-4 text-primary" />
                         {title}
                     </h2>
-                    <p className="text-xs text-muted-foreground">
-                        {description}
-                    </p>
+                    {description ? (
+                        <p className="text-xs text-muted-foreground">
+                            {description}
+                        </p>
+                    ) : null}
                 </div>
                 <Badge variant="outline">
                     {roles.length} {roles.length === 1 ? 'role' : 'roles'}

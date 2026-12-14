@@ -46,10 +46,7 @@ export default function AdminRolesIndex({
     return (
         <>
             <Head title="Roles & Permissions" />
-            <PageShell
-                title="Roles & Permissions Management"
-                description="Centralized permission configuration with strict domain isolation between Internal Team roles and Customer Company roles."
-            >
+            <PageShell title="Roles & Permissions Management">
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} keys={['role', 'name']} />
 
@@ -82,7 +79,7 @@ export default function AdminRolesIndex({
                     <RoleMatrixPanel
                         domain="internal"
                         title="Internal Team Roles"
-                        description="Manage Internal Admin, Sales Executive, Support Executive, and custom Internal roles. Super Admin bypass remains protected."
+                        description="Super Admin bypass remains protected."
                         roles={internalRoles}
                         canManage={canManage}
                         storeUrl={links.store}
@@ -91,7 +88,7 @@ export default function AdminRolesIndex({
                     <RoleMatrixPanel
                         domain="customer"
                         title="Customer Roles"
-                        description="Manage centrally approved Customer roles (Admin, Operator, Viewer, No-Freight variants, and custom Customer roles). Assigned by Owners to branch users."
+                        description=""
                         roles={customerRoles}
                         canManage={canManage}
                         storeUrl={links.store}

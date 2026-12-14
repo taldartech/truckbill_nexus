@@ -32,11 +32,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <PageShell
-            width="wide"
-            title="Settings"
-            description="Manage your profile, security, and appearance preferences."
-        >
+        <PageShell width="wide" title="Settings">
             <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
                 <aside className="w-full shrink-0 lg:w-52">
                     <nav className="flex flex-col gap-1" aria-label="Settings">

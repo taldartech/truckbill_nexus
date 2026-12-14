@@ -76,10 +76,7 @@ export default function AdminCommunicationDeliveriesIndex({
     };
 
     return (
-        <PageShell
-            title="Communication Deliveries & Usage"
-            description="Internal Administration · provider availability, platform credit usage, pending/failed queues, and manual reconciliation"
-        >
+        <PageShell title="Communication Deliveries & Usage">
             <Head title="Communication deliveries" />
             <PortalFlashBanner />
 

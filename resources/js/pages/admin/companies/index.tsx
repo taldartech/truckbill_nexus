@@ -96,7 +96,7 @@ export default function AdminCompaniesIndex({
             <Head title="Company lifecycle" />
             <PageShell
                 title="Companies"
-                description="Deactivate and reactivate companies with mandatory remarks. Ownership transfer is available on company detail."
+                description="A remark is required to deactivate or reactivate a company."
             >
                 <PortalFlashBanner message={flash?.success} />
 
