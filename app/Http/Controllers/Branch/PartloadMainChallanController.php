@@ -7,6 +7,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
+use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Partload\Exceptions\PartloadAuthorizationException;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
@@ -104,6 +105,11 @@ class PartloadMainChallanController extends Controller
                     ->all(),
             ],
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
+            'urls' => [
+                'index' => route('branch.partload.main-challans.index', absolute: false),
+                'create' => route('branch.partload.main-challans.create', absolute: false),
+                'vehicles_options' => route('branch.vehicles.options', absolute: false),
+            ],
             'statusOptions' => collect(PartloadMainChallanStatus::cases())->map(fn (PartloadMainChallanStatus $status): array => [
                 'value' => $status->value,
                 'label' => $status->label(),
@@ -116,10 +122,6 @@ class PartloadMainChallanController extends Controller
                     'total' => $page->total(),
                     'per_page' => $page->perPage(),
                 ],
-            ],
-            'urls' => [
-                'index' => route('branch.partload.main-challans.index', absolute: false),
-                'create' => route('branch.partload.main-challans.create', absolute: false),
             ],
         ]);
     }
@@ -167,6 +169,11 @@ class PartloadMainChallanController extends Controller
                 ownerships: $capabilities->allowedVehicleOwnerships($company, forMutation: false),
             ),
             'driverOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Driver),
+            'toAccountPartyOptions' => $this->partyOptions->forRoles($company, $branch, [
+                PartyRoleType::Transporter,
+                PartyRoleType::Customer,
+                PartyRoleType::GeneralVendor,
+            ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
@@ -214,10 +221,10 @@ class PartloadMainChallanController extends Controller
             'crossing_freight' => ['nullable', 'numeric', 'min:0'],
             'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
             'gst_amount' => ['nullable', 'numeric', 'min:0'],
+            'to_account_party_id' => ['nullable', 'uuid'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'dispatch' => ['sometimes', 'boolean'],
         ]);
-        $validated['to_account_party_id'] = null;
 
         try {
             $main = $this->mainChallans->create($company, $branch, $actor, $validated);
@@ -282,6 +289,11 @@ class PartloadMainChallanController extends Controller
                 ownerships: $capabilities->allowedVehicleOwnerships($company, forMutation: false),
             ),
             'driverOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Driver),
+            'toAccountPartyOptions' => $this->partyOptions->forRoles($company, $branch, [
+                PartyRoleType::Transporter,
+                PartyRoleType::Customer,
+                PartyRoleType::GeneralVendor,
+            ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
                     $actor,
@@ -333,11 +345,10 @@ class PartloadMainChallanController extends Controller
             'crossing_freight' => ['nullable', 'numeric', 'min:0'],
             'cartage_dalali_pf' => ['nullable', 'numeric', 'min:0'],
             'gst_amount' => ['nullable', 'numeric', 'min:0'],
+            'to_account_party_id' => ['nullable', 'uuid'],
             'remark' => ['nullable', 'string', 'max:2000'],
             'dispatch' => ['sometimes', 'boolean'],
         ]);
-
-        $validated['to_account_party_id'] = null;
 
         try {
             $updated = $this->mainChallans->update($main, $actor, $validated);
@@ -506,6 +517,9 @@ class PartloadMainChallanController extends Controller
                     ? route('branch.partload.main-challans.edit', $main, absolute: false)
                     : null,
                 'print' => route('branch.partload.main-challans.print', $main, absolute: false),
+                'cancel' => $main->status === PartloadMainChallanStatus::Created
+                    ? route('branch.partload.main-challans.cancel', $main, absolute: false)
+                    : null,
             ],
         ];
     }
@@ -518,6 +532,8 @@ class PartloadMainChallanController extends Controller
      */
     private function presentEligibleChallan(PartloadChallan $challan, bool $maySeeFreight): array
     {
+        $crossingFreight = app(PartloadChallanService::class)->resolvedCrossingFreight($challan);
+
         return [
             'id' => $challan->id,
             'challan_number' => $challan->challan_number,
@@ -530,7 +546,7 @@ class PartloadMainChallanController extends Controller
             'to_pay_amount' => $this->freightPresentation->presentAmount($challan->to_pay_amount, $maySeeFreight),
             'paid_amount' => $this->freightPresentation->presentAmount($challan->paid_amount, $maySeeFreight),
             'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
-            'crossing_freight' => $this->freightPresentation->presentAmount($challan->crossing_freight, $maySeeFreight),
+            'crossing_freight' => $this->freightPresentation->presentAmount($crossingFreight, $maySeeFreight),
             'cartage_dalali_pf' => $this->freightPresentation->presentAmount($challan->cartage_dalali_pf, $maySeeFreight),
             'labour_charge' => $this->freightPresentation->presentAmount($challan->labour_charge, $maySeeFreight),
             'kat' => $this->freightPresentation->presentAmount($challan->kat, $maySeeFreight),
@@ -552,7 +568,9 @@ class PartloadMainChallanController extends Controller
     {
         $payload = $this->detailPayload($main, $maySeeFreight);
         unset(
+            $payload['to_account_party_id'],
             $payload['to_account_party_name'],
+            $payload['total_balance_type'],
             $payload['dr_cr_label'],
             $payload['net_settlement_amount'],
         );
@@ -566,6 +584,8 @@ class PartloadMainChallanController extends Controller
     private function detailPayload(PartloadMainChallan $main, bool $maySeeFreight): array
     {
         $main->loadMissing('creator');
+        $totalAmountRaw = number_format((float) $main->total_amount, 2, '.', '');
+        $totalBalanceType = bccomp($totalAmountRaw, '0.00', 2) >= 0 ? 'Dr' : 'Cr';
 
         return [
             'id' => $main->id,
@@ -579,7 +599,10 @@ class PartloadMainChallanController extends Controller
             'driver_party_id' => $main->driver_party_id,
             'from_station_name' => $main->fromStation?->name,
             'to_station_name' => $main->toStation?->name,
+            'to_account_party_id' => $main->to_account_party_id,
             'to_account_party_name' => $main->toAccountParty?->name,
+            'total_balance_type' => $totalBalanceType,
+            'dr_cr_label' => $totalBalanceType,
             'prepared_by' => $main->created_by_user_id ? User::query()->whereKey($main->created_by_user_id)->value('name') : null,
             'vehicle_registration' => $main->vehicle?->registration_number,
             'driver_name' => $main->driver?->name,

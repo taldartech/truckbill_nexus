@@ -1,15 +1,47 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import {
     AppIndexFilters,
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import { PartloadMainChallanCancelDialog } from '@/components/partload/partload-main-challan-dialogs';
+import type { ChallanHeaderReview } from '@/components/partload/partload-challan-dialogs';
+import { SearchableCombobox } from '@/components/searchable-combobox';
+import {
+    SearchableStationSelect,
+    type StationSelectOption,
+} from '@/components/searchable-station-select';
+import {
+    SearchableVehicleSelect,
+    type VehicleSelectOption,
+} from '@/components/searchable-vehicle-select';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatAmount } from '@/lib/display-format';
+
+type MainChallanRow = {
+    id: string;
+    main_challan_number: string;
+    main_challan_date: string | null;
+    status: string;
+    status_label: string;
+    from_station_name: string | null;
+    to_station_name: string | null;
+    vehicle_registration: string | null;
+    driver_name?: string | null;
+    challan_count: number;
+    total_amount: string | null;
+    urls: {
+        show: string;
+        edit?: string | null;
+        print?: string | null;
+        cancel?: string | null;
+    };
+};
 
 type Props = {
     filters: {
@@ -21,29 +53,18 @@ type Props = {
         from_station_id?: string;
     };
     filterOptions?: {
-        vehicles: Array<{
-            id: string;
-            label?: string;
-            registration_number?: string;
-        }>;
-        stations: Array<{ id: string; name: string }>;
+        vehicles: VehicleSelectOption[];
+        stations: StationSelectOption[];
     };
-    permissions: { can_create: boolean; can_view_freight?: boolean };
+    permissions: {
+        can_create: boolean;
+        can_edit?: boolean;
+        can_cancel?: boolean;
+        can_view_freight?: boolean;
+    };
     statusOptions: Array<{ value: string; label: string }>;
     mainChallans: {
-        data: Array<{
-            id: string;
-            main_challan_number: string;
-            main_challan_date: string | null;
-            status_label: string;
-            from_station_name: string | null;
-            to_station_name: string | null;
-            vehicle_registration: string | null;
-            driver_name?: string | null;
-            challan_count: number;
-            total_amount: string | null;
-            urls: { show: string; edit?: string | null; print?: string | null };
-        }>;
+        data: MainChallanRow[];
         meta: {
             current_page: number;
             last_page: number;
@@ -51,7 +72,11 @@ type Props = {
             per_page: number;
         };
     };
-    urls: { index: string; create: string };
+    urls: {
+        index: string;
+        create: string;
+        vehicles_options?: string;
+    };
 };
 
 export default function PartloadMainChallansIndex({
@@ -62,6 +87,46 @@ export default function PartloadMainChallansIndex({
     mainChallans,
     urls,
 }: Props) {
+    const [vehicleId, setVehicleId] = useState(filters.vehicle_id ?? '');
+    const [fromStationId, setFromStationId] = useState(
+        filters.from_station_id ?? '',
+    );
+    const [status, setStatus] = useState(filters.status ?? '');
+    const [cancelRow, setCancelRow] = useState<MainChallanRow | null>(null);
+    const [cancelProcessing, setCancelProcessing] = useState(false);
+    const [cancelErrors, setCancelErrors] = useState<string[]>([]);
+
+    const statusFilterOptions = useMemo(
+        () => [
+            { id: '', label: 'All statuses' },
+            ...statusOptions.map((option) => ({
+                id: option.value,
+                label: option.label,
+            })),
+        ],
+        [statusOptions],
+    );
+
+    const paginationQuery = {
+        status: filters.status || undefined,
+        search: filters.search || undefined,
+        from_date: filters.from_date || undefined,
+        to_date: filters.to_date || undefined,
+        vehicle_id: filters.vehicle_id || undefined,
+        from_station_id: filters.from_station_id || undefined,
+    };
+
+    const cancelHeader: ChallanHeaderReview | null = cancelRow
+        ? {
+              challanNumber: cancelRow.main_challan_number,
+              challanDate: cancelRow.main_challan_date,
+              from: cancelRow.from_station_name ?? '',
+              to: cancelRow.to_station_name ?? '',
+              vehicle: cancelRow.vehicle_registration ?? '—',
+              driver: cancelRow.driver_name ?? '—',
+          }
+        : null;
+
     return (
         <>
             <Head title="Main Challans" />
@@ -94,13 +159,13 @@ export default function PartloadMainChallansIndex({
                             router.get(
                                 urls.index,
                                 {
-                                    status: val('status') || undefined,
+                                    status: status || undefined,
                                     search: val('search') || undefined,
                                     from_date: val('from_date') || undefined,
                                     to_date: val('to_date') || undefined,
-                                    vehicle_id: val('vehicle_id') || undefined,
+                                    vehicle_id: vehicleId || undefined,
                                     from_station_id:
-                                        val('from_station_id') || undefined,
+                                        fromStationId || undefined,
                                 },
                                 { preserveState: true },
                             );
@@ -123,61 +188,44 @@ export default function PartloadMainChallansIndex({
                             toDefaultValue={filters.to_date ?? ''}
                         />
                         {filterOptions?.vehicles ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="vehicle_id">Vehicle</Label>
-                                <select
+                            <div className="min-w-[12rem] space-y-1">
+                                <SearchableVehicleSelect
                                     id="vehicle_id"
                                     name="vehicle_id"
-                                    defaultValue={filters.vehicle_id ?? ''}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">All</option>
-                                    {filterOptions.vehicles.map((v) => (
-                                        <option key={v.id} value={v.id}>
-                                            {v.label ?? v.registration_number}
-                                        </option>
-                                    ))}
-                                </select>
+                                    label="Vehicle"
+                                    options={filterOptions.vehicles}
+                                    searchUrl={urls.vehicles_options}
+                                    value={vehicleId}
+                                    onValueChange={setVehicleId}
+                                    emptyMessage="No vehicles found."
+                                />
                             </div>
                         ) : null}
                         {filterOptions?.stations ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="from_station_id">
-                                    From Station
-                                </Label>
-                                <select
+                            <div className="min-w-[12rem] space-y-1">
+                                <SearchableStationSelect
                                     id="from_station_id"
                                     name="from_station_id"
-                                    defaultValue={filters.from_station_id ?? ''}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">All</option>
-                                    {filterOptions.stations.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    label="From Station"
+                                    options={filterOptions.stations}
+                                    value={fromStationId}
+                                    onValueChange={setFromStationId}
+                                    placeholder="All from stations..."
+                                    emptyMessage="No stations found."
+                                />
                             </div>
                         ) : null}
-                        <div className="space-y-1">
-                            <Label htmlFor="status">Status</Label>
-                            <select
+                        <div className="min-w-[10rem] space-y-1">
+                            <SearchableCombobox
                                 id="status"
                                 name="status"
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                defaultValue={filters.status}
-                            >
-                                <option value="">All</option>
-                                {statusOptions.map((option) => (
-                                    <option
-                                        key={option.value}
-                                        value={option.value}
-                                    >
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
+                                label="Status"
+                                options={statusFilterOptions}
+                                value={status}
+                                onValueChange={setStatus}
+                                placeholder="All statuses"
+                                emptyMessage="No statuses."
+                            />
                         </div>
                         <Button type="submit" variant="outline" className="h-9">
                             Apply
@@ -223,7 +271,7 @@ export default function PartloadMainChallansIndex({
                                         <td className="px-3 py-2">
                                             <Link
                                                 href={row.urls.show}
-                                                className="font-medium text-primary hover:underline"
+                                                className="font-medium text-[#2D8CFF] hover:underline"
                                             >
                                                 {row.main_challan_number}
                                             </Link>
@@ -255,28 +303,6 @@ export default function PartloadMainChallansIndex({
                                         </td>
                                         <td className="px-3 py-2 text-right">
                                             <div className="flex justify-end gap-1.5">
-                                                <Button
-                                                    asChild
-                                                    variant="outline"
-                                                    size="sm"
-                                                >
-                                                    <Link href={row.urls.show}>
-                                                        View
-                                                    </Link>
-                                                </Button>
-                                                {row.urls.edit ? (
-                                                    <Button
-                                                        asChild
-                                                        variant="outline"
-                                                        size="sm"
-                                                    >
-                                                        <Link
-                                                            href={row.urls.edit}
-                                                        >
-                                                            Edit
-                                                        </Link>
-                                                    </Button>
-                                                ) : null}
                                                 {row.urls.print ? (
                                                     <Button
                                                         asChild
@@ -290,6 +316,37 @@ export default function PartloadMainChallansIndex({
                                                         >
                                                             Print
                                                         </Link>
+                                                    </Button>
+                                                ) : null}
+                                                {row.urls.edit &&
+                                                permissions.can_edit !==
+                                                    false ? (
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="sm"
+                                                    >
+                                                        <Link
+                                                            href={row.urls.edit}
+                                                        >
+                                                            Edit
+                                                        </Link>
+                                                    </Button>
+                                                ) : null}
+                                                {row.urls.cancel &&
+                                                permissions.can_cancel ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="destructive"
+                                                        size="sm"
+                                                        onClick={() => {
+                                                            setCancelErrors(
+                                                                [],
+                                                            );
+                                                            setCancelRow(row);
+                                                        }}
+                                                    >
+                                                        Cancel
                                                     </Button>
                                                 ) : null}
                                             </div>
@@ -309,21 +366,48 @@ export default function PartloadMainChallansIndex({
                             </tbody>
                         </table>
                     </div>
-                    <TablePagination
-                        baseUrl={urls.index}
-                        meta={mainChallans.meta}
-                        query={{
-                            status: filters.status || undefined,
-                            search: filters.search || undefined,
-                            from_date: filters.from_date || undefined,
-                            to_date: filters.to_date || undefined,
-                            vehicle_id: filters.vehicle_id || undefined,
-                            from_station_id:
-                                filters.from_station_id || undefined,
-                        }}
-                    />
+                    <div className="px-4 py-3">
+                        <TablePagination
+                            baseUrl={urls.index}
+                            meta={mainChallans.meta}
+                            query={paginationQuery}
+                        />
+                    </div>
                 </AppIndexListCard>
             </AppIndexPage>
+
+            {cancelRow && cancelHeader && cancelRow.urls.cancel ? (
+                <PartloadMainChallanCancelDialog
+                    open={cancelRow !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setCancelRow(null);
+                        }
+                    }}
+                    processing={cancelProcessing}
+                    errors={cancelErrors}
+                    header={cancelHeader}
+                    statusLabel={cancelRow.status_label}
+                    challanCount={cancelRow.challan_count}
+                    total={cancelRow.total_amount}
+                    onConfirm={(remark) =>
+                        router.post(
+                            cancelRow.urls.cancel!,
+                            { cancellation_remark: remark },
+                            {
+                                preserveScroll: true,
+                                onStart: () => setCancelProcessing(true),
+                                onFinish: () => setCancelProcessing(false),
+                                onSuccess: () => setCancelRow(null),
+                                onError: (errors) =>
+                                    setCancelErrors([
+                                        ...new Set(Object.values(errors)),
+                                    ]),
+                            },
+                        )
+                    }
+                />
+            ) : null}
         </>
     );
 }
