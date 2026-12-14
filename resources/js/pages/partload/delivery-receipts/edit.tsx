@@ -17,6 +17,10 @@ import {
     type DeliveryReceiptReview,
 } from '@/components/partload/partload-delivery-receipt-dialogs';
 import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -188,6 +192,19 @@ export default function PartloadDeliveryReceiptEdit({
             ),
         [accountKind, bankCashAccounts],
     );
+    const gstPayByOptions: ComboboxOption[] = useMemo(() => {
+        const base = GST_PAY_BY_OPTIONS.map((value) => ({
+            id: value,
+            label: value,
+        }));
+        if (
+            gstPayBy &&
+            !(GST_PAY_BY_OPTIONS as readonly string[]).includes(gstPayBy)
+        ) {
+            return [{ id: gstPayBy, label: gstPayBy }, ...base];
+        }
+        return base;
+    }, [gstPayBy]);
     const needsBankCash = paymentMode === 'cash' || paymentMode === 'bank';
     const needsDueFrom = paymentMode === 'due';
 
@@ -721,41 +738,18 @@ export default function PartloadDeliveryReceiptEdit({
                                             ) : null}
                                             {showGstFields &&
                                             showGstLiability ? (
-                                                <div className="space-y-1">
-                                                    <Label htmlFor="gst_pay_by">
-                                                        GST Pay By
-                                                    </Label>
-                                                    <select
-                                                        id="gst_pay_by"
-                                                        name="gst_pay_by"
-                                                        value={gstPayBy}
-                                                        onChange={(e) =>
-                                                            setGstPayBy(
-                                                                e.target.value,
-                                                            )
-                                                        }
-                                                        className={SELECT_CLASS}
-                                                    >
-                                                        {((
-                                                            GST_PAY_BY_OPTIONS as readonly string[]
-                                                        ).includes(gstPayBy)
-                                                            ? [
-                                                                  ...GST_PAY_BY_OPTIONS,
-                                                              ]
-                                                            : [
-                                                                  gstPayBy,
-                                                                  ...GST_PAY_BY_OPTIONS,
-                                                              ]
-                                                        ).map((value) => (
-                                                            <option
-                                                                key={value}
-                                                                value={value}
-                                                            >
-                                                                {value}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
+                                                <SearchableCombobox
+                                                    id="gst_pay_by"
+                                                    name="gst_pay_by"
+                                                    label="GST Pay By"
+                                                    options={gstPayByOptions}
+                                                    value={gstPayBy}
+                                                    onValueChange={(id) =>
+                                                        setGstPayBy(id)
+                                                    }
+                                                    placeholder="Select GST Pay By"
+                                                    emptyMessage="No options."
+                                                />
                                             ) : (
                                                 <input
                                                     type="hidden"
