@@ -67,7 +67,7 @@ export default function PartloadMainChallansIndex({
             <Head title="Main Challans" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Main Challans"
+                    title="Main Challan Register"
                     toolbar={
                         permissions.can_create ? (
                             <Button

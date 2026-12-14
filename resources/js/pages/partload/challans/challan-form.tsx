@@ -1,6 +1,6 @@
 import type { FormComponentRef } from '@inertiajs/core';
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
@@ -9,6 +9,10 @@ import {
     type PartloadChallanFormReview,
 } from '@/components/partload/partload-challan-dialogs';
 import { freightTermLabel } from '@/components/partload/partload-freight-term';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import {
     SearchableStationSelect,
@@ -33,7 +37,52 @@ import {
     formatQuantity,
 } from '@/lib/display-format';
 
-const LOAD_FILTER_ALL = '__all__';
+const ADD_FOR_ALL = '__all__';
+
+type DetailLine = {
+    lineId: string;
+    optionKey: string;
+};
+
+type PoolRow = Eligible & {
+    optionKey: string;
+};
+
+function newLineId(): string {
+    return `line-${crypto.randomUUID()}`;
+}
+
+function emptyLine(): DetailLine {
+    return { lineId: newLineId(), optionKey: '' };
+}
+
+function linesFromBiltyIds(ids: string[]): DetailLine[] {
+    if (ids.length === 0) {
+        return [emptyLine()];
+    }
+
+    return [
+        ...ids.map((id) => ({
+            lineId: newLineId(),
+            optionKey: id,
+        })),
+        emptyLine(),
+    ];
+}
+
+function lineTypeLabel(row: Eligible): 'Booking' | 'Crossing' {
+    return row.is_transshipment ? 'Crossing' : 'Booking';
+}
+
+function consigneeDisplay(row: Eligible): string {
+    const consignee = row.consignee_name?.trim();
+
+    if (consignee) {
+        return consignee;
+    }
+
+    return row.billing_customer_name ?? '—';
+}
 
 type StationOption = {
     id: string;
@@ -64,6 +113,8 @@ type Eligible = {
     freight_payment_term_label: string | null;
     to_station_id?: string | null;
     is_transshipment?: boolean;
+    consignee_name?: string | null;
+    goods_name?: string | null;
 };
 
 export type ChallanDetailForEdit = {
@@ -201,7 +252,11 @@ export default function PartloadChallanForm({
     filters,
     urls,
 }: PartloadChallanFormProps) {
-    const [selected, setSelected] = useState<string[]>(selectedBiltyIds ?? []);
+    const [lines, setLines] = useState<DetailLine[]>(() =>
+        linesFromBiltyIds(selectedBiltyIds ?? []),
+    );
+    const [addForStationId, setAddForStationId] = useState('');
+    const [addForMessage, setAddForMessage] = useState<string | null>(null);
     const [stations, setStations] = useState(initialStations);
     const [challanDate, setChallanDate] = useState(
         challan?.challan_date ?? new Date().toISOString().slice(0, 10),
@@ -246,9 +301,6 @@ export default function PartloadChallanForm({
     const [remark, setRemark] = useState(challan?.remark ?? '');
     const [vehicleLabel, setVehicleLabel] = useState('');
     const [driverLabel, setDriverLabel] = useState('');
-    const [loadFilterToStationId, setLoadFilterToStationId] =
-        useState(LOAD_FILTER_ALL);
-
     const formRef = useRef<FormComponentRef>(null);
     const submitAllowed = useRef(false);
     const [review, setReview] = useState<PartloadChallanFormReview | null>(
@@ -264,10 +316,111 @@ export default function PartloadChallanForm({
         Boolean(urls.stations_store);
     const canCreateMasters = permissions?.can_create_masters === true;
 
-    const selectedRows = useMemo(
-        () => eligibleBilties.filter((row) => selected.includes(row.id)),
-        [eligibleBilties, selected],
+    const poolRows: PoolRow[] = useMemo(
+        () =>
+            eligibleBilties.map((row) => ({
+                ...row,
+                optionKey: row.id,
+            })),
+        [eligibleBilties],
     );
+
+    const poolByKey = useMemo(() => {
+        const map = new Map<string, PoolRow>();
+
+        for (const row of poolRows) {
+            map.set(row.optionKey, row);
+        }
+
+        return map;
+    }, [poolRows]);
+
+    const usedOptionKeys = useMemo(() => {
+        const keys = new Set<string>();
+
+        for (const line of lines) {
+            if (line.optionKey !== '') {
+                keys.add(line.optionKey);
+            }
+        }
+
+        return keys;
+    }, [lines]);
+
+    const filledLines = useMemo(
+        () => lines.filter((line) => line.optionKey !== ''),
+        [lines],
+    );
+
+    const selectedIds = useMemo(
+        () => filledLines.map((line) => line.optionKey),
+        [filledLines],
+    );
+
+    const selectedRows = useMemo(
+        () =>
+            selectedIds
+                .map((id) => poolByKey.get(id))
+                .filter((row): row is PoolRow => row !== undefined),
+        [poolByKey, selectedIds],
+    );
+
+    const destinationStations = useMemo(() => {
+        const ids = new Set<string>();
+
+        for (const row of poolRows) {
+            if (row.to_station_id) {
+                ids.add(row.to_station_id);
+            }
+        }
+
+        return stations
+            .filter((station) => ids.has(station.id))
+            .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+    }, [poolRows, stations]);
+
+    const unusedPoolRows = useMemo(
+        () => poolRows.filter((row) => !usedOptionKeys.has(row.optionKey)),
+        [poolRows, usedOptionKeys],
+    );
+
+    const optionsForLine = useCallback(
+        (currentKey: string): ComboboxOption[] =>
+            poolRows
+                .filter(
+                    (row) =>
+                        row.optionKey === currentKey ||
+                        !usedOptionKeys.has(row.optionKey),
+                )
+                .map((row) => ({
+                    id: row.optionKey,
+                    label: row.lr_number ?? '—',
+                    description: `${lineTypeLabel(row)} · ${consigneeDisplay(row)}`,
+                })),
+        [poolRows, usedOptionKeys],
+    );
+
+    const crossingFreightFromLines = useMemo(() => {
+        let sum = 0;
+
+        for (const line of filledLines) {
+            const row = poolByKey.get(line.optionKey);
+
+            if (row?.is_transshipment) {
+                sum += numVal(row.freight_total);
+            }
+        }
+
+        return sum;
+    }, [filledLines, poolByKey]);
+
+    useEffect(() => {
+        const formatted =
+            crossingFreightFromLines === 0
+                ? '0'
+                : crossingFreightFromLines.toFixed(2);
+        setCrossingFreight(formatted);
+    }, [crossingFreightFromLines]);
 
     const totalsPreview = useMemo(() => {
         let toPay = 0;
@@ -276,7 +429,11 @@ export default function PartloadChallanForm({
             const amt = numVal(row.freight_total);
             if (row.freight_payment_term === 'to_pay') {
                 toPay += amt;
-            } else if (row.freight_payment_term === 'paid') {
+            } else if (
+                row.freight_payment_term === 'paid' ||
+                row.freight_payment_term === 'tbb'
+            ) {
+                // Legacy Paid Amt / Adv. Rec. includes Paid and TBB.
                 paid += amt;
             }
         }
@@ -338,7 +495,7 @@ export default function PartloadChallanForm({
         netTotal: formatAmount(totalsPreview.netTotal),
     });
     const [originalComparable] = useState(comparableValues);
-    const [originalSelected] = useState(selected);
+    const [originalSelected] = useState(selectedBiltyIds ?? []);
 
     const buildReview = (dispatch: boolean): PartloadChallanFormReview => ({
         mode,
@@ -393,7 +550,7 @@ export default function PartloadChallanForm({
                       ),
                       ...biltyChanges(
                           originalSelected,
-                          selected,
+                          selectedIds,
                           eligibleBilties,
                       ),
                   ]
@@ -416,7 +573,7 @@ export default function PartloadChallanForm({
         if (mode !== 'create') {
             return;
         }
-        setSelected([]);
+        setLines([emptyLine()]);
         router.get(
             urls.create ?? '/partload/challans/create',
             {
@@ -451,46 +608,84 @@ export default function PartloadChallanForm({
         );
     };
 
-    const toggle = (id: string) => {
-        setSelected((current) =>
-            current.includes(id)
-                ? current.filter((value) => value !== id)
-                : [...current, id],
+    const setLineOptionKey = (lineId: string, optionKey: string) => {
+        setLines((current) =>
+            current.map((line) =>
+                line.lineId === lineId ? { ...line, optionKey } : line,
+            ),
         );
     };
 
-    const filterStationOptions = useMemo(() => {
-        const ids = new Set(
-            eligibleBilties
-                .map((row) => row.to_station_id)
-                .filter((id): id is string => Boolean(id)),
-        );
+    const addEmptyLine = () => {
+        setLines((current) => [...current, emptyLine()]);
+    };
 
-        return stations.filter((station) => ids.has(station.id));
-    }, [eligibleBilties, stations]);
+    const removeLine = (lineId: string) => {
+        setLines((current) => {
+            const next = current.filter((line) => line.lineId !== lineId);
 
-    const visibleEligible = useMemo(() => {
-        if (
-            loadFilterToStationId === LOAD_FILTER_ALL ||
-            loadFilterToStationId === ''
-        ) {
-            return eligibleBilties;
+            return next.length === 0 ? [emptyLine()] : next;
+        });
+    };
+
+    const appendLinesForKeys = (keys: string[]) => {
+        setLines((current) => {
+            const used = new Set(
+                current
+                    .map((line) => line.optionKey)
+                    .filter((key) => key !== ''),
+            );
+            const appended = keys
+                .filter((key) => !used.has(key))
+                .map((optionKey) => ({
+                    lineId: newLineId(),
+                    optionKey,
+                }));
+
+            if (appended.length === 0) {
+                return current;
+            }
+
+            const filled = current.filter((line) => line.optionKey !== '');
+
+            return [...filled, ...appended, emptyLine()];
+        });
+    };
+
+    const handleAddFor = (stationId: string) => {
+        setAddForStationId(stationId);
+
+        if (stationId === '') {
+            setAddForMessage(null);
+
+            return;
         }
 
-        return eligibleBilties.filter(
-            (row) => row.to_station_id === loadFilterToStationId,
+        const matching =
+            stationId === ADD_FOR_ALL
+                ? unusedPoolRows
+                : unusedPoolRows.filter(
+                      (row) => row.to_station_id === stationId,
+                  );
+
+        if (matching.length === 0) {
+            setAddForMessage(
+                stationId === ADD_FOR_ALL
+                    ? 'No eligible booking or crossing lines remain to add.'
+                    : 'No eligible lines found for this destination station.',
+            );
+            setAddForStationId('');
+
+            return;
+        }
+
+        const addedCount = matching.length;
+        appendLinesForKeys(matching.map((row) => row.optionKey));
+
+        setAddForMessage(
+            `Added ${addedCount} line${addedCount === 1 ? '' : 's'}.`,
         );
-    }, [eligibleBilties, loadFilterToStationId]);
-
-    const visibleIds = visibleEligible.map((row) => row.id);
-    const allVisibleSelected =
-        visibleIds.length > 0 &&
-        visibleIds.every((id) => selected.includes(id));
-    const someVisibleSelected =
-        visibleIds.some((id) => selected.includes(id)) && !allVisibleSelected;
-
-    const selectAllVisible = () => {
-        setSelected((current) => [...new Set([...current, ...visibleIds])]);
+        setAddForStationId('');
     };
 
     const loadingSummary = useMemo(() => {
@@ -503,10 +698,6 @@ export default function PartloadChallanForm({
 
         return { packages, weight };
     }, [selectedRows]);
-
-    const clearEligibleSelection = () => {
-        setSelected([]);
-    };
 
     const title =
         mode === 'create'
@@ -585,7 +776,7 @@ export default function PartloadChallanForm({
                                         </div>
                                     }
                                 >
-                                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                                    <div className="grid gap-3 lg:grid-cols-4">
                                         <SearchableStationSelect
                                             id="from_station_id"
                                             name="from_station_id"
@@ -630,121 +821,115 @@ export default function PartloadChallanForm({
                                             }
                                             error={errors.to_station_id}
                                         />
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <SearchableVehicleSelect
-                                                id="vehicle_id"
-                                                name="vehicle_id"
-                                                label="Vehicle"
-                                                options={vehicleOptions}
-                                                searchUrl={
-                                                    urls.vehicles_options
-                                                }
-                                                value={vehicleId}
-                                                onValueChange={(
-                                                    next,
-                                                    option,
-                                                ) => {
-                                                    setVehicleId(next);
-                                                    setVehicleLabel(
-                                                        option?.registration_number ??
+                                        <SearchableVehicleSelect
+                                            id="vehicle_id"
+                                            name="vehicle_id"
+                                            label="Truck"
+                                            options={vehicleOptions}
+                                            searchUrl={urls.vehicles_options}
+                                            value={vehicleId}
+                                            onValueChange={(next, option) => {
+                                                setVehicleId(next);
+                                                setVehicleLabel(
+                                                    option?.registration_number ??
+                                                        '',
+                                                );
+                                                if (
+                                                    option?.primary_driver_party_id &&
+                                                    driverPartyId === ''
+                                                ) {
+                                                    setDriverPartyId(
+                                                        option.primary_driver_party_id,
+                                                    );
+                                                    setDriverLabel(
+                                                        option.primary_driver_name ??
                                                             '',
                                                     );
-                                                    if (
-                                                        option?.primary_driver_party_id &&
-                                                        driverPartyId === ''
-                                                    ) {
-                                                        setDriverPartyId(
-                                                            option.primary_driver_party_id,
-                                                        );
-                                                        setDriverLabel(
-                                                            option.primary_driver_name ??
-                                                                '',
-                                                        );
-                                                    }
-                                                }}
-                                                required
-                                                createStoreUrl={
-                                                    canCreateMasters
-                                                        ? urls.vehicles_store
-                                                        : undefined
                                                 }
-                                                partiesOptionsUrl={
-                                                    urls.parties_options
-                                                }
-                                                partiesStoreUrl={
-                                                    canCreateMasters
-                                                        ? urls.parties_store
-                                                        : undefined
-                                                }
-                                                allowOwnQuickCreate={
-                                                    canCreateMasters &&
-                                                    (permissions?.allowed_vehicle_ownerships?.includes(
-                                                        'own',
-                                                    ) ??
-                                                        false)
-                                                }
-                                                allowMarketQuickCreate={
-                                                    canCreateMasters &&
-                                                    (permissions?.allowed_vehicle_ownerships?.includes(
-                                                        'market',
-                                                    ) ??
-                                                        true)
-                                                }
-                                                emptyMessage="No vehicles in this branch."
-                                                error={errors.vehicle_id}
-                                            />
-                                        </div>
-                                        <div className="space-y-1 lg:col-span-2">
-                                            <SearchablePartySelect
-                                                id="driver_party_id"
-                                                name="driver_party_id"
-                                                label="Driver"
-                                                options={driverOptions}
-                                                searchUrl={urls.parties_options}
-                                                role="driver"
-                                                value={driverPartyId}
-                                                onValueChange={setDriverPartyId}
-                                                onPartyChange={(party) =>
-                                                    setDriverLabel(
-                                                        party?.name ?? '',
-                                                    )
-                                                }
-                                                createStoreUrl={
-                                                    canCreateMasters
-                                                        ? urls.parties_store
-                                                        : undefined
-                                                }
-                                                createRole="driver"
-                                                emptyMessage="No drivers found."
-                                                error={errors.driver_party_id}
-                                            />
-                                        </div>
+                                            }}
+                                            required
+                                            createStoreUrl={
+                                                canCreateMasters
+                                                    ? urls.vehicles_store
+                                                    : undefined
+                                            }
+                                            partiesOptionsUrl={
+                                                urls.parties_options
+                                            }
+                                            partiesStoreUrl={
+                                                canCreateMasters
+                                                    ? urls.parties_store
+                                                    : undefined
+                                            }
+                                            allowOwnQuickCreate={
+                                                canCreateMasters &&
+                                                (permissions?.allowed_vehicle_ownerships?.includes(
+                                                    'own',
+                                                ) ??
+                                                    false)
+                                            }
+                                            allowMarketQuickCreate={
+                                                canCreateMasters &&
+                                                (permissions?.allowed_vehicle_ownerships?.includes(
+                                                    'market',
+                                                ) ??
+                                                    true)
+                                            }
+                                            emptyMessage="No vehicles in this branch."
+                                            error={errors.vehicle_id}
+                                        />
+                                        <SearchablePartySelect
+                                            id="driver_party_id"
+                                            name="driver_party_id"
+                                            label="Driver"
+                                            options={driverOptions}
+                                            searchUrl={urls.parties_options}
+                                            role="driver"
+                                            value={driverPartyId}
+                                            onValueChange={setDriverPartyId}
+                                            onPartyChange={(party) =>
+                                                setDriverLabel(
+                                                    party?.name ?? '',
+                                                )
+                                            }
+                                            required
+                                            createStoreUrl={
+                                                canCreateMasters
+                                                    ? urls.parties_store
+                                                    : undefined
+                                            }
+                                            createRole="driver"
+                                            emptyMessage="No drivers found."
+                                            error={errors.driver_party_id}
+                                        />
                                     </div>
                                 </PartloadBiltyFormSection>
 
                                 <PartloadBiltyFormSection
                                     step={2}
-                                    title="Loading Items"
+                                    title="Loaded Items"
                                     accent="parties"
                                     headRight={
-                                        <div className="space-y-1">
-                                            <Label htmlFor="load_filter_station">
-                                                Load for station
+                                        <div className="min-w-[14rem] space-y-1">
+                                            <Label htmlFor="add_for_station_id">
+                                                Add For
                                             </Label>
                                             <select
-                                                id="load_filter_station"
-                                                className="h-9 w-full min-w-[10rem] rounded-md border border-input bg-background px-2 text-sm"
-                                                value={loadFilterToStationId}
+                                                id="add_for_station_id"
+                                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                value={addForStationId}
                                                 onChange={(e) =>
-                                                    setLoadFilterToStationId(
-                                                        e.target.value,
-                                                    )
+                                                    handleAddFor(e.target.value)
                                                 }
+                                                disabled={poolRows.length === 0}
                                             >
-                                                <option value={LOAD_FILTER_ALL}>
-                                                    All destinations
+                                                <option value="">
+                                                    Select destination station…
                                                 </option>
-                                                {filterStationOptions.map(
+                                                <option value={ADD_FOR_ALL}>
+                                                    All stations
+                                                </option>
+                                                {destinationStations.map(
                                                     (station) => (
                                                         <option
                                                             key={station.id}
@@ -755,149 +940,90 @@ export default function PartloadChallanForm({
                                                     ),
                                                 )}
                                             </select>
+                                            {addForMessage ? (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {addForMessage}
+                                                </p>
+                                            ) : (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Bulk-add unused lines by
+                                                    destination, or pick each GR
+                                                    below.
+                                                </p>
+                                            )}
                                         </div>
                                     }
                                 >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <Label required>
-                                            GR / Bilty lines (
-                                            {selectedRows.length} selected)
-                                        </Label>
-                                        <div className="flex gap-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                disabled={
-                                                    visibleIds.length === 0 ||
-                                                    allVisibleSelected
-                                                }
-                                                onClick={selectAllVisible}
-                                            >
-                                                Select All
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                disabled={selected.length === 0}
-                                                onClick={clearEligibleSelection}
-                                            >
-                                                Clear
-                                            </Button>
-                                        </div>
-                                    </div>
                                     {errors.lorry_receipt_ids ? (
                                         <p className="text-sm text-destructive">
                                             {errors.lorry_receipt_ids}
                                         </p>
                                     ) : null}
                                     <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
-                                        <table className="w-full min-w-[840px] text-left text-sm">
+                                        <table className="w-full min-w-[1040px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
-                                                    <th className="px-3 py-2">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={
-                                                                allVisibleSelected
-                                                            }
-                                                            ref={(el) => {
-                                                                if (el) {
-                                                                    el.indeterminate =
-                                                                        someVisibleSelected;
-                                                                }
-                                                            }}
-                                                            onChange={() => {
-                                                                if (
-                                                                    allVisibleSelected
-                                                                ) {
-                                                                    setSelected(
-                                                                        (
-                                                                            current,
-                                                                        ) =>
-                                                                            current.filter(
-                                                                                (
-                                                                                    id,
-                                                                                ) =>
-                                                                                    !visibleIds.includes(
-                                                                                        id,
-                                                                                    ),
-                                                                            ),
-                                                                    );
-                                                                } else {
-                                                                    selectAllVisible();
-                                                                }
-                                                            }}
-                                                            disabled={
-                                                                visibleIds.length ===
-                                                                0
-                                                            }
-                                                            aria-label="Select all visible loading lines"
-                                                        />
+                                                    <th className="w-12 px-3 py-2 font-medium">
+                                                        Sr.
                                                     </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Bilty / GR
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Customer
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Route
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Pkgs
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Weight
-                                                    </th>
-                                                    <th className="px-3 py-2 font-medium">
-                                                        Freight
+                                                    <th className="min-w-[10rem] px-3 py-2 font-medium">
+                                                        GR / Bilty No.
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
                                                         Type
                                                     </th>
                                                     <th className="px-3 py-2 font-medium">
-                                                        Term
+                                                        Consignee
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Station (To)
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Goods
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Packages
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Weight (KG)
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        Freight
+                                                    </th>
+                                                    <th className="px-3 py-2 font-medium">
+                                                        B.O.B.
+                                                    </th>
+                                                    <th className="w-20 px-3 py-2 font-medium">
+                                                        Remove
                                                     </th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {visibleEligible.length ===
-                                                0 ? (
-                                                    <tr>
-                                                        <td
-                                                            colSpan={9}
-                                                            className="px-3 py-6 text-center text-muted-foreground"
+                                                {lines.map((line, index) => {
+                                                    const row = line.optionKey
+                                                        ? poolByKey.get(
+                                                              line.optionKey,
+                                                          )
+                                                        : undefined;
+                                                    const locked =
+                                                        row !== undefined;
+
+                                                    return (
+                                                        <tr
+                                                            key={line.lineId}
+                                                            className="border-b last:border-0"
                                                         >
-                                                            No eligible booking
-                                                            or crossing lines
-                                                            for this filter.
-                                                        </td>
-                                                    </tr>
-                                                ) : (
-                                                    visibleEligible.map(
-                                                        (row) => (
-                                                            <tr
-                                                                key={row.id}
-                                                                className="border-b last:border-0"
-                                                            >
-                                                                <td className="px-3 py-2">
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        checked={selected.includes(
-                                                                            row.id,
-                                                                        )}
-                                                                        onChange={() =>
-                                                                            toggle(
-                                                                                row.id,
-                                                                            )
-                                                                        }
-                                                                        aria-label={`Select ${row.lr_number}`}
-                                                                    />
-                                                                    {selected.includes(
-                                                                        row.id,
-                                                                    ) ? (
+                                                            <td className="px-3 py-2 text-muted-foreground tabular-nums">
+                                                                {index + 1}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {locked ? (
+                                                                    <>
+                                                                        <span className="font-medium">
+                                                                            {
+                                                                                row.lr_number
+                                                                            }
+                                                                        </span>
                                                                         <input
                                                                             type="hidden"
                                                                             name="lorry_receipt_ids[]"
@@ -905,59 +1031,129 @@ export default function PartloadChallanForm({
                                                                                 row.id
                                                                             }
                                                                         />
-                                                                    ) : null}
-                                                                </td>
-                                                                <td className="px-3 py-2 font-medium">
-                                                                    {
-                                                                        row.lr_number
-                                                                    }
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {
-                                                                        row.billing_customer_name
-                                                                    }
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {
-                                                                        row.from_station_name
-                                                                    }{' '}
-                                                                    →{' '}
-                                                                    {
-                                                                        row.to_station_name
-                                                                    }
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {formatQuantity(
-                                                                        row.packages,
-                                                                    )}
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {formatKgAsMt(
-                                                                        row.weight_kg,
-                                                                    )}
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {formatAmount(
-                                                                        row.freight_total,
-                                                                    )}
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {row.is_transshipment
-                                                                        ? 'Crossing'
-                                                                        : 'Booking'}
-                                                                </td>
-                                                                <td className="px-3 py-2">
-                                                                    {row.freight_payment_term_label ??
-                                                                        freightTermLabel(
-                                                                            row.freight_payment_term,
+                                                                    </>
+                                                                ) : (
+                                                                    <SearchableCombobox
+                                                                        id={`gr_${line.lineId}`}
+                                                                        name={`gr_${line.lineId}`}
+                                                                        label="GR / Bilty"
+                                                                        className="[&_label]:sr-only"
+                                                                        options={optionsForLine(
+                                                                            line.optionKey,
                                                                         )}
-                                                                </td>
-                                                            </tr>
-                                                        ),
-                                                    )
-                                                )}
+                                                                        value={
+                                                                            line.optionKey
+                                                                        }
+                                                                        onValueChange={(
+                                                                            key,
+                                                                        ) => {
+                                                                            if (
+                                                                                key
+                                                                            ) {
+                                                                                setLineOptionKey(
+                                                                                    line.lineId,
+                                                                                    key,
+                                                                                );
+                                                                            }
+                                                                        }}
+                                                                        placeholder="Search GR…"
+                                                                        emptyMessage="No eligible GR available."
+                                                                    />
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? lineTypeLabel(
+                                                                          row,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? consigneeDisplay(
+                                                                          row,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row?.to_station_name ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row?.goods_name ??
+                                                                    '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? formatQuantity(
+                                                                          row.packages,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? formatQuantity(
+                                                                          row.weight_kg,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? formatAmount(
+                                                                          row.freight_total,
+                                                                      )
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                {row
+                                                                    ? (row.freight_payment_term_label ??
+                                                                      freightTermLabel(
+                                                                          row.freight_payment_term,
+                                                                      ))
+                                                                    : '—'}
+                                                            </td>
+                                                            <td className="px-3 py-2">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        removeLine(
+                                                                            line.lineId,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Remove
+                                                                </Button>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                                {poolRows.length === 0 ? (
+                                                    <tr>
+                                                        <td
+                                                            colSpan={10}
+                                                            className="px-3 py-6 text-center text-muted-foreground"
+                                                        >
+                                                            No eligible booking
+                                                            or crossing lines
+                                                            for this route.
+                                                        </td>
+                                                    </tr>
+                                                ) : null}
                                             </tbody>
                                         </table>
+                                    </div>
+                                    <div className="flex justify-end pt-2">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={addEmptyLine}
+                                            disabled={poolRows.length === 0}
+                                        >
+                                            Add Line
+                                        </Button>
                                     </div>
                                 </PartloadBiltyFormSection>
 
@@ -982,10 +1178,10 @@ export default function PartloadChallanForm({
                                             </div>
                                             <div className="flex justify-between gap-2">
                                                 <dt className="text-muted-foreground">
-                                                    Total weight
+                                                    Total weight (KG)
                                                 </dt>
                                                 <dd className="font-medium tabular-nums">
-                                                    {formatKgAsMt(
+                                                    {formatQuantity(
                                                         String(
                                                             loadingSummary.weight,
                                                         ),
@@ -1178,7 +1374,8 @@ export default function PartloadChallanForm({
                                     <Button
                                         type="button"
                                         disabled={
-                                            processing || selected.length === 0
+                                            processing ||
+                                            filledLines.length === 0
                                         }
                                         onClick={() => openReview()}
                                     >

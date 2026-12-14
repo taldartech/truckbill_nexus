@@ -532,11 +532,17 @@ class PartloadChallanController extends Controller
             ? ['packages' => (string) $loadedLine->packages, 'weight_kg' => (string) $loadedLine->weight_kg]
             : $this->challans->effectiveLoadingQuantities($lr);
 
+        $goodsName = $lr->goodsRows->first()?->goodsType?->name
+            ?? $lr->goodsRows->first()?->goods_description
+            ?? 'Goods';
+
         return [
             'id' => $lr->id,
             'lr_number' => $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString(),
             'billing_customer_name' => $lr->billingCustomer?->name,
+            'consignee_name' => $lr->consignee?->name,
+            'goods_name' => $goodsName,
             'from_station_name' => $lr->fromStation?->name,
             'to_station_id' => $lr->to_station_id,
             'to_station_name' => $lr->toStation?->name,

@@ -80,7 +80,7 @@ export default function PartloadChallansIndex({
             <Head title="Partload Challans" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Partload Challans"
+                    title="Challan Register"
                     toolbar={
                         permissions.can_create ? (
                             <Button
@@ -201,7 +201,7 @@ export default function PartloadChallansIndex({
                             <thead className="border-b text-muted-foreground">
                                 <tr>
                                     <th className="px-3 py-2 font-medium">
-                                        Challan
+                                        Number
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Date
@@ -210,16 +210,16 @@ export default function PartloadChallansIndex({
                                         Route
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Vehicle
+                                        Vehicle & Driver
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Lines
+                                        Freight
                                     </th>
                                     <th className="px-3 py-2 font-medium">
                                         Status
                                     </th>
                                     <th className="px-3 py-2 font-medium">
-                                        Total
+                                        Lines
                                     </th>
                                     <th className="px-3 py-2 font-medium" />
                                 </tr>
@@ -261,13 +261,13 @@ export default function PartloadChallansIndex({
                                                 ) : null}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {row.line_count}
+                                                {formatAmount(row.total_amount)}
                                             </td>
                                             <td className="px-3 py-2">
                                                 {row.status_label}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatAmount(row.total_amount)}
+                                                {row.line_count}
                                             </td>
                                             <td className="px-3 py-2 text-right">
                                                 <div className="flex justify-end gap-1.5">

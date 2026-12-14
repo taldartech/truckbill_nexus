@@ -8,6 +8,10 @@ import {
     PartloadMainChallanConfirmationDialog,
     type PartloadMainChallanFormReview,
 } from '@/components/partload/partload-main-challan-dialogs';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import {
     SearchableStationSelect,
@@ -265,6 +269,7 @@ export default function PartloadMainChallanForm({
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
+    const [addChallanId, setAddChallanId] = useState('');
 
     const canQuickCreateStations =
         permissions?.can_quick_create_stations === true &&
@@ -291,9 +296,24 @@ export default function PartloadMainChallanForm({
     };
 
     const selectedRows = useMemo(
-        () => eligibleChallans.filter((row) => selected.includes(row.id)),
+        () =>
+            selected
+                .map((id) => eligibleChallans.find((row) => row.id === id))
+                .filter((row): row is EligibleChallan => row !== undefined),
         [eligibleChallans, selected],
     );
+
+    const unusedChallanOptions = useMemo((): ComboboxOption[] => {
+        const selectedSet = new Set(selected);
+
+        return eligibleChallans
+            .filter((row) => !selectedSet.has(row.id))
+            .map((row) => ({
+                id: row.id,
+                label: row.challan_number,
+                description: row.to_station_name ?? '—',
+            }));
+    }, [eligibleChallans, selected]);
 
     const derived = useMemo(
         () => ({
@@ -469,37 +489,26 @@ export default function PartloadMainChallanForm({
         setCashPaid((current) => bumpCharge(current, row.cash_paid, direction));
     };
 
-    const toggle = (id: string) => {
+    const addChallanLine = (id: string) => {
+        if (!id || selected.includes(id)) {
+            return;
+        }
         const row = eligibleChallans.find((candidate) => candidate.id === id);
         if (!row) {
             return;
         }
-        const adding = !selected.includes(id);
-        adjustCharges(row, adding ? 1 : -1);
-        setSelected((current) =>
-            adding ? [...current, id] : current.filter((value) => value !== id),
-        );
+        adjustCharges(row, 1);
+        setSelected((current) => [...current, id]);
+        setAddChallanId('');
     };
 
-    const eligibleIds = eligibleChallans.map((row) => row.id);
-    const allEligibleSelected =
-        eligibleIds.length > 0 &&
-        eligibleIds.every((id) => selected.includes(id));
-    const someEligibleSelected =
-        eligibleIds.some((id) => selected.includes(id)) && !allEligibleSelected;
-
-    const selectAllEligible = () => {
-        eligibleChallans.forEach((row) => {
-            if (!selected.includes(row.id)) {
-                adjustCharges(row, 1);
-            }
-        });
-        setSelected(eligibleIds);
-    };
-
-    const clearEligibleSelection = () => {
-        selectedRows.forEach((row) => adjustCharges(row, -1));
-        setSelected([]);
+    const removeChallanLine = (id: string) => {
+        const row = eligibleChallans.find((candidate) => candidate.id === id);
+        if (!row || !selected.includes(id)) {
+            return;
+        }
+        adjustCharges(row, -1);
+        setSelected((current) => current.filter((value) => value !== id));
     };
 
     const title =
@@ -720,189 +729,171 @@ export default function PartloadMainChallanForm({
                                     title="Linked Challans"
                                     accent="parties"
                                     headRight={
-                                        <div className="flex gap-2">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
+                                        <div className="min-w-[14rem] space-y-1">
+                                            <SearchableCombobox
+                                                id="add_partload_challan"
+                                                name="add_partload_challan_display"
+                                                label="Add Challan"
+                                                options={unusedChallanOptions}
+                                                value={addChallanId}
+                                                onValueChange={(id) => {
+                                                    if (id) {
+                                                        addChallanLine(id);
+                                                    } else {
+                                                        setAddChallanId('');
+                                                    }
+                                                }}
                                                 disabled={
-                                                    eligibleIds.length === 0 ||
-                                                    allEligibleSelected
+                                                    eligibleChallans.length ===
+                                                    0
                                                 }
-                                                onClick={selectAllEligible}
-                                            >
-                                                Select All
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                disabled={selected.length === 0}
-                                                onClick={clearEligibleSelection}
-                                            >
-                                                Clear
-                                            </Button>
+                                                placeholder="Search challan…"
+                                                emptyMessage={
+                                                    selected.length > 0 &&
+                                                    unusedChallanOptions.length ===
+                                                        0
+                                                        ? 'All eligible challans are already linked.'
+                                                        : 'No Created Challans available.'
+                                                }
+                                            />
                                         </div>
                                     }
                                 >
                                     <p className="text-sm text-muted-foreground">
-                                        {selectedRows.length} of{' '}
-                                        {eligibleChallans.length} Created
-                                        Challans selected.
+                                        {selectedRows.length} challan
+                                        {selectedRows.length === 1
+                                            ? ''
+                                            : 's'}{' '}
+                                        linked.
                                     </p>
                                     {errors.partload_challan_ids ? (
                                         <p className="text-sm text-destructive">
                                             {errors.partload_challan_ids}
                                         </p>
                                     ) : null}
-                                    <div className="overflow-x-auto rounded-md border">
+
+                                    <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
                                         <table className="w-full min-w-[980px] text-left text-sm">
                                             <thead className="border-b bg-muted/40 text-muted-foreground">
                                                 <tr>
-                                                    <th className="px-2 py-2">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={
-                                                                allEligibleSelected
-                                                            }
-                                                            ref={(el) => {
-                                                                if (el) {
-                                                                    el.indeterminate =
-                                                                        someEligibleSelected;
-                                                                }
-                                                            }}
-                                                            onChange={() => {
-                                                                if (
-                                                                    allEligibleSelected
-                                                                ) {
-                                                                    clearEligibleSelection();
-                                                                } else {
-                                                                    selectAllEligible();
-                                                                }
-                                                            }}
-                                                            disabled={
-                                                                eligibleIds.length ===
-                                                                0
-                                                            }
-                                                            aria-label="Select all eligible challans"
-                                                        />
+                                                    <th className="w-12 px-3 py-2 font-medium">
+                                                        Sr.
                                                     </th>
-                                                    <th className="px-2 py-2 font-medium">
-                                                        Sr.No.
-                                                    </th>
-                                                    <th className="px-2 py-2 font-medium">
+                                                    <th className="px-3 py-2 font-medium">
                                                         Challan No.
                                                     </th>
-                                                    <th className="px-2 py-2 font-medium">
+                                                    <th className="px-3 py-2 font-medium">
                                                         Station (To)
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
-                                                        Nugs
+                                                    <th className="px-3 py-2 text-right font-medium">
+                                                        Packages
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
-                                                        Weight
+                                                    <th className="px-3 py-2 text-right font-medium">
+                                                        Weight (KG)
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
+                                                    <th className="px-3 py-2 text-right font-medium">
                                                         To Pay
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
+                                                    <th className="px-3 py-2 text-right font-medium">
                                                         Paid/Adv
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
+                                                    <th className="px-3 py-2 text-right font-medium">
                                                         Crossing
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
+                                                    <th className="px-3 py-2 text-right font-medium">
                                                         Cartage
                                                     </th>
-                                                    <th className="px-2 py-2 text-right font-medium">
+                                                    <th className="px-3 py-2 text-right font-medium">
                                                         Labour
+                                                    </th>
+                                                    <th className="w-20 px-3 py-2 font-medium">
+                                                        Remove
                                                     </th>
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {eligibleChallans.map(
+                                                {selectedRows.map(
                                                     (row, index) => (
                                                         <tr
                                                             key={row.id}
                                                             className="border-b last:border-0"
                                                         >
-                                                            <td className="px-2 py-2">
-                                                                <input
-                                                                    type="checkbox"
-                                                                    checked={selected.includes(
-                                                                        row.id,
-                                                                    )}
-                                                                    onChange={() =>
-                                                                        toggle(
-                                                                            row.id,
-                                                                        )
-                                                                    }
-                                                                    aria-label={`Select ${row.challan_number}`}
-                                                                />
-                                                            </td>
-                                                            <td className="px-2 py-2">
+                                                            <td className="px-3 py-2 text-muted-foreground tabular-nums">
                                                                 {index + 1}
                                                             </td>
-                                                            <td className="px-2 py-2 font-medium">
+                                                            <td className="px-3 py-2 font-medium">
                                                                 {
                                                                     row.challan_number
                                                                 }
                                                             </td>
-                                                            <td className="px-2 py-2">
+                                                            <td className="px-3 py-2">
                                                                 {row.to_station_name ??
                                                                     '—'}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatQuantity(
                                                                     row.total_packages ??
                                                                         '0',
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
-                                                                {formatKgAsMt(
+                                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                                {formatQuantity(
                                                                     row.total_weight_kg ??
                                                                         '0',
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatAmount(
                                                                     row.to_pay_amount,
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatAmount(
                                                                     row.paid_amount,
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatAmount(
                                                                     row.crossing_freight,
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatAmount(
                                                                     row.cartage_dalali_pf,
                                                                 )}
                                                             </td>
-                                                            <td className="px-2 py-2 text-right tabular-nums">
+                                                            <td className="px-3 py-2 text-right tabular-nums">
                                                                 {formatAmount(
                                                                     row.labour_charge,
                                                                 )}
                                                             </td>
+                                                            <td className="px-3 py-2">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        removeChallanLine(
+                                                                            row.id,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Remove
+                                                                </Button>
+                                                            </td>
                                                         </tr>
                                                     ),
                                                 )}
-                                                {eligibleChallans.length ===
-                                                0 ? (
+                                                {selectedRows.length === 0 ? (
                                                     <tr>
                                                         <td
-                                                            className="px-3 py-6 text-muted-foreground"
+                                                            className="px-3 py-6 text-center text-muted-foreground"
                                                             colSpan={11}
                                                         >
-                                                            No Created Challans
-                                                            available. Save a
-                                                            Challan first, then
-                                                            select it here.
+                                                            {eligibleChallans.length ===
+                                                            0
+                                                                ? 'No Created Challans available. Save a Challan first, then add it here.'
+                                                                : 'Search and add challans using Add Challan above.'}
                                                         </td>
                                                     </tr>
                                                 ) : null}
@@ -921,8 +912,8 @@ export default function PartloadMainChallanForm({
                                             {(
                                                 [
                                                     [
-                                                        'Total Weight',
-                                                        formatKgAsMt(
+                                                        'Total Weight (KG)',
+                                                        formatQuantity(
                                                             String(
                                                                 derived.weight,
                                                             ),

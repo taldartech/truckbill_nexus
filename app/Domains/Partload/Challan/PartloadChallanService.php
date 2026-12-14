@@ -382,7 +382,7 @@ final class PartloadChallanService
             ->where('status', LrStatus::Pending->value)
             ->whereNull('deleted_at')
             ->whereNull('cancelled_at')
-            ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows'])
+            ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows.goodsType'])
             ->orderBy('lr_date')
             ->orderBy('lr_number');
 
@@ -433,7 +433,7 @@ final class PartloadChallanService
                 'consignee',
                 'fromStation',
                 'toStation',
-                'goodsRows',
+                'goodsRows.goodsType',
                 'partloadChallanLines' => fn ($q) => $q->whereNull('deleted_at')->whereHas('challan', fn (Builder $c) => $c->whereNull('deleted_at')->whereIn('status', PartloadChallanStatus::occupyingValues())),
                 'partloadInwardLines' => fn ($q) => $q->whereNull('deleted_at')->with('inwardRegister')->orderByDesc('created_at'),
             ])
@@ -1016,9 +1016,13 @@ final class PartloadChallanService
             $packages = bcadd($packages, DecimalMoney::normalize($line['packages'], 3), 3);
             $weight = bcadd($weight, DecimalMoney::normalize($line['weight_kg'], 3), 3);
             $freight = DecimalMoney::normalize($line['freight_amount'], 2);
+            // Legacy Paid Amt / Adv. Rec. includes Paid and TBB freight; To Pay is To Pay only.
             if ($line['freight_payment_term'] === PartloadFreightPaymentTerm::ToPay->value) {
                 $toPay = bcadd($toPay, $freight, 2);
-            } elseif ($line['freight_payment_term'] === PartloadFreightPaymentTerm::Paid->value) {
+            } elseif (in_array($line['freight_payment_term'], [
+                PartloadFreightPaymentTerm::Paid->value,
+                PartloadFreightPaymentTerm::ToBeBilled->value,
+            ], true)) {
                 $paid = bcadd($paid, $freight, 2);
             }
         }
