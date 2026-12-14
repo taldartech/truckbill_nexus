@@ -10,7 +10,7 @@
 | -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
 | **Bilty**            | `App\Domains\Consignment\Enums\LrStatus`               | `Pending`, `InProgress`, `Delivered`, `Invoiced`, `Cancelled`            |
 | **Challan**          | `App\Domains\Partload\Enums\PartloadChallanStatus`     | `Created`, `InProgress`, `Completed`, `Cancelled`                        |
-| **Main Challan**     | `App\Domains\Partload\Enums\PartloadMainChallanStatus` | `Draft`, `Dispatched`, `Cancelled`                                       |
+| **Main Challan**     | `App\Domains\Partload\Enums\PartloadMainChallanStatus` | `Created`, `Dispatched`, `Cancelled`                                     |
 | **Inward register**  | String on `PartloadInwardRegister.status`              | `received` (set on create) — **no PHP enum**                             |
 | **Delivery Receipt** | String on `PartloadDeliveryReceipt.status`             | `posted` (set on create); soft-delete via `deleted_at` — **no PHP enum** |
 
@@ -30,19 +30,19 @@ Bilty also uses `delivered_at`, `cancelled_at`, and soft `deleted_at` (destroy) 
 
 ### 2.2 Bilty actions (domain)
 
-| Action                           | Service                                        | Preconditions                                                           | Resulting Bilty status                           | Related documents                       | Financial impact                                        | Cancel / delete restrictions            |
-| -------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------- | ------------------------------------------------------- | --------------------------------------- |
-| **Create**                       | `LorryReceiptService::create`                  | Partload entitlement; stations/parties/goods valid                      | `Pending`                                        | —                                       | Paid term → `postPartloadPaidBooking`                   | —                                       |
-| **Update**                       | `LorryReceiptService::update`                  | `Pending` only; not `Invoiced`                                          | `Pending`                                        | —                                       | Paid term financial delta → reverse/repost paid booking | —                                       |
-| **Soft delete**                  | `LorryReceiptService::softDelete`              | `Pending` only; dependency guard empty                                  | Removed (`deleted_at`)                           | —                                       | Paid → `postPartloadPaidBookingCancelled`               | Remark required                         |
-| **Cancel**                       | `LorryReceiptService::cancel`                  | Not `Delivered`/`Invoiced`; `delivered_at` null; dependency guard empty | `Cancelled`                                      | —                                       | Reverse paid booking if any                             | Remark required; **see Pending gap** §7 |
-| **Load on Challan**              | `PartloadChallanService::create` / `update`    | Eligible Pending (origin branch) or transshippable `InProgress`         | Unchanged until dispatch                         | Draft `PartloadChallan` + lines         | Line freight snapshot on challan                        | —                                       |
-| **Challan dispatch**             | `PartloadChallanService::dispatchWithinTenant` | Challan `Draft`; lines present; not on Main unless `dispatchFromMain`   | `Pending` → `InProgress` for loaded LRs          | `PartloadChallan` → `Dispatched`        | `postPartloadChallanDispatched`                         | —                                       |
-| **Challan cancel (dispatched)**  | `PartloadChallanService::cancel`               | Reverts LRs without prior inward lines back to `Pending`                | `InProgress` → `Pending` (subset)                | Challan `Cancelled`, lines soft-deleted | Reverse challan dispatch ACC                            | —                                       |
-| **Create DR**                    | `PartloadDeliveryReceiptService::create`       | Not delivered/invoiced/cancelled; no existing DR                        | `Delivered`                                      | `PartloadDeliveryReceipt`               | `postPartloadDeliveryReceipt`                           | —                                       |
-| **Delete DR**                    | `PartloadDeliveryReceiptService::delete`       | No active invoice on LR                                                 | `Delivered` → `InProgress` or `Pending`          | DR soft-deleted                         | Reverse DR posting                                      | Blocked if active `BrokerInvoiceLine`   |
-| **Customer invoice**             | `FtlInvoiceService::create`                    | `FtlInvoiceEligibility` (TBB)                                           | → `Invoiced` (from Pending/InProgress/Delivered) | `BrokerInvoice`                         | Invoice accounting (shared FTL)                         | —                                       |
-| **Invoice cancel / line remove** | `FtlInvoiceService`                            | —                                                                       | Revert per `revertInvoicedStatuses`              | Invoice cancelled                       | Reversals per FTL rules                                 | —                                       |
+| Action                            | Service                                     | Preconditions                                                           | Resulting Bilty status                           | Related documents                          | Financial impact                                        | Cancel / delete restrictions            |
+| --------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------- | --------------------------------------- |
+| **Create**                        | `LorryReceiptService::create`               | Partload entitlement; stations/parties/goods valid                      | `Pending`                                        | —                                          | Paid term → `postPartloadPaidBooking`                   | —                                       |
+| **Update**                        | `LorryReceiptService::update`               | `Pending` only; not `Invoiced`                                          | `Pending`                                        | —                                          | Paid term financial delta → reverse/repost paid booking | —                                       |
+| **Soft delete**                   | `LorryReceiptService::softDelete`           | `Pending` only; dependency guard empty                                  | Removed (`deleted_at`)                           | —                                          | Paid → `postPartloadPaidBookingCancelled`               | Remark required                         |
+| **Cancel**                        | `LorryReceiptService::cancel`               | Not `Delivered`/`Invoiced`; `delivered_at` null; dependency guard empty | `Cancelled`                                      | —                                          | Reverse paid booking if any                             | Remark required; **see Pending gap** §7 |
+| **Load on Challan**               | `PartloadChallanService::create` / `update` | Eligible Pending (origin branch) or Forward inward GRs                  | Unchanged until completion path                  | `Created` / open `PartloadChallan` + lines | Line freight snapshot on challan                        | —                                       |
+| **Challan completion / dispatch** | `PartloadChallanService` completion path    | Open challan; lines present; Main membership rules apply                | `Pending` → `InProgress` for loaded LRs          | Challan progresses per service rules       | `postPartloadChallanDispatched` where applicable        | —                                       |
+| **Challan cancel**                | `PartloadChallanService::cancel`            | Reverts eligible LRs when cancel rules allow                            | `InProgress` → `Pending` (subset)                | Challan `Cancelled`, lines soft-deleted    | Reverse challan dispatch ACC when needed                | —                                       |
+| **Create DR**                     | `PartloadDeliveryReceiptService::create`    | Not delivered/invoiced/cancelled; no existing DR                        | `Delivered`                                      | `PartloadDeliveryReceipt`                  | `postPartloadDeliveryReceipt`                           | —                                       |
+| **Delete DR**                     | `PartloadDeliveryReceiptService::delete`    | No active invoice on LR                                                 | `Delivered` → `InProgress` or `Pending`          | DR soft-deleted                            | Reverse DR posting                                      | Blocked if active `BrokerInvoiceLine`   |
+| **Customer invoice**              | `FtlInvoiceService::create`                 | `FtlInvoiceEligibility` (TBB)                                           | → `Invoiced` (from Pending/InProgress/Delivered) | `BrokerInvoice`                            | Invoice accounting (shared FTL)                         | —                                       |
+| **Invoice cancel / line remove**  | `FtlInvoiceService`                         | —                                                                       | Revert per `revertInvoicedStatuses`              | Invoice cancelled                          | Reversals per FTL rules                                 | —                                       |
 
 ### 2.3 Bilty transition diagram (simplified)
 
@@ -88,17 +88,17 @@ Outgoing Challans are **independent** of Inward Register. There is no parent FK 
 
 | Status       | Meaning                                                               |
 | ------------ | --------------------------------------------------------------------- |
-| `Draft`      | Consolidates draft child challans; editable membership.               |
+| `Created`    | Consolidates open child challans; editable membership.                |
 | `Dispatched` | Dispatches each child via `PartloadChallanService::dispatchFromMain`. |
 | `Cancelled`  | Detaches child challans (`partload_main_challan_id` cleared).         |
 
-| Action              | Service                | From         | Prohibited                                    | To           | Child challan                   | Financial                                                        |
-| ------------------- | ---------------------- | ------------ | --------------------------------------------- | ------------ | ------------------------------- | ---------------------------------------------------------------- |
-| **Create / update** | `create` / `update`    | —            | Children must be `Draft`, not on another main | `Draft`      | Link `partload_main_challan_id` | —                                                                |
-| **Dispatch**        | `dispatchWithinTenant` | `Draft`      | Empty lines                                   | `Dispatched` | Each child → `Dispatched`       | `postPartloadMainChallanDispatched` + per-child challan dispatch |
-| **Cancel**          | `cancel`               | `Draft` only | **Not** `Dispatched`                          | `Cancelled`  | Unlink children                 | No dispatch reversal (never dispatched)                          |
+| Action              | Service                | From           | Prohibited                                         | To           | Child challan                   | Financial                                                        |
+| ------------------- | ---------------------- | -------------- | -------------------------------------------------- | ------------ | ------------------------------- | ---------------------------------------------------------------- |
+| **Create / update** | `create` / `update`    | —              | Children must be open loading, not on another main | `Created`    | Link `partload_main_challan_id` | —                                                                |
+| **Dispatch**        | `dispatchWithinTenant` | `Created`      | Empty lines                                        | `Dispatched` | Each child completes dispatch   | `postPartloadMainChallanDispatched` + per-child challan dispatch |
+| **Cancel**          | `cancel`               | `Created` only | **Not** `Dispatched`                               | `Cancelled`  | Unlink children                 | No dispatch reversal (never dispatched)                          |
 
-Child challan on Main: **cannot** self-dispatch (`Only Draft` + blocked if `partload_main_challan_id` set unless from main).
+Child challan on Main: **cannot** self-dispatch while linked (`partload_main_challan_id` set) unless dispatched from the Main.
 
 ## 5. Inward (`PartloadInwardRegister` / `PartloadInwardLine`) — incoming only
 
@@ -138,7 +138,7 @@ Payment modes: `PartloadDeliveryPaymentMode` (`Cash`, `Bank`, `Due`).
 
 ## 8. UI vs domain note
 
-Controllers expose URLs (e.g. `PartloadChallanController` `dispatch` only when Draft and not on Main; `cancel` for Draft|Dispatched). **Authoritative behaviour is the service throws** (`PartloadConflictException`, `ValidationException`). Example: dispatch while on Main without main dispatch → `Challan is on a Main Challan; dispatch the Main Challan instead.`
+Controllers expose URLs (e.g. `PartloadChallanController` cancel/edit when open; Main membership gates self-dispatch). **Authoritative behaviour is the service throws** (`PartloadConflictException`, `ValidationException`). Example: dispatch while on Main without main dispatch → `Challan is on a Main Challan; dispatch the Main Challan instead.`
 
 `PartloadPrimaryOperationResolver` suggests next actions for UX; it does not gate mutations.
 
