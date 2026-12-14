@@ -34,35 +34,32 @@ export default function MastersHub({ branch, categories }: Props) {
                             {flash.success}
                         </p>
                     ) : null}
-                    <div className="space-y-4 p-4">
+                    <div className="space-y-3 p-3 md:p-4">
                         <p className="text-sm text-slate-600">
                             Parties, fleet, stations, and supporting reference
-                            data.
+                            data ({categories.length} areas).
                         </p>
-                        <p className="text-xs text-slate-500">
-                            {categories.length} master data areas available in
-                            this branch
-                        </p>
-                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {categories.map((category) => (
                                 <section
                                     key={category.key}
-                                    className="flex flex-col gap-3 rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs"
+                                    className="flex flex-col gap-2 rounded-lg border border-[#e5e7eb] bg-white p-3"
                                 >
-                                    <h2 className="text-base font-semibold tracking-tight text-slate-800">
+                                    <h2 className="text-sm font-semibold tracking-tight text-slate-800">
                                         {category.title}
                                     </h2>
-                                    <p className="flex-1 text-sm text-slate-500">
+                                    <p className="flex-1 text-xs text-slate-500">
                                         {category.description}
                                     </p>
                                     <Button
                                         asChild
+                                        size="sm"
                                         variant="outline"
-                                        className="gap-2 self-start"
+                                        className="gap-1.5 self-start"
                                     >
                                         <Link href={category.href}>
                                             Open
-                                            <ArrowUpRight className="size-4" />
+                                            <ArrowUpRight className="size-3.5" />
                                         </Link>
                                     </Button>
                                 </section>

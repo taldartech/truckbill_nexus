@@ -108,12 +108,6 @@ export default function TyreLayoutsIndex({
                         </p>
                     ) : null}
 
-                    <p className="border-b border-[#e5e7eb] px-4 py-2 text-sm text-slate-500">
-                        Structured axle configuration for own-fleet vehicles.
-                        Position identifiers are derived automatically. Historic
-                        layouts may need axle completion.
-                    </p>
-
                     <AppIndexFilters
                         onSubmit={(event) => {
                             event.preventDefault();

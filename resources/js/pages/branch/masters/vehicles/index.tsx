@@ -27,7 +27,7 @@ type Props = {
     company: { id: string; name: string; status: string };
     branch: { id: string; name: string; status: string };
     permissions: { can_create: boolean };
-    filters: { q: string; active: string };
+    filters: { q: string; active: string; ownership?: string };
     vehicles: {
         data: Row[];
         meta: {
@@ -102,9 +102,23 @@ export default function VehiclesIndex({
                             const q = (
                                 form.elements.namedItem('q') as HTMLInputElement
                             ).value.trim();
+                            const ownership = (
+                                form.elements.namedItem(
+                                    'ownership',
+                                ) as HTMLSelectElement
+                            ).value;
+                            const active = (
+                                form.elements.namedItem(
+                                    'active',
+                                ) as HTMLSelectElement
+                            ).value;
                             router.get(
                                 links.index,
-                                { q: q || undefined },
+                                {
+                                    q: q || undefined,
+                                    ownership: ownership || undefined,
+                                    active: active || undefined,
+                                },
                                 { preserveState: true, replace: true },
                             );
                         }}
@@ -118,6 +132,32 @@ export default function VehiclesIndex({
                                 placeholder="Registration, make, model…"
                                 className="w-full sm:w-auto sm:min-w-[12rem]"
                             />
+                        </div>
+                        <div className="w-full space-y-1 sm:w-auto">
+                            <Label htmlFor="ownership">Ownership</Label>
+                            <select
+                                id="ownership"
+                                name="ownership"
+                                defaultValue={filters.ownership ?? ''}
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-auto sm:min-w-[9rem]"
+                            >
+                                <option value="">All</option>
+                                <option value="own">Own</option>
+                                <option value="market">Market</option>
+                            </select>
+                        </div>
+                        <div className="w-full space-y-1 sm:w-auto">
+                            <Label htmlFor="active">Status</Label>
+                            <select
+                                id="active"
+                                name="active"
+                                defaultValue={filters.active ?? ''}
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-auto sm:min-w-[9rem]"
+                            >
+                                <option value="">All</option>
+                                <option value="1">Active</option>
+                                <option value="0">Inactive</option>
+                            </select>
                         </div>
                         <Button
                             type="submit"

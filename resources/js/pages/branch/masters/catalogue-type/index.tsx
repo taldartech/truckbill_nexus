@@ -112,10 +112,6 @@ export default function CatalogueTypeIndex({
                         </p>
                     ) : null}
 
-                    <p className="border-b border-[#e5e7eb] px-4 py-2 text-sm text-slate-500">
-                        {catalogue.description}
-                    </p>
-
                     <AppIndexFilters
                         onSubmit={(event) => {
                             event.preventDefault();

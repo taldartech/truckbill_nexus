@@ -140,14 +140,7 @@ export default function PartiesIndex({
             <Head title="Parties" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title={
-                        <span className="flex flex-col gap-0.5">
-                            <span>Manage Parties</span>
-                            <span className="text-xs font-normal text-white/85">
-                                Consignees / Customers
-                            </span>
-                        </span>
-                    }
+                    title="Parties"
                     toolbar={
                         permissions.can_create ? (
                             <span className="flex flex-wrap items-center gap-2">

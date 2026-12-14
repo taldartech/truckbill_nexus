@@ -2,25 +2,68 @@
 
 **Assignment:** Complete page-by-page UI/UX and responsive design  
 **Phase 11:** Not started  
-**Push:** None
+**Push:** None  
+**Inventory:** 216 unique product screens (`tests/e2e/certification/global-ux/product-screen-inventory.json`)  
+**CI #253 recovery:** `docs/implementation/CI_253_RECOVERY_REGISTER.md` (HEAD includes `bf1d6911`)
 
-Shared design system, shell, form controls, registers, and dialogs were tightened first so later page work inherits one compact ERP language (Poppins, brand green/blue, no decorative gradients).
+Shared design-system changes do **not** count as independent page review. Page-level status requires open-in-browser UX review.
 
-Status values: **In progress** · **Verified — No Changes Required** · **Improved** · **Pending**
+Status values: **Improved** · **Verified — No Changes Required** · **Responsive Certified (layout only)** · **Pending**
 
-| Screen                    | Route                             | UI Issues                                   | UX Issues             | Corrections                                      | Browser Verified   | Responsive Verified | Status   |
-| ------------------------- | --------------------------------- | ------------------------------------------- | --------------------- | ------------------------------------------------ | ------------------ | ------------------- | -------- |
-| Login                     | `/login`                          | Loose card padding; oversized heading stack | Long description      | Compact auth card, shorter copy                  | Yes (desktop)      | Pending             | Improved |
-| Branch Dashboard          | `/operations`                     | Oversized KPI cards; decorative gradients   | Extra vertical space  | Compact MetricCard + section spacing             | Yes (desktop)      | Pending             | Improved |
-| Owner home                | `/management`                     | Large metric grid gaps                      | Long intro            | Compact MetricCard + shorter copy                | Yes (desktop)      | Pending             | Improved |
-| Owner company dashboard   | `/management/companies/{company}` | Large metric grid gaps                      | Same                  | Tighter grid                                     | Pending            | Pending             | Improved |
-| Bilty register            | `/lorry-receipts`                 | Loose cells; rigid date min-width           | Filter wrap/overflow  | Inherited tighter table + fluid dates            | Yes (desktop)      | Pending             | Improved |
-| All PageShell pages       | (shared)                          | Gradient pill header; large padding         | Title too large       | Left accent bar; denser padding                  | Partial            | Pending             | Improved |
-| All FormSection           | (shared)                          | Gradient section headers                    | Extra chrome          | Muted header; shared component                   | Pending            | Pending             | Improved |
-| All AppIndex registers    | (shared)                          | Loose table cells; 14rem date min-width     | Filter overflow       | Tighter cells; fluid dates                       | Partial            | Pending             | Improved |
-| Dialogs                   | (shared)                          | Tall padding; possible viewport overflow    | —                     | `max-h` + denser padding                         | Yes (Enter Branch) | Pending             | Improved |
-| Bilty create              | `/lorry-receipts/create`          | Gradient LRF section heads; large padding   | Full-page Back reload | Solid section heads; Inertia Back; denser LRF    | Yes (desktop)      | Pending             | Improved |
-| Lorry Hire register       | `/broker/lorry-hires`             | Inherited register chrome                   | —                     | Inherited compact table/filters                  | Yes (desktop)      | Pending             | Improved |
-| Partload Bilty register   | `/partload/bilties`               | Inherited register chrome                   | —                     | Inherited compact table/filters                  | Yes (desktop)      | Pending             | Improved |
-| Day Book                  | `/accounting/vouchers`            | Inherited register chrome                   | —                     | Inherited compact table/filters                  | Yes (desktop)      | Pending             | Improved |
-| Remaining product screens | —                                 | —                                           | —                     | Inherit shared system; page-level pass continues | Pending            | Pending             | Pending  |
+## Coverage snapshot
+
+| Metric                                                              | Count |
+| ------------------------------------------------------------------- | ----: |
+| Unique product screens                                              |   216 |
+| Page-level UI/UX reviews completed                                  |    10 |
+| Corrected at page level                                             |    10 |
+| Verified without changes                                            |     0 |
+| Owner Panel layout 10-viewport certified (UX review still required) |    22 |
+| Remaining page-level cycles                                         |   206 |
+
+## Owner Panel — responsive layout evidence
+
+Source: `storage/app/e2e/global-ux-certification/results/panel-sweep-2026-12-13T20-00-06-473Z.json`  
+Log: `storage/app/e2e/global-ux-owner-panel.log` · suitePass true · 22 Passed · 10 viewports each
+
+Responsive certification does **not** close page-specific UX review for these routes.
+
+| Route                               | Responsive | Page-level UX |
+| ----------------------------------- | ---------- | ------------- |
+| `/management/companies`             | Yes (10)   | Pending       |
+| `/management/branches`              | Yes (10)   | Pending       |
+| `/management/users`                 | Yes (10)   | Pending       |
+| `/management/subscriptions`         | Yes (10)   | Pending       |
+| `/management/support/tickets`       | Yes (10)   | Pending       |
+| `/management/company/settings`      | Yes (10)   | Pending       |
+| `/management/audit`                 | Yes (10)   | Pending       |
+| `/management/print-configuration`   | Yes (10)   | Pending       |
+| `/management/subscription`          | Yes (10)   | Pending       |
+| `/management/subscription/credits`  | Yes (10)   | Pending       |
+| `/management/subscription/invoices` | Yes (10)   | Pending       |
+| `/management/subscription/payments` | Yes (10)   | Pending       |
+| `/management/subscription/purchase` | Yes (10)   | Pending       |
+| `/management/company/audit`         | Yes (10)   | Pending       |
+| `/management/company/branches`      | Yes (10)   | Pending       |
+| `/management/company/users`         | Yes (10)   | Pending       |
+| `/settings/profile`                 | Yes (10)   | Pending       |
+| `/settings/security`                | Yes (10)   | Pending       |
+| `/settings/appearance`              | Yes (10)   | Pending       |
+| `/notifications`                    | Yes (10)   | Pending       |
+| `/workspace`                        | Yes (10)   | Pending       |
+| `/dashboard`                        | Yes (10)   | Pending       |
+
+## Page-level reviews
+
+| Screen                    | Route                             | UI Issues                | UX Issues            | Corrections                             | Browser Verified | Responsive Verified | Status   |
+| ------------------------- | --------------------------------- | ------------------------ | -------------------- | --------------------------------------- | ---------------- | ------------------- | -------- |
+| Login                     | `/login`                          | Loose card padding       | Long description     | Compact auth card                       | Yes (desktop)    | Pending             | Improved |
+| Branch Dashboard          | `/operations`                     | Oversized KPIs           | Extra vertical space | Compact MetricCard                      | Yes (desktop)    | Pending             | Improved |
+| Owner home                | `/management`                     | Large metric gaps        | Long intro           | Compact MetricCard                      | Yes (desktop)    | Pending             | Improved |
+| Owner company dashboard   | `/management/companies/{company}` | Large metric gaps        | Same                 | Tighter grid                            | Pending          | Pending             | Improved |
+| Bilty register            | `/lorry-receipts`                 | Loose cells; rigid dates | Filter overflow      | Tighter table; fluid dates              | Yes (desktop)    | Pending             | Improved |
+| Bilty create              | `/lorry-receipts/create`          | Gradient LRF heads       | Full-page Back       | Solid heads; Inertia Back               | Yes (desktop)    | Pending             | Improved |
+| Lorry Hire register       | `/broker/lorry-hires`             | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
+| Partload Bilty register   | `/partload/bilties`               | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
+| Day Book                  | `/accounting/vouchers`            | Loose register chrome    | —                    | Compact table/filters                   | Yes (desktop)    | Pending             | Improved |
+| Remaining product screens | —                                 | —                        | —                    | Page-level pass continues (Masters → …) | Pending          | Pending             | Pending  |

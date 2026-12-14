@@ -22,7 +22,7 @@ export function AppFormPage({
 }) {
     const body = (
         <div
-            className={cn('app-form-page w-full min-w-0 space-y-6', className)}
+            className={cn('app-form-page w-full min-w-0 space-y-4', className)}
         >
             {children}
         </div>
@@ -60,7 +60,7 @@ export function AppFormCard({
     return (
         <div
             className={cn(
-                'app-form-card w-full min-w-0 space-y-6 rounded-xl border border-border bg-card p-4 sm:p-6',
+                'app-form-card w-full min-w-0 space-y-4 rounded-lg border border-border bg-card p-3 sm:p-4',
                 className,
             )}
         >
@@ -89,7 +89,7 @@ export function AppFormGrid({
     return (
         <div
             className={cn(
-                'grid gap-4',
+                'grid gap-3',
                 resolved === 2 && 'sm:grid-cols-2',
                 resolved === 3 && 'sm:grid-cols-2 lg:grid-cols-3',
                 resolved === 4 && 'sm:grid-cols-2 lg:grid-cols-4',
@@ -115,7 +115,7 @@ export function AppFormSection({
     className?: string;
 }) {
     return (
-        <section className={cn('space-y-4', className)}>
+        <section className={cn('space-y-3', className)}>
             {title || description || actions ? (
                 <AppCardHeader
                     title={title}
