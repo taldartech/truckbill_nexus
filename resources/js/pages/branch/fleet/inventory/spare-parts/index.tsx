@@ -208,13 +208,13 @@ export default function SparePartsIndex() {
 
     return (
         <AppIndexPage>
-            <Head title={`Spare Parts Catalogue · ${branch.name}`} />
+            <Head title={`Spare Parts · ${branch.name}`} />
 
             <AppIndexListCard
                 title={
                     <span className="flex items-center gap-2">
                         <Package className="size-4" />
-                        Spare Parts Catalogue ({spareParts.meta.total})
+                        Spare Parts ({spareParts.meta.total})
                     </span>
                 }
                 toolbar={

@@ -436,7 +436,7 @@ export default function InventoryPurchasesIndex() {
                 title={
                     <span className="flex items-center gap-2">
                         <Receipt className="size-4" />
-                        Spare Parts Purchase Register ({purchases.meta.total})
+                        Purchases ({purchases.meta.total})
                     </span>
                 }
                 toolbar={

@@ -120,7 +120,6 @@ export default function OwnerSubscriptionsIndex({
             <Head title="Owner · Subscriptions" />
             <OwnerPageHeader
                 title="Subscriptions"
-                description="Choose a company to manage modules, plans, renewals, and payments. Pricing is always calculated on the server."
                 actions={
                     <Button asChild variant="outline">
                         <Link href={links.companies}>Companies</Link>

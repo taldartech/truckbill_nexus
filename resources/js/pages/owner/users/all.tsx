@@ -117,7 +117,6 @@ export default function OwnerUsersAll({
             <Head title="Owner · Users" />
             <OwnerPageHeader
                 title="Users"
-                description="Users across every company you own. Open Manage user for the full account, or a company row for membership-only changes."
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         {canManage ? (

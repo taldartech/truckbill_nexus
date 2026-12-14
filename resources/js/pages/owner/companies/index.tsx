@@ -163,7 +163,6 @@ export default function OwnerCompaniesIndex({
             <Head title="Management · Companies" />
             <OwnerPageHeader
                 title="Companies"
-                description="Manage every company you own from one list — open settings, users, branches, or billing directly."
                 actions={
                     <AppIconAction
                         icon={Plus}

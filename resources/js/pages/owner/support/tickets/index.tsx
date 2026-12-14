@@ -15,7 +15,6 @@ export default function OwnerSupportTicketsIndex({ tickets, links }: Props) {
     return (
         <MySupportTicketsIndex
             title="My Support Tickets"
-            description="Raise and follow support requests for your workspace."
             tickets={tickets.data}
             createUrl={links.create}
         />

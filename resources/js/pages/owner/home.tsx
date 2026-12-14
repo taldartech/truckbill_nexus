@@ -78,7 +78,6 @@ export default function OwnerHome({
             <Head title="Owner · Dashboard" />
             <OwnerPageHeader
                 title={`${greeting}, ${owner_name}`}
-                description="Companies, branches, subscriptions, and items that need attention. Open a company to manage it or enter operations."
                 actions={
                     <>
                         <Button asChild variant="outline">
