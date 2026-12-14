@@ -26,6 +26,7 @@ use App\Models\Station;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -52,10 +53,10 @@ class PartloadLoadingReportController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_CHALLAN_VIEW);
 
-        $fromStationId = $request->string('from_station_id')->toString() ?: null;
-        $toStationId = $request->string('to_station_id')->toString() ?: null;
-
-        $eligible = $this->challans->eligibleBilties($company, $branch, $fromStationId, $toStationId);
+        // Full eligible pool for the form — route query params only prefill From/To
+        // fields on the client. Filtering the pool by those params froze Add For → ALL
+        // after Pending Loading deep-links.
+        $eligible = $this->challans->eligibleBilties($company, $branch, null, null);
         $eligible->loadMissing(['goodsRows.goodsType', 'consignor', 'consignee', 'fromStation', 'toStation', 'partloadInwardLines.inwardRegister']);
 
         $bilties = [];
@@ -63,9 +64,7 @@ class PartloadLoadingReportController extends Controller
 
         foreach ($eligible as $lr) {
             $qty = $this->challans->effectiveLoadingQuantities($lr);
-            $goodsName = $lr->goodsRows->first()?->goodsType->name
-                ?? $lr->goodsRows->first()->goods_description
-                ?? 'Goods';
+            $goodsName = $this->goodsNamesForLr($lr);
 
             if ($qty['is_transshipment']) {
                 $latestForward = $lr->partloadInwardLines
@@ -89,6 +88,9 @@ class PartloadLoadingReportController extends Controller
                         'goods_name' => $goodsName,
                         'packages' => $qty['packages'],
                         'weight_kg' => $qty['weight_kg'],
+                        'private_marka' => filled($latestForward->private_marka)
+                            ? (string) $latestForward->private_marka
+                            : (string) ($lr->external_gr_number ?? ''),
                     ];
                 }
 
@@ -108,6 +110,7 @@ class PartloadLoadingReportController extends Controller
                 'goods_name' => $goodsName,
                 'packages' => $qty['packages'],
                 'weight_kg' => $qty['weight_kg'],
+                'private_marka' => (string) ($lr->external_gr_number ?? ''),
             ];
         }
 
@@ -136,9 +139,15 @@ class PartloadLoadingReportController extends Controller
             'bilties' => $bilties,
             'inwardDetails' => $inwardDetails,
             'defaultDate' => now()->toDateString(),
+            'defaults' => [
+                'from_station_id' => $request->string('from_station_id')->toString(),
+                'to_station_id' => $request->string('to_station_id')->toString(),
+            ],
             'urls' => [
                 'print' => route('branch.partload.loading-reports.print', absolute: false),
                 'pending_loading' => route('branch.partload.pending-loading.index', absolute: false),
+                'vehicles_options' => route('branch.vehicles.options', absolute: false),
+                'parties_options' => route('branch.parties.options', absolute: false),
             ],
         ]);
     }
@@ -201,11 +210,14 @@ class PartloadLoadingReportController extends Controller
             $nugs = 0.0;
             $weight = 0.0;
 
+            $resolvedMarka = null;
+
             if (filled($detail['partload_inward_line_id'] ?? null)) {
                 $inwardLine = PartloadInwardLine::query()
                     ->where('company_id', $company->id)
                     ->whereKey((string) $detail['partload_inward_line_id'])
                     ->whereNull('deleted_at')
+                    ->where('disposition', PartloadInwardDisposition::Forward->value)
                     ->with(['lorryReceipt.consignee', 'lorryReceipt.toStation', 'lorryReceipt.goodsRows.goodsType', 'inwardRegister'])
                     ->first();
 
@@ -216,22 +228,18 @@ class PartloadLoadingReportController extends Controller
                 $lr = $inwardLine->lorryReceipt;
                 $nugs = (float) $inwardLine->packages;
                 $weight = (float) $inwardLine->weight_kg;
+                $resolvedMarka = filled($inwardLine->private_marka)
+                    ? (string) $inwardLine->private_marka
+                    : (string) ($lr->external_gr_number ?? '');
             } elseif (filled($detail['lorry_receipt_id'] ?? null)) {
                 $lr = LorryReceipt::query()
                     ->where('company_id', $company->id)
+                    ->where('branch_id', $branch->id)
                     ->where('workflow_context', LrWorkflowContext::Partload->value)
-                    ->where('status', '!=', LrStatus::Cancelled->value)
-                    ->where(function ($scope) use ($branch): void {
-                        $scope->where('branch_id', $branch->id)
-                            ->orWhereHas('partloadInwardLines', function ($inward) use ($branch): void {
-                                $inward->whereNull('deleted_at')
-                                    ->where('disposition', PartloadInwardDisposition::Forward->value)
-                                    ->whereHas('inwardRegister', fn ($reg) => $reg->where('branch_id', $branch->id)->whereNull('deleted_at'));
-                            });
-                    })
+                    ->where('status', LrStatus::Pending->value)
                     ->whereKey((string) $detail['lorry_receipt_id'])
                     ->whereNull('deleted_at')
-                    ->with(['consignee', 'toStation', 'goodsRows.goodsType', 'partloadInwardLines.inwardRegister'])
+                    ->with(['consignee', 'toStation', 'goodsRows.goodsType'])
                     ->first();
 
                 if ($lr === null) {
@@ -239,17 +247,19 @@ class PartloadLoadingReportController extends Controller
                 }
 
                 $qty = $this->challans->effectiveLoadingQuantities($lr);
+                if ($qty['is_transshipment']) {
+                    throw ValidationException::withMessages(['details' => 'Selected Bilty must be loaded from its forward inward line.']);
+                }
                 $nugs = (float) $qty['packages'];
                 $weight = (float) $qty['weight_kg'];
+                $resolvedMarka = (string) ($lr->external_gr_number ?? '');
             } else {
                 continue;
             }
 
             $validRowsCount++;
             $stationName = $lr->toStation->name ?? 'Unassigned';
-            $goodsName = $lr->goodsRows->first()?->goodsType->name
-                ?? $lr->goodsRows->first()->goods_description
-                ?? 'Goods';
+            $goodsName = $this->goodsNamesForLr($lr);
 
             if (! isset($grouped[$stationName])) {
                 $grouped[$stationName] = [
@@ -265,9 +275,10 @@ class PartloadLoadingReportController extends Controller
                 'lr_number' => $lr->lr_number,
                 'private_marka' => filled($detail['private_marka'] ?? null)
                     ? trim((string) $detail['private_marka'])
-                    : ($lr->external_gr_number ?? ''),
+                    : ($resolvedMarka ?? ''),
                 'nugs' => round($nugs, 3),
                 'goods_name' => $goodsName,
+                'to_station_name' => $stationName,
                 'consignee_name' => $lr->consignee->name ?? '-',
                 'weight' => round($weight, 3),
             ];
@@ -317,7 +328,7 @@ class PartloadLoadingReportController extends Controller
                     'to_station_name' => $toStation->name,
                     'vehicle_registration' => $vehicle->registration_number,
                     'driver_name' => $driverName ?? '-',
-                    'date' => (string) $validated['date'],
+                    'date' => Carbon::parse((string) $validated['date'])->format('d-m-Y'),
                     'remark' => $validated['remark'] ?? null,
                     'groups' => array_values($grouped),
                     'grand_total' => [
@@ -341,5 +352,22 @@ class PartloadLoadingReportController extends Controller
         if (! $this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
             abort(403);
         }
+    }
+
+    private function goodsNamesForLr(LorryReceipt $lr): string
+    {
+        $names = $lr->goodsRows
+            ->map(function ($row): string {
+                $name = filled($row->goodsType?->name)
+                    ? (string) $row->goodsType->name
+                    : (string) ($row->goods_description ?? '');
+
+                return trim($name);
+            })
+            ->filter(fn (string $name): bool => $name !== '')
+            ->unique()
+            ->values();
+
+        return $names->isEmpty() ? 'Goods' : $names->implode(', ');
     }
 }
