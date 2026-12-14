@@ -809,7 +809,7 @@ class PartloadChallanController extends Controller
     }
 
     /**
-     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_dispatch: bool, can_cancel: bool, can_create_inward: bool, can_view_freight: bool}
+     * @return array{can_view: bool, can_create: bool, can_edit: bool, can_dispatch: bool, can_cancel: bool, can_view_freight: bool}
      */
     private function permissions(User $actor, Company $company, Branch $branch, bool $maySeeFreight): array
     {
@@ -821,7 +821,6 @@ class PartloadChallanController extends Controller
             'can_edit' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_CREATE, $company, $branch),
             'can_dispatch' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_DISPATCH, $company, $branch),
             'can_cancel' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_CANCEL, $company, $branch),
-            'can_create_inward' => $isOwner || $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_INWARD_CREATE, $company, $branch),
             'can_view_freight' => $maySeeFreight,
         ];
     }

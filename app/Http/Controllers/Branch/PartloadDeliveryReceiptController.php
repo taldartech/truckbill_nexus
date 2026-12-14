@@ -250,7 +250,21 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
-        $dr->loadMissing(['consignee', 'dueFromParty', 'inwardLine.inwardRegister']);
+        $dr->loadMissing([
+            'consignee',
+            'dueFromParty',
+            'inwardLine.inwardRegister',
+            'inwardLine.consignor',
+            'inwardLine.consignee',
+            'inwardLine.fromStation',
+            'inwardLine.toStation',
+            'inwardLine.goodsType',
+            'lorryReceipt.consignor',
+            'lorryReceipt.consignee',
+            'lorryReceipt.fromStation',
+            'lorryReceipt.toStation',
+            'lorryReceipt.goodsRows.goodsType',
+        ]);
 
         return Inertia::render('partload/delivery-receipts/show', [
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
@@ -284,7 +298,15 @@ class PartloadDeliveryReceiptController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $dr = $this->findOrFail($company, $branch, $partloadDeliveryReceipt);
-        $dr->loadMissing(['inwardLine.inwardRegister']);
+        $dr->loadMissing([
+            'inwardLine.inwardRegister',
+            'inwardLine.consignor',
+            'inwardLine.consignee',
+            'inwardLine.fromStation',
+            'inwardLine.toStation',
+            'inwardLine.goodsType',
+            'lorryReceipt.goodsRows.goodsType',
+        ]);
         $effectiveGst = $this->gstResolver->resolve($company, $branch);
 
         return Inertia::render('partload/delivery-receipts/edit', [
@@ -457,20 +479,21 @@ class PartloadDeliveryReceiptController extends Controller
     private function listRow(PartloadDeliveryReceipt $dr, bool $maySeeFreight): array
     {
         $lr = $dr->lorryReceipt;
+        $inwardLine = $dr->inwardLine;
         $quantities = $this->registerQuantities($dr);
 
         return [
             'id' => $dr->id,
             'dr_number' => $dr->dr_number,
             'dr_date' => $dr->dr_date?->toDateString(),
-            'lr_number' => $lr?->lr_number,
+            'lr_number' => $inwardLine?->displayGrNumber() ?: $lr?->lr_number,
             'consignee_name' => $dr->consignee?->name,
-            'destination_name' => $lr !== null
-                ? ($lr->toStation->name ?? $lr->to_text)
-                : null,
+            'destination_name' => $inwardLine?->toStation?->name
+                ?? ($lr !== null ? ($lr->toStation->name ?? $lr->to_text) : null),
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
-            'freight_payment_term_label' => $lr?->freight_payment_term?->label(),
+            'freight_payment_term_label' => $inwardLine?->basis_of_booking
+                ?? $lr?->freight_payment_term?->label(),
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
@@ -564,17 +587,48 @@ class PartloadDeliveryReceiptController extends Controller
         }
 
         $lr = $dr->lorryReceipt;
-        $goodsName = $lr?->goodsRows?->first()?->goodsType->name
-            ?? $lr?->goodsRows?->first()->goods_description
+        $inwardLine = $dr->inwardLine;
+        $goodsName = $inwardLine?->goodsType?->name
+            ?? $lr?->goodsRows?->first()?->goodsType?->name
+            ?? $lr?->goodsRows?->first()?->goods_description
             ?? null;
-        $packages = $dr->inwardLine !== null
-            ? (string) $dr->inwardLine->packages
+        $packages = $inwardLine !== null
+            ? (string) $inwardLine->packages
             : (string) ($lr?->goodsRows?->sum('package_count') ?? 0);
-        $weightKg = $dr->inwardLine !== null
-            ? (string) $dr->inwardLine->weight_kg
+        $weightKg = $inwardLine !== null
+            ? (string) $inwardLine->weight_kg
             : null;
-        $privateMarka = $dr->inwardLine?->private_marka;
-        $basisOfBooking = $dr->inwardLine?->basis_of_booking;
+        $privateMarka = $inwardLine?->private_marka;
+        $basisOfBooking = $inwardLine?->basis_of_booking
+            ?? $lr?->freight_payment_term?->label();
+        $collectionTiming = match (true) {
+            $inwardLine !== null && ! filled($inwardLine->lorry_receipt_id) => $basisOfBooking === 'To Pay'
+                ? 'To Pay freight is collected on this Delivery Receipt.'
+                : 'Paid freight was collected at booking.',
+            $lr !== null => match ($lr->freight_payment_term) {
+                PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
+                PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
+                PartloadFreightPaymentTerm::Foc => 'FOC freight is not collected.',
+                default => 'To Pay freight is collected on this Delivery Receipt.',
+            },
+            default => null,
+        };
+        $grNumber = $inwardLine?->displayGrNumber() ?: $lr?->lr_number;
+        $grPayload = $grNumber === null ? null : [
+            'id' => $lr?->id,
+            'lr_number' => $grNumber,
+            'lr_date' => $inwardLine?->gr_date?->toDateString() ?? $lr?->lr_date?->toDateString(),
+            'consignor_name' => $inwardLine?->consignor?->name ?? $lr?->consignor?->name,
+            'consignee_name' => $inwardLine?->consignee?->name ?? $lr?->consignee?->name,
+            'from_station_name' => $inwardLine?->fromStation?->name ?? $lr?->fromStation?->name,
+            'to_station_name' => $inwardLine?->toStation?->name ?? $lr?->toStation?->name,
+            'goods_name' => $goodsName,
+            'packages' => (int) round((float) $packages),
+            'weight_kg' => $weightKg,
+            'show_url' => $lr !== null
+                ? route('branch.partload.bilties.show', $lr, absolute: false)
+                : null,
+        ];
 
         return [
             'id' => $dr->id,
@@ -608,39 +662,20 @@ class PartloadDeliveryReceiptController extends Controller
             'consignee_address' => $dr->consignee?->address,
             'consignee_city' => $dr->consignee?->city,
             'private_marka' => $privateMarka ?? $dr->haste,
-            'basis_of_booking' => $basisOfBooking ?? $lr?->freight_payment_term?->label(),
-            'gr_date' => $lr?->lr_date?->toDateString(),
-            'received_date' => $dr->inwardLine?->inwardRegister?->inward_date?->toDateString(),
-            'collection_timing' => $lr === null
-                ? null
-                : match ($lr->freight_payment_term) {
-                    PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
-                    PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
-                    PartloadFreightPaymentTerm::Foc => 'FOC freight is not collected.',
-                    default => 'To Pay freight is collected on this Delivery Receipt.',
-                },
+            'basis_of_booking' => $basisOfBooking,
+            'gr_date' => $inwardLine?->gr_date?->toDateString() ?? $lr?->lr_date?->toDateString(),
+            'received_date' => $inwardLine?->inwardRegister?->inward_date?->toDateString(),
+            'collection_timing' => $collectionTiming,
             'bank_account_name' => $dr->bankCashAccount?->name,
             'remark' => $dr->remark,
             'edit_remark' => $dr->edit_remark,
-            'freight_payment_term_label' => $lr?->freight_payment_term?->label(),
-            'inward' => $dr->inwardLine === null ? null : [
-                'inward_number' => $dr->inwardLine->inwardRegister?->inward_number,
-                'packages' => (string) $dr->inwardLine->packages,
-                'weight_kg' => (string) $dr->inwardLine->weight_kg,
+            'freight_payment_term_label' => $basisOfBooking ?? $lr?->freight_payment_term?->label(),
+            'inward' => $inwardLine === null ? null : [
+                'inward_number' => $inwardLine->inwardRegister?->inward_number,
+                'packages' => (string) $inwardLine->packages,
+                'weight_kg' => (string) $inwardLine->weight_kg,
             ],
-            'lr' => $lr === null ? null : [
-                'id' => $lr->id,
-                'lr_number' => $lr->lr_number,
-                'lr_date' => $lr->lr_date?->toDateString(),
-                'consignor_name' => $lr->consignor?->name,
-                'consignee_name' => $lr->consignee?->name,
-                'from_station_name' => $lr->fromStation?->name,
-                'to_station_name' => $lr->toStation?->name,
-                'goods_name' => $goodsName,
-                'packages' => (int) $packages,
-                'weight_kg' => $weightKg,
-                'show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
-            ],
+            'lr' => $grPayload,
             'accounting_voucher' => $voucher,
         ];
     }

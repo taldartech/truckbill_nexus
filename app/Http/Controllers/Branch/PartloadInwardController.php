@@ -98,7 +98,7 @@ class PartloadInwardController extends Controller
                 ),
             ],
             'inwards' => [
-                'data' => collect($page->items())->map(function (PartloadInwardRegister $inward): array {
+                'data' => collect($page->items())->map(function (PartloadInwardRegister $inward) use ($canMutate): array {
                     return [
                         'id' => $inward->id,
                         'inward_number' => $inward->inward_number,

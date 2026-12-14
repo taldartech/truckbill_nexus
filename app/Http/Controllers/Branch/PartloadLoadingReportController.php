@@ -237,10 +237,18 @@ class PartloadLoadingReportController extends Controller
                     ->whereKey((string) $detail['partload_inward_line_id'])
                     ->whereNull('deleted_at')
                     ->where('disposition', PartloadInwardDisposition::Forward->value)
-                    ->with(['lorryReceipt.consignee', 'lorryReceipt.toStation', 'lorryReceipt.goodsRows.goodsType', 'inwardRegister'])
+                    ->with([
+                        'lorryReceipt.consignee',
+                        'lorryReceipt.toStation',
+                        'lorryReceipt.goodsRows.goodsType',
+                        'consignee',
+                        'toStation',
+                        'goodsType',
+                        'inwardRegister',
+                    ])
                     ->first();
 
-                if ($inwardLine === null || $inwardLine->inwardRegister?->branch_id !== $branch->id || $inwardLine->lorryReceipt === null) {
+                if ($inwardLine === null || $inwardLine->inwardRegister?->branch_id !== $branch->id) {
                     throw ValidationException::withMessages(['details' => 'Selected inward item was not found in this branch.']);
                 }
 
@@ -249,7 +257,43 @@ class PartloadLoadingReportController extends Controller
                 $weight = (float) $inwardLine->weight_kg;
                 $resolvedMarka = filled($inwardLine->private_marka)
                     ? (string) $inwardLine->private_marka
-                    : (string) ($lr->external_gr_number ?? '');
+                    : (string) ($lr?->external_gr_number ?? '');
+
+                if ($lr === null) {
+                    $validRowsCount++;
+                    $stationName = $inwardLine->toStation?->name ?? 'Unassigned';
+                    $goodsName = $inwardLine->goodsType?->name ?? '—';
+
+                    if (! isset($grouped[$stationName])) {
+                        $grouped[$stationName] = [
+                            'station_name' => $stationName,
+                            'rows' => [],
+                            'subtotal' => ['nugs' => 0.0, 'weight' => 0.0],
+                        ];
+                    }
+
+                    $grouped[$stationName]['rows'][] = [
+                        'serial' => count($grouped[$stationName]['rows']) + 1,
+                        'lorry_receipt_id' => null,
+                        'partload_inward_line_id' => $inwardLine->id,
+                        'lr_number' => $inwardLine->displayGrNumber(),
+                        'private_marka' => filled($detail['private_marka'] ?? null)
+                            ? trim((string) $detail['private_marka'])
+                            : ($resolvedMarka ?? ''),
+                        'nugs' => round($nugs, 3),
+                        'goods_name' => $goodsName,
+                        'to_station_name' => $stationName,
+                        'consignee_name' => $inwardLine->consignee?->name ?? '-',
+                        'weight' => round($weight, 3),
+                    ];
+
+                    $grouped[$stationName]['subtotal']['nugs'] = round($grouped[$stationName]['subtotal']['nugs'] + $nugs, 3);
+                    $grouped[$stationName]['subtotal']['weight'] = round($grouped[$stationName]['subtotal']['weight'] + $weight, 3);
+                    $grandNugs = round($grandNugs + $nugs, 3);
+                    $grandWeight = round($grandWeight + $weight, 3);
+
+                    continue;
+                }
             } elseif (filled($detail['lorry_receipt_id'] ?? null)) {
                 $lr = LorryReceipt::query()
                     ->where('company_id', $company->id)

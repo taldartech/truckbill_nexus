@@ -176,7 +176,14 @@ final class AccountingActivationLifecycleService
             ->where('company_id', $company->id)
             ->where('payment_mode', PartloadDeliveryPaymentMode::Due->value)
             ->whereNull('deleted_at')
-            ->whereHas('lorryReceipt', fn ($q) => $q->where('status', '!=', LrStatus::Invoiced->value)->whereNull('deleted_at'))
+            ->where(function ($query): void {
+                // External Inward GRs have no lorry_receipt_id; still count Due DRs as receivables.
+                $query->whereNull('lorry_receipt_id')
+                    ->orWhereHas(
+                        'lorryReceipt',
+                        fn ($q) => $q->where('status', '!=', LrStatus::Invoiced->value)->whereNull('deleted_at'),
+                    );
+            })
             ->sum('final_amount');
 
         $customerReceivable = bcadd(
