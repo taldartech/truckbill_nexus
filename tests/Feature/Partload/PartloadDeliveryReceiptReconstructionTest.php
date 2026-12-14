@@ -294,3 +294,76 @@ it('prints the delivery receipt with a gate pass for the same number', function 
             ->has('deliveryReceipt.cartage_charge')
         );
 });
+
+it('stores and updates an external inward delivery gr over http without a lorry receipt', function (): void {
+    $ctx = partloadWorkspace();
+    $inward = partloadCreateExternalInward($ctx);
+    $deliveryLine = $inward->lines->first(
+        fn ($line) => $line->disposition === PartloadInwardDisposition::Delivery
+            && $line->lorry_receipt_id === null
+    );
+    expect($deliveryLine)->not->toBeNull();
+
+    partloadActAsBranch($ctx, $ctx['member']);
+    $this->post(route('branch.partload.delivery-receipts.store'), [
+        'partload_inward_line_id' => $deliveryLine->id,
+        'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
+        'payment_due_from_party_id' => $ctx['customer']->id,
+        'freight' => '500.00',
+        'demurrage' => '25.00',
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $dr = PartloadDeliveryReceipt::query()->latest('created_at')->firstOrFail();
+    expect($dr->lorry_receipt_id)->toBeNull()
+        ->and($dr->partload_inward_line_id)->toBe($deliveryLine->id)
+        ->and((string) $dr->final_amount)->toBe('525.00');
+
+    $updated = app(PartloadDeliveryReceiptService::class)->update($dr, $ctx['member'], [
+        'dr_date' => $dr->dr_date?->toDateString(),
+        'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
+        'payment_due_from_party_id' => $ctx['customer']->id,
+        'freight' => '500.00',
+        'demurrage' => '40.00',
+        'edit_remark' => 'Adjusted demurrage on external GR',
+    ]);
+
+    expect((string) $updated->final_amount)->toBe('540.00')
+        ->and($updated->lorry_receipt_id)->toBeNull();
+
+    partloadActAsBranch($ctx, $ctx['member']);
+    $this->put(route('branch.partload.delivery-receipts.update', $updated), [
+        'dr_date' => $updated->dr_date?->toDateString(),
+        'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
+        'payment_due_from_party_id' => $ctx['customer']->id,
+        'freight' => '500.00',
+        'demurrage' => '55.00',
+        'edit_remark' => 'HTTP update on external GR',
+    ])->assertSessionHasNoErrors()
+        ->assertRedirect(route('branch.partload.delivery-receipts.show', $updated));
+
+    expect((string) $updated->fresh()->final_amount)->toBe('555.00');
+});
+
+it('returns the inward line to eligible gr sources after delete', function (): void {
+    $ctx = partloadWorkspace();
+    $lr = partloadCreateBilty($ctx);
+    $line = partloadDeliveryInwardLine($ctx, $lr);
+    $service = app(PartloadDeliveryReceiptService::class);
+
+    $dr = $service->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'lorry_receipt_id' => $lr->id,
+        'partload_inward_line_id' => $line->id,
+        'payment_mode' => PartloadDeliveryPaymentMode::Due->value,
+        'payment_due_from_party_id' => $ctx['customer']->id,
+        'freight' => '100.00',
+    ]);
+
+    $key = 'inward:'.$line->id;
+    expect(collect($service->grSources($ctx['company'], $ctx['branch']))->pluck('key'))
+        ->not->toContain($key);
+
+    $service->delete($dr, $ctx['member'], 'Wrong GR selected');
+
+    expect(collect($service->grSources($ctx['company'], $ctx['branch']))->pluck('key'))
+        ->toContain($key);
+});
