@@ -86,6 +86,31 @@ Cross-refs: `docs/implementation/PARTLOAD_AUTHORITATIVE_SCREEN_MAPPING.md`, `PAR
 | Delivery Receipt reconstruction (approved spec)                         | Legacy register cols; 3-section form; Haste=Consignee; GST hide at 0%; Carriage                                             | Partial — Playwright/print PO Pending                                                             |
 | **Critical: decouple Inward from outgoing Challan**                     | Dropped register parent FK; removed `createFromChallan` / Receive Inward CTAs; keep Forward GR→Challan line; tests/docs/e2e | Partial — Pest 50/50 on isolated DB; browser Verified create+challan show (`77578f11`…`362249d7`) |
 
+## Decouple certification (2026-12-14)
+
+| Check                                                                                 | Result                                                                | Evidence                                                                                |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Obsolete APIs (`createFromChallan`, `eligibleChallansForInward`, `can_create_inward`) | Removed from app/tests/UI                                             | Repo-wide search: no matches                                                            |
+| Migration `2026_12_14_085035_decouple_partload_inward_from_challan_parent`            | Applied (live + fresh)                                                | Live schema: no `partload_challan_id`; typed `challan_number`/`challan_date` retained   |
+| Pest Partload Feature                                                                 | **95/95**                                                             | `NEXUS_TEST_DB_PORT=5433` sequential after schema reset                                 |
+| Pest Partload+Parity+Accounting+Print focused                                         | **141/141**                                                           | Same DB                                                                                 |
+| DR reconstruction                                                                     | **8/8** (external GR collection, Due/Cash/Bank, duplicate prevention) | `PartloadDeliveryReceiptReconstructionTest`                                             |
+| Browser: Challan show without Receive                                                 | Verified                                                              | `storage/app/certification/partload-decouple-2026-12-14/01-challan-show-no-receive.png` |
+| Browser: Inward create typed challan + Delivery/Forward lines                         | Verified                                                              | `02`–`04` screenshots; Inward **2** `EXT-CERT-991`                                      |
+| Browser: External DR Due collection + voucher                                         | Verified                                                              | DR **2** ₹1,500 Due; voucher `SAL-000003`; `05`–`06` screenshots                        |
+| DR show blank page for null `show_url`                                                | Fixed                                                                 | `resources/js/pages/partload/delivery-receipts/show.tsx`                                |
+| Historical electronic inward rows                                                     | Manual reconciliation candidates                                      | Migration backfills typed challan fields; do not treat as proven external receipts      |
+| Production migrate                                                                    | Backup first                                                          | Absolute no-push; PO applies with DB backup/restore plan                                |
+
+Local commits (no push):
+
+| SHA        | Message                                                                     |
+| ---------- | --------------------------------------------------------------------------- |
+| `77578f11` | refactor(partload): decouple partload inward registers from challan parents |
+| `c5853e4d` | fix(partload): separate incoming and outgoing document relationships        |
+| `362249d7` | test(partload): verify independent incoming and outgoing workflows          |
+| `7d15924d` | docs(partload): correct operational workflow and parity matrix              |
+
 ## Corrected relationship model (post-decouple)
 
 ```

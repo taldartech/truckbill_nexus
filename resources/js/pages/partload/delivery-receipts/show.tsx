@@ -58,7 +58,7 @@ type Props = {
             weight_kg: string;
         } | null;
         lr: {
-            id: string;
+            id: string | null;
             lr_number: string;
             consignor_name: string | null;
             consignee_name: string | null;
@@ -67,7 +67,7 @@ type Props = {
             goods_name: string | null;
             packages: number | null;
             weight_kg?: string | null;
-            show_url: string;
+            show_url: string | null;
         } | null;
         accounting_voucher: {
             voucher_number: string;
@@ -253,12 +253,18 @@ export default function PartloadDeliveryReceiptShow({
                             {deliveryReceipt.lr ? (
                                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                     <DetailField label="GR No.">
-                                        <Link
-                                            href={deliveryReceipt.lr.show_url}
-                                            className="text-primary hover:underline"
-                                        >
-                                            {deliveryReceipt.lr.lr_number}
-                                        </Link>
+                                        {deliveryReceipt.lr.show_url ? (
+                                            <Link
+                                                href={
+                                                    deliveryReceipt.lr.show_url
+                                                }
+                                                className="text-primary hover:underline"
+                                            >
+                                                {deliveryReceipt.lr.lr_number}
+                                            </Link>
+                                        ) : (
+                                            deliveryReceipt.lr.lr_number
+                                        )}
                                     </DetailField>
                                     <DetailField label="GR Date">
                                         {formatDisplayDate(
