@@ -43,6 +43,8 @@ type LorryReceipt = {
     private_marka?: string | null;
     reference_by?: string | null;
     gst_liability_by?: string | null;
+    cartage_type?: string | null;
+    cartage_account_name?: string | null;
     goods: GoodsRow[];
     additional_charges: Array<{
         id: string;
@@ -134,10 +136,24 @@ export function PartloadBilingualBiltyCopy({
                   : []),
               ...lorryReceipt.additional_charges
                   .filter((c) => Number.parseFloat(c.amount || '0') !== 0)
-                  .map((c) => ({
-                      label: c.description,
-                      amount: formatAmount(c.amount),
-                  })),
+                  .map((c) => {
+                      const isCartage =
+                          c.description.trim().toLowerCase() === 'cartage';
+                      let label = c.description;
+                      if (isCartage && lorryReceipt.cartage_type) {
+                          label = `Cartage (${lorryReceipt.cartage_type}${
+                              lorryReceipt.cartage_type === 'Due' &&
+                              lorryReceipt.cartage_account_name
+                                  ? ` · ${lorryReceipt.cartage_account_name}`
+                                  : ''
+                          })`;
+                      }
+
+                      return {
+                          label,
+                          amount: formatAmount(c.amount),
+                      };
+                  }),
               ...(gstSummary &&
               !gstSummary.exempted &&
               gstSummary.gst_amount !== 0
@@ -434,10 +450,14 @@ export function PartloadBilingualBiltyCopy({
                                             {totalPkgs || ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-[8px] text-[#1e3a8a]">
-                                            GST PAYABLE BY :{' '}
                                             {lorryReceipt.gst_liability_by ||
-                                                gstSummary?.gst_liability_by ||
-                                                ''}
+                                            gstSummary?.gst_liability_by
+                                                ? `GST PAYABLE BY : ${
+                                                      lorryReceipt.gst_liability_by ||
+                                                      gstSummary?.gst_liability_by ||
+                                                      ''
+                                                  }`
+                                                : ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                             {totalWt > 0

@@ -49,6 +49,7 @@ class LorryReceipt extends Model
         'billing_customer_party_id',
         'status', 'goods_value',
         'freight_total', 'additional_charges_total', 'freight_payment_term',
+        'cartage_type', 'cartage_account_id',
         'gst_liability_by', 'less_advance_received', 'advance_payment_mode',
         'created_by_user_id',
         'delivered_at', 'cancelled_at', 'cancellation_remark',

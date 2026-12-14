@@ -318,6 +318,11 @@ trait PresentsBiltyForm
             'intended_payee_contact_number' => $lr->intendedPayee?->contact_number,
             'billing_customer_party_id' => $lr->billing_customer_party_id,
             'billing_customer_name' => $lr->billingCustomer?->name,
+            'cartage_type' => $lr->cartage_type,
+            'cartage_account_id' => $lr->cartage_account_id,
+            'cartage_account_name' => filled($lr->cartage_account_id)
+                ? BankCashAccount::query()->whereKey($lr->cartage_account_id)->value('name')
+                : null,
             'consignor_name' => $lr->consignor?->name,
             'consignor_city' => $lr->consignor?->city,
             'consignor_state' => $lr->consignor?->state,

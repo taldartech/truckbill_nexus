@@ -99,6 +99,8 @@ type BiltyDetail = {
     gst_liability_by?: string | null;
     less_advance_received?: string | null;
     advance_payment_mode?: string | null;
+    cartage_type?: string | null;
+    cartage_account_id?: string | null;
     goods: Array<{
         id?: string | null;
         goods_type_id: string | null;
@@ -130,7 +132,6 @@ export type PartloadBiltyFormProps = {
         rateTypeOptions: Option[];
         consignors: PartyOption[];
         consignees: PartyOption[];
-        billingCustomers?: PartyOption[];
         stations: NamedOption[];
         goodsTypes: NamedOption[];
         packageTypes: NamedOption[];
@@ -463,9 +464,16 @@ export default function PartloadBiltyForm({
     );
     const [riskDdCharge, setRiskDdCharge] = useState(initialSplit.riskDdCharge);
     const [cartage, setCartage] = useState(initialSplit.cartage);
+    const [cartageType, setCartageType] = useState(bilty?.cartage_type ?? '');
+    const [cartageAccountId, setCartageAccountId] = useState(
+        bilty?.cartage_account_id ?? '',
+    );
     const [addonCharges, setAddonCharges] = useState<ChargeRow[]>(
         initialSplit.addonCharges,
     );
+
+    const companyGstRatePercent = Number(gstSettings.gst_rate_percent || 0);
+    const gstLiabilityApplicable = companyGstRatePercent > 0;
 
     const [gstLiabilityBy, setGstLiabilityBy] = useState(
         bilty?.gst_liability_by ?? 'Consignee',
@@ -529,6 +537,20 @@ export default function PartloadBiltyForm({
     const bankAccounts = bankCashAccounts.filter(
         (account) => account.account_type.toLowerCase() === 'bank',
     );
+
+    const cartageAmount = parseNumeric(cartage) ?? 0;
+    const cartageAccountName =
+        bankCashAccounts.find((account) => account.id === cartageAccountId)
+            ?.name ?? '';
+
+    const handleCartageChange = (value: string) => {
+        setCartage(value);
+        const amount = parseNumeric(value) ?? 0;
+        if (amount <= 0) {
+            setCartageType('');
+            setCartageAccountId('');
+        }
+    };
 
     useEffect(() => {
         if (paymentTerm !== 'paid') {
@@ -726,6 +748,13 @@ export default function PartloadBiltyForm({
             next.additional_charges =
                 'FOC bookings must have zero additional charges.';
         }
+        if (cartageAmount > 0 && !cartageType) {
+            next.cartage_type = 'Please select whether cartage is Cash or Due.';
+        }
+        if (cartageAmount > 0 && cartageType === 'Due' && !cartageAccountId) {
+            next.cartage_account_id =
+                'Please select an account for due cartage.';
+        }
 
         goods.forEach((row, index) => {
             if (!row.goods_type_id) {
@@ -781,7 +810,12 @@ export default function PartloadBiltyForm({
             consignee_party_id: consigneePartyId,
             billing_customer_party_id: billingCustomerPartyId,
             freight_payment_term: paymentTerm,
-            gst_liability_by: gstLiabilityBy,
+            gst_liability_by: gstLiabilityApplicable ? gstLiabilityBy : null,
+            cartage_type: cartageAmount > 0 ? cartageType || null : null,
+            cartage_account_id:
+                cartageAmount > 0 && cartageType === 'Due'
+                    ? cartageAccountId || null
+                    : null,
             less_advance_received:
                 summary.advance > 0 ? formatFixed(summary.advance, 2) : '0',
             advance_payment_mode:
@@ -869,7 +903,7 @@ export default function PartloadBiltyForm({
             toStation: toStationName,
             consignor: consignorParty?.name ?? '',
             consignee: consigneeParty?.name ?? '',
-            gstLiability: gstLiabilityBy,
+            gstLiability: gstLiabilityApplicable ? gstLiabilityBy : '',
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
             declaredValue: goodsValue.trim() ? formatAmount(goodsValue) : '',
@@ -912,8 +946,12 @@ export default function PartloadBiltyForm({
             label: `Goods Line ${index + 1}`,
         }));
 
+        const comparisonFields = BILTY_COMPARISON_FIELDS.filter(
+            (field) => field.key !== 'gstLiability' || gstLiabilityApplicable,
+        );
+
         return diffScalarFields(originalComparable, current, [
-            ...BILTY_COMPARISON_FIELDS,
+            ...comparisonFields,
             ...goodsFields,
         ]).map((change) =>
             BILTY_FINANCIAL_KEYS.has(change.label)
@@ -989,8 +1027,20 @@ export default function PartloadBiltyForm({
                       additionalTotal: summary.extraTotal,
                       gstRatePercent: summary.gstRate,
                       gstAmount: summary.gstAmount,
-                      gstLiability: gstLiabilityBy,
-                      gstAddedToTotal: gstLiabilityBy === 'Transporter',
+                      gstLiability: gstLiabilityApplicable
+                          ? gstLiabilityBy
+                          : '',
+                      gstAddedToTotal:
+                          gstLiabilityApplicable &&
+                          gstLiabilityBy === 'Transporter',
+                      cartageMode:
+                          cartageAmount > 0 && cartageType ? cartageType : null,
+                      cartageAccount:
+                          cartageAmount > 0 &&
+                          cartageType === 'Due' &&
+                          cartageAccountName
+                              ? cartageAccountName
+                              : null,
                       advance: summary.advance,
                       advanceMode: advanceModeLabel,
                       total: summary.totalAmount,
@@ -1900,9 +1950,97 @@ export default function PartloadBiltyForm({
                                             decimals={2}
                                             className={numericInputClass}
                                             value={cartage}
-                                            onChange={setCartage}
+                                            onChange={handleCartageChange}
                                         />
                                     </div>
+                                    {cartageAmount > 0 ? (
+                                        <>
+                                            <div className="space-y-1">
+                                                <Label
+                                                    htmlFor="cartage_type"
+                                                    required
+                                                >
+                                                    Cartage Mode
+                                                </Label>
+                                                <select
+                                                    id="cartage_type"
+                                                    className={fieldClass}
+                                                    value={cartageType}
+                                                    onChange={(e) => {
+                                                        const next =
+                                                            e.target.value;
+                                                        setCartageType(next);
+                                                        if (next !== 'Due') {
+                                                            setCartageAccountId(
+                                                                '',
+                                                            );
+                                                        }
+                                                    }}
+                                                >
+                                                    <option value="">
+                                                        Select
+                                                    </option>
+                                                    <option value="Cash">
+                                                        Cash
+                                                    </option>
+                                                    <option value="Due">
+                                                        Due
+                                                    </option>
+                                                </select>
+                                                <InputError
+                                                    message={
+                                                        errors.cartage_type
+                                                    }
+                                                />
+                                            </div>
+                                            {cartageType === 'Due' &&
+                                            bankCashAccounts.length > 0 ? (
+                                                <div className="space-y-1">
+                                                    <Label
+                                                        htmlFor="cartage_account_id"
+                                                        required
+                                                    >
+                                                        Cartage account
+                                                    </Label>
+                                                    <select
+                                                        id="cartage_account_id"
+                                                        className={fieldClass}
+                                                        value={cartageAccountId}
+                                                        onChange={(e) =>
+                                                            setCartageAccountId(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    >
+                                                        <option value="">
+                                                            Select account
+                                                        </option>
+                                                        {bankCashAccounts.map(
+                                                            (account) => (
+                                                                <option
+                                                                    key={
+                                                                        account.id
+                                                                    }
+                                                                    value={
+                                                                        account.id
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        account.name
+                                                                    }
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </select>
+                                                    <InputError
+                                                        message={
+                                                            errors.cartage_account_id
+                                                        }
+                                                    />
+                                                </div>
+                                            ) : null}
+                                        </>
+                                    ) : null}
                                     <div className="space-y-1">
                                         <Label htmlFor="risk_dd_charge">
                                             Risk / Door Delivery
@@ -2027,28 +2165,32 @@ export default function PartloadBiltyForm({
                             </div>
 
                             <div className="space-y-3 rounded-lg border bg-muted/20 p-4 lg:col-span-5">
-                                <div className="space-y-1">
-                                    <Label htmlFor="gst_liability_by">
-                                        GST Liability By
-                                    </Label>
-                                    <select
-                                        id="gst_liability_by"
-                                        className={fieldClass}
-                                        value={gstLiabilityBy}
-                                        onChange={(e) =>
-                                            setGstLiabilityBy(e.target.value)
-                                        }
-                                    >
-                                        {gstLiabilityOptions.map((opt) => (
-                                            <option
-                                                key={opt.value}
-                                                value={opt.value}
-                                            >
-                                                {opt.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                {gstLiabilityApplicable ? (
+                                    <div className="space-y-1">
+                                        <Label htmlFor="gst_liability_by">
+                                            GST Liability By
+                                        </Label>
+                                        <select
+                                            id="gst_liability_by"
+                                            className={fieldClass}
+                                            value={gstLiabilityBy}
+                                            onChange={(e) =>
+                                                setGstLiabilityBy(
+                                                    e.target.value,
+                                                )
+                                            }
+                                        >
+                                            {gstLiabilityOptions.map((opt) => (
+                                                <option
+                                                    key={opt.value}
+                                                    value={opt.value}
+                                                >
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ) : null}
                                 <div className="flex justify-between text-sm">
                                     <span className="text-muted-foreground">
                                         GST ({summary.gstRate}%)

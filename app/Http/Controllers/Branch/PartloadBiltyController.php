@@ -195,7 +195,7 @@ class PartloadBiltyController extends Controller
             abort(403, $this->capabilities()->denyMessage($company, CompanyCapabilities::PARTLOAD_LR));
         }
 
-        $payload = $this->validatedPartloadPayload($request, forUpdate: false);
+        $payload = $this->validatedPartloadPayload($request, $company, $branch, forUpdate: false);
         $payload['workflow_context'] = LrWorkflowContext::Partload->value;
         $payload['vehicle_id'] = null;
         $payload['driver_party_id'] = null;
@@ -474,7 +474,7 @@ class PartloadBiltyController extends Controller
             abort(403, $this->capabilities()->denyMessage($company, CompanyCapabilities::PARTLOAD_LR));
         }
 
-        $payload = $this->validatedPartloadPayload($request, forUpdate: true);
+        $payload = $this->validatedPartloadPayload($request, $company, $branch, forUpdate: true);
         $payload['workflow_context'] = LrWorkflowContext::Partload->value;
         $payload['vehicle_id'] = null;
         $payload['driver_party_id'] = null;
@@ -591,8 +591,12 @@ class PartloadBiltyController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validatedPartloadPayload(Request $request, bool $forUpdate): array
-    {
+    private function validatedPartloadPayload(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        bool $forUpdate,
+    ): array {
         $rules = [
             ...$this->partloadBiltyCorePayloadRules($forUpdate),
             'from_station_id' => ['required', 'uuid'],
@@ -604,6 +608,8 @@ class PartloadBiltyController extends Controller
             'gst_liability_by' => ['nullable', 'string', 'max:32'],
             'less_advance_received' => ['nullable', 'numeric', 'min:0'],
             'advance_payment_mode' => ['nullable', 'string', 'max:16'],
+            'cartage_type' => ['nullable', 'string', Rule::in(['Cash', 'Due', 'cash', 'due'])],
+            'cartage_account_id' => ['nullable', 'uuid'],
         ];
 
         if (PartloadFreightPaymentTerm::tryFrom((string) $request->input('freight_payment_term')) === PartloadFreightPaymentTerm::Foc) {
@@ -611,12 +617,50 @@ class PartloadBiltyController extends Controller
         }
 
         $payload = $request->validate($rules, $this->biltyValidationMessages());
+
+        // Partload never accepts an independent billing-customer selection; derive from payment term.
         $payload['billing_customer_party_id'] = $this->resolvePartloadBillingCustomerPartyId(
             freightPaymentTerm: $payload['freight_payment_term'] ?? null,
             consignorPartyId: (string) $payload['consignor_party_id'],
             consigneePartyId: (string) $payload['consignee_party_id'],
-            providedBillingCustomerPartyId: $payload['billing_customer_party_id'] ?? null,
+            providedBillingCustomerPartyId: null,
         );
+
+        $cartageAmount = 0.0;
+        foreach ($payload['additional_charges'] ?? [] as $charge) {
+            $description = strtolower(trim((string) ($charge['description'] ?? '')));
+            if ($description === 'cartage') {
+                $cartageAmount += (float) ($charge['amount'] ?? 0);
+            }
+        }
+
+        $cartageType = isset($payload['cartage_type']) && (string) $payload['cartage_type'] !== ''
+            ? ucfirst(strtolower((string) $payload['cartage_type']))
+            : null;
+        if ($cartageAmount > 0 && $cartageType === null) {
+            throw ValidationException::withMessages([
+                'cartage_type' => 'Please select whether cartage is Cash or Due.',
+            ]);
+        }
+        if ($cartageAmount > 0 && $cartageType === 'Due' && empty($payload['cartage_account_id'])) {
+            throw ValidationException::withMessages([
+                'cartage_account_id' => 'Please select an account for due cartage.',
+            ]);
+        }
+        if ($cartageAmount <= 0) {
+            $payload['cartage_type'] = null;
+            $payload['cartage_account_id'] = null;
+        } else {
+            $payload['cartage_type'] = $cartageType;
+            if ($cartageType !== 'Due') {
+                $payload['cartage_account_id'] = null;
+            }
+        }
+
+        // When company GST is 0%, GST Liability is not applicable.
+        if ((float) ($this->gstSettingsPayload($company, $branch)['gst_rate_percent'] ?? 0) <= 0) {
+            $payload['gst_liability_by'] = null;
+        }
 
         return $payload;
     }
@@ -636,14 +680,10 @@ class PartloadBiltyController extends Controller
         ?string $freightPaymentTerm,
         string $consignorPartyId,
         string $consigneePartyId,
-        ?string $providedBillingCustomerPartyId,
+        ?string $providedBillingCustomerPartyId = null,
     ): string {
-        $provided = is_string($providedBillingCustomerPartyId)
-            ? trim($providedBillingCustomerPartyId)
-            : '';
-        if ($provided !== '') {
-            return $provided;
-        }
+        // Partload never accepts an independent billing-customer override; derive from pay mode.
+        unset($providedBillingCustomerPartyId);
 
         $term = PartloadFreightPaymentTerm::tryFrom((string) $freightPaymentTerm)
             ?? PartloadFreightPaymentTerm::ToPay;

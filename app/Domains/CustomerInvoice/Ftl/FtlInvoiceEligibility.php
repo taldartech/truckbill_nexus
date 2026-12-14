@@ -139,13 +139,20 @@ final class FtlInvoiceEligibility
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->where(function (Builder $party) use ($billingCustomerId): void {
-                // Broker / OwnFleet: billing customer. Partload TBB legacy: consignor = invoice party.
-                $party->where('billing_customer_party_id', $billingCustomerId)
-                    ->orWhere(function (Builder $partloadTbb) use ($billingCustomerId): void {
-                        $partloadTbb->where('workflow_context', LrWorkflowContext::Partload->value)
-                            ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
-                            ->where('consignor_party_id', $billingCustomerId);
-                    });
+                // Broker / OwnFleet: billing customer. Partload: TBB only, invoice party = consignor.
+                $party->where(function (Builder $brokerOwnFleet) use ($billingCustomerId): void {
+                    $brokerOwnFleet->whereIn('workflow_context', [
+                        LrWorkflowContext::Broker->value,
+                        LrWorkflowContext::OwnFleet->value,
+                    ])->where('billing_customer_party_id', $billingCustomerId);
+                })->orWhere(function (Builder $partloadTbb) use ($billingCustomerId): void {
+                    $partloadTbb->where('workflow_context', LrWorkflowContext::Partload->value)
+                        ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
+                        ->where(function (Builder $invoiceParty) use ($billingCustomerId): void {
+                            $invoiceParty->where('consignor_party_id', $billingCustomerId)
+                                ->orWhere('billing_customer_party_id', $billingCustomerId);
+                        });
+                });
             })
             ->whereIn('workflow_context', array_map(static fn (LrWorkflowContext $c): string => $c->value, $contexts))
             ->whereNull('deleted_at')

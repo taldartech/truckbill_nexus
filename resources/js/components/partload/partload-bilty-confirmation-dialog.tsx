@@ -51,6 +51,8 @@ export type PartloadBiltyChargesReview = {
     gstAmount: number;
     gstLiability: string;
     gstAddedToTotal: boolean;
+    cartageMode?: string | null;
+    cartageAccount?: string | null;
     advance: number;
     advanceMode: string;
     total: number;
@@ -469,9 +471,9 @@ function ChargesSection({
     paymentTerm: string;
 }) {
     const gstLabel =
-        charges.gstRatePercent > 0
+        charges.gstRatePercent > 0 && charges.gstLiability
             ? `GST ${formatQuantity(charges.gstRatePercent)}% (${charges.gstLiability})`
-            : `GST (${charges.gstLiability})`;
+            : `GST (${formatQuantity(charges.gstRatePercent)}%)`;
     const cards: ConfirmationSummaryItem[] = [
         { label: 'Freight', value: charges.freight, role: 'customerFreight' },
         { label: 'Additional Charges', value: charges.additionalTotal },
@@ -499,6 +501,20 @@ function ChargesSection({
         freightCollectionSummary(paymentTerm, charges.total),
     );
 
+    const cartageModeItems: { label: string; value: string }[] = [];
+    if (charges.cartageMode) {
+        cartageModeItems.push({
+            label: 'Cartage Mode',
+            value: charges.cartageMode,
+        });
+        if (charges.cartageAccount) {
+            cartageModeItems.push({
+                label: 'Cartage Account',
+                value: charges.cartageAccount,
+            });
+        }
+    }
+
     return (
         <ConfirmationSection title="Charges & Collection" tone="financial">
             {charges.charges.length > 0 ? (
@@ -509,6 +525,9 @@ function ChargesSection({
                         value: formatAmount(charge.amount),
                     }))}
                 />
+            ) : null}
+            {cartageModeItems.length > 0 ? (
+                <ConfirmationInfoGrid columns={4} items={cartageModeItems} />
             ) : null}
             <ConfirmationSummaryCards
                 testId="partload-bilty-charges"

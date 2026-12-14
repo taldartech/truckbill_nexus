@@ -442,6 +442,8 @@ final class LorryReceiptService
                     'freight_total' => $normalized['freight_total'],
                     'additional_charges_total' => $normalized['additional_charges_total'],
                     'freight_payment_term' => $normalized['freight_payment_term'],
+                    'cartage_type' => $normalized['cartage_type'],
+                    'cartage_account_id' => $normalized['cartage_account_id'],
                     'gst_liability_by' => $normalized['gst_liability_by'],
                     'less_advance_received' => $normalized['less_advance_received'],
                     'advance_payment_mode' => $normalized['advance_payment_mode'],
@@ -586,6 +588,8 @@ final class LorryReceiptService
                     'freight_total' => $normalized['freight_total'],
                     'additional_charges_total' => $normalized['additional_charges_total'],
                     'freight_payment_term' => $normalized['freight_payment_term'],
+                    'cartage_type' => $normalized['cartage_type'],
+                    'cartage_account_id' => $normalized['cartage_account_id'],
                     'gst_liability_by' => $normalized['gst_liability_by'],
                     'less_advance_received' => $normalized['less_advance_received'],
                     'advance_payment_mode' => $normalized['advance_payment_mode'],
@@ -1030,6 +1034,8 @@ final class LorryReceiptService
             'freight_total' => $freightTotal,
             'additional_charges_total' => $chargesTotal,
             'freight_payment_term' => $freightPaymentTerm,
+            'cartage_type' => $this->normalizeCartageType($payload['cartage_type'] ?? null, $charges),
+            'cartage_account_id' => $this->normalizeCartageAccountId($payload['cartage_account_id'] ?? null, $payload['cartage_type'] ?? null, $charges),
             ...$advanceAndGst,
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
@@ -2061,6 +2067,60 @@ final class LorryReceiptService
             'less_advance_received' => $advanceAmount,
             'advance_payment_mode' => $normalizedMode,
         ];
+    }
+
+    /**
+     * @param  list<array{description: string, amount: numeric-string}>  $charges
+     */
+    private function cartageAmountFromCharges(array $charges): string
+    {
+        $total = '0.00';
+        foreach ($charges as $charge) {
+            if (strtolower(trim((string) ($charge['description'] ?? ''))) === 'cartage') {
+                $total = bcadd($total, DecimalMoney::normalize($charge['amount'] ?? 0, 2), 2);
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param  list<array{description: string, amount: numeric-string}>  $charges
+     */
+    private function normalizeCartageType(mixed $rawType, array $charges): ?string
+    {
+        if (bccomp($this->cartageAmountFromCharges($charges), '0.00', 2) !== 1) {
+            return null;
+        }
+
+        $type = is_string($rawType) ? ucfirst(strtolower(trim($rawType))) : null;
+        if ($type === null || ! in_array($type, ['Cash', 'Due'], true)) {
+            throw ValidationException::withMessages([
+                'cartage_type' => 'Please select whether cartage is Cash or Due.',
+            ]);
+        }
+
+        return $type;
+    }
+
+    /**
+     * @param  list<array{description: string, amount: numeric-string}>  $charges
+     */
+    private function normalizeCartageAccountId(mixed $rawAccountId, mixed $rawType, array $charges): ?string
+    {
+        $type = $this->normalizeCartageType($rawType, $charges);
+        if ($type === null) {
+            return null;
+        }
+
+        $accountId = $this->optionalUuid($rawAccountId);
+        if ($type === 'Due' && $accountId === null) {
+            throw ValidationException::withMessages([
+                'cartage_account_id' => 'Please select an account for due cartage.',
+            ]);
+        }
+
+        return $type === 'Due' ? $accountId : null;
     }
 
     private function ensureTenantMatches(Company $company, Branch $branch): void

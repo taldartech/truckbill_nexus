@@ -41,6 +41,9 @@ type Props = {
         consignee_contact_number: string | null;
         consignee_gstin: string | null;
         billing_customer_name: string | null;
+        cartage_type: string | null;
+        cartage_account_id: string | null;
+        cartage_account_name: string | null;
         freight_payment_term_label: string | null;
         gst_liability_by: string | null;
         less_advance_received: string | null;
@@ -135,6 +138,24 @@ export default function PartloadBiltyShow({
     const advance = Number(bilty.less_advance_received ?? 0);
     const netAmount = Math.max(0, freight + extras - advance);
 
+    const cartageModeLabel = (() => {
+        const type = bilty.cartage_type?.trim();
+        if (!type) {
+            return null;
+        }
+        const normalized =
+            type.toLowerCase() === 'cash'
+                ? 'Cash'
+                : type.toLowerCase() === 'due'
+                  ? 'Due'
+                  : type;
+        if (normalized === 'Due' && bilty.cartage_account_name) {
+            return `Cartage Mode: Due · ${bilty.cartage_account_name}`;
+        }
+
+        return `Cartage Mode: ${normalized}`;
+    })();
+
     return (
         <>
             <Head title={`Partload Bilty ${bilty.lr_number}`} />
@@ -226,7 +247,7 @@ export default function PartloadBiltyShow({
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">
-                                        Billing Customer
+                                        Billing party
                                     </div>
                                     <div className="font-medium">
                                         {bilty.billing_customer_name ?? '—'}
@@ -442,6 +463,11 @@ export default function PartloadBiltyShow({
                                             </span>
                                         </div>
                                     ))}
+                                    {cartageModeLabel ? (
+                                        <div className="text-xs text-muted-foreground">
+                                            {cartageModeLabel}
+                                        </div>
+                                    ) : null}
                                     {advance > 0 ? (
                                         <div className="flex justify-between text-xs text-rose-700">
                                             <span>
@@ -461,10 +487,12 @@ export default function PartloadBiltyShow({
                                             {formatAmount(netAmount)}
                                         </span>
                                     </div>
-                                    <div className="text-xs text-muted-foreground">
-                                        GST Liability:{' '}
-                                        {bilty.gst_liability_by ?? '—'}
-                                    </div>
+                                    {bilty.gst_liability_by ? (
+                                        <div className="text-xs text-muted-foreground">
+                                            GST Liability:{' '}
+                                            {bilty.gst_liability_by}
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : null}
 

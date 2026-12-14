@@ -1,7 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Fragment, useMemo, useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
-import { SearchablePartySelect } from '@/components/searchable-party-select';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
+import {
+    SearchableCombobox,
+    type ComboboxOption,
+} from '@/components/searchable-combobox';
 import {
     SearchableStationSelect,
     type StationSelectOption,
@@ -13,9 +17,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatQuantity } from '@/lib/display-format';
+import {
+    PartloadBiltyFormActions,
+    PartloadBiltyFormSection,
+} from '@/pages/partload/bilties/partload-bilty-form-sections';
 
 const ADD_FOR_ALL = '__all__';
+const DRIVER_CUSTOM_PREFIX = 'custom:';
+const FORM_ID = 'partload-loading-report-form';
 
 type StationOption = StationSelectOption;
 type VehicleOption = VehicleSelectOption & {
@@ -56,18 +66,53 @@ type Props = {
     urls: { print: string; pending_loading: string };
 };
 
-type DisplayRow = EligibleRow & {
-    key: string;
-    kind: 'Booking' | 'Transshipment';
+type PoolRow = EligibleRow & {
+    optionKey: string;
+    lineType: 'Booking' | 'Crossing';
 };
 
-type StationGroup = {
-    key: string;
-    stationName: string;
-    rows: DisplayRow[];
-    packages: number;
-    weight: number;
+type DetailLine = {
+    lineId: string;
+    optionKey: string;
+    privateMarka: string;
 };
+
+function queryParamFromUrl(pageUrl: string, name: string): string {
+    const queryStart = pageUrl.indexOf('?');
+
+    if (queryStart === -1) {
+        return '';
+    }
+
+    return new URLSearchParams(pageUrl.slice(queryStart + 1)).get(name) ?? '';
+}
+
+function newLineId(): string {
+    return `line-${crypto.randomUUID()}`;
+}
+
+function emptyLine(): DetailLine {
+    return { lineId: newLineId(), optionKey: '', privateMarka: '' };
+}
+
+function isDriverCustomValue(value: string): boolean {
+    return value.startsWith(DRIVER_CUSTOM_PREFIX);
+}
+
+function driverDisplayName(
+    drivers: DriverOption[],
+    driverValue: string,
+): string {
+    if (driverValue === '') {
+        return '';
+    }
+
+    if (isDriverCustomValue(driverValue)) {
+        return driverValue.slice(DRIVER_CUSTOM_PREFIX.length).trim();
+    }
+
+    return drivers.find((driver) => driver.id === driverValue)?.name ?? '';
+}
 
 export default function PartloadLoadingReportCreate({
     stations,
@@ -79,35 +124,51 @@ export default function PartloadLoadingReportCreate({
     errors = {},
     urls,
 }: Props) {
-    const [fromStationId, setFromStationId] = useState('');
-    const [toStationId, setToStationId] = useState('');
+    const { url: pageUrl } = usePage();
+
+    const [fromStationId, setFromStationId] = useState(() =>
+        queryParamFromUrl(pageUrl, 'from_station_id'),
+    );
+    const [toStationId, setToStationId] = useState(() =>
+        queryParamFromUrl(pageUrl, 'to_station_id'),
+    );
     const [vehicleId, setVehicleId] = useState('');
-    const [driverPartyId, setDriverPartyId] = useState('');
-    const [driverName, setDriverName] = useState('');
+    const [driverValue, setDriverValue] = useState('');
     const [date, setDate] = useState(defaultDate);
     const [remark, setRemark] = useState('');
     const [addForStationId, setAddForStationId] = useState('');
     const [addForMessage, setAddForMessage] = useState<string | null>(null);
-    const [selectedKeys, setSelectedKeys] = useState<Record<string, boolean>>(
-        {},
-    );
-    const [markaByKey, setMarkaByKey] = useState<Record<string, string>>({});
+    const [lines, setLines] = useState<DetailLine[]>(() => [emptyLine()]);
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [clientError, setClientError] = useState<string | null>(null);
+    const submitAllowed = useRef(false);
 
-    const rows: DisplayRow[] = useMemo(
+    const poolRows: PoolRow[] = useMemo(
         () => [
-            ...bilties.map((b) => ({
-                key: `lr:${b.id}`,
-                kind: 'Booking' as const,
-                ...b,
+            ...bilties.map((row): PoolRow => ({
+                optionKey: `lr:${row.id}`,
+                lineType: 'Booking',
+                ...row,
             })),
-            ...inwardDetails.map((d) => ({
-                key: `inward:${d.id}`,
-                kind: 'Transshipment' as const,
-                ...d,
+            ...inwardDetails.map((row): PoolRow => ({
+                optionKey: `inward:${row.id}`,
+                lineType: 'Crossing',
+                ...row,
             })),
         ],
         [bilties, inwardDetails],
     );
+
+    const poolByKey = useMemo(() => {
+        const map = new Map<string, PoolRow>();
+
+        for (const row of poolRows) {
+            map.set(row.optionKey, row);
+        }
+
+        return map;
+    }, [poolRows]);
 
     const destinationStations = useMemo(() => {
         const byId = new Map<string, StationOption>();
@@ -116,7 +177,7 @@ export default function PartloadLoadingReportCreate({
             byId.set(station.id, station);
         }
 
-        for (const row of rows) {
+        for (const row of poolRows) {
             if (row.to_station_id && !byId.has(row.to_station_id)) {
                 byId.set(row.to_station_id, {
                     id: row.to_station_id,
@@ -128,62 +189,129 @@ export default function PartloadLoadingReportCreate({
         return [...byId.values()].sort((a, b) =>
             (a.name ?? '').localeCompare(b.name ?? ''),
         );
-    }, [rows, stations]);
+    }, [poolRows, stations]);
 
-    const stationGroups = useMemo((): StationGroup[] => {
-        const selected = rows.filter((row) => selectedKeys[row.key]);
-        const groups = new Map<string, StationGroup>();
+    const usedOptionKeys = useMemo(() => {
+        const keys = new Set<string>();
 
-        for (const row of selected) {
-            const stationId = row.to_station_id ?? '';
-            const key = `station:${stationId || 'none'}`;
-            const existing = groups.get(key);
+        for (const line of lines) {
+            if (line.optionKey !== '') {
+                keys.add(line.optionKey);
+            }
+        }
 
-            if (existing === undefined) {
-                groups.set(key, {
-                    key,
-                    stationName: row.to_station_name?.trim() || 'No Station',
-                    rows: [row],
-                    packages: Number(row.packages) || 0,
-                    weight: Number(row.weight_kg) || 0,
-                });
+        return keys;
+    }, [lines]);
+
+    const filledLines = useMemo(
+        () => lines.filter((line) => line.optionKey !== ''),
+        [lines],
+    );
+
+    const totals = useMemo(() => {
+        let packages = 0;
+        let weightKg = 0;
+
+        for (const line of filledLines) {
+            const row = poolByKey.get(line.optionKey);
+
+            if (row === undefined) {
                 continue;
             }
 
-            existing.rows.push(row);
-            existing.packages += Number(row.packages) || 0;
-            existing.weight += Number(row.weight_kg) || 0;
+            packages += Number(row.packages) || 0;
+            weightKg += Number(row.weight_kg) || 0;
         }
 
-        return [...groups.values()].sort((a, b) =>
-            a.stationName.localeCompare(b.stationName),
-        );
-    }, [rows, selectedKeys]);
+        return { packages, weightKg };
+    }, [filledLines, poolByKey]);
 
-    const unselectedRows = useMemo(
-        () => rows.filter((row) => !selectedKeys[row.key]),
-        [rows, selectedKeys],
+    const driverComboboxOptions: ComboboxOption[] = useMemo(
+        () =>
+            drivers.map((driver) => {
+                const parts = [driver.name];
+
+                if (driver.city) {
+                    parts.push(driver.city);
+                }
+
+                return { id: driver.id, label: parts.join(' · ') };
+            }),
+        [drivers],
     );
 
-    const toggleRow = (key: string) => {
-        setSelectedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+    const optionsForLine = useCallback(
+        (currentKey: string): ComboboxOption[] =>
+            poolRows
+                .filter(
+                    (row) =>
+                        row.optionKey === currentKey ||
+                        !usedOptionKeys.has(row.optionKey),
+                )
+                .map((row) => ({
+                    id: row.optionKey,
+                    label: row.lr_number,
+                    description: `${row.lineType} · ${row.consignee_name ?? '—'}`,
+                })),
+        [poolRows, usedOptionKeys],
+    );
+
+    const unusedPoolRows = useMemo(
+        () => poolRows.filter((row) => !usedOptionKeys.has(row.optionKey)),
+        [poolRows, usedOptionKeys],
+    );
+
+    const setLineOptionKey = (lineId: string, optionKey: string) => {
+        setLines((current) =>
+            current.map((line) =>
+                line.lineId === lineId ? { ...line, optionKey } : line,
+            ),
+        );
     };
 
-    const selectKeys = (keys: string[]) => {
-        setSelectedKeys((prev) => {
-            const next = { ...prev };
+    const setLineMarka = (lineId: string, privateMarka: string) => {
+        setLines((current) =>
+            current.map((line) =>
+                line.lineId === lineId ? { ...line, privateMarka } : line,
+            ),
+        );
+    };
 
-            for (const key of keys) {
-                next[key] = true;
-            }
+    const addEmptyLine = () => {
+        setLines((current) => [...current, emptyLine()]);
+    };
 
-            return next;
+    const removeLine = (lineId: string) => {
+        setLines((current) => {
+            const next = current.filter((line) => line.lineId !== lineId);
+
+            return next.length === 0 ? [emptyLine()] : next;
         });
     };
 
-    const clearSelection = () => {
-        setSelectedKeys({});
-        setAddForMessage(null);
+    const appendLinesForKeys = (keys: string[]) => {
+        setLines((current) => {
+            const used = new Set(
+                current
+                    .map((line) => line.optionKey)
+                    .filter((key) => key !== ''),
+            );
+            const appended = keys
+                .filter((key) => !used.has(key))
+                .map((optionKey) => ({
+                    lineId: newLineId(),
+                    optionKey,
+                    privateMarka: '',
+                }));
+
+            if (appended.length === 0) {
+                return current;
+            }
+
+            const filled = current.filter((line) => line.optionKey !== '');
+
+            return [...filled, ...appended, emptyLine()];
+        });
     };
 
     const handleAddFor = (stationId: string) => {
@@ -197,8 +325,8 @@ export default function PartloadLoadingReportCreate({
 
         const matching =
             stationId === ADD_FOR_ALL
-                ? unselectedRows
-                : unselectedRows.filter(
+                ? unusedPoolRows
+                : unusedPoolRows.filter(
                       (row) => row.to_station_id === stationId,
                   );
 
@@ -213,34 +341,117 @@ export default function PartloadLoadingReportCreate({
             return;
         }
 
-        selectKeys(matching.map((row) => row.key));
+        const addedCount = matching.filter(
+            (row) => !usedOptionKeys.has(row.optionKey),
+        ).length;
+        appendLinesForKeys(matching.map((row) => row.optionKey));
+
         setAddForMessage(
-            `Added ${matching.length} line${matching.length === 1 ? '' : 's'}.`,
+            `Added ${addedCount} line${addedCount === 1 ? '' : 's'}.`,
         );
         setAddForStationId('');
     };
 
-    const handleSubmit = (event: React.FormEvent) => {
-        event.preventDefault();
-        const details = rows
-            .filter((row) => selectedKeys[row.key])
-            .map((row) => ({
-                lorry_receipt_id: row.lorry_receipt_id,
-                partload_inward_line_id: row.partload_inward_line_id ?? null,
-                private_marka: markaByKey[row.key] || null,
-            }));
+    const resolveDriverPayload = (): {
+        driver_party_id: string | null;
+        driver_name: string;
+    } | null => {
+        const name = driverDisplayName(drivers, driverValue).trim();
 
-        router.post(urls.print, {
-            from_station_id: fromStationId,
-            to_station_id: toStationId,
-            vehicle_id: vehicleId,
-            driver_party_id: driverPartyId || null,
-            driver_name: driverName || null,
-            date,
-            remark: remark || null,
-            details,
-        });
+        if (name === '') {
+            return null;
+        }
+
+        if (isDriverCustomValue(driverValue)) {
+            return { driver_party_id: null, driver_name: name };
+        }
+
+        if (driverValue !== '') {
+            return { driver_party_id: driverValue, driver_name: name };
+        }
+
+        return null;
     };
+
+    const buildDetails = () =>
+        filledLines.map((line) => {
+            const row = poolByKey.get(line.optionKey);
+
+            return {
+                lorry_receipt_id: row?.lorry_receipt_id ?? '',
+                partload_inward_line_id: row?.partload_inward_line_id ?? null,
+                private_marka: line.privateMarka.trim() || null,
+            };
+        });
+
+    const postPrint = () => {
+        const driver = resolveDriverPayload();
+
+        if (driver === null) {
+            return;
+        }
+
+        setSubmitting(true);
+        router.post(
+            urls.print,
+            {
+                from_station_id: fromStationId,
+                to_station_id: toStationId,
+                vehicle_id: vehicleId,
+                driver_party_id: driver.driver_party_id,
+                driver_name: driver.driver_name,
+                date,
+                remark: remark.trim() || null,
+                details: buildDetails(),
+            },
+            {
+                onFinish: () => {
+                    submitAllowed.current = false;
+                    setSubmitting(false);
+                },
+                onSuccess: () => setConfirmOpen(false),
+            },
+        );
+    };
+
+    const openConfirm = (event: React.FormEvent) => {
+        event.preventDefault();
+
+        if (submitAllowed.current) {
+            return;
+        }
+
+        setClientError(null);
+
+        const form = document.getElementById(FORM_ID) as HTMLFormElement | null;
+
+        if (form && !form.reportValidity()) {
+            return;
+        }
+
+        if (resolveDriverPayload() === null) {
+            setClientError(
+                'Select a driver from the list or enter a driver name.',
+            );
+
+            return;
+        }
+
+        if (filledLines.length === 0) {
+            setClientError('Add at least one GR / Bilty line before printing.');
+
+            return;
+        }
+
+        setConfirmOpen(true);
+    };
+
+    const stationName = (id: string) =>
+        stations.find((station) => station.id === id)?.name ?? '—';
+    const truckLabel =
+        trucks.find((truck) => truck.id === vehicleId)?.registration_number ??
+        trucks.find((truck) => truck.id === vehicleId)?.label ??
+        '—';
 
     return (
         <>
@@ -256,312 +467,428 @@ export default function PartloadLoadingReportCreate({
                         </Button>
                     }
                 >
-                    <form onSubmit={handleSubmit} className="space-y-4 p-4">
-                        <div className="grid gap-3 md:grid-cols-3">
-                            <SearchableStationSelect
-                                id="from_station_id"
-                                name="from_station_id"
-                                label="From Station"
-                                options={stations}
-                                value={fromStationId}
-                                onValueChange={(value) =>
-                                    setFromStationId(value)
-                                }
-                                required
-                                error={errors.from_station_id}
-                            />
-                            <SearchableStationSelect
-                                id="to_station_id"
-                                name="to_station_id"
-                                label="To Station"
-                                options={stations}
-                                value={toStationId}
-                                onValueChange={(value) => setToStationId(value)}
-                                required
-                                error={errors.to_station_id}
-                            />
-                            <SearchableVehicleSelect
-                                id="vehicle_id"
-                                name="vehicle_id"
-                                label="Vehicle / Truck"
-                                options={trucks}
-                                value={vehicleId}
-                                onValueChange={(value) => setVehicleId(value)}
-                                required
-                                error={errors.vehicle_id}
-                            />
-                            <SearchablePartySelect
-                                id="driver_party_id"
-                                name="driver_party_id"
-                                label="Driver"
-                                options={drivers}
-                                value={driverPartyId}
-                                onValueChange={(value) =>
-                                    setDriverPartyId(value)
-                                }
-                                error={errors.driver_party_id}
-                            />
-                            <div className="space-y-1">
-                                <Label htmlFor="driver_name">
-                                    Driver Name (optional)
-                                </Label>
-                                <Input
-                                    id="driver_name"
-                                    value={driverName}
-                                    onChange={(e) =>
-                                        setDriverName(e.target.value)
+                    <form
+                        id={FORM_ID}
+                        onSubmit={openConfirm}
+                        className="space-y-4 p-4"
+                        noValidate={false}
+                    >
+                        <PartloadBiltyFormSection
+                            step={1}
+                            title="Route & Vehicle"
+                            accent="booking"
+                            headRight={
+                                <div className="space-y-1">
+                                    <Label htmlFor="date" required>
+                                        Report Date
+                                    </Label>
+                                    <Input
+                                        id="date"
+                                        name="date"
+                                        type="date"
+                                        className="h-9 w-40"
+                                        value={date}
+                                        onChange={(e) =>
+                                            setDate(e.target.value)
+                                        }
+                                        required
+                                    />
+                                </div>
+                            }
+                        >
+                            <div className="grid gap-3 lg:grid-cols-4">
+                                <SearchableStationSelect
+                                    id="from_station_id"
+                                    name="from_station_id"
+                                    label="From Station"
+                                    options={stations}
+                                    value={fromStationId}
+                                    onValueChange={(value) =>
+                                        setFromStationId(value)
+                                    }
+                                    required
+                                    error={errors.from_station_id}
+                                />
+                                <SearchableStationSelect
+                                    id="to_station_id"
+                                    name="to_station_id"
+                                    label="To Station"
+                                    options={stations}
+                                    value={toStationId}
+                                    onValueChange={(value) =>
+                                        setToStationId(value)
+                                    }
+                                    required
+                                    error={errors.to_station_id}
+                                />
+                                <SearchableVehicleSelect
+                                    id="vehicle_id"
+                                    name="vehicle_id"
+                                    label="Truck Number"
+                                    options={trucks}
+                                    value={vehicleId}
+                                    onValueChange={(value) =>
+                                        setVehicleId(value)
+                                    }
+                                    required
+                                    error={errors.vehicle_id}
+                                />
+                                <SearchableCombobox
+                                    id="driver_control"
+                                    name="driver_name_display"
+                                    label="Driver"
+                                    options={driverComboboxOptions}
+                                    value={driverValue}
+                                    onValueChange={(value) =>
+                                        setDriverValue(value)
+                                    }
+                                    allowCustomValue
+                                    required
+                                    placeholder="Search driver or type name…"
+                                    emptyMessage="No drivers found. Type a name to use free text."
+                                    error={
+                                        errors.driver_name ??
+                                        errors.driver_party_id
                                     }
                                 />
                             </div>
-                            <div className="space-y-1">
-                                <Label htmlFor="date" required>
-                                    Report Date
-                                </Label>
-                                <Input
-                                    id="date"
-                                    type="date"
-                                    value={date}
-                                    onChange={(e) => setDate(e.target.value)}
-                                    required
-                                />
+                        </PartloadBiltyFormSection>
+
+                        <PartloadBiltyFormSection
+                            step={2}
+                            title="Loaded Items"
+                            accent="parties"
+                            headRight={
+                                <div className="min-w-[14rem] space-y-1">
+                                    <Label htmlFor="add_for_station_id">
+                                        Add For
+                                    </Label>
+                                    <select
+                                        id="add_for_station_id"
+                                        value={addForStationId}
+                                        onChange={(e) =>
+                                            handleAddFor(e.target.value)
+                                        }
+                                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                    >
+                                        <option value="">
+                                            Select destination station…
+                                        </option>
+                                        <option value={ADD_FOR_ALL}>
+                                            All stations
+                                        </option>
+                                        {destinationStations.map((station) => (
+                                            <option
+                                                key={station.id}
+                                                value={station.id}
+                                            >
+                                                {station.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {addForMessage ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            {addForMessage}
+                                        </p>
+                                    ) : (
+                                        <p className="text-xs text-muted-foreground">
+                                            Add all eligible unused lines for a
+                                            destination, or pick GRs per line
+                                            below.
+                                        </p>
+                                    )}
+                                </div>
+                            }
+                        >
+                            {errors.details ? (
+                                <p className="text-sm text-destructive">
+                                    {errors.details}
+                                </p>
+                            ) : null}
+
+                            <div className="-mx-3 -mb-3 overflow-x-auto border-t sm:-mx-4">
+                                <table className="w-full min-w-[920px] text-left text-sm">
+                                    <thead className="border-b bg-muted/40 text-muted-foreground">
+                                        <tr>
+                                            <th className="w-12 px-3 py-2 font-medium">
+                                                Sr.
+                                            </th>
+                                            <th className="min-w-[10rem] px-3 py-2 font-medium">
+                                                GR / Bilty No.
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Type
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Consignee
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Goods
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Packages
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Weight (KG)
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Private Marka
+                                            </th>
+                                            <th className="w-20 px-3 py-2 font-medium">
+                                                Remove
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {lines.map((line, index) => {
+                                            const row = line.optionKey
+                                                ? poolByKey.get(line.optionKey)
+                                                : undefined;
+                                            const locked = row !== undefined;
+
+                                            return (
+                                                <tr
+                                                    key={line.lineId}
+                                                    className="border-b last:border-0"
+                                                >
+                                                    <td className="px-3 py-2 text-muted-foreground tabular-nums">
+                                                        {index + 1}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {locked ? (
+                                                            <span className="font-medium">
+                                                                {row.lr_number}
+                                                            </span>
+                                                        ) : (
+                                                            <SearchableCombobox
+                                                                id={`gr_${line.lineId}`}
+                                                                name={`gr_${line.lineId}`}
+                                                                label="GR / Bilty"
+                                                                className="[&_label]:sr-only"
+                                                                options={optionsForLine(
+                                                                    line.optionKey,
+                                                                )}
+                                                                value={
+                                                                    line.optionKey
+                                                                }
+                                                                onValueChange={(
+                                                                    key,
+                                                                ) => {
+                                                                    if (key) {
+                                                                        setLineOptionKey(
+                                                                            line.lineId,
+                                                                            key,
+                                                                        );
+                                                                    }
+                                                                }}
+                                                                placeholder="Search GR…"
+                                                                emptyMessage="No eligible GR available."
+                                                            />
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {row?.lineType ?? '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {row?.consignee_name ??
+                                                            '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {row?.goods_name ?? '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {row
+                                                            ? formatQuantity(
+                                                                  row.packages,
+                                                              )
+                                                            : '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        {row
+                                                            ? formatQuantity(
+                                                                  row.weight_kg,
+                                                              )
+                                                            : '—'}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <Input
+                                                            className="h-9 min-w-[5rem]"
+                                                            value={
+                                                                line.privateMarka
+                                                            }
+                                                            onChange={(e) =>
+                                                                setLineMarka(
+                                                                    line.lineId,
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="—"
+                                                            aria-label={`Private marka line ${index + 1}`}
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                removeLine(
+                                                                    line.lineId,
+                                                                )
+                                                            }
+                                                        >
+                                                            Remove
+                                                        </Button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                        {poolRows.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={9}
+                                                    className="px-3 py-6 text-center text-muted-foreground"
+                                                >
+                                                    No pending bilties or
+                                                    forward inward lines
+                                                    available.
+                                                </td>
+                                            </tr>
+                                        ) : null}
+                                    </tbody>
+                                </table>
                             </div>
-                            <div className="space-y-1 md:col-span-3">
-                                <Label htmlFor="remark">Remark</Label>
+
+                            <div className="flex justify-end pt-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={addEmptyLine}
+                                    disabled={poolRows.length === 0}
+                                >
+                                    Add Line
+                                </Button>
+                            </div>
+                        </PartloadBiltyFormSection>
+
+                        <PartloadBiltyFormSection
+                            step={3}
+                            title="Summary"
+                            accent="charges"
+                        >
+                            <dl className="grid gap-3 sm:grid-cols-2">
+                                <div className="flex justify-between gap-2 rounded-md border bg-muted/15 px-3 py-2 text-sm">
+                                    <dt className="text-muted-foreground">
+                                        Total packages
+                                    </dt>
+                                    <dd className="font-semibold tabular-nums">
+                                        {formatQuantity(
+                                            String(totals.packages),
+                                        )}
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between gap-2 rounded-md border bg-muted/15 px-3 py-2 text-sm">
+                                    <dt className="text-muted-foreground">
+                                        Total weight (KG)
+                                    </dt>
+                                    <dd className="font-semibold tabular-nums">
+                                        {formatQuantity(
+                                            String(totals.weightKg),
+                                        )}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <div className="space-y-1">
+                                <Label htmlFor="remark">Remarks</Label>
                                 <Input
                                     id="remark"
                                     value={remark}
                                     onChange={(e) => setRemark(e.target.value)}
                                 />
                             </div>
-                        </div>
-
-                        {errors.details ? (
-                            <p className="text-sm text-destructive">
-                                {errors.details}
-                            </p>
-                        ) : null}
-
-                        <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-end sm:justify-between">
-                            <div className="min-w-[14rem] flex-1 space-y-1 sm:max-w-sm">
-                                <Label htmlFor="add_for_station_id">
-                                    Add For
-                                </Label>
-                                <select
-                                    id="add_for_station_id"
-                                    value={addForStationId}
-                                    onChange={(e) =>
-                                        handleAddFor(e.target.value)
-                                    }
-                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">
-                                        Select destination station…
-                                    </option>
-                                    <option value={ADD_FOR_ALL}>
-                                        All stations
-                                    </option>
-                                    {destinationStations.map((station) => (
-                                        <option
-                                            key={station.id}
-                                            value={station.id}
-                                        >
-                                            {station.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                {addForMessage ? (
-                                    <p className="text-xs text-muted-foreground">
-                                        {addForMessage}
-                                    </p>
-                                ) : (
-                                    <p className="text-xs text-muted-foreground">
-                                        Select a destination to add matching
-                                        pending bilties and inward GRs.
-                                    </p>
-                                )}
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                        selectKeys(rows.map((row) => row.key))
-                                    }
-                                >
-                                    Select All
+                            {clientError ? (
+                                <p className="text-sm text-destructive">
+                                    {clientError}
+                                </p>
+                            ) : null}
+                            <PartloadBiltyFormActions>
+                                <Button asChild variant="outline">
+                                    <Link href={urls.pending_loading}>
+                                        Cancel
+                                    </Link>
                                 </Button>
                                 <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={clearSelection}
+                                    type="submit"
+                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                    disabled={
+                                        submitting || filledLines.length === 0
+                                    }
                                 >
-                                    Clear
+                                    Print
                                 </Button>
-                            </div>
-                        </div>
-
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[760px] text-left text-sm">
-                                <thead className="border-b text-muted-foreground">
-                                    <tr>
-                                        <th className="px-2 py-2">Select</th>
-                                        <th className="px-2 py-2">Source</th>
-                                        <th className="px-2 py-2">Bilty</th>
-                                        <th className="px-2 py-2">Station</th>
-                                        <th className="px-2 py-2">Consignee</th>
-                                        <th className="px-2 py-2">Goods</th>
-                                        <th className="px-2 py-2">Pkgs</th>
-                                        <th className="px-2 py-2">Weight</th>
-                                        <th className="px-2 py-2">
-                                            Private Marka
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {stationGroups.length > 0
-                                        ? stationGroups.map((group) => (
-                                              <Fragment key={group.key}>
-                                                  <tr className="border-b border-border/40 bg-muted/40">
-                                                      <td
-                                                          colSpan={6}
-                                                          className="px-2 py-2 font-semibold uppercase"
-                                                      >
-                                                          {group.stationName}{' '}
-                                                          <span className="font-normal text-muted-foreground normal-case">
-                                                              (
-                                                              {
-                                                                  group.rows
-                                                                      .length
-                                                              }
-                                                              )
-                                                          </span>
-                                                      </td>
-                                                      <td className="px-2 py-2 font-semibold">
-                                                          {formatQuantity(
-                                                              String(
-                                                                  group.packages,
-                                                              ),
-                                                          )}
-                                                      </td>
-                                                      <td className="px-2 py-2 font-semibold">
-                                                          {formatKgAsMt(
-                                                              String(
-                                                                  group.weight,
-                                                              ),
-                                                          )}
-                                                      </td>
-                                                      <td />
-                                                  </tr>
-                                                  {group.rows.map((row) => (
-                                                      <LoadingReportLineRow
-                                                          key={row.key}
-                                                          row={row}
-                                                          selected={Boolean(
-                                                              selectedKeys[
-                                                                  row.key
-                                                              ],
-                                                          )}
-                                                          marka={
-                                                              markaByKey[
-                                                                  row.key
-                                                              ] ?? ''
-                                                          }
-                                                          onToggle={() =>
-                                                              toggleRow(row.key)
-                                                          }
-                                                          onMarkaChange={(
-                                                              value,
-                                                          ) =>
-                                                              setMarkaByKey(
-                                                                  (prev) => ({
-                                                                      ...prev,
-                                                                      [row.key]:
-                                                                          value,
-                                                                  }),
-                                                              )
-                                                          }
-                                                      />
-                                                  ))}
-                                              </Fragment>
-                                          ))
-                                        : null}
-                                    {unselectedRows.map((row) => (
-                                        <LoadingReportLineRow
-                                            key={row.key}
-                                            row={row}
-                                            selected={false}
-                                            marka={markaByKey[row.key] ?? ''}
-                                            onToggle={() => toggleRow(row.key)}
-                                            onMarkaChange={(value) =>
-                                                setMarkaByKey((prev) => ({
-                                                    ...prev,
-                                                    [row.key]: value,
-                                                }))
-                                            }
-                                        />
-                                    ))}
-                                    {rows.length === 0 ? (
-                                        <tr>
-                                            <td
-                                                colSpan={9}
-                                                className="px-2 py-6 text-center text-muted-foreground"
-                                            >
-                                                No pending bilties or forward
-                                                inward lines available.
-                                            </td>
-                                        </tr>
-                                    ) : null}
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <Button
-                            type="submit"
-                            className="bg-[#2FB36F] text-white hover:bg-[#279960]"
-                        >
-                            Print Loading Report
-                        </Button>
+                            </PartloadBiltyFormActions>
+                        </PartloadBiltyFormSection>
                     </form>
                 </AppIndexListCard>
             </AppIndexPage>
-        </>
-    );
-}
 
-function LoadingReportLineRow({
-    row,
-    selected,
-    marka,
-    onToggle,
-    onMarkaChange,
-}: {
-    row: DisplayRow;
-    selected: boolean;
-    marka: string;
-    onToggle: () => void;
-    onMarkaChange: (value: string) => void;
-}) {
-    return (
-        <tr className="border-b border-border/60">
-            <td className="px-2 py-2">
-                <input type="checkbox" checked={selected} onChange={onToggle} />
-            </td>
-            <td className="px-2 py-2">{row.kind}</td>
-            <td className="px-2 py-2 font-medium">{row.lr_number}</td>
-            <td className="px-2 py-2">{row.to_station_name ?? '—'}</td>
-            <td className="px-2 py-2">{row.consignee_name ?? '—'}</td>
-            <td className="px-2 py-2">{row.goods_name}</td>
-            <td className="px-2 py-2">{formatQuantity(row.packages)}</td>
-            <td className="px-2 py-2">{formatKgAsMt(row.weight_kg)}</td>
-            <td className="px-2 py-2">
-                <Input
-                    className="h-9"
-                    value={marka}
-                    onChange={(e) => onMarkaChange(e.target.value)}
-                />
-            </td>
-        </tr>
+            <ConfirmationDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                tone="create"
+                size="medium"
+                title="Print loading report?"
+                description="Review route, vehicle, and loaded lines before opening the print view."
+                confirmLabel="Print Loading Report"
+                processing={submitting}
+                onConfirm={() => {
+                    submitAllowed.current = true;
+                    postPrint();
+                }}
+            >
+                <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                    <div>
+                        <dt className="text-muted-foreground">Date</dt>
+                        <dd className="font-medium">{date}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Truck</dt>
+                        <dd className="font-medium">{truckLabel}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Driver</dt>
+                        <dd className="font-medium">
+                            {driverDisplayName(drivers, driverValue) || '—'}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Route</dt>
+                        <dd className="font-medium">
+                            {stationName(fromStationId)} →{' '}
+                            {stationName(toStationId)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Lines</dt>
+                        <dd className="font-medium">{filledLines.length}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">Totals</dt>
+                        <dd className="font-medium">
+                            {formatQuantity(String(totals.packages))} pkgs ·{' '}
+                            {formatQuantity(String(totals.weightKg))} KG
+                        </dd>
+                    </div>
+                    {remark.trim() ? (
+                        <div className="sm:col-span-2">
+                            <dt className="text-muted-foreground">Remarks</dt>
+                            <dd className="font-medium">{remark.trim()}</dd>
+                        </div>
+                    ) : null}
+                </dl>
+            </ConfirmationDialog>
+        </>
     );
 }

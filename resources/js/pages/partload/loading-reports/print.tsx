@@ -3,7 +3,7 @@ import {
     PartloadLegacyCompanyHeader,
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatQuantity } from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -121,7 +121,7 @@ export default function PartloadLoadingReportPrint({
                                     <th>Nugs</th>
                                     <th>Goods</th>
                                     <th>Consignee</th>
-                                    <th>Weight</th>
+                                    <th>Weight (KG)</th>
                                     <th>Loaded OK</th>
                                 </tr>
                             </thead>
@@ -139,7 +139,7 @@ export default function PartloadLoadingReportPrint({
                                         </td>
                                         <td>{row.goods_name}</td>
                                         <td>{row.consignee_name}</td>
-                                        <td>{formatKgAsMt(row.weight)}</td>
+                                        <td>{formatQuantity(row.weight)}</td>
                                         <td className="text-center">[ ]</td>
                                     </tr>
                                 ))}
@@ -174,7 +174,7 @@ export default function PartloadLoadingReportPrint({
                                         <th>Nugs</th>
                                         <th>Goods</th>
                                         <th>Consignee</th>
-                                        <th>Weight</th>
+                                        <th>Weight (KG)</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -190,7 +190,9 @@ export default function PartloadLoadingReportPrint({
                                             </td>
                                             <td>{row.goods_name}</td>
                                             <td>{row.consignee_name}</td>
-                                            <td>{formatKgAsMt(row.weight)}</td>
+                                            <td>
+                                                {formatQuantity(row.weight)}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -204,7 +206,7 @@ export default function PartloadLoadingReportPrint({
                                         </td>
                                         <td colSpan={2} />
                                         <td>
-                                            {formatKgAsMt(
+                                            {formatQuantity(
                                                 group.subtotal.weight,
                                             )}
                                         </td>
@@ -218,7 +220,7 @@ export default function PartloadLoadingReportPrint({
                 <footer className="pl-summary-lines font-semibold">
                     Grand Total — Nugs:{' '}
                     {formatQuantity(printData.grand_total.nugs)} · Weight:{' '}
-                    {formatKgAsMt(printData.grand_total.weight)}
+                    {formatQuantity(printData.grand_total.weight)} KG
                 </footer>
             </PartloadLegacyPrintShell>
         </>
