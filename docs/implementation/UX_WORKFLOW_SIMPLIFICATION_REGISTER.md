@@ -132,13 +132,13 @@ Do not treat the full Broker settle path as 25% shorter until voucher/invoice/pa
 
 **Measured:** none end-to-end (Playwright settlement still environment-sensitive). **Estimated** when operators use bilty/challan show primary CTAs (`PartloadPrimaryOperationResolver`) instead of sidebar register hops.
 
-| Step (est.)              | Before (sidebar path) |                                       After (primary CTA path) |           Δ action clicks | Δ Inertia visits |
-| ------------------------ | --------------------: | -------------------------------------------------------------: | ------------------------: | ---------------: |
-| Challan from bilty       |                     4 | 2–3 (Create Challan on show → form; optional dispatch confirm) |              **−1 to −2** |           **−1** |
-| Inward from challan      |                     3 |   2 (Receive Inward on challan show with `challan_id` prefill) |                    **−1** |           **−1** |
-| DR / Invoice / Payment   |                3 each |   2 each (deep-linked create / invoice hash / payment section) | **−1 each** when CTA used |      **−1 each** |
-| Optional Main Challan    |       +3 sidebar hops |                 +1–2 (Open Main Challan on draft challan show) |              **−1 to −2** |           **−1** |
-| **Full TBB path (est.)** |    **19–20** / **11** |                                            **13–16** / **7–8** |              **−4 to −6** |     **−3 to −4** |
+| Step (est.)              | Before (sidebar path) |                                             After (primary CTA path) |           Δ action clicks | Δ Inertia visits |
+| ------------------------ | --------------------: | -------------------------------------------------------------------: | ------------------------: | ---------------: |
+| Challan from bilty       |                     4 |       2–3 (Create Challan on show → form; optional dispatch confirm) |              **−1 to −2** |           **−1** |
+| External Inward Register |                     3 | 2 (`/partload/inwards/create` typed challan + GR; no Challan parent) |                    **−1** |           **−1** |
+| DR / Invoice / Payment   |                3 each |         2 each (deep-linked create / invoice hash / payment section) | **−1 each** when CTA used |      **−1 each** |
+| Optional Main Challan    |       +3 sidebar hops |                       +1–2 (Open Main Challan on draft challan show) |              **−1 to −2** |           **−1** |
+| **Full TBB path (est.)** |    **19–20** / **11** |                                                  **13–16** / **7–8** |              **−4 to −6** |     **−3 to −4** |
 
 Label: **estimated** from code-path inspection + `UX_BEFORE_AFTER_COMPARISON.md` row 3; not a measured Playwright wall-clock reduction.
 

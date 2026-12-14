@@ -9,7 +9,7 @@
 | Document             | Status type                                            | Values                                                                   |
 | -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
 | **Bilty**            | `App\Domains\Consignment\Enums\LrStatus`               | `Pending`, `InProgress`, `Delivered`, `Invoiced`, `Cancelled`            |
-| **Challan**          | `App\Domains\Partload\Enums\PartloadChallanStatus`     | `Draft`, `Dispatched`, `Received`, `Cancelled`                           |
+| **Challan**          | `App\Domains\Partload\Enums\PartloadChallanStatus`     | `Created`, `InProgress`, `Completed`, `Cancelled`                        |
 | **Main Challan**     | `App\Domains\Partload\Enums\PartloadMainChallanStatus` | `Draft`, `Dispatched`, `Cancelled`                                       |
 | **Inward register**  | String on `PartloadInwardRegister.status`              | `received` (set on create) — **no PHP enum**                             |
 | **Delivery Receipt** | String on `PartloadDeliveryReceipt.status`             | `posted` (set on create); soft-delete via `deleted_at` — **no PHP enum** |
@@ -64,24 +64,25 @@ stateDiagram-v2
     InProgress --> Cancelled: LR cancel
 ```
 
-## 3. Challan (`PartloadChallan`)
+## 3. Challan (`PartloadChallan`) — outgoing only
 
-| Status       | Meaning                                                                               |
-| ------------ | ------------------------------------------------------------------------------------- |
-| `Draft`      | Building load; editable; may attach to Main Challan (`partload_main_challan_id`).     |
-| `Dispatched` | Vehicle sent; at most once per challan; LRs typically `InProgress`.                   |
-| `Received`   | Linked `PartloadInwardRegister` created (`PartloadInwardService::createFromChallan`). |
-| `Cancelled`  | Terminal; lines soft-deleted.                                                         |
+Outgoing Challans are **independent** of Inward Register. There is no parent FK from inward → challan and no `createFromChallan` / receive-challan path.
+
+| Status       | Meaning                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `Created`    | Saved load; editable until completed/cancelled; may attach to Main Challan.                      |
+| `InProgress` | Linked on a Main Challan (membership) while Main remains open.                                   |
+| `Completed`  | Operationally finished (dispatch / settlement path per service rules); LRs typically In Transit. |
+| `Cancelled`  | Terminal; lines soft-deleted.                                                                    |
 
 ### 3.1 Challan actions
 
-| Action            | Service method                             | Allowed from status   | Prohibited / conflicts                        | New status                                   | Bilty impact                    | Financial impact                                | Cancel restrictions                       |
-| ----------------- | ------------------------------------------ | --------------------- | --------------------------------------------- | -------------------------------------------- | ------------------------------- | ----------------------------------------------- | ----------------------------------------- |
-| **Create**        | `create`                                   | —                     | Eligible bilties only                         | `Draft` (or `Dispatched` if `dispatch` flag) | Lines created                   | Dispatch in same txn → dispatch posting         | —                                         |
-| **Update**        | `update`                                   | `Draft`               | Not Received/Dispatched/Cancelled             | `Draft` or `Dispatched`                      | Replace lines                   | On dispatch                                     | —                                         |
-| **Dispatch**      | `dispatch` / `dispatchWithinTenant`        | `Draft`               | On Main → must use Main dispatch (`fromMain`) | `Dispatched`                                 | `Pending`→`InProgress`          | `postPartloadChallanDispatched`                 | Idempotent if already Dispatched/Received |
-| **Cancel**        | `cancel`                                   | `Draft`, `Dispatched` | **Not** `Received`; not if inward exists      | `Cancelled`                                  | Dispatched: revert eligible LRs | Reverse dispatch ACC                            | Remark required                           |
-| **Inward create** | `PartloadInwardService::createFromChallan` | Challan `Dispatched`  | One inward per challan                        | Challan → `Received`                         | Inward lines per LR             | **Pending:** no dedicated inward ACC in service | Blocks challan cancel                     |
+| Action     | Service method | Allowed from status   | Prohibited / conflicts                         | New status                          | Bilty impact        | Financial impact               | Cancel restrictions |
+| ---------- | -------------- | --------------------- | ---------------------------------------------- | ----------------------------------- | ------------------- | ------------------------------ | ------------------- |
+| **Create** | `create`       | —                     | Eligible booking LRs and/or Forward inward GRs | `Created` (or completed if flagged) | Lines created       | Dispatch path posts if applied | —                   |
+| **Update** | `update`       | Open loading statuses | Not Completed/Cancelled                        | Same family                         | Replace lines       | On completion path             | —                   |
+| **Cancel** | `cancel`       | Open / in-progress    | Blocked when forward-line dependencies require | `Cancelled`                         | Revert eligible LRs | Reverse dispatch ACC if needed | Remark required     |
+| **Inward** | —              | —                     | **Removed** — inward is external-only          | —                                   | —                   | —                              | N/A                 |
 
 ## 4. Main Challan (`PartloadMainChallan`)
 
@@ -99,20 +100,20 @@ stateDiagram-v2
 
 Child challan on Main: **cannot** self-dispatch (`Only Draft` + blocked if `partload_main_challan_id` set unless from main).
 
-## 5. Inward (`PartloadInwardRegister` / `PartloadInwardLine`)
+## 5. Inward (`PartloadInwardRegister` / `PartloadInwardLine`) — incoming only
+
+Typed external challan header (`challan_number` / `challan_date`). No `partload_challan_id` on the register. Forward GRs later attach to **outgoing** challan lines via `partload_challan_lines.partload_inward_line_id` only.
 
 | Field              | Meaning                                               |
 | ------------------ | ----------------------------------------------------- |
 | Register `status`  | `received` when GR recorded.                          |
 | Line `disposition` | `PartloadInwardDisposition::Delivery` or `::Forward`. |
 
-| Action                       | Service                                    | Entry conditions                         | Result                               | Enables                                                                                                                                  |
-| ---------------------------- | ------------------------------------------ | ---------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Create from challan**      | `PartloadInwardService::createFromChallan` | Challan `Dispatched`; no existing inward | Register + lines; challan `Received` | DR for `Delivery` lines at branch; `Forward` → transship reload (`PartloadChallanService::eligibleBilties` / `isTransshippableAtBranch`) |
-| **Line disposition default** | same                                       | Bilty destination = challan `to_station` | `Delivery`                           | Pending delivery pool                                                                                                                    |
-| **Forward default**          | same                                       | Destination ≠ challan `to_station`       | `Forward`                            | Next hop challan from hub branch                                                                                                         |
-
-**Cancel / edit inward:** **Pending** — no `delete` / `cancel` method found in `PartloadInwardService` (immutable after create).
+| Action               | Service                                 | Entry conditions                                     | Result                       | Enables                                                      |
+| -------------------- | --------------------------------------- | ---------------------------------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| **Create external**  | `PartloadInwardService::createExternal` | Typed challan no/date; Paid/To Pay lines; Agent role | Register + external GR lines | DR for `Delivery`; `Forward` → eligible for outgoing Challan |
+| **Line disposition** | same                                    | To-station vs inward header to-station               | `Delivery` or `Forward`      | Pending delivery / forwarding pools                          |
+| **Update / delete**  | `update` / `delete` (where implemented) | Guards for DR / forward challan usage                | Soft-delete / revised lines  | See reconstruction tests                                     |
 
 ## 6. Delivery Receipt (`PartloadDeliveryReceipt`)
 
@@ -126,15 +127,14 @@ Payment modes: `PartloadDeliveryPaymentMode` (`Cash`, `Bank`, `Due`).
 
 ## 7. Cross-document prohibitions (high-signal)
 
-| Rule                                  | Source                                   |
-| ------------------------------------- | ---------------------------------------- |
-| Received challan cannot cancel        | `PartloadChallanService::cancel`         |
-| Challan with inward cannot cancel     | same                                     |
-| Dispatched main cannot cancel         | `PartloadMainChallanService::cancel`     |
-| Only draft challan/main edit          | `update` methods                         |
-| DR delete blocked when active invoice | `PartloadDeliveryReceiptService::delete` |
-| Invoiced bilty cannot edit            | `LorryReceiptService::update`            |
-| Delivered bilty cannot cancel         | `LorryReceiptService::cancel`            |
+| Rule                                                      | Source                                   |
+| --------------------------------------------------------- | ---------------------------------------- |
+| Outgoing challan cancel blocked by occupied forward lines | `PartloadChallanService::cancel`         |
+| Dispatched/completed main cancel rules                    | `PartloadMainChallanService::cancel`     |
+| Only draft challan/main edit                              | `update` methods                         |
+| DR delete blocked when active invoice                     | `PartloadDeliveryReceiptService::delete` |
+| Invoiced bilty cannot edit                                | `LorryReceiptService::update`            |
+| Delivered bilty cannot cancel                             | `LorryReceiptService::cancel`            |
 
 ## 8. UI vs domain note
 
@@ -149,7 +149,7 @@ Controllers expose URLs (e.g. `PartloadChallanController` `dispatch` only when D
 | Cancel Partload bilty while `InProgress` on active challan | No Partload entry in `CompositeLrDependencyGuard` — **Pending** product rule vs oversight.                                                 |
 | Inward correction / cancellation                           | No domain service located — **Pending**.                                                                                                   |
 | Partial DR / partial delivery                              | Quantities on inward lines support partial receive; **Pending** whether multiple DRs per bilty are intended (code enforces one DR per LR). |
-| `Received` challan without all bilties delivered           | Challan stays `Received`; per-LR delivery is independent.                                                                                  |
+| Historical electronic inward rows (pre-decouple)           | Migration backfills typed challan fields from parent challan; treat as **manual reconciliation candidates**, not proven external receipts. |
 
 ## 10. Related documents
 
