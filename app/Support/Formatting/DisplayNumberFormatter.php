@@ -58,6 +58,14 @@ final class DisplayNumberFormatter
     }
 
     /**
+     * Canonical KG weight shown as KG (Partload / legacy Parchun).
+     */
+    public static function weightKg(mixed $kg): string
+    {
+        return is_numeric($kg) ? self::trimmed((float) $kg, 3).' KG' : self::EMPTY;
+    }
+
+    /**
      * Integer when whole, otherwise up to 3 decimals.
      */
     public static function quantity(mixed $value): string

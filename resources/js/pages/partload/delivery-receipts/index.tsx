@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -280,7 +280,7 @@ export default function PartloadDeliveryReceiptsIndex({
                                                 {formatQuantity(row.packages)}
                                             </td>
                                             <td className="px-3 py-2 text-right tabular-nums">
-                                                {formatKgAsMt(row.weight_kg)}
+                                                {formatWeightKg(row.weight_kg)}
                                             </td>
                                             <td
                                                 className="max-w-[8rem] truncate px-3 py-2"

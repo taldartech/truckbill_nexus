@@ -17,7 +17,7 @@ import { PartloadBiltyActionDialog } from '@/components/partload/partload-bilty-
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
+import { formatAmount, formatWeightKg, formatRate } from '@/lib/display-format';
 
 type Props = {
     is_archived?: boolean;
@@ -383,12 +383,12 @@ export default function PartloadBiltyShow({
                                                     {row.package_count ?? '—'}
                                                 </td>
                                                 <td className="px-3 py-2 text-right">
-                                                    {formatKgAsMt(
+                                                    {formatWeightKg(
                                                         row.actual_weight,
                                                     )}
                                                 </td>
                                                 <td className="px-3 py-2 text-right">
-                                                    {formatKgAsMt(
+                                                    {formatWeightKg(
                                                         row.charged_weight,
                                                     )}
                                                 </td>

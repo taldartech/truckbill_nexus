@@ -10,8 +10,7 @@ import {
     ConfirmationSection,
 } from '@/components/form-confirmation/confirmation-layout';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
-import { kgToMt } from '@/lib/operational-weight';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 
 /** One Bilty line of the Inward; weights are canonical KG. */
 export type InwardLineReview = {
@@ -158,7 +157,7 @@ export function PartloadInwardConfirmationDialog({
                     title="Received quantity exceeds the dispatched quantity"
                     items={overReceived.map(
                         (line) =>
-                            `${line.biltyNumber}: received ${formatQuantity(line.receivedPackages)} units / ${formatKgAsMt(line.receivedWeightKg)} against ${formatQuantity(line.dispatchedPackages)} units / ${formatKgAsMt(line.dispatchedWeightKg)} dispatched.`,
+                            `${line.biltyNumber}: received ${formatQuantity(line.receivedPackages)} units / ${formatWeightKg(line.receivedWeightKg)} against ${formatQuantity(line.dispatchedPackages)} units / ${formatWeightKg(line.dispatchedWeightKg)} dispatched.`,
                     )}
                     testId="inward-over-received"
                 />
@@ -173,7 +172,7 @@ export function PartloadInwardConfirmationDialog({
                         const weight =
                             line.dispatchedWeightKg - line.receivedWeightKg;
 
-                        return `${line.biltyNumber}: short ${formatQuantity(Math.max(units, 0))} units / ${formatKgAsMt(Math.max(weight, 0))}.`;
+                        return `${line.biltyNumber}: short ${formatQuantity(Math.max(units, 0))} units / ${formatWeightKg(Math.max(weight, 0))}.`;
                     })}
                     testId="inward-shortage"
                 />
@@ -209,7 +208,7 @@ export function PartloadInwardConfirmationDialog({
                         header: 'Dispatched',
                         align: 'right',
                         render: (row) =>
-                            `${formatQuantity(row.dispatchedPackages)} · ${formatKgAsMt(row.dispatchedWeightKg)}`,
+                            `${formatQuantity(row.dispatchedPackages)} · ${formatWeightKg(row.dispatchedWeightKg)}`,
                     },
                     {
                         key: 'received',
@@ -218,7 +217,7 @@ export function PartloadInwardConfirmationDialog({
                         render: (row) => (
                             <span className="font-semibold">
                                 {formatQuantity(row.receivedPackages)} ·{' '}
-                                {formatKgAsMt(row.receivedWeightKg)}
+                                {formatWeightKg(row.receivedWeightKg)}
                             </span>
                         ),
                     },
@@ -238,7 +237,7 @@ export function PartloadInwardConfirmationDialog({
                             return (
                                 <span className="font-semibold text-destructive">
                                     {formatQuantity(Math.max(units, 0))} ·{' '}
-                                    {formatKgAsMt(Math.max(weight, 0))}
+                                    {formatWeightKg(Math.max(weight, 0))}
                                 </span>
                             );
                         },
@@ -284,14 +283,14 @@ export function PartloadInwardConfirmationDialog({
                     },
                     {
                         label: 'Weight Received',
-                        value: kgToMt(sum.receivedWeightKg),
-                        format: 'weightMt',
-                        hint: `of ${formatKgAsMt(sum.dispatchedWeightKg)} dispatched`,
+                        value: sum.receivedWeightKg,
+                        format: 'weightKg',
+                        hint: `of ${formatWeightKg(sum.dispatchedWeightKg)} dispatched`,
                     },
                     {
                         label: 'Weight Shortage',
-                        value: kgToMt(Math.max(shortageKg, 0)),
-                        format: 'weightMt',
+                        value: Math.max(shortageKg, 0),
+                        format: 'weightKg',
                         role: shortageKg > 0 ? 'deduction' : 'neutral',
                     },
                     {

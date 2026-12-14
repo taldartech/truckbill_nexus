@@ -32,7 +32,7 @@ import {
 } from '@/pages/partload/bilties/partload-bilty-form-sections';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -179,7 +179,7 @@ function challanChanges(
         const row = rows.find((candidate) => candidate.id === id);
 
         return row
-            ? `${row.challan_number} · ${formatKgAsMt(row.total_weight_kg)} · To Pay ${formatAmount(row.to_pay_amount)}`
+            ? `${row.challan_number} · ${formatWeightKg(row.total_weight_kg)} · To Pay ${formatAmount(row.to_pay_amount)}`
             : id;
     };
 

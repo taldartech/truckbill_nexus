@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 
 export type PartloadDeliveryReceiptBiltyContext = {
     lr_number: string;
@@ -84,7 +84,7 @@ export function PartloadDeliveryReceiptBiltyContextPanel({
                 <div>
                     <dt className="text-muted-foreground">Weight</dt>
                     <dd className="tabular-nums">
-                        {formatKgAsMt(context.weight_kg ?? '0')}
+                        {formatWeightKg(context.weight_kg ?? '0')}
                     </dd>
                 </div>
                 <div className="sm:col-span-2">

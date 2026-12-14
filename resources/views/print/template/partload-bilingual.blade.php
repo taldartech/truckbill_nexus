@@ -179,7 +179,7 @@
                                     <tr style="color:#000;">
                                         <td style="text-align:center;">20</td>
                                         <td>Industrial Machinery Parts</td>
-                                        <td style="text-align:center;">10.00 MT</td>
+                                        <td style="text-align:center;">10000 KG</td>
                                         <td style="text-align:right;">{{ $showMoney ? '1,850.00' : '' }}</td>
                                         <td>Total Freight</td>
                                         <td style="text-align:right;">{{ $showMoney ? '18,500.00' : '' }}</td>
@@ -198,7 +198,7 @@
                                 <tr>
                                     <td style="text-align:center;">{{ ! empty($goodsRows) ? collect($goodsRows)->sum(fn ($r) => (int) ($r[2] ?? 0)) : '20' }}</td>
                                     <td style="color:#1e3a8a;">GST PAYABLE BY : Consignee</td>
-                                    <td style="text-align:center;">{{ $goodsRows[0][3] ?? '10.00 MT' }}</td>
+                                    <td style="text-align:center;">{{ $goodsRows[0][3] ?? '10000 KG' }}</td>
                                     <td></td>
                                     <td style="text-align:right; color:#1e3a8a;">Total</td>
                                     <td style="text-align:right;">{{ $showMoney ? ($totalRow['value'] ?? '18,500.00') : 'TBB' }}</td>

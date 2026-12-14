@@ -26,7 +26,7 @@ import {
     type ChallanSettlementReview,
 } from '@/components/partload/partload-challan-settlement';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 
 /** One Challan consolidated on the Main Challan; weight is canonical KG. */
 export type MainChallanChallanReview = {
@@ -69,7 +69,7 @@ function sum(
     return rows.reduce((total, row) => total + Number(pick(row) || 0), 0);
 }
 
-/** Consolidated Challans with units, weight (MT), To Pay and Paid freight. */
+/** Consolidated Challans with units, weight (KG), To Pay and Paid freight. */
 export function MainChallanChallanTable({
     challans,
 }: {
@@ -112,7 +112,7 @@ export function MainChallanChallanTable({
                     key: 'weight',
                     header: 'Weight',
                     align: 'right',
-                    render: (row) => formatKgAsMt(row.weightKg),
+                    render: (row) => formatWeightKg(row.weightKg),
                 },
                 {
                     key: 'toPay',
@@ -141,7 +141,7 @@ export function MainChallanChallanTable({
                         {formatQuantity(sum(challans, (row) => row.packages))}
                     </td>
                     <td className="px-2.5 py-1.5 text-right tabular-nums">
-                        {formatKgAsMt(sum(challans, (row) => row.weightKg))}
+                        {formatWeightKg(sum(challans, (row) => row.weightKg))}
                     </td>
                     <td className="px-2.5 py-1.5 text-right">
                         <FinancialValue

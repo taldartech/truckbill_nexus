@@ -62,7 +62,7 @@ Variants are **Nexus extensions**; legacy parity applies to default/`standard`/`
 - [x] Company / branch / GST header — populated demo evidence
 - [x] Document number + date — evidence PDFs
 - [x] Parties / stations / vehicle as applicable — evidence PDFs
-- [x] Packages, weight (MT), freight (where entitled) — `DocumentPrintFormatsAndAttachmentsTest`
+- [x] Packages, weight (KG), freight (where entitled) — Partload KG parity 2026-12-14; `DocumentPrintFormatsAndAttachmentsTest`
 - [x] Totals match server computation — Pest partload print test
 - [ ] Signature / page-break behaviour — **Pending** explicit PO review
 - [x] Preview + PDF on Nexus — reconstruction storage + print-parity corpus

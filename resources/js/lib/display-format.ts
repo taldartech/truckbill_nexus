@@ -81,6 +81,13 @@ export function formatKgAsMt(kg: string | number | null | undefined): string {
     return n === null ? EMPTY : formatWeightMt(n / KG_PER_MT);
 }
 
+/** Canonical KG weight shown as KG (Partload / legacy Parchun). */
+export function formatWeightKg(kg: string | number | null | undefined): string {
+    const n = parseNumeric(kg);
+
+    return n === null ? EMPTY : `${upToThreeDecimals.format(n)} KG`;
+}
+
 export function formatQuantity(
     value: string | number | null | undefined,
 ): string {

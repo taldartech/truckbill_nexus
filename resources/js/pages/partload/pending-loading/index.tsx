@@ -8,9 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
     formatAmount,
-    formatKgAsMt,
     formatQuantity,
-    formatWeightMt,
+    formatWeightKg,
 } from '@/lib/display-format';
 
 type PendingRow = {
@@ -23,7 +22,7 @@ type PendingRow = {
     from_station_name: string | null;
     to_station_name: string | null;
     packages: string;
-    weight_mt: string;
+    weight_kg: string;
     freight_total: string | null;
     freight_payment_term_label: string | null;
 };
@@ -177,7 +176,7 @@ export default function PartloadPendingLoadingIndex({
                         </span>
                         <span>
                             Weight:{' '}
-                            <strong>{formatKgAsMt(totals.weight_kg)}</strong>
+                            <strong>{formatWeightKg(totals.weight_kg)}</strong>
                         </span>
                         <span>
                             Freight:{' '}
@@ -252,7 +251,7 @@ export default function PartloadPendingLoadingIndex({
                                                 {formatQuantity(row.packages)}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatWeightMt(row.weight_mt)}
+                                                {formatWeightKg(row.weight_kg)}
                                             </td>
                                             <td className="px-3 py-2">
                                                 {row.freight_payment_term_label ??

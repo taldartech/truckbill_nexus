@@ -38,12 +38,8 @@ import {
     type PartyChargeFieldKey,
 } from '@/lib/party-charge-defaults';
 import {
-    computeFreightPreview,
-    emptyBiltyGoods,
     isUnitsRequired,
-    mapGoodsFromReceipt,
     packageCountError,
-    syncGoodsRow,
     type BiltyGoodsFieldSource,
     type BiltyGoodsRow,
 } from '@/lib/bilty-goods';
@@ -52,7 +48,7 @@ import {
     formatAmount,
     formatQuantity,
     formatRate,
-    formatWeightMt,
+    formatWeightKg,
 } from '@/lib/display-format';
 import {
     FREIGHT_RATE_TYPE_OPTIONS,
@@ -60,10 +56,16 @@ import {
 } from '@/lib/freight-rate-type-options';
 import {
     formatFixed,
-    mtToKg,
     normalizeEditableDecimal,
     parseNumeric,
 } from '@/lib/operational-weight';
+import {
+    computePartloadFreightPreview,
+    emptyPartloadBiltyGoods,
+    mapPartloadGoodsFromReceipt,
+    partloadGoodsRowsToPayload,
+    syncPartloadGoodsRow,
+} from '@/lib/partload-bilty-goods';
 import {
     PartloadBiltyFormActions,
     PartloadBiltyFormPage,
@@ -458,7 +460,7 @@ export default function PartloadBiltyForm({
             findParty(formOptions.consignees ?? [], bilty?.consignee_party_id),
     );
     const [goods, setGoods] = useState<BiltyGoodsRow[]>(() =>
-        bilty ? mapGoodsFromReceipt(bilty.goods) : [emptyBiltyGoods()],
+        bilty ? mapPartloadGoodsFromReceipt(bilty.goods) : [emptyPartloadBiltyGoods()],
     );
     const [chargedWeightTouched, setChargedWeightTouched] = useState<
         Record<number, boolean>
@@ -619,7 +621,7 @@ export default function PartloadBiltyForm({
     const totalFreightForCharges = useMemo(
         () =>
             goods.reduce((sum, row) => {
-                const n = computeFreightPreview(row);
+                const n = computePartloadFreightPreview(row);
 
                 return sum + (n ?? 0);
             }, 0),
@@ -695,16 +697,16 @@ export default function PartloadBiltyForm({
             const n = parseNumeric(row.package_count);
             return sum + (n ?? 0);
         }, 0);
-        const totalActualMt = goods.reduce((sum, row) => {
+        const totalActualKg = goods.reduce((sum, row) => {
             const n = parseNumeric(row.actual_weight);
             return sum + (n ?? 0);
         }, 0);
-        const totalChargedMt = goods.reduce((sum, row) => {
+        const totalChargedKg = goods.reduce((sum, row) => {
             const n = parseNumeric(row.charged_weight);
             return sum + (n ?? 0);
         }, 0);
         const totalFreight = goods.reduce((sum, row) => {
-            const n = computeFreightPreview(row);
+            const n = computePartloadFreightPreview(row);
             return sum + (n ?? 0);
         }, 0);
 
@@ -737,8 +739,8 @@ export default function PartloadBiltyForm({
 
         return {
             totalPackages,
-            totalActualMt,
-            totalChargedMt,
+            totalActualKg,
+            totalChargedKg,
             totalFreight,
             extraTotal,
             chargeBase,
@@ -784,7 +786,7 @@ export default function PartloadBiltyForm({
         setGoods((rows) =>
             rows.map((row, idx) =>
                 idx === index
-                    ? syncGoodsRow(row, patch, source, nextTouched)
+                    ? syncPartloadGoodsRow(row, patch, source, nextTouched)
                     : row,
             ),
         );
@@ -926,16 +928,12 @@ export default function PartloadBiltyForm({
             reference_by_party_id: null,
             reference_by: deliveryAt.trim() || null,
             save_and_print: saveAndPrint,
-            goods: goods.map((row) => ({
+            goods: partloadGoodsRowsToPayload(goods).map((row) => ({
+                ...row,
                 goods_type_id: row.goods_type_id || null,
                 package_type_id: row.package_type_id || null,
                 goods_description: row.goods_description.trim() || null,
                 package_count: row.package_count.trim() || null,
-                actual_weight: mtToKg(row.actual_weight),
-                charged_weight: mtToKg(row.charged_weight),
-                freight_rate_type: row.freight_rate_type,
-                rate_semantics: 'weight_mt',
-                freight_rate: row.freight_rate || '0',
                 goods_value: row.goods_value.trim() || null,
             })),
             eway_bills: ewayBills.filter(
@@ -1028,10 +1026,10 @@ export default function PartloadBiltyForm({
         };
         goods.forEach((row, index) => {
             const rate = mayViewFreight
-                ? ` @ ${formatRate(row.freight_rate)} = ${amount(computeFreightPreview(row))}`
+                ? ` @ ${formatRate(row.freight_rate)} = ${amount(computePartloadFreightPreview(row))}`
                 : '';
             values[`goods${index}`] =
-                `${goodsTypeName(row)} · ${formatQuantity(row.package_count)} units · ${formatWeightMt(row.charged_weight)} · ${freightRateTypeLabel(row.freight_rate_type)}${rate}`;
+                `${goodsTypeName(row)} · ${formatQuantity(row.package_count)} units · ${formatWeightKg(row.charged_weight)} · ${freightRateTypeLabel(row.freight_rate_type)}${rate}`;
         });
 
         return values;
@@ -1104,16 +1102,18 @@ export default function PartloadBiltyForm({
                         ?.name ?? '',
                 description: row.goods_type_id ? row.goods_description : '',
                 units: row.package_count,
-                actualWeightMt: row.actual_weight,
-                chargedWeightMt: row.charged_weight,
+                actualWeightKg: row.actual_weight,
+                chargedWeightKg: row.charged_weight,
                 rateType: freightRateTypeLabel(row.freight_rate_type),
                 rate: mayViewFreight ? row.freight_rate : null,
-                freight: mayViewFreight ? computeFreightPreview(row) : null,
+                freight: mayViewFreight
+                    ? computePartloadFreightPreview(row)
+                    : null,
             })),
             totals: {
                 units: summary.totalPackages,
-                actualMt: summary.totalActualMt,
-                chargedMt: summary.totalChargedMt,
+                actualKg: summary.totalActualKg,
+                chargedKg: summary.totalChargedKg,
             },
             charges: mayViewFreight
                 ? {
@@ -1516,7 +1516,7 @@ export default function PartloadBiltyForm({
                     >
                         <div className="space-y-3">
                             {goods.map((row, index) => {
-                                const preview = computeFreightPreview(row);
+                                const preview = computePartloadFreightPreview(row);
                                 const unitsRequired = isUnitsRequired(row);
 
                                 return (
@@ -1713,12 +1713,12 @@ export default function PartloadBiltyForm({
                                                     htmlFor={`goods-${index}-actual-weight`}
                                                     required
                                                 >
-                                                    Actual (MT)
+                                                    Actual Wt (KG)
                                                 </Label>
                                                 <NumericInput
                                                     id={`goods-${index}-actual-weight`}
                                                     name={`goods[${index}][actual_weight]`}
-                                                    aria-label={`Actual weight MT row ${index + 1}`}
+                                                    aria-label={`Actual weight KG row ${index + 1}`}
                                                     decimals={3}
                                                     className={
                                                         numericInputClass
@@ -1750,12 +1750,12 @@ export default function PartloadBiltyForm({
                                                     htmlFor={`goods-${index}-charged-weight`}
                                                     required
                                                 >
-                                                    Charged (MT)
+                                                    Charged Wt (KG)
                                                 </Label>
                                                 <NumericInput
                                                     id={`goods-${index}-charged-weight`}
                                                     name={`goods[${index}][charged_weight]`}
-                                                    aria-label={`Charged weight MT row ${index + 1}`}
+                                                    aria-label={`Charged weight KG row ${index + 1}`}
                                                     decimals={3}
                                                     className={
                                                         numericInputClass
@@ -1888,7 +1888,7 @@ export default function PartloadBiltyForm({
                                 <span>
                                     Charged weight:{' '}
                                     <strong className="text-foreground">
-                                        {formatWeightMt(summary.totalChargedMt)}
+                                        {formatWeightKg(summary.totalChargedKg)}
                                     </strong>
                                 </span>
                                 {mayViewFreight ? (
@@ -1907,7 +1907,7 @@ export default function PartloadBiltyForm({
                                 onClick={() =>
                                     setGoods((curr) => [
                                         ...curr,
-                                        emptyBiltyGoods(),
+                                        emptyPartloadBiltyGoods(),
                                     ])
                                 }
                             >

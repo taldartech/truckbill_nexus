@@ -102,7 +102,6 @@ final class PartloadPendingLoadingService
             'to_station_name' => $lr->toStation?->name,
             'packages' => $packages,
             'weight_kg' => $weightKg,
-            'weight_mt' => bcdiv($weightKg, '1000', 3),
             'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total ?? '0', $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),

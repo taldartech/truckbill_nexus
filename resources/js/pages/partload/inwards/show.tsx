@@ -1,7 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
 
 type InwardLine = {
@@ -236,7 +236,7 @@ export default function PartloadInwardShow({ inward, urls }: Props) {
                                                 {formatQuantity(line.packages)}
                                             </td>
                                             <td className="px-3 py-2 text-right">
-                                                {formatKgAsMt(line.weight_kg)}
+                                                {formatWeightKg(line.weight_kg)}
                                             </td>
                                             <td className="px-3 py-2 text-right tabular-nums">
                                                 {formatInr(line.freight ?? 0)}
@@ -246,7 +246,7 @@ export default function PartloadInwardShow({ inward, urls }: Props) {
                                             </td>
                                             <td className="px-3 py-2">
                                                 {shortage
-                                                    ? `${formatQuantity(line.shortage_packages ?? '0')} pkg / ${formatKgAsMt(line.shortage_weight_kg ?? '0')}`
+                                                    ? `${formatQuantity(line.shortage_packages ?? '0')} pkg / ${formatWeightKg(line.shortage_weight_kg ?? '0')}`
                                                     : 'None'}
                                                 {line.is_damaged
                                                     ? ' · Damaged'

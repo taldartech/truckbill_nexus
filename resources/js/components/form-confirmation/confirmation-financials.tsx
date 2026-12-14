@@ -4,6 +4,7 @@ import {
     formatQuantity,
     formatRate,
     formatSignedAmount,
+    formatWeightKg,
     formatWeightMt,
 } from '@/lib/display-format';
 import { financialToneClass, type FinancialTone } from '@/lib/financial-tone';
@@ -17,6 +18,7 @@ export type FigureFormat =
     | 'rate'
     | 'percent'
     | 'weightMt'
+    | 'weightKg'
     | 'quantity';
 
 type FigureValue = string | number | null | undefined;
@@ -27,6 +29,7 @@ const FORMATTERS: Record<FigureFormat, (value: FigureValue) => string> = {
     rate: formatRate,
     percent: formatPercent,
     weightMt: formatWeightMt,
+    weightKg: formatWeightKg,
     quantity: formatQuantity,
 };
 

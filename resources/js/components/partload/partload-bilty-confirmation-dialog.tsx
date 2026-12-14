@@ -26,7 +26,7 @@ import { formatDisplayDate } from '@/lib/dates';
 import {
     formatAmount,
     formatQuantity,
-    formatWeightMt,
+    formatWeightKg,
 } from '@/lib/display-format';
 
 /** One goods line; freight figures are null when the viewer may not see freight. */
@@ -35,8 +35,8 @@ export type PartloadBiltyGoodsReview = {
     packageType: string;
     description: string;
     units: string;
-    actualWeightMt: string;
-    chargedWeightMt: string;
+    actualWeightKg: string;
+    chargedWeightKg: string;
     rateType: string;
     rate: string | null;
     freight: number | null;
@@ -74,7 +74,7 @@ export type PartloadBiltyCreateReview = {
     declaredValue: number | null;
     ewayBillCount: number;
     goods: PartloadBiltyGoodsReview[];
-    totals: { units: number; actualMt: number; chargedMt: number };
+    totals: { units: number; actualKg: number; chargedKg: number };
     charges: PartloadBiltyChargesReview | null;
 };
 
@@ -351,14 +351,14 @@ function CreateContent({ review }: { review: PartloadBiltyCreateReview }) {
                             format: 'quantity',
                         },
                         {
-                            label: 'Actual Weight',
-                            value: review.totals.actualMt,
-                            format: 'weightMt',
+                            label: 'Actual Weight (KG)',
+                            value: review.totals.actualKg,
+                            format: 'weightKg',
                         },
                         {
-                            label: 'Charged Weight',
-                            value: review.totals.chargedMt,
-                            format: 'weightMt',
+                            label: 'Charged Weight (KG)',
+                            value: review.totals.chargedKg,
+                            format: 'weightKg',
                         },
                     ]}
                 />
@@ -416,15 +416,15 @@ function GoodsTable({
                 },
                 {
                     key: 'actual',
-                    header: 'Actual Wt.',
+                    header: 'Actual Wt (KG)',
                     align: 'right',
-                    render: (row) => formatWeightMt(row.actualWeightMt),
+                    render: (row) => formatWeightKg(row.actualWeightKg),
                 },
                 {
                     key: 'charged',
-                    header: 'Charged Wt.',
+                    header: 'Charged Wt (KG)',
                     align: 'right',
-                    render: (row) => formatWeightMt(row.chargedWeightMt),
+                    render: (row) => formatWeightKg(row.chargedWeightKg),
                 },
                 {
                     key: 'rateType',

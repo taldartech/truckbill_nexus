@@ -79,7 +79,6 @@ final class PartloadInTransitService
                 'line_count' => $challan->lines->count(),
                 'total_packages' => (string) $challan->total_packages,
                 'total_weight_kg' => (string) $challan->total_weight_kg,
-                'total_weight_mt' => bcdiv((string) $challan->total_weight_kg, '1000', 3),
                 'total_amount' => $this->freightPresentation->presentAmount($challan->total_amount, $maySeeFreight),
                 'show_url' => route('branch.partload.challans.show', $challan, absolute: false),
                 'create_inward_url' => route('branch.partload.inwards.create', ['challan_id' => $challan->id], absolute: false),

@@ -1,11 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
-import {
-    formatKgAsMt,
-    formatQuantity,
-    formatWeightMt,
-} from '@/lib/display-format';
+import { formatQuantity, formatWeightKg } from '@/lib/display-format';
 
 type PendingDeliveryRow = {
     id: string;
@@ -14,7 +10,7 @@ type PendingDeliveryRow = {
     billing_customer_name: string | null;
     to_station_name: string | null;
     packages: string;
-    weight_mt: string;
+    weight_kg: string;
     create_dr_url: string;
 };
 
@@ -73,7 +69,7 @@ export default function PartloadPendingDeliveryIndex({
                         </span>
                         <span>
                             Weight:{' '}
-                            <strong>{formatKgAsMt(totals.weight_kg)}</strong>
+                            <strong>{formatWeightKg(totals.weight_kg)}</strong>
                         </span>
                     </div>
 
@@ -136,7 +132,7 @@ export default function PartloadPendingDeliveryIndex({
                                                 {formatQuantity(row.packages)}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatWeightMt(row.weight_mt)}
+                                                {formatWeightKg(row.weight_kg)}
                                             </td>
                                             <td className="px-3 py-2 text-right">
                                                 {permissions.can_create_dr ? (

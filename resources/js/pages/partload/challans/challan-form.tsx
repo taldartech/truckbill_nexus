@@ -34,7 +34,7 @@ import {
 } from '@/pages/partload/bilties/partload-bilty-form-sections';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -218,7 +218,7 @@ function biltyChanges(
         const row = rows.find((candidate) => candidate.id === id);
 
         return row
-            ? `${row.lr_number ?? '—'} · ${formatKgAsMt(row.weight_kg)} · ${formatAmount(row.freight_total)}`
+            ? `${row.lr_number ?? '—'} · ${formatWeightKg(row.weight_kg)} · ${formatAmount(row.freight_total)}`
             : id;
     };
     const added = currentIds

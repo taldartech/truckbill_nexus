@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { formatDisplayDate } from '@/lib/dates';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -285,7 +285,7 @@ export default function PartloadMainChallanShow({
                                                         )}
                                                     </td>
                                                     <td className="px-3 py-2 text-right tabular-nums">
-                                                        {formatKgAsMt(
+                                                        {formatWeightKg(
                                                             line.total_weight_kg,
                                                         )}
                                                     </td>

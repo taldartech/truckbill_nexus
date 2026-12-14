@@ -433,7 +433,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'कुल रकम', 'width' => 16, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10.00 MT', $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
+                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10000 KG', $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
                         ],
                     ],
                 ],
@@ -481,7 +481,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'Freight Charges', 'width' => 26, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['1', 'Industrial Machinery Parts (Boxes)', '20', '10.00 MT', $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
+                            ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
                         ],
                     ],
                 ],
@@ -518,7 +518,7 @@ final class DocumentSamplePreviewService
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
                 ],
                 'rows' => [
-                    ['1', 'Industrial Machinery Parts (Boxes)', '20', '10.00 MT', $rateCell, $freightCell],
+                    ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $rateCell, $freightCell],
                 ],
             ],
         ];

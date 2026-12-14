@@ -24,7 +24,7 @@ import {
 } from '@/components/partload/partload-challan-settlement';
 import { freightTermLabel } from '@/components/partload/partload-freight-term';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 
 /** One Bilty loaded on the Challan; weight is canonical KG. */
 export type ChallanBiltyReview = {
@@ -76,7 +76,7 @@ function sum(
     return rows.reduce((total, row) => total + Number(pick(row) || 0), 0);
 }
 
-/** Loaded Bilties with packages, weight (MT), freight and To-Pay / Paid / TBB term. */
+/** Loaded Bilties with packages, weight (KG), freight and To-Pay / Paid / TBB term. */
 export function ChallanBiltyTable({
     bilties,
     testId = 'challan-bilties-review',
@@ -134,7 +134,7 @@ export function ChallanBiltyTable({
                     align: 'right',
                     render: (row) => (
                         <span className="whitespace-nowrap">
-                            {formatKgAsMt(row.weightKg)}
+                            {formatWeightKg(row.weightKg)}
                         </span>
                     ),
                 },
@@ -169,7 +169,7 @@ export function ChallanBiltyTable({
                         {formatQuantity(sum(bilties, (row) => row.packages))}
                     </td>
                     <td className="px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums">
-                        {formatKgAsMt(sum(bilties, (row) => row.weightKg))}
+                        {formatWeightKg(sum(bilties, (row) => row.weightKg))}
                     </td>
                     <td />
                     <td className="px-2.5 py-1.5 text-right whitespace-nowrap tabular-nums">
@@ -599,7 +599,7 @@ export function PartloadInwardFromChallanDialog({
                         key: 'weight',
                         header: 'Weight Received',
                         align: 'right',
-                        render: (row) => formatKgAsMt(row.weightKg),
+                        render: (row) => formatWeightKg(row.weightKg),
                     },
                     {
                         key: 'disposition',

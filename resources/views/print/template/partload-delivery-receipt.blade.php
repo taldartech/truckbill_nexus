@@ -41,7 +41,7 @@
     $lrDate = $isReal ? $d['lr_date'] : '09/12/2026';
     $recDate = $isReal ? $d['rec_date'] : '09/12/2026';
     $nugs = $isReal ? $d['nugs'] : '50';
-    $weight = $isReal ? $d['weight'] : '0.040 MT';
+    $weight = $isReal ? $d['weight'] : '40 KG';
     $basis = $isReal ? $d['basis'] : 'TO PAY';
     $freight = $isReal ? $d['freight'] : '2,000.00';
     $handling = $isReal ? $d['handling'] : '0.00';

@@ -8,9 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
     formatAmount,
-    formatKgAsMt,
     formatQuantity,
-    formatWeightMt,
+    formatWeightKg,
 } from '@/lib/display-format';
 
 type InTransitRow = {
@@ -24,7 +23,7 @@ type InTransitRow = {
     driver_name: string | null;
     line_count: number;
     total_packages: string;
-    total_weight_mt: string;
+    total_weight_kg: string;
     total_amount: string | null;
     show_url: string;
     create_inward_url?: string;
@@ -152,7 +151,7 @@ export default function PartloadInTransitIndex({
                         </span>
                         <span>
                             Weight:{' '}
-                            <strong>{formatKgAsMt(totals.weight_kg)}</strong>
+                            <strong>{formatWeightKg(totals.weight_kg)}</strong>
                         </span>
                         <span>
                             Amount:{' '}
@@ -233,8 +232,8 @@ export default function PartloadInTransitIndex({
                                                 )}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {formatWeightMt(
-                                                    row.total_weight_mt,
+                                                {formatWeightKg(
+                                                    row.total_weight_kg,
                                                 )}
                                             </td>
                                             <td className="px-3 py-2">

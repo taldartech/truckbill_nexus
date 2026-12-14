@@ -12,10 +12,10 @@
     $from = $isReal ? $c['from'] : 'Mumbai';
     $to = $isReal ? $c['to'] : 'Pune';
     $lines = $isReal ? $c['lines'] : [
-        ['sn' => 1, 'gr_no' => 'LR-2026-0042', 'pvt_marka' => '—', 'nugs' => '20', 'item_name' => 'Industrial Machinery Parts', 'to_station' => 'Pune', 'consignee_name' => 'Horizon Logistics Hub', 'weight' => '10 MT', 'freight' => '₹18,500.00'],
+        ['sn' => 1, 'gr_no' => 'LR-2026-0042', 'pvt_marka' => '—', 'nugs' => '20', 'item_name' => 'Industrial Machinery Parts', 'to_station' => 'Pune', 'consignee_name' => 'Horizon Logistics Hub', 'weight' => '10000 KG', 'freight' => '₹18,500.00'],
     ];
     $totalPackages = $isReal ? $c['total_packages'] : '20';
-    $totalWeight = $isReal ? $c['total_weight'] : '10 MT';
+    $totalWeight = $isReal ? $c['total_weight'] : '10000 KG';
     $totalBookingFreight = $isReal ? $c['total_booking_freight'] : '₹18,500.00';
     $totalCrossingFreight = $isReal ? $c['total_crossing_freight'] : '₹0.00';
     $leftTotal = $isReal ? $c['left_total'] : '₹18,500.00';

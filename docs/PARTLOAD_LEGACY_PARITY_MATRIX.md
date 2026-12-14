@@ -31,12 +31,14 @@ Cross-refs: `docs/implementation/PARTLOAD_AUTHORITATIVE_SCREEN_MAPPING.md`, `PAR
 | ADV-06 | Pending Loading / In Transit / Pending Delivery are secondary pools | Verified |
 | ADV-07 | Agents/Groups as dedicated masters omitted — Party Master / catalogues | Approved |
 | ADV-08 | Challan To Account retained (settlement party) | Verified |
+| ADV-WEIGHT-KG | Partload weights always KG (legacy Actual Wt(Kg)); Broker/OwnFleet keep MT UI | Verified (2026-12-14) |
 
 ## Functionality tracking (individual items)
 
 | Module | Legacy Screen | Legacy Source | Functionality | Rebuilt Source | UI | Script | Logic | Tests | Browser | Status | Remarks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Ops | Bilty Create | `Bilties/Create.vue` | Booking→Parties→Goods→Charges→Shipment; no Billing Customer | `partload/bilties/partload-bilty-form.tsx` | Partial | Partial | Verified | Pest cartage/billing/consignor | Browser create | Partial | Cartage + GST 0% + derived payer done |
+| Ops | Weights (all screens) | Actual/Charged Wt(Kg); rate × KG | All weights KG in UI/storage/calc/print/report | Partload pages + prints + reports + migration + Partload invoice `weightDisplay=kg` | Verified | Verified | Verified | Pest `PartloadWeightKgParityTest` | Verified (owner bilty create + pending-loading 2026-12-14) | Verified | ADV-WEIGHT-KG; Broker/OwnFleet remain MT UI |
 | Ops | Bilty Create | `usePartyChargeDefaults.js` | Auto charges from consignor; % of freight refresh | `party-charge-defaults.ts` + bilty form | Verified | Verified | Verified | — (FE util) | — | Verified | Fixed + percentage; consignor-only; freight refresh |
 | Ops | Bilty status | `In Transit` string | Label In Transit for in-progress | `LrStatus::partloadLabel()` + bilty index map | Verified | Verified | Verified | Pest list | — | Verified | PL-WF-022 largely closed in list/detail |
 | Ops | Loading Report | `LoadingReports/Create.vue` | Unified Add For / ALL / station groups / add-line prompt | `loading-reports/create.tsx` | Partial | Partial | Verified | Pest loading-report | — | Partial | Add For ALL + station groups + “Add another line?” after GR select |
@@ -75,6 +77,8 @@ Cross-refs: `docs/implementation/PARTLOAD_AUTHORITATIVE_SCREEN_MAPPING.md`, `PAR
 | Party charge % defaults | `party-charge-defaults.ts` + bilty form | Verified |
 | Ops reports truck hire columns + month default | `PartloadOperationalReportService` + controller + Pest | Improved |
 | Document print Delivery At notes | `DocumentPrintDataProvider` | Fixed |
+| Partload weights → KG | UI + prints + reports + `weight_kg` semantics migration | Verified |
+| Residual MT on Partload dialogs + FTL invoice when `entryCopy=partload` | confirmation dialogs + `ftl-*` weightDisplay=`kg` | Verified |
 
 ## Migration readiness verdict
 

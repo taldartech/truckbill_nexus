@@ -84,7 +84,7 @@
     $summaryRows = $page['summary_rows'] ?? [];
     $totalRow = collect($summaryRows)->last();
     $totalPkgs = $isReal ? (string) collect($goodsRows)->sum(fn ($r) => (int) ($r[2] ?? 0)) : '20';
-    $totalWt = $isReal ? ($goodsRows[0][3] ?? '—') : '10.00 MT';
+    $totalWt = $isReal ? ($goodsRows[0][3] ?? '—') : '10000 KG';
     $showAmount = (bool) ($copy['show_money'] ?? true) && ($with_freight ?? true);
     $paymentStamp = $showAmount ? ($meta['Booking Basis'] ?? 'TO PAY') : 'TBB';
 @endphp
@@ -152,7 +152,7 @@
                 <tr>
                     <td rowspan="3" style="height:105px;">Industrial Machinery Parts</td>
                     <td rowspan="3" style="text-align:center;">20</td>
-                    <td rowspan="3" style="text-align:center;">10.00 MT</td>
+                    <td rowspan="3" style="text-align:center;">10000 KG</td>
                     <td>Total Freight</td>
                     <td style="text-align:right;">18,500.00</td>
                 </tr>
@@ -168,7 +168,7 @@
                 <tr>
                     <td style="height:105px;">Industrial Machinery Parts</td>
                     <td style="text-align:center;">20</td>
-                    <td style="text-align:center;">10.00 MT</td>
+                    <td style="text-align:center;">10000 KG</td>
                     <td>Total Freight</td>
                     <td style="text-align:right;"></td>
                 </tr>

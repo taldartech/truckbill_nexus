@@ -1,5 +1,8 @@
 /** Unified FTL (Broker + OwnFleet) customer invoice payloads from `FtlInvoicePresentation`. */
 
+/** Partload invoices display KG; Broker / OwnFleet keep MT presentation. */
+export type FtlWeightDisplay = 'kg' | 'mt';
+
 export type FtlCustomer = {
     id: string;
     name: string;

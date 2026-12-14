@@ -68,7 +68,6 @@ final class PartloadPendingDeliveryService
                 'to_station_name' => $line->lorryReceipt?->toStation?->name,
                 'packages' => (string) $line->packages,
                 'weight_kg' => (string) $line->weight_kg,
-                'weight_mt' => bcdiv((string) $line->weight_kg, '1000', 3),
                 'create_dr_url' => route('branch.partload.delivery-receipts.create', [
                     'lorry_receipt_id' => $line->lorry_receipt_id,
                     'partload_inward_line_id' => $line->id,

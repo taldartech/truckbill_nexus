@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
-import { formatKgAsMt, formatQuantity } from '@/lib/display-format';
+import { formatWeightKg, formatQuantity } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
 
 type ChallanLine = {
@@ -875,7 +875,7 @@ export default function PartloadInwardsCreate({
                                                             </span>
                                                         </th>
                                                         <th className="px-3 py-2 font-medium">
-                                                            Received Weight (kg){' '}
+                                                            Received Weight (KG){' '}
                                                             <span
                                                                 className="text-destructive"
                                                                 aria-hidden
@@ -967,7 +967,7 @@ export default function PartloadInwardsCreate({
                                                                             pkg
                                                                         </div>
                                                                         <div className="text-muted-foreground">
-                                                                            {formatKgAsMt(
+                                                                            {formatWeightKg(
                                                                                 line.weight_kg,
                                                                             )}
                                                                         </div>

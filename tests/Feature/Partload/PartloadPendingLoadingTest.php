@@ -35,7 +35,8 @@ it('lists pending partload bilties and excludes loaded ones', function (): void 
     expect($snapshot['totals']['count'])->toBe(1)
         ->and($snapshot['rows'][0]['id'])->toBe($pending->id)
         ->and($snapshot['rows'][0]['packages'])->toBe('5')
-        ->and($snapshot['rows'][0]['weight_mt'])->toBe('1.000')
+        ->and($snapshot['rows'][0]['weight_kg'])->toBe('1000.000')
+        ->and($snapshot['rows'][0])->not->toHaveKey('weight_mt')
         ->and((float) $snapshot['totals']['freight_total'])->toBe(1500.0);
 });
 

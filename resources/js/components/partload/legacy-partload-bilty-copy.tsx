@@ -1,6 +1,6 @@
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 import { partloadCompanyAddressLine } from '@/components/partload/partload-legacy-print-chrome';
@@ -150,7 +150,7 @@ function sumWeightDisplay(goods: GoodsRow[]): string {
         }
     }
 
-    return hasValue ? formatKgAsMt(String(totalKg)) : '—';
+    return hasValue ? formatWeightKg(String(totalKg)) : '—';
 }
 
 function buildChargeLines(
@@ -451,7 +451,7 @@ export function LegacyPartloadBiltyCopy({
                                                 </td>
                                                 <td className="text-center">
                                                     {goods?.charged_weight
-                                                        ? formatKgAsMt(
+                                                        ? formatWeightKg(
                                                               goods.charged_weight,
                                                           )
                                                         : ''}

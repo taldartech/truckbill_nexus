@@ -444,11 +444,7 @@ final class DocumentPrintAttachmentService
             return null;
         }
 
-        $fmtMt = static function (mixed $kg): string {
-            $mt = ((float) ($kg ?? 0)) / 1000.0;
-
-            return (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
-        };
+        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::weightKg($kg);
 
         $lines = [];
         $totalBookingFreight = DecimalMoney::zero();
@@ -472,7 +468,7 @@ final class DocumentPrintAttachmentService
                 'item_name' => filled($itemNames) ? $itemNames : '—',
                 'to_station' => $line->toStation?->name ?: '—',
                 'consignee_name' => $lr?->consignee?->name ?: '—',
-                'weight' => $fmtMt($line->weight_kg),
+                'weight' => DisplayNumberFormatter::weightKg($line->weight_kg),
                 'freight' => $this->moneyText($freight, $includeFreight),
             ];
         }
@@ -505,7 +501,7 @@ final class DocumentPrintAttachmentService
             'to' => $challan->toStation?->name ?: '—',
             'lines' => $lines,
             'total_packages' => rtrim(rtrim((string) $challan->total_packages, '0'), '.') ?: '0',
-            'total_weight' => $fmtMt($challan->total_weight_kg),
+            'total_weight' => DisplayNumberFormatter::weightKg($challan->total_weight_kg),
             'total_booking_freight' => $this->moneyText($totalBookingFreight, $includeFreight),
             'total_crossing_freight' => $this->moneyText($crossingFreight, $includeFreight),
             'left_total' => $this->moneyText($leftTotal, $includeFreight),
@@ -551,11 +547,7 @@ final class DocumentPrintAttachmentService
         }
 
         $trimNum = static fn (mixed $v): string => rtrim(rtrim((string) ($v ?? '0'), '0'), '.') ?: '0';
-        $fmtMt = static function (mixed $kg): string {
-            $mt = ((float) ($kg ?? 0)) / 1000.0;
-
-            return (rtrim(rtrim(number_format($mt, 3, '.', ''), '0'), '.') ?: '0').' MT';
-        };
+        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::weightKg($kg);
 
         $lines = [];
         $totalPaidFrt = DecimalMoney::zero();
@@ -591,7 +583,7 @@ final class DocumentPrintAttachmentService
                 'challan_no' => $ch?->challan_number ?: '—',
                 'to_station' => $ch?->toStation?->name ?: '—',
                 'nugs' => $trimNum($ch->total_packages ?? 0),
-                'weight' => $fmtMt($ch->total_weight_kg ?? 0),
+                'weight' => DisplayNumberFormatter::weightKg($ch->total_weight_kg ?? 0),
                 'paid_frt' => $this->moneyText($paid, $includeFreight),
                 'to_pay_frt' => $this->moneyText($toPay, $includeFreight),
                 'lab_cro' => $includeFreight ? $this->plainAmount($labCro) : '—',
@@ -633,7 +625,7 @@ final class DocumentPrintAttachmentService
             'to' => $main->toStation?->name ?: '—',
             'lines' => $lines,
             'total_packages' => $trimNum($main->total_packages),
-            'total_weight' => $fmtMt($main->total_weight_kg),
+            'total_weight' => DisplayNumberFormatter::weightKg($main->total_weight_kg),
             'total_paid_frt' => $this->moneyText($totalPaidFrt, $includeFreight),
             'total_to_pay_frt' => $this->moneyText($totalToPayFrt, $includeFreight),
             'total_lab_cro' => $includeFreight ? $this->plainAmount($totalLabCro) : '—',
@@ -703,7 +695,7 @@ final class DocumentPrintAttachmentService
                 $weightKg = DecimalMoney::normalize($inward->weight_kg, 3);
             }
         }
-        $weightStr = DisplayNumberFormatter::kgAsMt($weightKg);
+        $weightStr = DisplayNumberFormatter::weightKg($weightKg);
         $basis = strtoupper((string) (
             $lr?->freight_payment_term?->label()
             ?? ($inward !== null ? $inward->basis_of_booking : null)

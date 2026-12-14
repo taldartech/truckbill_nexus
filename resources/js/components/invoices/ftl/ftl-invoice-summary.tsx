@@ -10,10 +10,11 @@ import {
     formatAmount,
     formatKgAsMt,
     formatPercent,
+    formatWeightKg,
 } from '@/lib/display-format';
 import { KG_PER_MT, parseNumeric } from '@/lib/operational-weight';
 import { cn } from '@/lib/utils';
-import type { FtlTotals } from './types';
+import type { FtlTotals, FtlWeightDisplay } from './types';
 
 export function ftlSupplyLabel(totals: FtlTotals): string {
     if (totals.supply_type === 'intra_state') {
@@ -80,18 +81,26 @@ export function ftlGstItems(totals: FtlTotals): ConfirmationSummaryItem[] {
 export function ftlSummaryItems(
     totals: FtlTotals,
     canViewFreight: boolean,
+    weightDisplay: FtlWeightDisplay = 'mt',
 ): ConfirmationSummaryItem[] {
+    const chargedKg = parseNumeric(totals.charged_weight_kg) ?? 0;
     const counts: ConfirmationSummaryItem[] = [
         {
             label: 'Total Bilties',
             value: totals.bilty_count,
             format: 'quantity',
         },
-        {
-            label: 'Charged Weight',
-            value: (parseNumeric(totals.charged_weight_kg) ?? 0) / KG_PER_MT,
-            format: 'weightMt',
-        },
+        weightDisplay === 'kg'
+            ? {
+                  label: 'Charged Weight (KG)',
+                  value: chargedKg,
+                  format: 'weightKg',
+              }
+            : {
+                  label: 'Charged Weight',
+                  value: chargedKg / KG_PER_MT,
+                  format: 'weightMt',
+              },
     ];
     if (!canViewFreight) {
         return counts;
@@ -183,11 +192,13 @@ export function FtlFinancialSummaryList({
     totals,
     canViewFreight,
     showFinalAmount = true,
+    weightDisplay = 'mt',
 }: {
     totals: FtlTotals;
     canViewFreight: boolean;
     /** Edit reviews show the total in the section header instead. */
     showFinalAmount?: boolean;
+    weightDisplay?: FtlWeightDisplay;
 }) {
     const rows: {
         label: string;
@@ -196,8 +207,14 @@ export function FtlFinancialSummaryList({
     }[] = [
         { label: 'Total Bilties', value: totals.bilty_count },
         {
-            label: 'Charged Weight',
-            value: formatKgAsMt(totals.charged_weight_kg),
+            label:
+                weightDisplay === 'kg'
+                    ? 'Charged Weight (KG)'
+                    : 'Charged Weight',
+            value:
+                weightDisplay === 'kg'
+                    ? formatWeightKg(totals.charged_weight_kg)
+                    : formatKgAsMt(totals.charged_weight_kg),
         },
     ];
 
@@ -313,11 +330,13 @@ export function FtlInvoiceSummary({
     loading,
     error,
     canViewFreight,
+    weightDisplay = 'mt',
 }: {
     totals: FtlTotals | null;
     loading: boolean;
     error: string | null;
     canViewFreight: boolean;
+    weightDisplay?: FtlWeightDisplay;
 }) {
     if (error) {
         return (
@@ -355,7 +374,7 @@ export function FtlInvoiceSummary({
             data-testid="ftl-invoice-summary"
         >
             <ConfirmationSummaryCards
-                items={ftlSummaryItems(totals, canViewFreight)}
+                items={ftlSummaryItems(totals, canViewFreight, weightDisplay)}
                 testId="ftl-summary-cards"
             />
             {canViewFreight ? (

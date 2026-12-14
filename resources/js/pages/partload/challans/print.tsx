@@ -9,7 +9,7 @@ import {
 } from '@/components/partload/partload-challan-sheet';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 import {
@@ -219,7 +219,7 @@ export default function PartloadChallanPrint({
                                                     '—'}
                                             </td>
                                             <td className="border border-black px-1.5 py-1 text-right">
-                                                {formatKgAsMt(line.weight_kg)}
+                                                {formatWeightKg(line.weight_kg)}
                                             </td>
                                             <td className="border border-black px-1.5 py-1 text-right">
                                                 {formatAmount(
@@ -249,7 +249,7 @@ export default function PartloadChallanPrint({
                                             className="border border-black px-1.5 py-1"
                                         />
                                         <td className="border border-black px-1.5 py-1 text-right">
-                                            {formatKgAsMt(
+                                            {formatWeightKg(
                                                 challan.total_weight_kg,
                                             )}
                                         </td>
@@ -286,7 +286,7 @@ export default function PartloadChallanPrint({
                                 <p>
                                     <strong>Total Pkgs / Wt:</strong>{' '}
                                     {formatQuantity(challan.total_packages)} /{' '}
-                                    {formatKgAsMt(challan.total_weight_kg)}
+                                    {formatWeightKg(challan.total_weight_kg)}
                                 </p>
                                 <p>
                                     <strong>Paid / To-Pay Frt:</strong>{' '}
@@ -362,7 +362,7 @@ export default function PartloadChallanPrint({
                                         <td className="text-center">
                                             {formatQuantity(line.packages)}
                                         </td>
-                                        <td>{formatKgAsMt(line.weight_kg)}</td>
+                                        <td>{formatWeightKg(line.weight_kg)}</td>
                                         <td>
                                             {line.freight_payment_term ?? '—'}
                                         </td>
@@ -386,7 +386,7 @@ export default function PartloadChallanPrint({
                                 {formatQuantity(challan.total_packages)}
                             </p>
                             <p>
-                                Weight: {formatKgAsMt(challan.total_weight_kg)}
+                                Weight: {formatWeightKg(challan.total_weight_kg)}
                             </p>
                             <p>Paid Frt: {formatAmount(challan.paid_amount)}</p>
                             <p>

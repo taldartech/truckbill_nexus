@@ -16,7 +16,7 @@ import {
     PartloadDeliveryReceiptConfirmationDialog,
     type DeliveryReceiptReview,
 } from '@/components/partload/partload-delivery-receipt-dialogs';
-import { SearchableCombobox } from '@/components/searchable-combobox';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -539,7 +539,7 @@ export default function PartloadDeliveryReceiptEdit({
 
                                         {needsBankCash ? (
                                             <div className="space-y-1 md:col-span-2">
-                                                <SearchableCombobox
+                                                <SearchableBankCashSelect
                                                     id="bank_cash_account_id"
                                                     name="bank_cash_account_id"
                                                     label={
@@ -547,12 +547,7 @@ export default function PartloadDeliveryReceiptEdit({
                                                             ? 'Bank account'
                                                             : 'Cash account'
                                                     }
-                                                    options={accountOptions.map(
-                                                        (a) => ({
-                                                            id: a.id,
-                                                            label: a.name,
-                                                        }),
-                                                    )}
+                                                    accounts={accountOptions}
                                                     value={bankCashAccountId}
                                                     onValueChange={
                                                         setBankCashAccountId

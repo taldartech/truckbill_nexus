@@ -10,19 +10,19 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatAmount, formatWeightMt } from '@/lib/display-format';
+import { formatAmount, formatWeightKg } from '@/lib/display-format';
 
 type SummaryMetric = {
     label: string;
     value: string;
-    format: 'count' | 'amount' | 'weight_mt';
+    format: 'count' | 'amount' | 'weight_kg';
     tone: 'neutral' | 'positive' | 'negative' | 'info';
 };
 
 type Column = {
     key: string;
     label: string;
-    format: 'text' | 'amount' | 'weight_mt' | 'badge';
+    format: 'text' | 'amount' | 'weight_kg' | 'badge';
     align: 'left' | 'right';
     link_key?: string;
 };
@@ -93,8 +93,8 @@ export default function PartloadReportsIndex({
         if (metric.format === 'amount') {
             return metric.value === '-' ? '—' : formatAmount(metric.value);
         }
-        if (metric.format === 'weight_mt') {
-            return formatWeightMt(metric.value);
+        if (metric.format === 'weight_kg') {
+            return formatWeightKg(metric.value);
         }
         return metric.value;
     };
@@ -112,8 +112,8 @@ export default function PartloadReportsIndex({
         if (col.format === 'amount') {
             return formatAmount(raw);
         }
-        if (col.format === 'weight_mt') {
-            return formatWeightMt(raw);
+        if (col.format === 'weight_kg') {
+            return formatWeightKg(raw);
         }
         return raw;
     };

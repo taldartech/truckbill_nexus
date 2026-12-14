@@ -22,8 +22,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * - challan_register (Challan Register with route, vehicle, truck freight/advance/balance)
  * - customer_billing (Partload Invoice & outstanding receivables register)
  *
- * @phpstan-type ReportSummaryMetric array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}
- * @phpstan-type ReportColumn array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'badge', align: 'left'|'right', link_key?: string}
+ * @phpstan-type ReportSummaryMetric array{label: string, value: string, format: 'count'|'amount'|'weight_kg', tone: 'neutral'|'positive'|'negative'|'info'}
+ * @phpstan-type ReportColumn array{key: string, label: string, format: 'text'|'amount'|'weight_kg'|'badge', align: 'left'|'right', link_key?: string}
  * @phpstan-type ReportDataset array{report: string, title: string, description: string, summary: list<ReportSummaryMetric>, columns: list<ReportColumn>, rows: list<array<string, mixed>>}
  */
 final class PartloadOperationalReportService
@@ -160,11 +160,11 @@ final class PartloadOperationalReportService
         /** @var Collection<int, LorryReceipt> $bilties */
         $bilties = $query->limit(500)->get();
 
-        $totalWeightMt = '0.000';
+        $totalWeightKg = '0.000';
         $totalFreight = '0.00';
         $totalAmount = '0.00';
 
-        $rows = $bilties->map(function (LorryReceipt $lr) use ($maySeeFreight, &$totalWeightMt, &$totalFreight, &$totalAmount): array {
+        $rows = $bilties->map(function (LorryReceipt $lr) use ($maySeeFreight, &$totalWeightKg, &$totalFreight, &$totalAmount): array {
             $chargedWeightKg = '0.000';
             $packages = 0;
             foreach ($lr->goodsRows as $row) {
@@ -175,12 +175,11 @@ final class PartloadOperationalReportService
                 $packages += (int) ($row->package_count ?? 0);
             }
 
-            $weightMt = bcdiv($chargedWeightKg, '1000', 3);
             $freight = DecimalMoney::normalize($lr->freight_total, 2);
             $charges = DecimalMoney::normalize($lr->additional_charges_total ?? 0, 2);
             $advance = DecimalMoney::normalize($lr->less_advance_received ?? 0, 2);
             $net = bcsub(bcadd($freight, $charges, 2), $advance, 2);
-            $totalWeightMt = bcadd($totalWeightMt, $weightMt, 3);
+            $totalWeightKg = bcadd($totalWeightKg, $chargedWeightKg, 3);
             $totalFreight = bcadd($totalFreight, $freight, 2);
             $totalAmount = bcadd($totalAmount, $net, 2);
 
@@ -196,7 +195,7 @@ final class PartloadOperationalReportService
                 'payment_term' => $lr->freight_payment_term?->label() ?? '-',
                 'status' => $lr->status->label(),
                 'packages' => (string) $packages,
-                'weight_mt' => $weightMt,
+                'weight_kg' => $chargedWeightKg,
                 'freight' => $this->presentMoney($freight, $maySeeFreight),
                 'total_amount' => $this->presentMoney($net, $maySeeFreight),
                 'show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
@@ -209,7 +208,7 @@ final class PartloadOperationalReportService
             'description' => 'Partload bookings registered in the branch by date, station, party and payment term.',
             'summary' => [
                 ['label' => 'Total Bilties', 'value' => (string) count($rows), 'format' => 'count', 'tone' => 'neutral'],
-                ['label' => 'Total Weight (MT)', 'value' => $totalWeightMt, 'format' => 'weight_mt', 'tone' => 'info'],
+                ['label' => 'Total Weight (KG)', 'value' => $totalWeightKg, 'format' => 'weight_kg', 'tone' => 'info'],
                 ['label' => 'Total Freight', 'value' => $this->presentMoney($totalFreight, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'neutral'],
                 ['label' => 'Net Amount', 'value' => $this->presentMoney($totalAmount, $maySeeFreight) ?? '-', 'format' => 'amount', 'tone' => 'positive'],
             ],
@@ -223,7 +222,7 @@ final class PartloadOperationalReportService
                 ['key' => 'vehicle', 'label' => 'Truck No.', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'payment_term', 'label' => 'Payment Term', 'format' => 'badge', 'align' => 'left'],
                 ['key' => 'status', 'label' => 'Status', 'format' => 'badge', 'align' => 'left'],
-                ['key' => 'weight_mt', 'label' => 'Weight (MT)', 'format' => 'weight_mt', 'align' => 'right'],
+                ['key' => 'weight_kg', 'label' => 'Weight (KG)', 'format' => 'weight_kg', 'align' => 'right'],
                 ['key' => 'freight', 'label' => 'Freight', 'format' => 'amount', 'align' => 'right'],
                 ['key' => 'total_amount', 'label' => 'Net Total', 'format' => 'amount', 'align' => 'right'],
             ],
@@ -463,7 +462,7 @@ final class PartloadOperationalReportService
     private function csvCell(mixed $value, string $format): string
     {
         if ($value === null || $value === '') {
-            return $format === 'amount' || $format === 'weight_mt' ? '' : '-';
+            return $format === 'amount' || $format === 'weight_kg' ? '' : '-';
         }
 
         return SpreadsheetFormulaSanitizer::neutralize((string) $value, preserveNumeric: true);

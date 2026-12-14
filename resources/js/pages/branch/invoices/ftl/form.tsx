@@ -172,9 +172,11 @@ function InvoiceWorkspace({
     chargeDefaults,
     deductionDefaults = [],
     urls,
+    entryCopy,
 }: Props & { customer: FtlCustomer }) {
     const isEdit = mode === 'edit';
     const canViewFreight = permissions.can_view_freight;
+    const weightDisplay = entryCopy === 'partload' ? 'kg' : 'mt';
     const [selected, setSelected] = useState<Set<string>>(
         () => new Set(selectedLorryReceiptIds),
     );
@@ -331,6 +333,7 @@ function InvoiceWorkspace({
                         onToggle={toggle}
                         onToggleMany={toggleMany}
                         canViewFreight={canViewFreight}
+                        weightDisplay={weightDisplay}
                     />
                 )}
                 <InputError
@@ -730,6 +733,7 @@ function InvoiceWorkspace({
                             loading={preview.loading}
                             error={preview.error}
                             canViewFreight={canViewFreight}
+                            weightDisplay={weightDisplay}
                         />
                     </LrfSection>
                 </>
@@ -773,6 +777,7 @@ function InvoiceWorkspace({
                         )?.label ?? details.particulars_mode
                     }
                     canViewFreight={canViewFreight}
+                    weightDisplay={weightDisplay}
                     processing={visit.processing}
                     errors={visit.errors}
                     onConfirm={confirm}

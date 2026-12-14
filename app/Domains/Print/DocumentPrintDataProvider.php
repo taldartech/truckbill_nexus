@@ -257,8 +257,12 @@ final class DocumentPrintDataProvider
                     (string) ($idx + 1),
                     $desc.$pkgType,
                     DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
-                    DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
-                    DisplayNumberFormatter::kgAsMt($gRow->charged_weight ?? 0),
+                    $lr->workflow_context === LrWorkflowContext::Partload
+                        ? DisplayNumberFormatter::weightKg($gRow->actual_weight ?? 0)
+                        : DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
+                    $lr->workflow_context === LrWorkflowContext::Partload
+                        ? DisplayNumberFormatter::weightKg($gRow->charged_weight ?? 0)
+                        : DisplayNumberFormatter::kgAsMt($gRow->charged_weight ?? 0),
                     $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
                     $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
                 ];
@@ -1128,7 +1132,7 @@ final class DocumentPrintDataProvider
                 filled($itemNames) ? $itemNames : '—',
                 (string) ($line->toStation->name ?? '—'),
                 (string) ($line->lorryReceipt->consignee->name ?? '—'),
-                DisplayNumberFormatter::kgAsMt($line->weight_kg),
+                DisplayNumberFormatter::weightKg($line->weight_kg),
                 $maySeeFreight ? $this->inr($line->freight_amount) : '—',
             ];
         }
@@ -1254,7 +1258,7 @@ final class DocumentPrintDataProvider
                 (string) ($ch->challan_number ?? '—'),
                 (string) ($ch->toStation->name ?? '—'),
                 DisplayNumberFormatter::quantity($ch->total_packages ?? 0),
-                DisplayNumberFormatter::kgAsMt($ch->total_weight_kg ?? 0),
+                DisplayNumberFormatter::weightKg($ch->total_weight_kg ?? 0),
                 $maySeeFreight ? $this->inr($paidFrt) : '—',
                 $maySeeFreight ? $this->inr($toPayFrt) : '—',
                 $maySeeFreight ? $labCro : '—',

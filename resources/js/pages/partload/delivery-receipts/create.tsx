@@ -19,6 +19,7 @@ import {
     PartloadDeliveryReceiptConfirmationDialog,
     type DeliveryReceiptReview,
 } from '@/components/partload/partload-delivery-receipt-dialogs';
+import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
 import {
     SearchableCombobox,
     type ComboboxOption,
@@ -158,18 +159,13 @@ export default function PartloadDeliveryReceiptCreate({
         Boolean(urls.bank_cash_store);
 
     const accountKind = paymentMode === 'bank' ? 'bank' : 'cash';
-    const accountOptions: ComboboxOption[] = useMemo(
+    const accountOptions = useMemo(
         () =>
-            bankCashAccounts
-                .filter(
-                    (account) =>
-                        !account.account_kind ||
-                        account.account_kind === accountKind,
-                )
-                .map((account) => ({
-                    id: account.id,
-                    label: account.name,
-                })),
+            bankCashAccounts.filter(
+                (account) =>
+                    !account.account_kind ||
+                    account.account_kind === accountKind,
+            ),
         [accountKind, bankCashAccounts],
     );
 
@@ -701,7 +697,7 @@ export default function PartloadDeliveryReceiptCreate({
                                         ) : null}
                                         {needsBankCash ? (
                                             <div className="space-y-1 md:col-span-2">
-                                                <SearchableCombobox
+                                                <SearchableBankCashSelect
                                                     id="bank_cash_account_id"
                                                     name="bank_cash_account_id"
                                                     label={
@@ -709,7 +705,7 @@ export default function PartloadDeliveryReceiptCreate({
                                                             ? 'Bank account'
                                                             : 'Cash account'
                                                     }
-                                                    options={accountOptions}
+                                                    accounts={accountOptions}
                                                     value={bankCashAccountId}
                                                     onValueChange={
                                                         setBankCashAccountId

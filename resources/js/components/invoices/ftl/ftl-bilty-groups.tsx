@@ -1,10 +1,26 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { DisplayDate } from '@/components/display-date';
-import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatRate,
+    formatWeightKg,
+} from '@/lib/display-format';
 import { freightRateTypeLabel } from '@/lib/freight-rate-type-options';
 import { cn } from '@/lib/utils';
-import type { FtlBilty, FtlBiltyGroup } from './types';
+import type { FtlBilty, FtlBiltyGroup, FtlWeightDisplay } from './types';
+
+function formatChargedWeight(
+    kg: string | number | null | undefined,
+    weightDisplay: FtlWeightDisplay,
+): string {
+    return weightDisplay === 'kg' ? formatWeightKg(kg) : formatKgAsMt(kg);
+}
+
+function chargedWeightHeader(weightDisplay: FtlWeightDisplay): string {
+    return weightDisplay === 'kg' ? 'Charged Weight (KG)' : 'Charged Weight';
+}
 
 type SelectionState = 'none' | 'some' | 'all';
 
@@ -68,9 +84,11 @@ function rateLabel(bilty: FtlBilty): string {
 function GoodsBreakdown({
     bilty,
     canViewFreight,
+    weightDisplay,
 }: {
     bilty: FtlBilty;
     canViewFreight: boolean;
+    weightDisplay: FtlWeightDisplay;
 }) {
     return (
         <div className="min-w-0 overflow-x-auto">
@@ -90,7 +108,7 @@ function GoodsBreakdown({
                             scope="col"
                             className="px-2 py-1 text-right font-medium"
                         >
-                            Charged Weight
+                            {chargedWeightHeader(weightDisplay)}
                         </th>
                         <th
                             scope="col"
@@ -121,7 +139,10 @@ function GoodsBreakdown({
                         <tr key={`${row.name}-${index}`}>
                             <td className="px-2 py-1">{row.name}</td>
                             <td className="px-2 py-1 text-right tabular-nums">
-                                {formatKgAsMt(row.charged_weight_kg)}
+                                {formatChargedWeight(
+                                    row.charged_weight_kg,
+                                    weightDisplay,
+                                )}
                             </td>
                             <td className="px-2 py-1">
                                 {row.rate_type
@@ -152,12 +173,14 @@ function BiltyRow({
     onToggle,
     canViewFreight,
     columnCount,
+    weightDisplay,
 }: {
     bilty: FtlBilty;
     checked: boolean;
     onToggle: (id: string) => void;
     canViewFreight: boolean;
     columnCount: number;
+    weightDisplay: FtlWeightDisplay;
 }) {
     const [expanded, setExpanded] = useState(false);
     const hasBreakdown = bilty.goods.length > 1 || bilty.has_multiple_rates;
@@ -223,7 +246,7 @@ function BiltyRow({
                     )}
                 </td>
                 <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
-                    {formatKgAsMt(bilty.charged_weight_kg)}
+                    {formatChargedWeight(bilty.charged_weight_kg, weightDisplay)}
                 </td>
                 {canViewFreight ? (
                     <>
@@ -257,6 +280,7 @@ function BiltyRow({
                         <GoodsBreakdown
                             bilty={bilty}
                             canViewFreight={canViewFreight}
+                            weightDisplay={weightDisplay}
                         />
                     </td>
                 </tr>
@@ -265,14 +289,13 @@ function BiltyRow({
     );
 }
 
-const BASE_HEADERS = [
+const BASE_HEADERS_WITHOUT_WEIGHT = [
     'Bilty No',
     'Bilty Date',
     'Truck No',
     'From',
     'To',
     'Goods',
-    'Charged Weight',
 ];
 const FREIGHT_HEADERS = [
     'Freight Rate',
@@ -281,7 +304,6 @@ const FREIGHT_HEADERS = [
     'Deductions',
     'Net Billable',
 ];
-const RIGHT_ALIGNED = new Set(['Charged Weight', ...FREIGHT_HEADERS]);
 
 function BiltyGroupTable({
     group,
@@ -289,19 +311,24 @@ function BiltyGroupTable({
     onToggle,
     onToggleMany,
     canViewFreight,
+    weightDisplay,
 }: {
     group: FtlBiltyGroup;
     selected: ReadonlySet<string>;
     onToggle: (id: string) => void;
     onToggleMany: (ids: string[], checked: boolean) => void;
     canViewFreight: boolean;
+    weightDisplay: FtlWeightDisplay;
 }) {
     const ids = group.bilties.map((bilty) => bilty.id);
     const state = selectionState(ids, selected);
     const selectedCount = ids.filter((id) => selected.has(id)).length;
+    const weightHeader = chargedWeightHeader(weightDisplay);
+    const baseHeaders = [...BASE_HEADERS_WITHOUT_WEIGHT, weightHeader];
     const headers = canViewFreight
-        ? [...BASE_HEADERS, ...FREIGHT_HEADERS]
-        : BASE_HEADERS;
+        ? [...baseHeaders, ...FREIGHT_HEADERS]
+        : baseHeaders;
+    const rightAligned = new Set([weightHeader, ...FREIGHT_HEADERS]);
     const isNoPod = group.memo_number === null;
 
     return (
@@ -374,7 +401,7 @@ function BiltyGroupTable({
                                     scope="col"
                                     className={cn(
                                         'px-2 py-1.5 font-medium whitespace-nowrap',
-                                        RIGHT_ALIGNED.has(header) &&
+                                        rightAligned.has(header) &&
                                             'text-right',
                                     )}
                                 >
@@ -392,6 +419,7 @@ function BiltyGroupTable({
                                 onToggle={onToggle}
                                 canViewFreight={canViewFreight}
                                 columnCount={headers.length + 1}
+                                weightDisplay={weightDisplay}
                             />
                         ))}
                     </tbody>
@@ -408,12 +436,14 @@ export function FtlBiltyGroups({
     onToggle,
     onToggleMany,
     canViewFreight,
+    weightDisplay = 'mt',
 }: {
     groups: FtlBiltyGroup[];
     selected: ReadonlySet<string>;
     onToggle: (id: string) => void;
     onToggleMany: (ids: string[], checked: boolean) => void;
     canViewFreight: boolean;
+    weightDisplay?: FtlWeightDisplay;
 }) {
     const allIds = groups.flatMap((group) =>
         group.bilties.map((bilty) => bilty.id),
@@ -447,6 +477,7 @@ export function FtlBiltyGroups({
                     onToggle={onToggle}
                     onToggleMany={onToggleMany}
                     canViewFreight={canViewFreight}
+                    weightDisplay={weightDisplay}
                 />
             ))}
         </div>

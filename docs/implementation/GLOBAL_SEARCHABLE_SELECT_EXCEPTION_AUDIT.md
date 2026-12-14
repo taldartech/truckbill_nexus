@@ -30,6 +30,7 @@
 | Surface | Change |
 | --- | --- |
 | Partload bilty paid/cartage bank | `SearchableBankCashSelect` |
+| Partload delivery receipt bank/cash | `SearchableBankCashSelect` |
 | Broker voucher edit bank account | `SearchableBankCashSelect` |
 | Accounting BRS bank ledger filter | `SearchableLedgerSelect` |
 | OwnFleet multi-point stations + goods | `SearchableCombobox` |

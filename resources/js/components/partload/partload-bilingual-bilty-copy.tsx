@@ -1,6 +1,6 @@
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -407,7 +407,7 @@ export function PartloadBilingualBiltyCopy({
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                                         {g?.charged_weight
-                                                            ? formatKgAsMt(
+                                                            ? formatWeightKg(
                                                                   g.charged_weight,
                                                               )
                                                             : ''}
@@ -461,7 +461,7 @@ export function PartloadBilingualBiltyCopy({
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                             {totalWt > 0
-                                                ? formatKgAsMt(String(totalWt))
+                                                ? formatWeightKg(String(totalWt))
                                                 : ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a]" />

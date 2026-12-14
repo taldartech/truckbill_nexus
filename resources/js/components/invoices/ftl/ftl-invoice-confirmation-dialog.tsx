@@ -17,7 +17,11 @@ import type { ConfirmationInfoItem } from '@/components/form-confirmation/confir
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { errorMessages } from '@/components/form-confirmation/use-confirmation-visit';
 import { formatDisplayDate } from '@/lib/dates';
-import { formatAmount, formatKgAsMt } from '@/lib/display-format';
+import {
+    formatAmount,
+    formatKgAsMt,
+    formatWeightKg,
+} from '@/lib/display-format';
 import { parseNumeric } from '@/lib/operational-weight';
 import { cn } from '@/lib/utils';
 import {
@@ -34,6 +38,7 @@ import type {
     FtlInvoiceDetails,
     FtlPreviousState,
     FtlTotals,
+    FtlWeightDisplay,
 } from './types';
 
 /**
@@ -72,6 +77,7 @@ function groupChips(rows: SelectedBilty[]) {
 function biltyColumns(
     canViewFreight: boolean,
     compact: boolean,
+    weightDisplay: FtlWeightDisplay,
 ): ConfirmationColumn<SelectedBilty>[] {
     const columns: ConfirmationColumn<SelectedBilty>[] = [
         {
@@ -129,9 +135,15 @@ function biltyColumns(
               ]),
         {
             key: 'weight',
-            header: 'Charged Weight',
+            header:
+                weightDisplay === 'kg'
+                    ? 'Charged Weight (KG)'
+                    : 'Charged Weight',
             align: 'right',
-            render: (row) => formatKgAsMt(row.charged_weight_kg),
+            render: (row) =>
+                weightDisplay === 'kg'
+                    ? formatWeightKg(row.charged_weight_kg)
+                    : formatKgAsMt(row.charged_weight_kg),
         },
     ];
 
@@ -333,10 +345,12 @@ function SelectedBiltiesSection({
     rows,
     canViewFreight,
     compact,
+    weightDisplay,
 }: {
     rows: SelectedBilty[];
     canViewFreight: boolean;
     compact: boolean;
+    weightDisplay: FtlWeightDisplay;
 }) {
     const chips = compact ? undefined : (
         <ul
@@ -371,7 +385,7 @@ function SelectedBiltiesSection({
             aside={chips}
         >
             <ConfirmationDataTable
-                columns={biltyColumns(canViewFreight, compact)}
+                columns={biltyColumns(canViewFreight, compact, weightDisplay)}
                 rows={rows}
                 rowKey={(row) => row.id}
                 pageSize={compact ? EDIT_BILTY_PAGE_SIZE : BILTY_PAGE_SIZE}
@@ -397,6 +411,7 @@ type Props = {
     deductions?: FtlDeduction[];
     particularsLabel: string;
     canViewFreight: boolean;
+    weightDisplay?: FtlWeightDisplay;
     processing: boolean;
     errors: Errors;
     onConfirm: (editRemark?: string) => void;
@@ -423,6 +438,7 @@ export function FtlInvoiceConfirmationDialog({
     deductions = [],
     particularsLabel,
     canViewFreight,
+    weightDisplay = 'mt',
     processing,
     errors,
     onConfirm,
@@ -468,6 +484,7 @@ export function FtlInvoiceConfirmationDialog({
                 totals={totals}
                 canViewFreight={canViewFreight}
                 showFinalAmount={!isEdit}
+                weightDisplay={weightDisplay}
             />
         </ConfirmationSection>
     );
@@ -563,6 +580,7 @@ export function FtlInvoiceConfirmationDialog({
             rows={rows}
             canViewFreight={canViewFreight}
             compact={isEdit}
+            weightDisplay={weightDisplay}
         />
     );
 

@@ -939,6 +939,7 @@ final class LorryReceiptService
             $company,
             $payload['goods'] ?? null,
             requireGoodsType: $context === LrWorkflowContext::Broker,
+            workflow: $context,
         );
         $ewayBills = $this->normalizeEwayBills($payload['eway_bills'] ?? []);
         $charges = $this->normalizeAdditionalCharges($payload['additional_charges'] ?? []);
@@ -1523,6 +1524,7 @@ final class LorryReceiptService
         Company $company,
         mixed $rows,
         bool $requireGoodsType = false,
+        ?LrWorkflowContext $workflow = null,
     ): array {
         if (! is_array($rows) || $rows === []) {
             throw ValidationException::withMessages(['goods' => 'At least one goods row is required.']);
@@ -1576,6 +1578,7 @@ final class LorryReceiptService
             $semantics = $this->resolveRateSemantics(
                 $row['rate_semantics'] ?? null,
                 $existingSemantics,
+                $workflow,
             );
 
             try {
@@ -1911,6 +1914,7 @@ final class LorryReceiptService
     private function resolveRateSemantics(
         mixed $value,
         ?FreightRateSemantics $existing = null,
+        ?LrWorkflowContext $workflow = null,
     ): FreightRateSemantics {
         if ($value instanceof FreightRateSemantics) {
             return $value;
@@ -1920,7 +1924,15 @@ final class LorryReceiptService
         if ($raw !== '') {
             $parsed = FreightRateSemantics::tryFrom($raw);
             if ($parsed !== null) {
-                // Editing must not silently switch historical weight_kg → weight_mt.
+                // Partload is KG-native (legacy Actual Wt(Kg)); allow explicit weight_kg.
+                if (
+                    $workflow === LrWorkflowContext::Partload
+                    && $parsed === FreightRateSemantics::WeightKg
+                ) {
+                    return $parsed;
+                }
+
+                // Broker / OwnFleet: editing must not silently switch historical weight_kg → weight_mt.
                 if ($existing !== null && $existing !== $parsed) {
                     return $existing;
                 }
@@ -1933,7 +1945,11 @@ final class LorryReceiptService
             return $existing;
         }
 
-        // New goods rows default to MT-based Actual/Charged Weight rates.
+        // Partload defaults to KG rates; Broker / OwnFleet keep MT-based new-row default.
+        if ($workflow === LrWorkflowContext::Partload) {
+            return FreightRateSemantics::WeightKg;
+        }
+
         return FreightRateSemantics::forNewRows();
     }
 

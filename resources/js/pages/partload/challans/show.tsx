@@ -14,7 +14,7 @@ import { freightTermLabel } from '@/components/partload/partload-freight-term';
 import { Button } from '@/components/ui/button';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -281,7 +281,7 @@ export default function PartloadChallanShow({
                             </div>
                             <div className="font-medium">
                                 {formatQuantity(challan.total_packages)} /{' '}
-                                {formatKgAsMt(challan.total_weight_kg)}
+                                {formatWeightKg(challan.total_weight_kg)}
                             </div>
                         </div>
                         <div>
@@ -368,7 +368,7 @@ export default function PartloadChallanShow({
                                             {formatQuantity(line.packages)}
                                         </td>
                                         <td className="px-3 py-2">
-                                            {formatKgAsMt(line.weight_kg)}
+                                            {formatWeightKg(line.weight_kg)}
                                         </td>
                                         <td className="px-3 py-2">
                                             {formatAmount(line.freight_amount)}

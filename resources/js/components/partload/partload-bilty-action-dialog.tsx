@@ -14,7 +14,6 @@ import {
     ConfirmationStatusChange,
 } from '@/components/form-confirmation/confirmation-layout';
 import { formatDisplayDate } from '@/lib/dates';
-import { kgToMt } from '@/lib/operational-weight';
 
 export type PartloadBiltyAction = 'cancel' | 'delete';
 
@@ -72,8 +71,8 @@ export function PartloadBiltyActionDialog({
         { label: 'Units', value: target.units, format: 'quantity' },
         {
             label: 'Charged Weight',
-            value: kgToMt(target.chargedWeightKg),
-            format: 'weightMt',
+            value: target.chargedWeightKg,
+            format: 'weightKg',
         },
     ];
     if (target.netAmount !== null) {
