@@ -15,6 +15,7 @@ void createInertiaApp({
             case name === 'welcome':
             case name.endsWith('/print'):
             case name.endsWith('-print'):
+            case name === 'owner/stationery-layouts/designer':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
