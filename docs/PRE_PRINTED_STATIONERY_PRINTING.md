@@ -150,16 +150,29 @@ Partload Bilty weights are always **KG** (`ADV-WEIGHT-KG`).
 - Emits overflow warnings in the API response / designer; does not silently drop data or invent extra stationery sheets without policy.
 - Test/calibration marks are opt-in and never enabled on production print.
 
-## 4. Owner Panel UX
+## 4. Owner Panel UX (reconstructed)
 
 Owner nav → **Stationery Layouts** (`/management/stationery-layouts`):
 
-- List / create / edit / duplicate / archive / set default / assign branch.
-- Visual designer: field palette | canvas (mm, snap, zoom, multi-select, undo/redo) | properties.
-- Reference background upload via `PrivateFileService` (design/preview only; never embedded in data-only PDF).
-- Calibration profiles (offset/scale) saved per company; applied at render time only.
-- Import / export JSON (no transaction data, no credentials).
-- **Seed Tirupati provisional** creates a company-scoped layout from fixture JSON.
+### Register
+
+- TruckBill register pattern: filters (company, branch, document type, status, name), `ResponsiveDataTable`, compact action menu.
+- Actions: New Layout, Import Layout, Calibration dialog, Design / Preview / Test Print / Duplicate / Set Default / Export / Activate·Deactivate / Archive.
+- **No customer-specific seed buttons** in shared UI.
+
+### New Layout dialog
+
+- Name, document type, paper size (A4/A5/custom), width/height mm, copies 1–4, optional default branch.
+- Optional **Start from sample example (Sample — Partload Bilty)** — generic dual-copy fixture only.
+
+### Full-screen designer
+
+- Null AppLayout (`owner/stationery-layouts/designer`) — viewport-locked workspace (no nested page scroll).
+- Top toolbar · collapsible field palette · centred mm canvas with rulers/grid · properties · bottom zoom/snap toolbar.
+- Copy management via Layout settings (Copy 1, Copy 2… — rename freely).
+- Background upload/clear/opacity (design only; never in data-only PDF).
+
+Screenshots: `docs/assets/stationery-register-after.png`, `docs/assets/stationery-designer-after.png`.
 
 ## 5. Branch print integration (Partload Bilty)
 
@@ -175,14 +188,13 @@ Print actions resolve:
 Data-only PDF: `branch.documents.stationery-pdf` → `StationeryDocumentPdfController`.  
 Modes coexist. Existing Print Ask / printed-status behaviour preserved. Printing does not create bilty/accounting rows.
 
-## 6. Tirupati Road Lines provisional template
+## 6. Generic sample template
 
-Company-scoped layout name: **Tirupati Road Lines — Partload Bilty** (`layout_json.provisional = true`).
+Optional example name: **Sample — Partload Bilty** (`StationeryLayoutService::samplePartloadBiltyLayoutJson()`).
 
-- Two copies: Consignee + Driver (vertical stack on one sheet ≈ 210×148 mm provisional).
-- Fields mapped to GR No., Date, From, To, parties, GSTINs, nags/goods/weight/rate/amount, PM, GST Payable By.
-- Coordinates are **provisional** from visual reference — require physical measurement + test print before production certification.
-- No Tirupati branding hardcoded in shared PHP/TS; only fixture JSON from `StationeryLayoutService::tirupatiProvisionalLayoutJson()`.
+- Two generic copies: **Copy 1** / **Copy 2** (operators rename as needed).
+- Illustrative field/goods-region coordinates only — measure physical stationery before production.
+- Not auto-created for every company; not exposed as a global customer-named seed.
 
 ## 7. Security
 
@@ -197,26 +209,31 @@ Company-scoped layout name: **Tirupati Road Lines — Partload Bilty** (`layout_
 | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Architecture + schema                                           | Done                                                                    |
 | Domain services + data-only PDF (mm MediaBox, no branding text) | Pest `StationeryLayoutAndPdfTest` / `StationeryLayoutOwnerAndPrintTest` |
-| Owner CRUD, Tirupati seed, export/import, default assignment    | Pest feature coverage                                                   |
-| Owner designer + Partload print mode UI                         | Implemented; formal Playwright Pending                                  |
+| Customer-neutral sample (no Tirupati seed route)                | Pest + browser                                                          |
+| Owner register + full-screen designer                           | Browser verified 2026-12-15                                             |
 | Physical printer alignment on measured stationery               | **Not certified** until real test print on measured forms               |
+
+### UI root cause (previous designer)
+
+Nested Owner shell padding + non-fullscreen page layout left a short clipped canvas and large empty bands; calibration sat as an unstructured form under the register; a customer-named seed action appeared globally.
 
 ## 9. Configuration user guide (short)
 
 1. Owner → Stationery Layouts → select company.
-2. Seed Tirupati provisional **or** create blank layout → open designer.
+2. **New layout** → set paper/copies → blank or sample example → Create → designer.
 3. Upload reference scan (optional), drag registry fields, set mm coordinates / fonts.
-4. Configure copies (Duplicate layout → new copy for Driver/Consignee stacks).
+4. Layout settings → add/rename copies as required.
 5. Save → Set as default (company or branch) → Test print with calibration marks on blank paper.
-6. Create a calibration profile for each workstation/printer; apply offsets without editing the template.
-7. Branch → Partload Bilty → Print → choose Pre-printed stationery → Open data-only PDF → print at **Actual Size / 100%**.
+6. Calibration dialog → named printer offsets/scale (does not mutate template coordinates).
+7. Branch → Partload Bilty → Print → Pre-printed stationery → Open data-only PDF → **Actual Size / 100%**.
 
 ## 10. Remaining limitations
 
-- Physical alignment not certified (photograph ≠ measured sheet).
-- Designer lacks full ruler ticks / crop UI maturity; region editing is JSON-backed (goods/charges regions ship in Tirupati fixture).
-- Formal Playwright journey Pending.
+- Physical alignment not certified (sample coordinates ≠ measured sheet).
+- Region (goods/charges) editing remains primarily via sample JSON / layout JSON; canvas focuses on scalar fields.
+- Formal Playwright journey still Pending (manual browser verification completed).
 - Other document types (Broker/OwnFleet/Challan/Invoice) not enabled in field registry yet.
+- Advanced crop/rotate UI for backgrounds is basic (opacity + replace/remove).
 
 ## 11. Commit hashes
 
@@ -227,3 +244,6 @@ Company-scoped layout name: **Tirupati Road Lines — Partload Bilty** (`layout_
 | Owner designer + stationery PDF  | `7bdf4136` |
 | Partload bilty print integration | `2ec4d240` |
 | Docs / parity matrix             | `a04a29e1` |
+| Remove customer-specific refs    | `7564de69` |
+| Redesign layout register         | `1bd8b8eb` |
+| Reconstruct full-screen designer | `dfc66823` |
