@@ -52,7 +52,7 @@ final class StationeryPrintService
         }
 
         $mapped = $this->mapper->map($lorryReceipt, $includeFreight);
-        $cal = $this->calibrationArray($calibration);
+        $cal = $this->mergedCalibration($resolved->layout_json, $calibration);
         $result = $this->renderer->render(
             $resolved->layout_json,
             $mapped['values'],
@@ -85,7 +85,7 @@ final class StationeryPrintService
             $sample['values'],
             $sample['goods_rows'],
             $sample['charge_rows'],
-            $this->calibrationArray($calibration),
+            $this->mergedCalibration($layout->layout_json, $calibration),
             $includeCalibrationMarks,
         );
 
@@ -121,19 +121,31 @@ final class StationeryPrintService
     }
 
     /**
-     * @return array{offset_x_mm: float, offset_y_mm: float, scale_x: float, scale_y: float}|null
+     * Merge simple layout print_offset with an optional named calibration profile.
+     *
+     * @param  array<string, mixed>  $layoutJson
+     * @return array{offset_x_mm: float, offset_y_mm: float, scale_x: float, scale_y: float}
      */
-    private function calibrationArray(?PrintCalibrationProfile $calibration): ?array
+    private function mergedCalibration(array $layoutJson, ?PrintCalibrationProfile $calibration): array
     {
-        if ($calibration === null) {
-            return null;
+        $printOffset = is_array($layoutJson['print_offset'] ?? null) ? $layoutJson['print_offset'] : [];
+        $offsetX = (float) ($printOffset['offset_x_mm'] ?? 0);
+        $offsetY = (float) ($printOffset['offset_y_mm'] ?? 0);
+        $scaleX = 1.0;
+        $scaleY = 1.0;
+
+        if ($calibration !== null) {
+            $offsetX += (float) $calibration->offset_x_mm;
+            $offsetY += (float) $calibration->offset_y_mm;
+            $scaleX = (float) $calibration->scale_x;
+            $scaleY = (float) $calibration->scale_y;
         }
 
         return [
-            'offset_x_mm' => (float) $calibration->offset_x_mm,
-            'offset_y_mm' => (float) $calibration->offset_y_mm,
-            'scale_x' => (float) $calibration->scale_x,
-            'scale_y' => (float) $calibration->scale_y,
+            'offset_x_mm' => $offsetX,
+            'offset_y_mm' => $offsetY,
+            'scale_x' => $scaleX,
+            'scale_y' => $scaleY,
         ];
     }
 

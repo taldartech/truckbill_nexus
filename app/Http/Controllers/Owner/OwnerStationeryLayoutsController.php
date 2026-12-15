@@ -411,7 +411,10 @@ final class OwnerStationeryLayoutsController extends Controller
      */
     private function validatedLayoutPayload(Request $request, bool $forUpdate = false): array
     {
-        return $request->validate([
+        // Do not add nested layout_json.* rules here: Laravel's validated() would
+        // strip every other key (fields, copies, print_offset, …). Domain
+        // StationeryLayoutValidator owns full layout_json shape checks.
+        $validated = $request->validate([
             'name' => [$forUpdate ? 'sometimes' : 'required', 'string', 'max:160'],
             'document_type' => [$forUpdate ? 'sometimes' : 'required', Rule::in([PrintDocumentType::PartloadBilty->value])],
             'paper_size' => ['nullable', 'string', 'max:32'],
@@ -420,11 +423,27 @@ final class OwnerStationeryLayoutsController extends Controller
             'is_active' => ['nullable', 'boolean'],
             'reference_background_file_id' => ['nullable', 'uuid'],
             'layout_json' => [$forUpdate ? 'sometimes' : 'nullable', 'array'],
-            'layout_json.schema_version' => ['required_with:layout_json', 'integer', 'in:1'],
             'use_sample' => ['nullable', 'boolean'],
             'copies_per_sheet' => ['nullable', 'integer', 'min:1', 'max:4'],
             'branch_id' => ['nullable', 'uuid'],
         ]);
+
+        if (array_key_exists('layout_json', $validated) && is_array($validated['layout_json'])) {
+            $layoutJson = $request->input('layout_json');
+            if (! is_array($layoutJson)) {
+                throw ValidationException::withMessages([
+                    'layout_json' => 'Layout JSON must be an object.',
+                ]);
+            }
+            if ((int) ($layoutJson['schema_version'] ?? 0) !== 1) {
+                throw ValidationException::withMessages([
+                    'layout_json.schema_version' => 'Unsupported layout schema version.',
+                ]);
+            }
+            $validated['layout_json'] = $layoutJson;
+        }
+
+        return $validated;
     }
 
     /**

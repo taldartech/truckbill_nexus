@@ -220,6 +220,12 @@ final class StationeryLayoutValidator
                 : 'Coordinates are provisional until measured and test-printed on physical stationery.';
         }
 
+        $printOffset = is_array($layout['print_offset'] ?? null) ? $layout['print_offset'] : [];
+        $normalized['print_offset'] = [
+            'offset_x_mm' => round(max(-50.0, min(50.0, (float) ($printOffset['offset_x_mm'] ?? 0))), 3),
+            'offset_y_mm' => round(max(-50.0, min(50.0, (float) ($printOffset['offset_y_mm'] ?? 0))), 3),
+        ];
+
         return $normalized;
     }
 }
