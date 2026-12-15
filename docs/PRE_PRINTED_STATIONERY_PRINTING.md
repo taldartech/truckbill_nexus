@@ -220,4 +220,10 @@ Company-scoped layout name: **Tirupati Road Lines — Partload Bilty** (`layout_
 
 ## 11. Commit hashes
 
-Recorded as milestones land (see git log `feat(print):` / `docs(print):` / `test(print):`).
+| Milestone                        | SHA        |
+| -------------------------------- | ---------- |
+| Architecture doc                 | `4d2bba92` |
+| Storage / domain / Pest          | `d8b320ac` |
+| Owner designer + stationery PDF  | `7bdf4136` |
+| Partload bilty print integration | `2ec4d240` |
+| Docs / parity matrix             | `a04a29e1` |
