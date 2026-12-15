@@ -18,6 +18,7 @@ use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Partload\PartloadPrimaryOperationResolver;
 use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\Stationery\StationeryLayoutService;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -33,6 +34,8 @@ use App\Models\AccountingVoucher;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
+use App\Models\PrintCalibrationProfile;
+use App\Models\PrintStationeryLayout;
 use App\Models\User;
 use App\Support\Audit\ArchivedAuditLookup;
 use App\Support\Money\DecimalMoney;
@@ -577,6 +580,27 @@ class PartloadBiltyController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $shell = $this->biltyPrintShellData($lorryReceipt, $company, $branch, $maySeeFreight);
 
+        $stationeryLayouts = PrintStationeryLayout::query()
+            ->where('company_id', $company->id)
+            ->where('document_type', PrintDocumentType::PartloadBilty->value)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name', 'copies_per_sheet', 'paper_width_mm', 'paper_height_mm', 'orientation']);
+
+        $defaultStationery = app(StationeryLayoutService::class)->resolveDefault(
+            $company,
+            PrintDocumentType::PartloadBilty->value,
+            $branch,
+        );
+
+        $calibrations = PrintCalibrationProfile::query()
+            ->where('company_id', $company->id)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name', 'printer_label']);
+
         return $this->renderPrintPage(
             'partload/bilties/print',
             $company,
@@ -585,9 +609,26 @@ class PartloadBiltyController extends Controller
             [
                 ...$shell,
                 'lorryReceipt' => $this->presentPartloadBiltyDetail($lorryReceipt, $maySeeFreight),
+                'stationery' => [
+                    'layouts' => $stationeryLayouts->map(fn (PrintStationeryLayout $layout): array => [
+                        'id' => $layout->id,
+                        'name' => $layout->name,
+                        'copies_per_sheet' => $layout->copies_per_sheet,
+                        'paper_width_mm' => (float) $layout->paper_width_mm,
+                        'paper_height_mm' => (float) $layout->paper_height_mm,
+                        'orientation' => $layout->orientation,
+                    ])->values()->all(),
+                    'default_layout_id' => $defaultStationery?->id,
+                    'calibrations' => $calibrations->map(fn (PrintCalibrationProfile $profile): array => [
+                        'id' => $profile->id,
+                        'name' => $profile->name,
+                        'printer_label' => $profile->printer_label,
+                    ])->values()->all(),
+                ],
                 'urls' => [
                     'show' => route('branch.partload.bilties.show', [$lorryReceipt], absolute: false),
                     'pdf' => route('branch.documents.pdf', ['partload_bilty', $lorryReceipt->id], absolute: false),
+                    'stationery_pdf' => route('branch.documents.stationery-pdf', ['partload_bilty', $lorryReceipt->id], absolute: false),
                 ],
             ],
             'partload',
