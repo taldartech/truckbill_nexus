@@ -471,6 +471,10 @@ export function buildBranchNavigation(
     ]);
 
     const reportItems = filterItems([
+        nav.ownfleet_reports &&
+            item('OwnFleet Reports', '/ownfleet/reports', FileSearch, {
+                match: ['/ownfleet/reports'],
+            }),
         nav.broker_reports &&
             item('FTL Reports', '/broker/reports', FileSearch, {
                 match: ['/broker/reports'],
