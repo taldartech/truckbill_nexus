@@ -30,6 +30,7 @@ import {
     useRef,
     useState,
     type CSSProperties,
+    type MouseEvent as ReactMouseEvent,
     type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { Button } from '@/components/ui/button';
@@ -74,6 +75,21 @@ type LayoutField = {
     overflow: 'wrap' | 'shrink' | 'warn';
     visible: boolean;
 };
+
+type FieldInteraction = {
+    mode: 'pending' | 'move' | 'resize';
+    ids: string[];
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origins: Record<
+        string,
+        { x: number; y: number; width: number; height: number }
+    >;
+    moved: boolean;
+};
+
+const DRAG_THRESHOLD_PX = 3;
 
 type CopyLayout = {
     key: string;
@@ -1155,12 +1171,16 @@ export default function StationeryLayoutDesigner({
     const viewportRef = useRef<HTMLDivElement>(null);
     const layoutJsonRef = useRef(layoutJson);
     layoutJsonRef.current = layoutJson;
-    const dragMoveRef = useRef<{
-        ids: string[];
-        startX: number;
-        startY: number;
-        origins: Record<string, { x: number; y: number }>;
-    } | null>(null);
+    const fieldInteractionRef = useRef<FieldInteraction | null>(null);
+    /** Suppresses paper clear for the click that follows a field pointer session. */
+    const ignorePaperClearRef = useRef(false);
+
+    const suppressPaperClearOnce = useCallback(() => {
+        ignorePaperClearRef.current = true;
+        window.setTimeout(() => {
+            ignorePaperClearRef.current = false;
+        }, 0);
+    }, []);
 
     const pushHistory = useCallback((next: LayoutJson) => {
         const normalized = ensurePrintOffset(next);
@@ -1429,15 +1449,18 @@ export default function StationeryLayoutDesigner({
         [layoutJson, pushHistory, selectedIds, snap],
     );
 
-    const removeSelected = () => {
+    const removeSelected = useCallback(() => {
+        if (selectedIds.length === 0) {
+            return;
+        }
         pushHistory({
-            ...layoutJson,
-            fields: layoutJson.fields.filter(
+            ...layoutJsonRef.current,
+            fields: layoutJsonRef.current.fields.filter(
                 (field) => !selectedIds.includes(field.id),
             ),
         });
         setSelectedIds([]);
-    };
+    }, [pushHistory, selectedIds]);
 
     const updateLayoutJson = (patch: Partial<LayoutJson>) => {
         pushHistory({ ...layoutJson, ...patch });
@@ -1549,11 +1572,25 @@ export default function StationeryLayoutDesigner({
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (
-                event.target instanceof HTMLInputElement ||
-                event.target instanceof HTMLTextAreaElement ||
-                event.target instanceof HTMLSelectElement
-            ) {
+            const target = event.target;
+            const typingInField =
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLTextAreaElement ||
+                target instanceof HTMLSelectElement ||
+                (target instanceof HTMLElement && target.isContentEditable);
+
+            if (step === 2 && event.key === 'Escape') {
+                event.preventDefault();
+                if (typingInField && target instanceof HTMLElement) {
+                    target.blur();
+                }
+                setSelectedIds([]);
+                fieldInteractionRef.current = null;
+
+                return;
+            }
+
+            if (typingInField) {
                 return;
             }
             if ((event.metaKey || event.ctrlKey) && event.key === 'z') {
@@ -1563,8 +1600,16 @@ export default function StationeryLayoutDesigner({
                 } else {
                     undo();
                 }
+
+                return;
             }
             if (step !== 2 || selectedIds.length === 0) {
+                return;
+            }
+            if (event.key === 'Delete' || event.key === 'Backspace') {
+                event.preventDefault();
+                removeSelected();
+
                 return;
             }
             const stepMm = event.shiftKey ? 1 : 0.5;
@@ -1588,7 +1633,7 @@ export default function StationeryLayoutDesigner({
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [nudgeSelected, redo, selectedIds.length, step, undo]);
+    }, [nudgeSelected, redo, removeSelected, selectedIds.length, step, undo]);
 
     const paperStyle: CSSProperties = {
         width: layoutJson.paper.width_mm * MM_PX * zoom,
@@ -1610,52 +1655,110 @@ export default function StationeryLayoutDesigner({
         offset_y_mm: 0,
     };
 
+    const beginFieldInteraction = (
+        event: ReactPointerEvent<HTMLElement>,
+        field: LayoutField,
+        mode: 'pending' | 'resize',
+        ids: string[],
+    ) => {
+        event.stopPropagation();
+        event.preventDefault();
+        suppressPaperClearOnce();
+        setSelectedIds(ids);
+        const origins: FieldInteraction['origins'] = {};
+        layoutJson.fields.forEach((item) => {
+            if (ids.includes(item.id)) {
+                origins[item.id] = {
+                    x: item.x_mm,
+                    y: item.y_mm,
+                    width: item.width_mm,
+                    height: item.height_mm,
+                };
+            }
+        });
+        fieldInteractionRef.current = {
+            mode,
+            ids,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            origins,
+            moved: false,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+    };
+
     const onFieldPointerDown = (
         event: ReactPointerEvent<HTMLButtonElement>,
         field: LayoutField,
     ) => {
-        if (step !== 2) {
+        if (step !== 2 || event.button !== 0) {
             return;
         }
-        event.stopPropagation();
         const ids = event.shiftKey
             ? selectedIds.includes(field.id)
                 ? selectedIds
                 : [...selectedIds, field.id]
             : [field.id];
-        setSelectedIds(ids);
-        const origins: Record<string, { x: number; y: number }> = {};
-        layoutJson.fields.forEach((item) => {
-            if (ids.includes(item.id)) {
-                origins[item.id] = { x: item.x_mm, y: item.y_mm };
-            }
-        });
-        dragMoveRef.current = {
-            ids,
-            startX: event.clientX,
-            startY: event.clientY,
-            origins,
-        };
-        (event.target as HTMLElement).setPointerCapture(event.pointerId);
+        beginFieldInteraction(event, field, 'pending', ids);
     };
 
-    const onFieldPointerMove = (
-        event: ReactPointerEvent<HTMLButtonElement>,
+    const onResizePointerDown = (
+        event: ReactPointerEvent<HTMLSpanElement>,
+        field: LayoutField,
     ) => {
-        const drag = dragMoveRef.current;
-        if (!drag) {
+        if (step !== 2 || event.button !== 0) {
             return;
         }
-        const dxMm = (event.clientX - drag.startX) / (MM_PX * zoom);
-        const dyMm = (event.clientY - drag.startY) / (MM_PX * zoom);
+        beginFieldInteraction(event, field, 'resize', [field.id]);
+    };
+
+    const onFieldPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+        const session = fieldInteractionRef.current;
+        if (!session || session.pointerId !== event.pointerId) {
+            return;
+        }
+
+        const dxPx = event.clientX - session.startX;
+        const dyPx = event.clientY - session.startY;
+
+        if (session.mode === 'pending') {
+            if (Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) {
+                return;
+            }
+            session.mode = 'move';
+            session.moved = true;
+        }
+
+        const dxMm = dxPx / (MM_PX * zoom);
+        const dyMm = dyPx / (MM_PX * zoom);
+
         setLayoutJson((prev) =>
             ensurePrintOffset({
                 ...prev,
                 fields: prev.fields.map((field) => {
-                    const origin = drag.origins[field.id];
+                    const origin = session.origins[field.id];
                     if (!origin) {
                         return field;
                     }
+
+                    if (session.mode === 'resize') {
+                        session.moved = true;
+
+                        return {
+                            ...field,
+                            width_mm: Math.max(
+                                4,
+                                snapMm(origin.width + dxMm, snap),
+                            ),
+                            height_mm: Math.max(
+                                3,
+                                snapMm(origin.height + dyMm, snap),
+                            ),
+                        };
+                    }
+
+                    session.moved = true;
 
                     return {
                         ...field,
@@ -1667,13 +1770,29 @@ export default function StationeryLayoutDesigner({
         );
     };
 
-    const onFieldPointerUp = () => {
-        const drag = dragMoveRef.current;
-        if (!drag) {
+    const onFieldPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+        const session = fieldInteractionRef.current;
+        if (!session || session.pointerId !== event.pointerId) {
             return;
         }
-        dragMoveRef.current = null;
-        pushHistory(layoutJsonRef.current);
+        fieldInteractionRef.current = null;
+        suppressPaperClearOnce();
+        if (session.moved) {
+            pushHistory(layoutJsonRef.current);
+        }
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+    };
+
+    const clearSelectionOnPaper = (event: ReactMouseEvent<HTMLDivElement>) => {
+        if (ignorePaperClearRef.current) {
+            return;
+        }
+        if (event.target !== event.currentTarget) {
+            return;
+        }
+        setSelectedIds([]);
     };
 
     return (
@@ -2267,13 +2386,31 @@ export default function StationeryLayoutDesigner({
                                 </div>
 
                                 {selected.length > 0 ? (
-                                    <div className="absolute top-12 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center gap-1 rounded-lg border bg-card/95 px-2 py-1.5 shadow-md">
+                                    <div
+                                        className="z-20 flex shrink-0 flex-wrap items-center gap-1 border-b bg-card px-3 py-1.5"
+                                        data-stationery-field-toolbar
+                                        onPointerDown={(event) =>
+                                            event.stopPropagation()
+                                        }
+                                        onMouseDown={(event) =>
+                                            event.stopPropagation()
+                                        }
+                                        onClick={(event) =>
+                                            event.stopPropagation()
+                                        }
+                                    >
+                                        <span className="mr-1 text-xs text-muted-foreground">
+                                            {selected.length === 1
+                                                ? 'Selected field'
+                                                : `${selected.length} fields`}
+                                        </span>
                                         <Input
                                             type="number"
                                             min={6}
                                             max={24}
                                             step={0.5}
                                             className="h-8 w-16 text-xs"
+                                            aria-label="Font size"
                                             value={
                                                 selected.length === 1
                                                     ? selected[0].font_size_pt
@@ -2283,6 +2420,12 @@ export default function StationeryLayoutDesigner({
                                                 selected.length > 1
                                                     ? 'Size'
                                                     : undefined
+                                            }
+                                            onFocus={(event) =>
+                                                event.stopPropagation()
+                                            }
+                                            onPointerDown={(event) =>
+                                                event.stopPropagation()
                                             }
                                             onChange={(event) =>
                                                 updateSelected({
@@ -2302,6 +2445,7 @@ export default function StationeryLayoutDesigner({
                                                     ? 'default'
                                                     : 'outline'
                                             }
+                                            aria-label="Bold"
                                             onClick={() =>
                                                 updateSelected({
                                                     font_weight:
@@ -2328,6 +2472,7 @@ export default function StationeryLayoutDesigner({
                                                         ? 'default'
                                                         : 'outline'
                                                 }
+                                                aria-label={`${align} align`}
                                                 onClick={() =>
                                                     updateSelected({ align })
                                                 }
@@ -2355,6 +2500,7 @@ export default function StationeryLayoutDesigner({
                                             type="button"
                                             size="sm"
                                             variant="destructive"
+                                            aria-label="Delete selected"
                                             onClick={removeSelected}
                                         >
                                             <Trash2 className="size-4" />
@@ -2442,8 +2588,8 @@ export default function StationeryLayoutDesigner({
                                                         );
                                                         setDragKey(null);
                                                     }}
-                                                    onClick={() =>
-                                                        setSelectedIds([])
+                                                    onClick={
+                                                        clearSelectionOnPaper
                                                     }
                                                 >
                                                     {showBackground &&
@@ -2606,10 +2752,13 @@ export default function StationeryLayoutDesigner({
                                                                         field.id
                                                                     }
                                                                     type="button"
-                                                                    className={cn(
-                                                                        'absolute overflow-hidden border text-left outline-none',
+                                                                    aria-pressed={
                                                                         isSelected
-                                                                            ? 'border-blue-600 bg-blue-50/90 ring-2 ring-blue-400'
+                                                                    }
+                                                                    className={cn(
+                                                                        'absolute overflow-visible border text-left outline-none',
+                                                                        isSelected
+                                                                            ? 'z-10 border-blue-600 bg-blue-50/90 ring-2 ring-blue-400'
                                                                             : 'border-transparent bg-amber-50/60 hover:border-amber-400',
                                                                     )}
                                                                     style={{
@@ -2632,6 +2781,12 @@ export default function StationeryLayoutDesigner({
                                                                         textAlign:
                                                                             field.align,
                                                                     }}
+                                                                    onClick={(
+                                                                        event,
+                                                                    ) => {
+                                                                        event.stopPropagation();
+                                                                        suppressPaperClearOnce();
+                                                                    }}
                                                                     onPointerDown={(
                                                                         event,
                                                                     ) =>
@@ -2650,7 +2805,33 @@ export default function StationeryLayoutDesigner({
                                                                         onFieldPointerUp
                                                                     }
                                                                 >
-                                                                    {label}
+                                                                    <span className="block h-full w-full overflow-hidden">
+                                                                        {label}
+                                                                    </span>
+                                                                    {isSelected ? (
+                                                                        <span
+                                                                            role="presentation"
+                                                                            aria-hidden
+                                                                            className="absolute -right-1.5 -bottom-1.5 size-3 cursor-se-resize rounded-sm border border-blue-700 bg-white shadow-sm"
+                                                                            onPointerDown={(
+                                                                                event,
+                                                                            ) =>
+                                                                                onResizePointerDown(
+                                                                                    event,
+                                                                                    field,
+                                                                                )
+                                                                            }
+                                                                            onPointerMove={
+                                                                                onFieldPointerMove
+                                                                            }
+                                                                            onPointerUp={
+                                                                                onFieldPointerUp
+                                                                            }
+                                                                            onPointerCancel={
+                                                                                onFieldPointerUp
+                                                                            }
+                                                                        />
+                                                                    ) : null}
                                                                 </button>
                                                             );
                                                         })}
