@@ -38,7 +38,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDateSmart } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
@@ -324,14 +323,9 @@ export default function StationeryLayoutsIndex({
                 priority: 1,
                 className: 'text-xs tabular-nums',
                 cell: (row) =>
-                    `${row.paper_width_mm}×${row.paper_height_mm} mm`,
-            },
-            {
-                id: 'orientation',
-                header: 'Orientation',
-                priority: 2,
-                className: 'capitalize',
-                cell: (row) => row.orientation,
+                    row.paper_size && row.paper_size !== 'custom'
+                        ? row.paper_size.toUpperCase()
+                        : `${row.paper_width_mm}×${row.paper_height_mm} mm`,
             },
             {
                 id: 'copies',
@@ -339,14 +333,6 @@ export default function StationeryLayoutsIndex({
                 priority: 2,
                 align: 'center',
                 cell: (row) => row.copies_per_sheet,
-            },
-            {
-                id: 'branches',
-                header: 'Applicable Branch',
-                priority: 2,
-                className: 'text-xs',
-                wrap: true,
-                cell: (row) => row.applicable_branches.join(', '),
             },
             {
                 id: 'default',
@@ -369,13 +355,6 @@ export default function StationeryLayoutsIndex({
                     </Badge>
                 ),
             },
-            {
-                id: 'updated',
-                header: 'Last Updated',
-                priority: 3,
-                className: 'text-xs text-muted-foreground',
-                cell: (row) => formatDisplayDateSmart(row.updated_at),
-            },
         ],
         [],
     );
@@ -393,33 +372,50 @@ export default function StationeryLayoutsIndex({
                 }
                 actions={
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" asChild>
-                            <Link href={links.print_configuration}>
-                                Print configuration
-                            </Link>
-                        </Button>
                         {company && canManage ? (
                             <>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => setCalOpen(true)}
-                                >
-                                    <Ruler className="mr-2 size-4" />
-                                    Calibration
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => importRef.current?.click()}
-                                >
-                                    <Upload className="mr-2 size-4" />
-                                    Import layout
-                                </Button>
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline">
+                                            Advanced
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem asChild>
+                                            <Link
+                                                href={links.print_configuration}
+                                            >
+                                                Standard print configuration
+                                            </Link>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onClick={() => setCalOpen(true)}
+                                        >
+                                            <Ruler className="mr-2 size-4" />
+                                            Printer calibration profiles
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onClick={() =>
+                                                importRef.current?.click()
+                                            }
+                                        >
+                                            <Upload className="mr-2 size-4" />
+                                            Import layout
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
                                 <Button onClick={() => setNewOpen(true)}>
                                     <FilePlus2 className="mr-2 size-4" />
                                     New layout
                                 </Button>
                             </>
-                        ) : null}
+                        ) : (
+                            <Button variant="outline" asChild>
+                                <Link href={links.print_configuration}>
+                                    Print configuration
+                                </Link>
+                            </Button>
+                        )}
                     </div>
                 }
             >
@@ -541,23 +537,24 @@ export default function StationeryLayoutsIndex({
                         emptyTitle="No stationery layouts"
                         emptyDescription="Create a layout or import JSON to configure data-only positions for your pre-printed stationery."
                         actions={(row) => (
+                            <div className="flex items-center justify-end gap-1">
+                                <Button size="sm" variant="outline" asChild>
+                                    <Link href={row.urls.edit}>
+                                        <Pencil className="mr-1.5 size-3.5" />
+                                        Edit layout
+                                    </Link>
+                                </Button>
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button
                                         size="icon"
                                         variant="ghost"
-                                        aria-label={`Actions for ${row.name}`}
+                                        aria-label={`More actions for ${row.name}`}
                                     >
                                         <MoreHorizontal className="size-4" />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
-                                    <DropdownMenuItem asChild>
-                                        <Link href={row.urls.edit}>
-                                            <Pencil className="mr-2 size-4" />
-                                            Design
-                                        </Link>
-                                    </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
                                         <a
                                             href={`${row.urls.test_print}?marks=0`}
@@ -649,6 +646,7 @@ export default function StationeryLayoutsIndex({
                                     ) : null}
                                 </DropdownMenuContent>
                             </DropdownMenu>
+                            </div>
                         )}
                     />
                 )}
