@@ -237,3 +237,64 @@ test('owner can save print_offset on layout and designer uses simplified inertia
     );
     expect($rendered['pdf'])->toStartWith('%PDF-');
 });
+
+test('owner can persist field formatting changes from designer save', function (): void {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationeryOwnerWorkspace();
+
+    $this->actingAs($owner);
+    $this->withoutMiddleware([
+        EnsureEmailIsVerified::class,
+        EnforceWebSessionPolicy::class,
+    ]);
+
+    TenantContextHolder::set(new TenantContext(
+        companyId: $company->id,
+        branchId: null,
+        ownerId: (string) $owner->id,
+        isOwnerScope: true,
+    ));
+    $layout = app(StationeryPrintService::class)->ensureSampleLayout($owner, $company);
+    $json = $layout->layout_json;
+    expect($json['fields'] ?? [])->not->toBeEmpty();
+
+    $json['fields'][0]['font_size_pt'] = 14;
+    $json['fields'][0]['font_weight'] = 'bold';
+    $json['fields'][0]['align'] = 'center';
+
+    $this->post(route('owner.stationery-layouts.update', [$company, $layout]), [
+        'name' => $layout->name,
+        'paper_size' => 'custom',
+        'paper_width_mm' => $layout->paper_width_mm,
+        'paper_height_mm' => $layout->paper_height_mm,
+        'orientation' => $layout->orientation,
+        'copies_per_sheet' => $layout->copies_per_sheet,
+        'layout_json' => $json,
+        'is_active' => true,
+    ])->assertRedirect();
+
+    $layout->refresh();
+    expect($layout->layout_json['fields'][0]['font_size_pt'])->toBe(14)
+        ->and($layout->layout_json['fields'][0]['font_weight'])->toBe('bold')
+        ->and($layout->layout_json['fields'][0]['align'])->toBe('center');
+
+    $this->get(route('owner.stationery-layouts.edit', [$company, $layout]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/stationery-layouts/designer')
+            ->where('layout.layout_json.fields.0.font_size_pt', 14)
+            ->where('layout.layout_json.fields.0.font_weight', 'bold')
+            ->where('layout.layout_json.fields.0.align', 'center'));
+
+    $rendered = app(StationeryPrintService::class)->renderPartloadBilty(
+        $company,
+        $branch,
+        LorryReceipt::factory()->partload()->create([
+            'company_id' => $company->id,
+            'branch_id' => $branch->id,
+            'lr_number' => 'PB-FMT-001',
+            'created_by_user_id' => $owner->id,
+        ]),
+        $layout,
+    );
+    expect($rendered['pdf'])->toStartWith('%PDF-');
+});
