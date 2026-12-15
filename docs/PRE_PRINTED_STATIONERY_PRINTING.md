@@ -128,11 +128,15 @@ Layout geometry lives in validated JSON (`layout_json`) with `schema_version`. S
         "opacity": 0.35,
         "rotation_deg": 0,
         "crop": null
+    },
+    "print_offset": {
+        "offset_x_mm": 0,
+        "offset_y_mm": 0
     }
 }
 ```
 
-Coordinates are **millimetres from the top-left of each copy’s local origin**, then shifted by copy offsets and calibration.
+Coordinates are **millimetres from the top-left of each copy’s local origin**, then shifted by copy offsets, simple `print_offset`, and optional named calibration.
 
 ### Field registry
 
@@ -150,37 +154,43 @@ Partload Bilty weights are always **KG** (`ADV-WEIGHT-KG`).
 - Emits overflow warnings in the API response / designer; does not silently drop data or invent extra stationery sheets without policy.
 - Test/calibration marks are opt-in and never enabled on production print.
 
-## 4. Owner Panel UX (reconstructed)
+## 4. Owner Panel UX (simplified three-step)
 
 Owner nav → **Stationery Layouts** (`/management/stationery-layouts`):
 
 ### Register
 
-- TruckBill register pattern: filters (company, branch, document type, status, name), `ResponsiveDataTable`, compact action menu.
-- Actions: New Layout, Import Layout, Calibration dialog, Design / Preview / Test Print / Duplicate / Set Default / Export / Activate·Deactivate / Archive.
+- Primary columns only: Layout Name, Document Type, Paper Size, Copies, Default, Status, Actions.
+- Primary action: **Edit layout**. Preview, Test print, Duplicate, Export, Set as default, Activate/Deactivate, Delete live in the secondary menu.
+- Calibration profiles and Import are under **Advanced** (not inline on the register).
 - **No customer-specific seed buttons** in shared UI.
 
 ### New Layout dialog
 
-- Name, document type, paper size (A4/A5/custom), width/height mm, copies 1–4, optional default branch.
+- Name, document type, paper size (A4/A5/custom), width/height mm (custom only), copies 1–4, optional default branch.
 - Optional **Start from sample example (Sample — Partload Bilty)** — generic dual-copy fixture only.
 
-### Full-screen designer
+### Designer (three steps)
 
-- Null AppLayout (`owner/stationery-layouts/designer`) — viewport-locked workspace (no nested page scroll).
-- Top toolbar · collapsible field palette · centred mm canvas with rulers/grid · properties · bottom zoom/snap toolbar.
-- Copy management via Layout settings (Copy 1, Copy 2… — rename freely).
-- Background upload/clear/opacity (design only; never in data-only PDF).
+1. **Paper setup** — name, document type, paper size, orientation, copies, optional stationery background upload. Suggested copy arrangement from paper size + copy count (editable).
+2. **Place fields** — two-panel workspace: searchable field palette + field groups (Goods, Charges, Consignor, Consignee, Freight Summary) on the left; full stationery preview with drag/resize, sample values, zoom / Fit to page in the centre. Compact contextual toolbar (font size, bold, alignment, delete) when a field is selected. **Apply to all copies** replicates placements. Exact mm coordinates, fonts, overflow, grid/snap, calibration profiles, import/export live under **Advanced settings**.
+3. **Test & save** — Preview / Test print, simple left/right/up/down print alignment (`layout_json.print_offset`, merged with optional named calibration at render), Save, optional Set as default.
 
-Screenshots: `docs/assets/stationery-register-after.png`, `docs/assets/stationery-designer-after.png`.
+Screenshots (2026-12-15 simplify verification):
+
+- `docs/assets/stationery-register-after.png` — slim register
+- `docs/assets/stationery-designer-paper-setup.png` — step 1 Paper
+- `docs/assets/stationery-designer-after.png` — step 2 Place fields
+- `docs/assets/stationery-designer-test-save.png` — step 3 Test & save
+- `docs/assets/bilty-one-click-print.png` — bilty Print with default layout
 
 ## 5. Branch print integration (Partload Bilty)
 
-`partload/bilties/print` offers Standard vs Pre-printed stationery mode when layouts exist.
+Daily operator path when a default stationery layout is assigned: **Open Bilty → Print** (one primary action). The default layout and saved `print_offset` are applied automatically. **Change print layout** / Standard print remain available when needed.
 
-Print actions resolve:
+Resolution order:
 
-1. Operator-selected stationery layout (+ optional calibration), or
+1. Operator-selected stationery layout (Change print layout), or
 2. Branch assignment default, or
 3. Company assignment default, else
 4. Standard template path (existing) via `branch.documents.pdf`.
@@ -205,45 +215,49 @@ Optional example name: **Sample — Partload Bilty** (`StationeryLayoutService::
 
 ## 8. Verification gates
 
-| Gate                                                            | Status                                                                  |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Architecture + schema                                           | Done                                                                    |
-| Domain services + data-only PDF (mm MediaBox, no branding text) | Pest `StationeryLayoutAndPdfTest` / `StationeryLayoutOwnerAndPrintTest` |
-| Customer-neutral sample (no Tirupati seed route)                | Pest + browser                                                          |
-| Owner register + full-screen designer                           | Browser verified 2026-12-15                                             |
-| Physical printer alignment on measured stationery               | **Not certified** until real test print on measured forms               |
+| Gate                                                             | Status                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Architecture + schema                                            | Done                                                                    |
+| Domain services + data-only PDF (mm MediaBox, no branding text)  | Pest `StationeryLayoutAndPdfTest` / `StationeryLayoutOwnerAndPrintTest` |
+| Customer-neutral sample (no Tirupati seed route)                 | Pest + browser                                                          |
+| Simplified three-step designer + slim register + one-click print | Browser + Pest (print_offset) — see simplify commits below              |
+| Physical printer alignment on measured stationery                | **Not certified** until real test print on measured forms               |
 
 ### UI root cause (previous designer)
 
-Nested Owner shell padding + non-fullscreen page layout left a short clipped canvas and large empty bands; calibration sat as an unstructured form under the register; a customer-named seed action appeared globally.
+Nested Owner shell padding + non-fullscreen page layout left a short clipped canvas and large empty bands; calibration sat as an unstructured form under the register; a customer-named seed action appeared globally. The simplify pass hides technical controls behind Advanced and uses directional print alignment instead of requiring calibration literacy for the basic path.
 
 ## 9. Configuration user guide (short)
 
 1. Owner → Stationery Layouts → select company.
-2. **New layout** → set paper/copies → blank or sample example → Create → designer.
-3. Upload reference scan (optional), drag registry fields, set mm coordinates / fonts.
-4. Layout settings → add/rename copies as required.
-5. Save → Set as default (company or branch) → Test print with calibration marks on blank paper.
-6. Calibration dialog → named printer offsets/scale (does not mutate template coordinates).
-7. Branch → Partload Bilty → Print → Pre-printed stationery → Open data-only PDF → **Actual Size / 100%**.
+2. **New layout** → Paper setup (size, orientation, copies, optional background) → Continue.
+3. **Place fields** → drag fields or insert a field group; use Apply to all copies when needed; Advanced only if exact mm / fonts required.
+4. **Test & save** → Preview / Test print → nudge alignment with arrows → Save → Set as default.
+5. Daily: Branch → Partload Bilty → **Print** (default stationery) → **Actual Size / 100%**. Use Change print layout only when switching templates.
 
 ## 10. Remaining limitations
 
 - Physical alignment not certified (sample coordinates ≠ measured sheet).
-- Region (goods/charges) editing remains primarily via sample JSON / layout JSON; canvas focuses on scalar fields.
+- Region (goods/charges) advanced column editing remains under Advanced / sample JSON; basic groups place sensible defaults.
 - Formal Playwright journey still Pending (manual browser verification completed).
 - Other document types (Broker/OwnFleet/Challan/Invoice) not enabled in field registry yet.
 - Advanced crop/rotate UI for backgrounds is basic (opacity + replace/remove).
 
 ## 11. Commit hashes
 
-| Milestone                        | SHA        |
-| -------------------------------- | ---------- |
-| Architecture doc                 | `4d2bba92` |
-| Storage / domain / Pest          | `d8b320ac` |
-| Owner designer + stationery PDF  | `7bdf4136` |
-| Partload bilty print integration | `2ec4d240` |
-| Docs / parity matrix             | `a04a29e1` |
-| Remove customer-specific refs    | `7564de69` |
-| Redesign layout register         | `1bd8b8eb` |
-| Reconstruct full-screen designer | `dfc66823` |
+| Milestone                                   | SHA        |
+| ------------------------------------------- | ---------- |
+| Architecture doc                            | `4d2bba92` |
+| Storage / domain / Pest                     | `d8b320ac` |
+| Owner designer + stationery PDF             | `7bdf4136` |
+| Partload bilty print integration            | `2ec4d240` |
+| Docs / parity matrix                        | `a04a29e1` |
+| Remove customer-specific refs               | `7564de69` |
+| Redesign layout register                    | `1bd8b8eb` |
+| Reconstruct full-screen designer            | `dfc66823` |
+| Persist print_offset + layout_json save fix | `7dbeb614` |
+| Simplify three-step designer                | `372f2457` |
+| Simplify layout register                    | `1f76661f` |
+| One-click default bilty print               | `326e6aa5` |
+| Simplify experience Pest coverage           | `edfd1962` |
+| Docs: simplified configuration guide        | pending    |

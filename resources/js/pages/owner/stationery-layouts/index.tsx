@@ -364,7 +364,7 @@ export default function StationeryLayoutsIndex({
             <Head title="Stationery Layouts" />
             <OwnerPageHeader
                 title="Stationery Layouts"
-                description="Configure data-only printing for pre-printed stationery."
+                description="Set up pre-printed forms once — paper, fields, test print — then operators just print."
                 badges={
                     company ? (
                         <WorkspaceStatusBadge status={company.status} />
@@ -544,108 +544,108 @@ export default function StationeryLayoutsIndex({
                                         Edit layout
                                     </Link>
                                 </Button>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        aria-label={`More actions for ${row.name}`}
-                                    >
-                                        <MoreHorizontal className="size-4" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
-                                    <DropdownMenuItem asChild>
-                                        <a
-                                            href={`${row.urls.test_print}?marks=0`}
-                                            target="_blank"
-                                            rel="noreferrer"
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            aria-label={`More actions for ${row.name}`}
                                         >
-                                            <Printer className="mr-2 size-4" />
-                                            Preview
-                                        </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <a
-                                            href={`${row.urls.test_print}?marks=1`}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                        >
-                                            <Printer className="mr-2 size-4" />
-                                            Test print (marks)
-                                        </a>
-                                    </DropdownMenuItem>
-                                    {canManage ? (
-                                        <>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem
-                                                onClick={() =>
-                                                    router.post(
-                                                        row.urls.duplicate,
-                                                    )
-                                                }
+                                            <MoreHorizontal className="size-4" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        <DropdownMenuItem asChild>
+                                            <a
+                                                href={`${row.urls.test_print}?marks=0`}
+                                                target="_blank"
+                                                rel="noreferrer"
                                             >
-                                                <Copy className="mr-2 size-4" />
-                                                Duplicate
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                onClick={() => {
-                                                    setAssignLayout(row);
-                                                    setAssignBranchId('');
-                                                    setAssignOpen(true);
-                                                }}
+                                                <Printer className="mr-2 size-4" />
+                                                Preview
+                                            </a>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem asChild>
+                                            <a
+                                                href={`${row.urls.test_print}?marks=1`}
+                                                target="_blank"
+                                                rel="noreferrer"
                                             >
-                                                <Star className="mr-2 size-4" />
-                                                Set as default
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem asChild>
-                                                <a href={row.urls.export}>
-                                                    <Download className="mr-2 size-4" />
-                                                    Export
-                                                </a>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                onClick={() =>
-                                                    router.post(
-                                                        row.urls.update,
-                                                        {
-                                                            is_active:
-                                                                !row.is_active,
-                                                        },
-                                                    )
-                                                }
-                                            >
-                                                {row.is_active
-                                                    ? 'Deactivate'
-                                                    : 'Activate'}
-                                            </DropdownMenuItem>
-                                            <DropdownMenuSeparator />
-                                            <DropdownMenuItem
-                                                className="text-destructive focus:text-destructive"
-                                                onClick={() => {
-                                                    const remark =
-                                                        window.prompt(
-                                                            'Archive remark (required)',
-                                                        );
-                                                    if (!remark?.trim()) {
-                                                        return;
+                                                <Printer className="mr-2 size-4" />
+                                                Test print (marks)
+                                            </a>
+                                        </DropdownMenuItem>
+                                        {canManage ? (
+                                            <>
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        router.post(
+                                                            row.urls.duplicate,
+                                                        )
                                                     }
-                                                    router.post(
-                                                        row.urls.archive,
-                                                        {
-                                                            delete_remark:
-                                                                remark.trim(),
-                                                        },
-                                                    );
-                                                }}
-                                            >
-                                                <Trash2 className="mr-2 size-4" />
-                                                Delete (archive)
-                                            </DropdownMenuItem>
-                                        </>
-                                    ) : null}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
+                                                >
+                                                    <Copy className="mr-2 size-4" />
+                                                    Duplicate
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onClick={() => {
+                                                        setAssignLayout(row);
+                                                        setAssignBranchId('');
+                                                        setAssignOpen(true);
+                                                    }}
+                                                >
+                                                    <Star className="mr-2 size-4" />
+                                                    Set as default
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem asChild>
+                                                    <a href={row.urls.export}>
+                                                        <Download className="mr-2 size-4" />
+                                                        Export
+                                                    </a>
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    onClick={() =>
+                                                        router.post(
+                                                            row.urls.update,
+                                                            {
+                                                                is_active:
+                                                                    !row.is_active,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    {row.is_active
+                                                        ? 'Deactivate'
+                                                        : 'Activate'}
+                                                </DropdownMenuItem>
+                                                <DropdownMenuSeparator />
+                                                <DropdownMenuItem
+                                                    className="text-destructive focus:text-destructive"
+                                                    onClick={() => {
+                                                        const remark =
+                                                            window.prompt(
+                                                                'Archive remark (required)',
+                                                            );
+                                                        if (!remark?.trim()) {
+                                                            return;
+                                                        }
+                                                        router.post(
+                                                            row.urls.archive,
+                                                            {
+                                                                delete_remark:
+                                                                    remark.trim(),
+                                                            },
+                                                        );
+                                                    }}
+                                                >
+                                                    <Trash2 className="mr-2 size-4" />
+                                                    Delete (archive)
+                                                </DropdownMenuItem>
+                                            </>
+                                        ) : null}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
                             </div>
                         )}
                     />
