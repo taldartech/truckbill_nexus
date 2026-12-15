@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\Stationery\StationeryLayoutService;
+use App\Domains\Print\Stationery\StationeryLayoutValidator;
+use App\Domains\Print\Stationery\StationeryPrintService;
+use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Http\Middleware\EnforceWebSessionPolicy;
+use App\Models\Branch;
+use App\Models\Company;
+use App\Models\LorryReceipt;
+use App\Models\PrintStationeryLayout;
+use App\Models\User;
+use App\Support\Tenant\TenantContext;
+use App\Support\Tenant\TenantContextHolder;
+use Database\Seeders\RbacSeeder;
+use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+
+require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
+
+beforeEach(function (): void {
+    TenantContextHolder::clear();
+    $this->seed(RbacSeeder::class);
+    (new SubscriptionCatalogueSeeder)->run();
+});
+
+afterEach(function (): void {
+    TenantContextHolder::clear();
+});
+
+/**
+ * @return array{owner: User, company: Company, branch: Branch}
+ */
+function stationeryOwnerWorkspace(): array
+{
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $workspace = app(CompanyWorkspaceService::class);
+    $company = $workspace->createCompany($owner, 'Stationery Co');
+    tripActivatePaidModules($owner, $company, [
+        SubscriptionModule::Partload->value,
+    ]);
+    $branch = Branch::query()->where('company_id', $company->id)->firstOrFail();
+
+    return compact('owner', 'company', 'branch');
+}
+
+test('stationery layout validator rejects unknown field keys', function (): void {
+    $validator = new StationeryLayoutValidator;
+    $layout = (new StationeryLayoutService)->tirupatiProvisionalLayoutJson();
+    $layout['fields'][] = [
+        'id' => 'bad',
+        'field_key' => 'secret_db_column',
+        'copy_key' => 'consignee',
+        'x_mm' => 1,
+        'y_mm' => 1,
+        'width_mm' => 10,
+        'height_mm' => 5,
+        'font_size_pt' => 9,
+        'font_weight' => 'normal',
+        'align' => 'left',
+        'wrap' => false,
+        'overflow' => 'warn',
+        'visible' => true,
+    ];
+
+    expect(fn () => $validator->validate(PrintDocumentType::PartloadBilty->value, $layout))
+        ->toThrow(ValidationException::class);
+});
+
+test('owner can create tirupati provisional layout, assign default, export and import', function (): void {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationeryOwnerWorkspace();
+
+    $this->actingAs($owner);
+    $this->withoutMiddleware([
+        EnsureEmailIsVerified::class,
+        EnforceWebSessionPolicy::class,
+    ]);
+
+    $this->get(route('owner.stationery-layouts.index', ['company' => $company->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('owner/stationery-layouts/index'));
+
+    $this->post(route('owner.stationery-layouts.seed-tirupati', $company))
+        ->assertRedirect();
+
+    $layout = PrintStationeryLayout::query()
+        ->where('company_id', $company->id)
+        ->where('name', 'Tirupati Road Lines — Partload Bilty')
+        ->first();
+
+    expect($layout)->not->toBeNull()
+        ->and($layout->layout_json['provisional'] ?? false)->toBeTrue()
+        ->and(count($layout->layout_json['copies'] ?? []))->toBe(2);
+
+    TenantContextHolder::set(new TenantContext(
+        companyId: $company->id,
+        branchId: null,
+        ownerId: (string) $owner->id,
+        isOwnerScope: true,
+    ));
+    app(StationeryLayoutService::class)->assignDefault($owner, $company, $layout, $branch);
+
+    $resolved = app(StationeryLayoutService::class)->resolveDefault(
+        $company,
+        PrintDocumentType::PartloadBilty->value,
+        $branch,
+    );
+    expect($resolved?->id)->toBe($layout->id);
+
+    $export = app(StationeryLayoutService::class)->export($layout);
+    expect($export)->toHaveKey('layout_json')
+        ->and($export['reference_background_included'])->toBeFalse();
+
+    $imported = app(StationeryLayoutService::class)->import($owner, $company, [
+        ...$export,
+        'name' => 'Imported stationery',
+    ]);
+    expect($imported->name)->toBe('Imported stationery')
+        ->and($imported->company_id)->toBe($company->id);
+});
+
+test('stationery print service renders data-only pdf for partload bilty without mutating records', function (): void {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationeryOwnerWorkspace();
+
+    TenantContextHolder::set(new TenantContext(
+        companyId: $company->id,
+        branchId: $branch->id,
+        ownerId: (string) $owner->id,
+        isOwnerScope: true,
+    ));
+    $layout = app(StationeryPrintService::class)->ensureProvisionalTirupati($owner, $company);
+    app(StationeryLayoutService::class)->assignDefault($owner, $company, $layout, $branch);
+
+    $lr = LorryReceipt::factory()->partload()->create([
+        'company_id' => $company->id,
+        'branch_id' => $branch->id,
+        'lr_number' => 'PB-STAT-001',
+        'created_by_user_id' => $owner->id,
+    ]);
+    $beforeUpdated = $lr->updated_at?->toIso8601String();
+
+    $rendered = app(StationeryPrintService::class)->renderPartloadBilty(
+        $company,
+        $branch,
+        $lr->fresh() ?? $lr,
+        $layout,
+    );
+
+    expect($rendered['pdf'])->toStartWith('%PDF-')
+        ->and($rendered['layout']->id)->toBe($layout->id)
+        ->and($rendered['pdf'])->not->toContain('Tirupati Road Lines');
+
+    $lr->refresh();
+    expect($lr->updated_at?->toIso8601String())->toBe($beforeUpdated)
+        ->and(LorryReceipt::query()->whereKey($lr->id)->count())->toBe(1);
+});
