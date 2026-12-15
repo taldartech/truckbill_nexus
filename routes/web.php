@@ -100,6 +100,7 @@ use App\Http\Controllers\Branch\PartloadPendingLoadingController;
 use App\Http\Controllers\Branch\PartloadReportController;
 use App\Http\Controllers\Branch\PartyController;
 use App\Http\Controllers\Branch\StationController;
+use App\Http\Controllers\Branch\StationeryDocumentPdfController;
 use App\Http\Controllers\Branch\SupportTicketAttachmentController as BranchSupportTicketAttachmentController;
 use App\Http\Controllers\Branch\SupportTicketController as BranchSupportTicketController;
 use App\Http\Controllers\Branch\TransporterBookBalanceController;
@@ -123,6 +124,7 @@ use App\Http\Controllers\Owner\OwnerGlobalUsersController;
 use App\Http\Controllers\Owner\OwnerHomeController;
 use App\Http\Controllers\Owner\OwnerPrintTemplatesController;
 use App\Http\Controllers\Owner\OwnerSettingsController;
+use App\Http\Controllers\Owner\OwnerStationeryLayoutsController;
 use App\Http\Controllers\Owner\OwnerSubscriptionController;
 use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
@@ -308,6 +310,36 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.print-templates.store');
     Route::post('/management/companies/{company}/print-templates/reset', [OwnerPrintTemplatesController::class, 'resetForCompany'])
         ->name('owner.companies.print-templates.reset');
+
+    Route::get('/management/stationery-layouts', [OwnerStationeryLayoutsController::class, 'index'])
+        ->name('owner.stationery-layouts.index');
+    Route::get('/management/companies/{company}/stationery-layouts/create', [OwnerStationeryLayoutsController::class, 'create'])
+        ->name('owner.stationery-layouts.create');
+    Route::post('/management/companies/{company}/stationery-layouts', [OwnerStationeryLayoutsController::class, 'store'])
+        ->name('owner.stationery-layouts.store');
+    Route::post('/management/companies/{company}/stationery-layouts/seed-tirupati', [OwnerStationeryLayoutsController::class, 'seedTirupati'])
+        ->name('owner.stationery-layouts.seed-tirupati');
+    Route::post('/management/companies/{company}/stationery-layouts/import', [OwnerStationeryLayoutsController::class, 'import'])
+        ->name('owner.stationery-layouts.import');
+    Route::post('/management/companies/{company}/stationery-layouts/calibration', [OwnerStationeryLayoutsController::class, 'storeCalibration'])
+        ->name('owner.stationery-layouts.calibration.store');
+    Route::get('/management/companies/{company}/stationery-layouts/{layout}/edit', [OwnerStationeryLayoutsController::class, 'edit'])
+        ->name('owner.stationery-layouts.edit');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}', [OwnerStationeryLayoutsController::class, 'update'])
+        ->name('owner.stationery-layouts.update');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}/duplicate', [OwnerStationeryLayoutsController::class, 'duplicate'])
+        ->name('owner.stationery-layouts.duplicate');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}/archive', [OwnerStationeryLayoutsController::class, 'archive'])
+        ->name('owner.stationery-layouts.archive');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}/assign-default', [OwnerStationeryLayoutsController::class, 'assignDefault'])
+        ->name('owner.stationery-layouts.assign-default');
+    Route::get('/management/companies/{company}/stationery-layouts/{layout}/export', [OwnerStationeryLayoutsController::class, 'export'])
+        ->name('owner.stationery-layouts.export');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}/background', [OwnerStationeryLayoutsController::class, 'uploadBackground'])
+        ->name('owner.stationery-layouts.upload-background');
+    Route::get('/management/companies/{company}/stationery-layouts/{layout}/test-print', [OwnerStationeryLayoutsController::class, 'testPrint'])
+        ->name('owner.stationery-layouts.test-print');
+
     Route::get('/management/companies/{company}/communication-settings', [OwnerCommunicationSettingsController::class, 'index'])
         ->name('owner.communication-settings.index');
     Route::post('/management/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])
@@ -426,6 +458,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/company/logo', [BranchSettingsController::class, 'logo'])->name('branch.company.logo');
         Route::get('/company/signature', [BranchSettingsController::class, 'signature'])->name('branch.company.signature');
         Route::get('/print/{subjectType}/{subjectId}/pdf', DocumentPdfController::class)->name('branch.documents.pdf');
+        Route::get('/print/{subjectType}/{subjectId}/stationery-pdf', StationeryDocumentPdfController::class)
+            ->name('branch.documents.stationery-pdf');
         Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
         Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
         Route::post('/communications/{deliveryRequest}/retry', [DocumentCommunicationController::class, 'retry'])->name('branch.communications.retry');

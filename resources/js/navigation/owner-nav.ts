@@ -129,6 +129,10 @@ export function buildOwnerNavigation(options: {
                 ...(companyPrefix ? [`${companyPrefix}/print-templates`] : []),
             ],
         ),
+        item('Stationery Layouts', '/management/stationery-layouts', FileText, [
+            '/management/stationery-layouts',
+            ...(companyPrefix ? [`${companyPrefix}/stationery-layouts`] : []),
+        ]),
         companyPrefix !== null
             ? item(
                   'Communication Settings',
