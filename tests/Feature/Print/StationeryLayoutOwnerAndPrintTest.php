@@ -20,6 +20,7 @@ use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
@@ -92,7 +93,7 @@ test('owner can create sample layout, assign default, export and import without 
             ->missing('links.seed_tirupati')
             ->has('sampleLayoutJson'));
 
-    expect(Illuminate\Support\Facades\Route::has('owner.stationery-layouts.seed-tirupati'))->toBeFalse();
+    expect(Route::has('owner.stationery-layouts.seed-tirupati'))->toBeFalse();
 
     $this->post(route('owner.stationery-layouts.store', $company), [
         'name' => 'Sample — Partload Bilty',
@@ -176,4 +177,63 @@ test('stationery print service renders data-only pdf for partload bilty without 
     $lr->refresh();
     expect($lr->updated_at?->toIso8601String())->toBe($beforeUpdated)
         ->and(LorryReceipt::query()->whereKey($lr->id)->count())->toBe(1);
+});
+
+test('owner can save print_offset on layout and designer uses simplified inertia page', function (): void {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationeryOwnerWorkspace();
+
+    $this->actingAs($owner);
+    $this->withoutMiddleware([
+        EnsureEmailIsVerified::class,
+        EnforceWebSessionPolicy::class,
+    ]);
+
+    TenantContextHolder::set(new TenantContext(
+        companyId: $company->id,
+        branchId: null,
+        ownerId: (string) $owner->id,
+        isOwnerScope: true,
+    ));
+    $layout = app(StationeryPrintService::class)->ensureSampleLayout($owner, $company);
+
+    $json = $layout->layout_json;
+    $json['print_offset'] = [
+        'offset_x_mm' => 0.75,
+        'offset_y_mm' => -1.0,
+    ];
+
+    $this->post(route('owner.stationery-layouts.update', [$company, $layout]), [
+        'name' => $layout->name,
+        'paper_size' => 'custom',
+        'paper_width_mm' => $layout->paper_width_mm,
+        'paper_height_mm' => $layout->paper_height_mm,
+        'orientation' => $layout->orientation,
+        'copies_per_sheet' => $layout->copies_per_sheet,
+        'layout_json' => $json,
+        'is_active' => true,
+    ])->assertRedirect();
+
+    $layout->refresh();
+    expect((float) ($layout->layout_json['print_offset']['offset_x_mm'] ?? 0))->toBe(0.75)
+        ->and((float) ($layout->layout_json['print_offset']['offset_y_mm'] ?? 0))->toBe(-1.0);
+
+    $this->get(route('owner.stationery-layouts.edit', [$company, $layout]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/stationery-layouts/designer')
+            ->where('layout.layout_json.print_offset.offset_x_mm', 0.75)
+            ->where('layout.layout_json.print_offset.offset_y_mm', -1));
+
+    $rendered = app(StationeryPrintService::class)->renderPartloadBilty(
+        $company,
+        $branch,
+        LorryReceipt::factory()->partload()->create([
+            'company_id' => $company->id,
+            'branch_id' => $branch->id,
+            'lr_number' => 'PB-OFFSET-001',
+            'created_by_user_id' => $owner->id,
+        ]),
+        $layout,
+    );
+    expect($rendered['pdf'])->toStartWith('%PDF-');
 });

@@ -6,6 +6,7 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Stationery\StationeryDataOnlyPdfRenderer;
 use App\Domains\Print\Stationery\StationeryFieldRegistry;
 use App\Domains\Print\Stationery\StationeryLayoutService;
+use App\Domains\Print\Stationery\StationeryLayoutValidator;
 use App\Domains\Print\Stationery\StationeryPartloadBiltyValueMapper;
 use Illuminate\Container\Container;
 use Illuminate\Foundation\Application;
@@ -54,4 +55,21 @@ test('data-only pdf renderer emits pdf with configured page size and no statione
         ->and($result['warnings'])->toBeArray();
 
     expect($result['pdf'])->toMatch('/MediaBox\s*\[\s*0\s+0\s+595\.?\d*\s+419\.?\d*\s*\]/');
+});
+
+test('layout validator preserves simple print_offset for alignment adjustments', function (): void {
+    $service = new StationeryLayoutService;
+    $layout = $service->samplePartloadBiltyLayoutJson();
+    $layout['print_offset'] = [
+        'offset_x_mm' => 1.5,
+        'offset_y_mm' => -2.25,
+    ];
+
+    $normalized = (new StationeryLayoutValidator)->validate(
+        PrintDocumentType::PartloadBilty->value,
+        $layout,
+    );
+
+    expect($normalized['print_offset']['offset_x_mm'])->toBe(1.5)
+        ->and($normalized['print_offset']['offset_y_mm'])->toBe(-2.25);
 });
