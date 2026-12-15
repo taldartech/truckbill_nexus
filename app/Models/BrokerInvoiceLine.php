@@ -16,7 +16,7 @@ class BrokerInvoiceLine extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'company_id', 'broker_invoice_id', 'lorry_receipt_id', 'lorry_hire_id',
+        'id', 'company_id', 'broker_invoice_id', 'lorry_receipt_id', 'trip_route_leg_id', 'trip_drop_pickup_allocation_id', 'lorry_hire_id',
         'memo_number', 'pod_number', 'description', 'freight_amount', 'charges_amount',
         'shortage_damage_amount', 'line_total', 'amount', 'position',
     ];
@@ -52,6 +52,18 @@ class BrokerInvoiceLine extends Model
     public function lorryReceipt(): BelongsTo
     {
         return $this->belongsTo(LorryReceipt::class);
+    }
+
+    /** @return BelongsTo<TripRouteLeg, $this> */
+    public function tripRouteLeg(): BelongsTo
+    {
+        return $this->belongsTo(TripRouteLeg::class);
+    }
+
+    /** @return BelongsTo<TripDropPickupAllocation, $this> */
+    public function tripDropPickupAllocation(): BelongsTo
+    {
+        return $this->belongsTo(TripDropPickupAllocation::class);
     }
 
     /** @return BelongsTo<LorryHire, $this> */

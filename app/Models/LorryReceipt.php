@@ -46,7 +46,7 @@ class LorryReceipt extends Model
         'consignor_party_id', 'consignee_party_id', 'vehicle_id', 'driver_party_id',
         'trip_id', 'trip_sequence_no', 'trip_pickup_code', 'trip_drop_code',
         'intended_payee_type', 'intended_payee_party_id',
-        'billing_customer_party_id',
+        'billing_customer_party_id', 'billing_scope',
         'status', 'goods_value',
         'freight_total', 'additional_charges_total', 'freight_payment_term',
         'cartage_type', 'cartage_account_id',

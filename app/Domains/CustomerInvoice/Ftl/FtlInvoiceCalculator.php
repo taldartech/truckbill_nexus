@@ -17,6 +17,7 @@ use App\Models\GstRate;
 use App\Models\LorryReceipt;
 use App\Models\Party;
 use App\Models\State;
+use App\Models\TripRouteLeg;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -72,46 +73,57 @@ final class FtlInvoiceCalculator
     }
 
     /**
+     * @param  iterable<TripRouteLeg>  $legs
+     * @return array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>
+     */
+    public function legLineAmounts(iterable $legs): array
+    {
+        $out = [];
+        foreach ($legs as $leg) {
+            $freight = $this->decimal($leg->freight_amount);
+            $out[(string) $leg->id] = [
+                'freight_amount' => $freight,
+                'charges_amount' => '0.00',
+                'shortage_damage_amount' => '0.00',
+                'line_total' => $freight,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  iterable<int, LorryReceipt>  $receipts
+     * @param  iterable<int, TripRouteLeg>  $legs
      * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>|numeric-string  $invoiceCharges
      * @param  list<array{description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>  $invoiceDeductions
-     * @return array{
-     *     lines: array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>,
-     *     bilty_count: int,
-     *     charged_weight_kg: numeric-string,
-     *     freight_total: numeric-string,
-     *     charges_total: numeric-string,
-     *     invoice_charges_total: numeric-string,
-     *     invoice_deductions_total: numeric-string,
-     *     taxable_deductions_total: numeric-string,
-     *     deduction_total: numeric-string,
-     *     taxable_total: numeric-string,
-     *     gst_amount: numeric-string,
-     *     round_off: numeric-string,
-     *     invoice_total: numeric-string,
-     *     gst_rate_snapshot: array<string, mixed>
-     * }
+     * @return array<string, mixed>
      */
-    public function invoiceTotals(
+    public function invoiceTotalsForItems(
         Company $company,
         Branch $branch,
         iterable $receipts,
+        iterable $legs,
         ?Party $billingCustomer,
         array|string $invoiceCharges = [],
         array $invoiceDeductions = [],
     ): array {
         $receipts = Collection::make($receipts);
+        $legs = Collection::make($legs);
         $lines = $this->lineAmounts($receipts);
+        $legLines = $this->legLineAmounts($legs);
 
         $freight = '0.00';
         $charges = '0.00';
         $deductions = '0.00';
         $taxableBase = '0.00';
-        foreach ($lines as $line) {
-            $freight = bcadd($freight, $line['freight_amount'], 2);
-            $charges = bcadd($charges, $line['charges_amount'], 2);
-            $deductions = bcadd($deductions, $line['shortage_damage_amount'], 2);
-            $taxableBase = bcadd($taxableBase, $line['line_total'], 2);
+        foreach ([$lines, $legLines] as $group) {
+            foreach ($group as $line) {
+                $freight = bcadd($freight, $line['freight_amount'], 2);
+                $charges = bcadd($charges, $line['charges_amount'], 2);
+                $deductions = bcadd($deductions, $line['shortage_damage_amount'], 2);
+                $taxableBase = bcadd($taxableBase, $line['line_total'], 2);
+            }
         }
 
         $normalizer = new FtlInvoiceChargeNormalizer;
@@ -134,6 +146,9 @@ final class FtlInvoiceCalculator
                 $chargedWeight = bcadd($chargedWeight, number_format((float) $row->charged_weight, 3, '.', ''), 3);
             }
         }
+        foreach ($legs as $leg) {
+            $chargedWeight = bcadd($chargedWeight, number_format((float) $leg->charged_weight, 3, '.', ''), 3);
+        }
 
         $tax = $this->taxTotals($company, $branch, $taxableAfterDeduction, $billingCustomer);
         if (bccomp($tax['invoice_total'], '0', 2) !== 1) {
@@ -142,9 +157,15 @@ final class FtlInvoiceCalculator
             ]);
         }
 
+        $uniqueBiltyCount = $receipts->pluck('id')
+            ->merge($legs->pluck('lorry_receipt_id')->filter())
+            ->unique()
+            ->count();
+
         return [
             'lines' => $lines,
-            'bilty_count' => $receipts->count(),
+            'leg_lines' => $legLines,
+            'bilty_count' => $uniqueBiltyCount,
             'charged_weight_kg' => $chargedWeight,
             'freight_total' => $freight,
             'charges_total' => $charges,
@@ -158,6 +179,23 @@ final class FtlInvoiceCalculator
             'invoice_total' => $tax['invoice_total'],
             'gst_rate_snapshot' => $tax['gst_rate_snapshot'],
         ];
+    }
+
+    /**
+     * @param  iterable<int, LorryReceipt>  $receipts
+     * @param  list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>|numeric-string  $invoiceCharges
+     * @param  list<array{description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>  $invoiceDeductions
+     * @return array<string, mixed>
+     */
+    public function invoiceTotals(
+        Company $company,
+        Branch $branch,
+        iterable $receipts,
+        ?Party $billingCustomer,
+        array|string $invoiceCharges = [],
+        array $invoiceDeductions = [],
+    ): array {
+        return $this->invoiceTotalsForItems($company, $branch, $receipts, [], $billingCustomer, $invoiceCharges, $invoiceDeductions);
     }
 
     /**

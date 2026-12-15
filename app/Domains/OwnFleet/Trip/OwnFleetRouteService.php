@@ -279,7 +279,7 @@ final class OwnFleetRouteService
             ]);
         }
 
-        return $this->applySequentialLegToLrPayload($legs, $topPayload, onlyFirstLoaded: true);
+        return $this->applySequentialLegToLrPayload($legs, $topPayload, onlyFirstLoaded: false);
     }
 
     /**
@@ -326,7 +326,6 @@ final class OwnFleetRouteService
         }
 
         foreach ($normalized as $i => $leg) {
-            $normalized[$i]['billing_customer_party_id'] = null;
             $normalized[$i]['is_return_leg'] = false;
             $normalized[$i]['sequence_no'] = $i + 1;
         }
@@ -446,6 +445,7 @@ final class OwnFleetRouteService
                 'trip_pickup_code' => null,
                 'trip_drop_code' => null,
                 'driver_party_id' => $trip->driver_party_id,
+                'billing_scope' => filled($leg['billing_customer_party_id'] ?? null) ? 'leg_wise' : 'whole_lr',
             ])->save();
 
             $resulting[] = $lr;
@@ -478,6 +478,14 @@ final class OwnFleetRouteService
                 $map[(int) $leg['sequence_no']] = $primaryLr->id;
             }
         }
+        $hasStopWiseCustomer = collect($legs)
+            ->where('is_empty_leg', false)
+            ->contains(fn (array $leg): bool => filled($leg['billing_customer_party_id'] ?? null));
+
+        $primaryLr->forceFill([
+            'billing_scope' => $hasStopWiseCustomer ? 'leg_wise' : 'whole_lr',
+        ])->save();
+
         $this->syncRoundTripLegs($trip, $legs, $map);
     }
 
@@ -532,7 +540,9 @@ final class OwnFleetRouteService
         $outPayload['from_station_id'] = $first['from_station_id'];
         $outPayload['to_station_id'] = $onlyFirstLoaded
             ? $firstLoaded['to_station_id']
-            : $finalLeg['to_station_id'];
+            : ($first['from_station_id'] === $finalLeg['to_station_id']
+                ? $firstLoaded['to_station_id']
+                : $finalLeg['to_station_id']);
         if (! filled($outPayload['consignor_party_id'] ?? null) && $firstLoaded['consignor_party_id'] !== null) {
             $outPayload['consignor_party_id'] = $firstLoaded['consignor_party_id'];
         }
@@ -637,17 +647,14 @@ final class OwnFleetRouteService
      */
     private function roundTripGoodsRow(array $leg, Collection $stationNames): array
     {
-        $fromLabel = (string) ($stationNames[$leg['from_station_id']] ?? 'Origin');
-        $toLabel = (string) ($stationNames[$leg['to_station_id']] ?? 'Dest');
-        $legTag = 'Leg '.$leg['sequence_no'].": {$fromLabel} → {$toLabel}";
         $desc = filled($leg['goods_description'])
-            ? $legTag.' — '.$leg['goods_description']
-            : $legTag;
+            ? mb_substr((string) $leg['goods_description'], 0, 255)
+            : null;
 
         return [
             'goods_type_id' => $leg['goods_type_id'],
             'package_type_id' => $leg['package_type_id'],
-            'goods_description' => mb_substr($desc, 0, 255),
+            'goods_description' => $desc,
             'package_count' => $leg['package_count'],
             'actual_weight' => $leg['actual_weight'],
             'charged_weight' => $leg['charged_weight'],
@@ -695,6 +702,7 @@ final class OwnFleetRouteService
                 'to_station_id' => $leg['to_station_id'],
                 'consignor_party_id' => $leg['consignor_party_id'],
                 'consignee_party_id' => $leg['consignee_party_id'],
+                'billing_customer_party_id' => $leg['billing_customer_party_id'] ?? null,
                 'pickup_date' => $leg['pickup_date'],
                 'is_return_leg' => $leg['is_return_leg'],
                 'is_empty_leg' => $leg['is_empty_leg'],
@@ -1075,68 +1083,90 @@ final class OwnFleetRouteService
         }
 
         $totalCount = count($builder['allocations']);
-        $manualBase = trim((string) ($basePayload['lr_number'] ?? $basePayload['manual_number'] ?? ''));
+        $firstAlloc = $builder['allocations'][0];
+        $lastAlloc = $builder['allocations'][$totalCount - 1];
 
-        /** @var list<LorryReceipt> $resultingLrs */
-        $resultingLrs = [];
+        // Multi-Point trips must have a single billing customer at the bilty level.
+        $lrBillingCustomerId = filled($basePayload['billing_customer_party_id'] ?? null)
+            ? trim((string) $basePayload['billing_customer_party_id'])
+            : ($firstAlloc['billing_customer_party_id'] ?? null);
 
-        foreach ($builder['allocations'] as $idx => $alloc) {
-            $seq = $idx + 1;
-            $lrPayload = [
-                'workflow_context' => LrWorkflowContext::OwnFleet->value,
-                'vehicle_id' => (string) $trip->vehicle_id,
-                'driver_party_id' => $trip->driver_party_id,
-                'billing_customer_party_id' => $basePayload['billing_customer_party_id'] ?? null,
-                'lr_date' => $basePayload['lr_date'] ?? $alloc['lr_date'],
-                'from_station_id' => $alloc['from_station_id'],
-                'to_station_id' => $alloc['to_station_id'],
-                'consignor_party_id' => $alloc['consignor_party_id'],
-                'consignee_party_id' => $alloc['consignee_party_id'],
-                'goods' => [[
-                    'goods_type_id' => $alloc['goods_type_id'],
-                    'package_type_id' => $alloc['package_type_id'],
-                    'goods_description' => $alloc['goods_description'],
-                    'package_count' => $alloc['package_count'],
-                    'actual_weight' => $alloc['actual_weight'],
-                    'charged_weight' => $alloc['charged_weight'],
-                    'freight_rate_type' => $alloc['freight_rate_type']->value,
-                    'rate_semantics' => $alloc['rate_semantics']->value,
-                    'freight_rate' => $alloc['rate'],
-                    'goods_value' => $alloc['goods_value'],
-                ]],
-                'eway_bills' => $alloc['ewb_number'] !== null && $alloc['ewb_expiry'] !== null ? [[
+        $goodsRows = [];
+        $ewayBills = [];
+        $totalGoodsValue = 0.0;
+
+        foreach ($builder['allocations'] as $alloc) {
+            $allocBillingCustomerId = $alloc['billing_customer_party_id'] ?? null;
+            if (
+                $allocBillingCustomerId !== null
+                && $lrBillingCustomerId !== null
+                && $allocBillingCustomerId !== $lrBillingCustomerId
+            ) {
+                throw ValidationException::withMessages([
+                    'billing_customer_party_id' => 'Multi-Point trips support only a single billing customer.',
+                ]);
+            }
+
+            $goodsRows[] = [
+                'goods_type_id' => $alloc['goods_type_id'],
+                'package_type_id' => $alloc['package_type_id'],
+                'goods_description' => $alloc['goods_description'],
+                'package_count' => $alloc['package_count'],
+                'actual_weight' => $alloc['actual_weight'],
+                'charged_weight' => $alloc['charged_weight'],
+                'freight_rate_type' => $alloc['freight_rate_type']->value,
+                'rate_semantics' => $alloc['rate_semantics']->value,
+                'freight_rate' => $alloc['rate'],
+                'goods_value' => $alloc['goods_value'],
+            ];
+
+            if ($alloc['ewb_number'] !== null && $alloc['ewb_expiry'] !== null) {
+                $ewayBills[] = [
                     'ewb_number' => $alloc['ewb_number'],
                     'ewb_date' => $alloc['pickup_date'],
                     'valid_until' => $alloc['ewb_expiry'],
-                ]] : ($seq === 1 ? ($basePayload['eway_bills'] ?? []) : []),
-                'additional_charges' => $seq === 1 ? ($basePayload['additional_charges'] ?? []) : [],
-                'goods_value' => $alloc['goods_value'],
-                'external_gr_number' => $seq === 1 ? ($basePayload['external_gr_number'] ?? null) : null,
-                'client_invoice_number' => $seq === 1 ? ($basePayload['client_invoice_number'] ?? null) : null,
-                'reference_by' => $seq === 1 ? ($basePayload['reference_by'] ?? null) : null,
-                'reference_by_party_id' => $seq === 1 ? ($basePayload['reference_by_party_id'] ?? null) : null,
-            ];
-
-            $existing = $existingLrs[$idx] ?? null;
-            if ($existing !== null) {
-                $lr = $this->lorryReceipts->update($existing, $actor, $lrPayload);
-            } else {
-                if ($isNewManualNumber && $manualBase !== '') {
-                    $lrPayload['lr_number'] = $totalCount === 1
-                        ? $manualBase
-                        : mb_substr($manualBase, 0, 58).'-'.$seq;
-                }
-                $lr = $this->lorryReceipts->create($company, $branch, $actor, $lrPayload);
+                ];
             }
 
-            $lr->forceFill([
-                'trip_id' => $trip->id,
-                'trip_sequence_no' => $seq,
-                'trip_pickup_code' => $alloc['pickup_code'],
-                'trip_drop_code' => $alloc['drop_code'],
-                'driver_party_id' => $trip->driver_party_id,
-            ])->save();
+            if ($alloc['goods_value'] !== null) {
+                $totalGoodsValue += (float) $alloc['goods_value'];
+            }
+        }
 
+        $lrPayload = [
+            ...$basePayload,
+            'workflow_context' => LrWorkflowContext::OwnFleet->value,
+            'vehicle_id' => (string) $trip->vehicle_id,
+            'driver_party_id' => $trip->driver_party_id,
+            'billing_customer_party_id' => $lrBillingCustomerId,
+            'lr_date' => $basePayload['lr_date'] ?? $firstAlloc['lr_date'],
+            'from_station_id' => $firstAlloc['from_station_id'],
+            'to_station_id' => $lastAlloc['to_station_id'],
+            'consignor_party_id' => $firstAlloc['consignor_party_id'],
+            'consignee_party_id' => $lastAlloc['consignee_party_id'],
+            'goods' => $goodsRows,
+            'eway_bills' => $ewayBills !== [] ? $ewayBills : ($basePayload['eway_bills'] ?? []),
+            'additional_charges' => $basePayload['additional_charges'] ?? [],
+            'goods_value' => $totalGoodsValue > 0 ? number_format($totalGoodsValue, 2, '.', '') : ($basePayload['goods_value'] ?? null),
+        ];
+
+        $existingPrimary = $existingLrs[0] ?? null;
+        if ($existingPrimary !== null) {
+            $primaryLr = $this->lorryReceipts->update($existingPrimary, $actor, $lrPayload);
+        } else {
+            $primaryLr = $this->lorryReceipts->create($company, $branch, $actor, $lrPayload);
+        }
+
+        $primaryLr->forceFill([
+            'trip_id' => $trip->id,
+            'trip_sequence_no' => 1,
+            'trip_pickup_code' => $firstAlloc['pickup_code'],
+            'trip_drop_code' => $lastAlloc['drop_code'],
+            'driver_party_id' => $trip->driver_party_id,
+        ])->save();
+
+        foreach ($builder['allocations'] as $idx => $alloc) {
+            $seq = $idx + 1;
             $pickupModel = $pickupModels[$alloc['pickup_index']];
             $dropModel = $dropModels[$alloc['drop_index']];
 
@@ -1146,7 +1176,8 @@ final class OwnFleetRouteService
                 'trip_id' => $trip->id,
                 'trip_drop_id' => $dropModel->id,
                 'trip_pickup_id' => $pickupModel->id,
-                'lorry_receipt_id' => $lr->id,
+                'lorry_receipt_id' => $primaryLr->id,
+                'billing_customer_party_id' => $lrBillingCustomerId,
                 'pickup_code' => $alloc['pickup_code'],
                 'drop_code' => $alloc['drop_code'],
                 'drop_sequence_no' => $seq,
@@ -1167,20 +1198,18 @@ final class OwnFleetRouteService
                 'goods_value' => $alloc['goods_value'],
                 'lock_version' => 0,
             ]);
-
-            $resultingLrs[] = $lr->fresh(['goodsRows', 'ewayBills', 'additionalCharges']) ?? $lr;
         }
 
-        if ($resultingLrs !== [] && $trip->lorry_receipt_id !== $resultingLrs[0]->id) {
-            $trip->forceFill(['lorry_receipt_id' => $resultingLrs[0]->id])->save();
+        if ($trip->lorry_receipt_id !== $primaryLr->id) {
+            $trip->forceFill(['lorry_receipt_id' => $primaryLr->id])->save();
         }
 
-        // Remove any surplus LRs when an operator reduces allocations on a Pending Multi-Point edit.
-        for ($i = $totalCount; $i < count($existingLrs); $i++) {
-            $this->softDeleteSiblingLr($existingLrs[$i], 'Removed pickup/delivery allocation on Pending Multi-Point Trip edit');
+        // Remove any surplus legacy sibling LRs when editing a historical Multi-Point Trip.
+        for ($i = 1; $i < count($existingLrs); $i++) {
+            $this->softDeleteSiblingLr($existingLrs[$i], 'Consolidated into single-bilty Multi-Point Trip');
         }
 
-        return $resultingLrs;
+        return [$primaryLr->fresh(['goodsRows', 'ewayBills', 'additionalCharges']) ?? $primaryLr];
     }
 
     public function clearTripMovements(Trip $trip): void
