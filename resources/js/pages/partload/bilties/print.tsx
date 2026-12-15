@@ -34,18 +34,17 @@ type Props = ComponentProps<typeof LorryReceiptPrint> & {
 export default function PartloadBiltyPrint(props: Props) {
     const printTemplate = withLegacyPartloadLayoutVariant(props.printTemplate);
     const layouts = props.stationery?.layouts ?? [];
-    const calibrations = props.stationery?.calibrations ?? [];
+    const hasDefaultStationery = Boolean(
+        props.stationery?.default_layout_id && props.urls.stationery_pdf,
+    );
+    const defaultLayoutId =
+        props.stationery?.default_layout_id ?? layouts[0]?.id ?? '';
+
+    const [showLayoutPicker, setShowLayoutPicker] = useState(false);
     const [mode, setMode] = useState<'standard' | 'stationery'>(
-        layouts.length > 0 && props.stationery?.default_layout_id
-            ? 'stationery'
-            : 'standard',
+        hasDefaultStationery ? 'stationery' : 'standard',
     );
-    const [layoutId, setLayoutId] = useState(
-        props.stationery?.default_layout_id ?? layouts[0]?.id ?? '',
-    );
-    const [calibrationId, setCalibrationId] = useState(
-        calibrations[0]?.id ?? '',
-    );
+    const [layoutId, setLayoutId] = useState(defaultLayoutId);
 
     const stationeryHref = useMemo(() => {
         if (!props.urls.stationery_pdf || !layoutId) {
@@ -53,11 +52,59 @@ export default function PartloadBiltyPrint(props: Props) {
         }
         const url = new URL(props.urls.stationery_pdf, window.location.origin);
         url.searchParams.set('layout', layoutId);
-        if (calibrationId) {
-            url.searchParams.set('calibration', calibrationId);
-        }
         return `${url.pathname}${url.search}`;
-    }, [props.urls.stationery_pdf, layoutId, calibrationId]);
+    }, [props.urls.stationery_pdf, layoutId]);
+
+    const defaultLayoutName =
+        layouts.find((layout) => layout.id === defaultLayoutId)?.name ??
+        'Default stationery';
+
+    // One-click stationery: when a default layout exists, open PDF immediately path.
+    if (hasDefaultStationery && mode === 'stationery' && !showLayoutPicker) {
+        return (
+            <div className="space-y-3">
+                <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 rounded-md border border-border bg-muted/30 p-3 print:hidden">
+                    <p className="text-sm">
+                        Pre-printed stationery:{' '}
+                        <span className="font-medium">{defaultLayoutName}</span>
+                    </p>
+                    {stationeryHref ? (
+                        <Button asChild>
+                            <a
+                                href={stationeryHref}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                Print
+                            </a>
+                        </Button>
+                    ) : null}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowLayoutPicker(true)}
+                    >
+                        Change print layout
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setMode('standard')}
+                    >
+                        Standard print
+                    </Button>
+                    <p className="basis-full text-xs text-muted-foreground">
+                        Print at Actual Size / 100%. Fit to Page must be off.
+                    </p>
+                </div>
+                <div className="mx-auto max-w-5xl rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground print:hidden">
+                    Use Print to open the data-only PDF for your pre-printed
+                    forms. Standard branded preview is available via Standard
+                    print.
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-3">
@@ -79,7 +126,7 @@ export default function PartloadBiltyPrint(props: Props) {
                         >
                             <option value="standard">Standard print</option>
                             <option value="stationery">
-                                Pre-printed stationery (data only)
+                                Pre-printed stationery
                             </option>
                         </select>
                     </div>
@@ -87,7 +134,7 @@ export default function PartloadBiltyPrint(props: Props) {
                         <>
                             <div className="space-y-1">
                                 <Label htmlFor="stationery-layout">
-                                    Stationery layout
+                                    Layout
                                 </Label>
                                 <select
                                     id="stationery-layout"
@@ -102,44 +149,11 @@ export default function PartloadBiltyPrint(props: Props) {
                                             key={layout.id}
                                             value={layout.id}
                                         >
-                                            {layout.name} (
-                                            {layout.copies_per_sheet} copy
-                                            {layout.copies_per_sheet === 1
-                                                ? ''
-                                                : 'ies'}
-                                            )
+                                            {layout.name}
                                         </option>
                                     ))}
                                 </select>
                             </div>
-                            {calibrations.length > 0 ? (
-                                <div className="space-y-1">
-                                    <Label htmlFor="stationery-calibration">
-                                        Calibration profile
-                                    </Label>
-                                    <select
-                                        id="stationery-calibration"
-                                        className="h-9 min-w-48 rounded-md border border-input bg-background px-2 text-sm"
-                                        value={calibrationId}
-                                        onChange={(event) =>
-                                            setCalibrationId(event.target.value)
-                                        }
-                                    >
-                                        <option value="">None</option>
-                                        {calibrations.map((profile) => (
-                                            <option
-                                                key={profile.id}
-                                                value={profile.id}
-                                            >
-                                                {profile.name}
-                                                {profile.printer_label
-                                                    ? ` (${profile.printer_label})`
-                                                    : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            ) : null}
                             {stationeryHref ? (
                                 <Button asChild>
                                     <a
@@ -147,15 +161,22 @@ export default function PartloadBiltyPrint(props: Props) {
                                         target="_blank"
                                         rel="noreferrer"
                                     >
-                                        Open data-only PDF
+                                        Print
                                     </a>
                                 </Button>
                             ) : null}
-                            <p className="basis-full text-xs text-muted-foreground">
-                                Print at Actual Size / 100%. Disable Fit to
-                                Page. Data-only PDFs never include stationery
-                                backgrounds or static labels.
-                            </p>
+                            {hasDefaultStationery ? (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                        setLayoutId(defaultLayoutId);
+                                        setShowLayoutPicker(false);
+                                    }}
+                                >
+                                    Use default
+                                </Button>
+                            ) : null}
                         </>
                     ) : null}
                 </div>
@@ -164,9 +185,7 @@ export default function PartloadBiltyPrint(props: Props) {
                 <LorryReceiptPrint {...props} printTemplate={printTemplate} />
             ) : (
                 <div className="mx-auto max-w-5xl rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground print:hidden">
-                    Standard branded preview is hidden in stationery mode. Use
-                    Open data-only PDF to verify alignment on blank paper before
-                    loading pre-printed forms.
+                    Choose a layout and click Print to open the data-only PDF.
                 </div>
             )}
         </div>
