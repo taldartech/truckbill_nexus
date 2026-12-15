@@ -55,11 +55,11 @@ function stationeryOwnerWorkspace(): array
 
 test('stationery layout validator rejects unknown field keys', function (): void {
     $validator = new StationeryLayoutValidator;
-    $layout = (new StationeryLayoutService)->tirupatiProvisionalLayoutJson();
+    $layout = (new StationeryLayoutService)->samplePartloadBiltyLayoutJson();
     $layout['fields'][] = [
         'id' => 'bad',
         'field_key' => 'secret_db_column',
-        'copy_key' => 'consignee',
+        'copy_key' => 'copy_1',
         'x_mm' => 1,
         'y_mm' => 1,
         'width_mm' => 10,
@@ -76,7 +76,7 @@ test('stationery layout validator rejects unknown field keys', function (): void
         ->toThrow(ValidationException::class);
 });
 
-test('owner can create tirupati provisional layout, assign default, export and import', function (): void {
+test('owner can create sample layout, assign default, export and import without customer-specific seed route', function (): void {
     ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationeryOwnerWorkspace();
 
     $this->actingAs($owner);
@@ -87,19 +87,32 @@ test('owner can create tirupati provisional layout, assign default, export and i
 
     $this->get(route('owner.stationery-layouts.index', ['company' => $company->id]))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('owner/stationery-layouts/index'));
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/stationery-layouts/index')
+            ->missing('links.seed_tirupati')
+            ->has('sampleLayoutJson'));
 
-    $this->post(route('owner.stationery-layouts.seed-tirupati', $company))
-        ->assertRedirect();
+    expect(Illuminate\Support\Facades\Route::has('owner.stationery-layouts.seed-tirupati'))->toBeFalse();
+
+    $this->post(route('owner.stationery-layouts.store', $company), [
+        'name' => 'Sample — Partload Bilty',
+        'document_type' => PrintDocumentType::PartloadBilty->value,
+        'paper_size' => 'custom',
+        'paper_width_mm' => 210,
+        'paper_height_mm' => 148,
+        'use_sample' => true,
+        'copies_per_sheet' => 2,
+    ])->assertRedirect();
 
     $layout = PrintStationeryLayout::query()
         ->where('company_id', $company->id)
-        ->where('name', 'Tirupati Road Lines — Partload Bilty')
+        ->where('name', 'Sample — Partload Bilty')
         ->first();
 
     expect($layout)->not->toBeNull()
         ->and($layout->layout_json['provisional'] ?? false)->toBeTrue()
-        ->and(count($layout->layout_json['copies'] ?? []))->toBe(2);
+        ->and(count($layout->layout_json['copies'] ?? []))->toBe(2)
+        ->and($layout->layout_json['copies'][0]['name'] ?? null)->toBe('Copy 1');
 
     TenantContextHolder::set(new TenantContext(
         companyId: $company->id,
@@ -137,7 +150,7 @@ test('stationery print service renders data-only pdf for partload bilty without 
         ownerId: (string) $owner->id,
         isOwnerScope: true,
     ));
-    $layout = app(StationeryPrintService::class)->ensureProvisionalTirupati($owner, $company);
+    $layout = app(StationeryPrintService::class)->ensureSampleLayout($owner, $company);
     app(StationeryLayoutService::class)->assignDefault($owner, $company, $layout, $branch);
 
     $lr = LorryReceipt::factory()->partload()->create([
@@ -157,7 +170,8 @@ test('stationery print service renders data-only pdf for partload bilty without 
 
     expect($rendered['pdf'])->toStartWith('%PDF-')
         ->and($rendered['layout']->id)->toBe($layout->id)
-        ->and($rendered['pdf'])->not->toContain('Tirupati Road Lines');
+        ->and($rendered['pdf'])->not->toContain('Tirupati')
+        ->and($rendered['pdf'])->not->toContain('Road Lines');
 
     $lr->refresh();
     expect($lr->updated_at?->toIso8601String())->toBe($beforeUpdated)

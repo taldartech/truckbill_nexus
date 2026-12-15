@@ -17,6 +17,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\PrintCalibrationProfile;
 use App\Models\PrintStationeryLayout;
+use App\Models\PrintStationeryLayoutAssignment;
 use App\Support\Files\PrivateFileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,12 +47,22 @@ final class OwnerStationeryLayoutsController extends Controller
         $this->panel->assertOwnsAtLeastOneCompany($user);
 
         $company = $this->resolveOwnedCompany($request, (string) $user->id);
+        $filters = [
+            'q' => trim($request->string('q')->toString()),
+            'branch_id' => trim($request->string('branch_id')->toString()),
+            'document_type' => trim($request->string('document_type')->toString()),
+            'status' => trim($request->string('status')->toString()),
+        ];
+
         if ($company === null) {
             return Inertia::render('owner/stationery-layouts/index', [
                 'company' => null,
                 'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
+                'branchOptions' => [],
                 'layouts' => [],
                 'calibrations' => [],
+                'filters' => $filters,
+                'sampleLayoutJson' => null,
                 'links' => $this->links(null),
                 'canManage' => false,
             ]);
@@ -59,10 +70,68 @@ final class OwnerStationeryLayoutsController extends Controller
 
         $this->authorizeOwnerPanel($request, $company, $this->access);
 
+        $assignments = PrintStationeryLayoutAssignment::query()
+            ->where('company_id', $company->id)
+            ->where('is_default', true)
+            ->with('branch:id,name')
+            ->get()
+            ->groupBy('print_stationery_layout_id');
+
+        $layouts = $this->layouts->listForCompany(
+            $company,
+            $filters['document_type'] !== '' ? $filters['document_type'] : null,
+        )->filter(function (PrintStationeryLayout $layout) use ($filters, $assignments): bool {
+            if ($filters['q'] !== '' && ! str_contains(mb_strtolower($layout->name), mb_strtolower($filters['q']))) {
+                return false;
+            }
+            if ($filters['status'] === 'active' && ! $layout->is_active) {
+                return false;
+            }
+            if ($filters['status'] === 'inactive' && $layout->is_active) {
+                return false;
+            }
+            if ($filters['branch_id'] !== '') {
+                $layoutAssignments = $assignments->get($layout->id);
+                if ($layoutAssignments === null) {
+                    return false;
+                }
+                $matches = $layoutAssignments->contains(
+                    fn (PrintStationeryLayoutAssignment $row): bool => $row->branch_id === $filters['branch_id'],
+                );
+                if (! $matches) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+
         return Inertia::render('owner/stationery-layouts/index', [
             'company' => $this->companyPayload($company),
             'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
-            'layouts' => $this->layouts->listForCompany($company)->map(fn (PrintStationeryLayout $layout): array => $this->presentLayout($layout))->values()->all(),
+            'branchOptions' => $this->branchOptions($company),
+            'layouts' => $layouts->map(function (PrintStationeryLayout $layout) use ($company, $assignments): array {
+                $layoutAssignments = $assignments->get($layout->id);
+                $branchNames = $layoutAssignments
+                    ? $layoutAssignments->map(fn (PrintStationeryLayoutAssignment $row): string => $row->branch?->name ?? 'Company default')->values()->all()
+                    : [];
+                $isDefault = $layoutAssignments !== null && $layoutAssignments->isNotEmpty();
+
+                return [
+                    ...$this->presentLayout($layout),
+                    'applicable_branches' => $branchNames === [] ? ['—'] : $branchNames,
+                    'is_default' => $isDefault,
+                    'urls' => [
+                        'edit' => route('owner.stationery-layouts.edit', [$company, $layout], absolute: false),
+                        'duplicate' => route('owner.stationery-layouts.duplicate', [$company, $layout], absolute: false),
+                        'archive' => route('owner.stationery-layouts.archive', [$company, $layout], absolute: false),
+                        'assign_default' => route('owner.stationery-layouts.assign-default', [$company, $layout], absolute: false),
+                        'export' => route('owner.stationery-layouts.export', [$company, $layout], absolute: false),
+                        'test_print' => route('owner.stationery-layouts.test-print', [$company, $layout], absolute: false),
+                        'update' => route('owner.stationery-layouts.update', [$company, $layout], absolute: false),
+                    ],
+                ];
+            })->all(),
             'calibrations' => PrintCalibrationProfile::query()
                 ->where('company_id', $company->id)
                 ->whereNull('deleted_at')
@@ -71,6 +140,8 @@ final class OwnerStationeryLayoutsController extends Controller
                 ->map(fn (PrintCalibrationProfile $profile): array => $this->presentCalibration($profile))
                 ->values()
                 ->all(),
+            'filters' => $filters,
+            'sampleLayoutJson' => $this->layouts->samplePartloadBiltyLayoutJson(),
             'links' => $this->links($company),
             'canManage' => $company->isActive(),
         ]);
@@ -78,7 +149,7 @@ final class OwnerStationeryLayoutsController extends Controller
 
     public function create(Request $request, Company $company): Response
     {
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
 
         return Inertia::render('owner/stationery-layouts/designer', [
             'mode' => 'create',
@@ -89,7 +160,7 @@ final class OwnerStationeryLayoutsController extends Controller
             'branchOptions' => $this->branchOptions($company),
             'links' => $this->links($company),
             'canManage' => $company->isActive(),
-            'provisionalTirupatiLayout' => $this->layouts->tirupatiProvisionalLayoutJson(),
+            'sampleLayoutJson' => $this->layouts->samplePartloadBiltyLayoutJson(),
         ]);
     }
 
@@ -107,7 +178,7 @@ final class OwnerStationeryLayoutsController extends Controller
             'branchOptions' => $this->branchOptions($company),
             'links' => $this->links($company, $layout),
             'canManage' => $company->isActive(),
-            'provisionalTirupatiLayout' => null,
+            'sampleLayoutJson' => null,
         ]);
     }
 
@@ -116,10 +187,28 @@ final class OwnerStationeryLayoutsController extends Controller
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $validated = $this->validatedLayoutPayload($request);
 
+        if (! isset($validated['layout_json']) || ! is_array($validated['layout_json'])) {
+            $width = (float) ($validated['paper_width_mm'] ?? 210);
+            $height = (float) ($validated['paper_height_mm'] ?? 297);
+            $copies = max(1, min(4, (int) ($request->input('copies_per_sheet') ?? 1)));
+            $useSample = $request->boolean('use_sample');
+            $validated['layout_json'] = $useSample
+                ? $this->layouts->samplePartloadBiltyLayoutJson()
+                : $this->blankLayoutJson($width, $height, $copies, (string) ($validated['paper_size'] ?? 'custom'));
+        }
+
         try {
             $layout = $this->layouts->create($user, $company, $validated);
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['layout' => $e->getMessage()]);
+        }
+
+        $branchId = $request->input('branch_id');
+        if (is_string($branchId) && $branchId !== '') {
+            $branch = Branch::query()->where('company_id', $company->id)->whereKey($branchId)->first();
+            if ($branch !== null) {
+                $this->layouts->assignDefault($user, $company, $layout, $branch);
+            }
         }
 
         return redirect()
@@ -160,7 +249,7 @@ final class OwnerStationeryLayoutsController extends Controller
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
         $this->assertLayoutCompany($company, $layout);
         $remark = trim($request->string('delete_remark')->toString());
-        $this->layouts->archive($user, $layout, $remark);
+        $this->layouts->archive($user, $layout, $remark !== '' ? $remark : 'Archived from stationery register');
 
         return redirect()
             ->route('owner.stationery-layouts.index', ['company' => $company->id])
@@ -184,16 +273,6 @@ final class OwnerStationeryLayoutsController extends Controller
         return back()->with('success', 'Default stationery layout assigned.');
     }
 
-    public function seedTirupati(Request $request, Company $company): RedirectResponse
-    {
-        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-        $layout = $this->prints->ensureProvisionalTirupati($user, $company);
-
-        return redirect()
-            ->route('owner.stationery-layouts.edit', [$company, $layout])
-            ->with('success', 'Provisional Tirupati Road Lines template ready. Measure stationery and calibrate before production.');
-    }
-
     public function export(Request $request, Company $company, PrintStationeryLayout $layout): HttpResponse
     {
         $this->authorizeOwnerPanel($request, $company, $this->access);
@@ -209,11 +288,24 @@ final class OwnerStationeryLayoutsController extends Controller
     public function import(Request $request, Company $company): RedirectResponse
     {
         ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
-        $validated = $request->validate([
-            'export' => ['required', 'array'],
-        ]);
 
-        $layout = $this->layouts->import($user, $company, $validated['export']);
+        if ($request->hasFile('import_file')) {
+            $request->validate([
+                'import_file' => ['required', 'file', 'max:2048', 'mimes:json,txt'],
+            ]);
+            $raw = file_get_contents($request->file('import_file')->getRealPath() ?: '');
+            $export = json_decode($raw !== false ? $raw : '', true);
+            if (! is_array($export)) {
+                throw ValidationException::withMessages(['import_file' => 'Invalid layout JSON file.']);
+            }
+        } else {
+            $validated = $request->validate([
+                'export' => ['required', 'array'],
+            ]);
+            $export = $validated['export'];
+        }
+
+        $layout = $this->layouts->import($user, $company, $export);
 
         return redirect()
             ->route('owner.stationery-layouts.edit', [$company, $layout])
@@ -235,6 +327,18 @@ final class OwnerStationeryLayoutsController extends Controller
         ]);
 
         return back()->with('success', 'Reference background uploaded (design/preview only).');
+    }
+
+    public function clearBackground(Request $request, Company $company, PrintStationeryLayout $layout): RedirectResponse
+    {
+        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        $this->assertLayoutCompany($company, $layout);
+        $this->layouts->update($user, $layout, [
+            'reference_background_file_id' => null,
+            'layout_json' => $layout->layout_json,
+        ]);
+
+        return back()->with('success', 'Reference background removed.');
     }
 
     public function testPrint(Request $request, Company $company, PrintStationeryLayout $layout): HttpResponse
@@ -291,6 +395,17 @@ final class OwnerStationeryLayoutsController extends Controller
         return back()->with('success', 'Calibration profile saved.');
     }
 
+    public function destroyCalibration(Request $request, Company $company, PrintCalibrationProfile $calibration): RedirectResponse
+    {
+        $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        if ($calibration->company_id !== $company->id) {
+            abort(404);
+        }
+        $calibration->delete();
+
+        return back()->with('success', 'Calibration profile deleted.');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -304,9 +419,45 @@ final class OwnerStationeryLayoutsController extends Controller
             'paper_height_mm' => ['nullable', 'numeric', 'min:50', 'max:600'],
             'is_active' => ['nullable', 'boolean'],
             'reference_background_file_id' => ['nullable', 'uuid'],
-            'layout_json' => ['required', 'array'],
-            'layout_json.schema_version' => ['required', 'integer', 'in:1'],
+            'layout_json' => [$forUpdate ? 'sometimes' : 'nullable', 'array'],
+            'layout_json.schema_version' => ['required_with:layout_json', 'integer', 'in:1'],
+            'use_sample' => ['nullable', 'boolean'],
+            'copies_per_sheet' => ['nullable', 'integer', 'min:1', 'max:4'],
+            'branch_id' => ['nullable', 'uuid'],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function blankLayoutJson(float $widthMm, float $heightMm, int $copies, string $paperSize): array
+    {
+        $copyHeight = $heightMm / $copies;
+        $copyRows = [];
+        for ($i = 0; $i < $copies; $i++) {
+            $copyRows[] = [
+                'key' => 'copy_'.($i + 1),
+                'name' => 'Copy '.($i + 1),
+                'offset_x_mm' => 0,
+                'offset_y_mm' => round($i * $copyHeight, 3),
+                'width_mm' => $widthMm,
+                'height_mm' => round($copyHeight, 3),
+            ];
+        }
+
+        return [
+            'schema_version' => 1,
+            'paper' => [
+                'size' => $paperSize !== '' ? $paperSize : 'custom',
+                'width_mm' => $widthMm,
+                'height_mm' => $heightMm,
+                'orientation' => $widthMm >= $heightMm ? 'landscape' : 'portrait',
+            ],
+            'copies' => $copyRows,
+            'fields' => [],
+            'regions' => [],
+            'reference' => ['opacity' => 0.35, 'rotation_deg' => 0, 'crop' => null],
+        ];
     }
 
     /**
@@ -318,6 +469,10 @@ final class OwnerStationeryLayoutsController extends Controller
             'id' => $layout->id,
             'name' => $layout->name,
             'document_type' => $layout->document_type,
+            'document_type_label' => match ($layout->document_type) {
+                PrintDocumentType::PartloadBilty->value => 'Partload Bilty',
+                default => $layout->document_type,
+            },
             'printing_mode' => $layout->printing_mode,
             'paper_size' => $layout->paper_size,
             'paper_width_mm' => (float) $layout->paper_width_mm,
@@ -379,15 +534,16 @@ final class OwnerStationeryLayoutsController extends Controller
             'index' => route('owner.stationery-layouts.index', array_filter(['company' => $company?->id])),
             'create' => $company ? route('owner.stationery-layouts.create', $company) : '',
             'store' => $company ? route('owner.stationery-layouts.store', $company) : '',
-            'seed_tirupati' => $company ? route('owner.stationery-layouts.seed-tirupati', $company) : '',
             'import' => $company ? route('owner.stationery-layouts.import', $company) : '',
             'calibration_store' => $company ? route('owner.stationery-layouts.calibration.store', $company) : '',
+            'calibration_destroy' => $company ? route('owner.stationery-layouts.calibration.destroy', [$company, 'CALIBRATION_ID']) : '',
             'update' => $company && $layout ? route('owner.stationery-layouts.update', [$company, $layout]) : '',
             'duplicate' => $company && $layout ? route('owner.stationery-layouts.duplicate', [$company, $layout]) : '',
             'archive' => $company && $layout ? route('owner.stationery-layouts.archive', [$company, $layout]) : '',
             'assign_default' => $company && $layout ? route('owner.stationery-layouts.assign-default', [$company, $layout]) : '',
             'export' => $company && $layout ? route('owner.stationery-layouts.export', [$company, $layout]) : '',
             'upload_background' => $company && $layout ? route('owner.stationery-layouts.upload-background', [$company, $layout]) : '',
+            'clear_background' => $company && $layout ? route('owner.stationery-layouts.clear-background', [$company, $layout]) : '',
             'test_print' => $company && $layout ? route('owner.stationery-layouts.test-print', [$company, $layout]) : '',
             'print_configuration' => route('owner.print-configuration.index', array_filter(['company' => $company?->id])),
         ];

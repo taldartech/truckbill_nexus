@@ -317,12 +317,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.stationery-layouts.create');
     Route::post('/management/companies/{company}/stationery-layouts', [OwnerStationeryLayoutsController::class, 'store'])
         ->name('owner.stationery-layouts.store');
-    Route::post('/management/companies/{company}/stationery-layouts/seed-tirupati', [OwnerStationeryLayoutsController::class, 'seedTirupati'])
-        ->name('owner.stationery-layouts.seed-tirupati');
     Route::post('/management/companies/{company}/stationery-layouts/import', [OwnerStationeryLayoutsController::class, 'import'])
         ->name('owner.stationery-layouts.import');
     Route::post('/management/companies/{company}/stationery-layouts/calibration', [OwnerStationeryLayoutsController::class, 'storeCalibration'])
         ->name('owner.stationery-layouts.calibration.store');
+    Route::post('/management/companies/{company}/stationery-layouts/calibration/{calibration}/delete', [OwnerStationeryLayoutsController::class, 'destroyCalibration'])
+        ->name('owner.stationery-layouts.calibration.destroy');
     Route::get('/management/companies/{company}/stationery-layouts/{layout}/edit', [OwnerStationeryLayoutsController::class, 'edit'])
         ->name('owner.stationery-layouts.edit');
     Route::post('/management/companies/{company}/stationery-layouts/{layout}', [OwnerStationeryLayoutsController::class, 'update'])
@@ -337,6 +337,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.stationery-layouts.export');
     Route::post('/management/companies/{company}/stationery-layouts/{layout}/background', [OwnerStationeryLayoutsController::class, 'uploadBackground'])
         ->name('owner.stationery-layouts.upload-background');
+    Route::post('/management/companies/{company}/stationery-layouts/{layout}/background/clear', [OwnerStationeryLayoutsController::class, 'clearBackground'])
+        ->name('owner.stationery-layouts.clear-background');
     Route::get('/management/companies/{company}/stationery-layouts/{layout}/test-print', [OwnerStationeryLayoutsController::class, 'testPrint'])
         ->name('owner.stationery-layouts.test-print');
 

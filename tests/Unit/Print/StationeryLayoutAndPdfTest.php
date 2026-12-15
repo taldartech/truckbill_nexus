@@ -30,7 +30,7 @@ test('stationery field registry exposes partload bilty keys in kg groups', funct
 test('data-only pdf renderer emits pdf with configured page size and no stationery branding', function (): void {
     $basePath = dirname(__DIR__, 3);
     $service = new StationeryLayoutService;
-    $layout = $service->tirupatiProvisionalLayoutJson();
+    $layout = $service->samplePartloadBiltyLayoutJson();
     $sample = (new StationeryPartloadBiltyValueMapper)->sample();
     $renderer = new StationeryDataOnlyPdfRenderer(
         $basePath.'/resources/fonts/FreeSans.ttf',
@@ -47,8 +47,8 @@ test('data-only pdf renderer emits pdf with configured page size and no statione
     );
 
     expect($result['pdf'])->toStartWith('%PDF-')
-        ->and($result['pdf'])->not->toContain('Tirupati Road Lines')
-        ->and($result['pdf'])->not->toContain('Consignee Copy')
+        ->and($result['pdf'])->not->toContain('Tirupati')
+        ->and($result['pdf'])->not->toContain('Road Lines')
         ->and($result['pdf'])->not->toContain('AT OWNER')
         ->and(strlen($result['pdf']))->toBeGreaterThan(1000)
         ->and($result['warnings'])->toBeArray();

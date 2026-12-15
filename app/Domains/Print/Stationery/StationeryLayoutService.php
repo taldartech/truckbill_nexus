@@ -344,18 +344,18 @@ final class StationeryLayoutService
     }
 
     /**
-     * Provisional Tirupati Road Lines dual-copy landscape A5 sheet (visual estimate only).
+     * Generic dual-copy Partload Bilty example (customer-neutral).
+     * Coordinates are illustrative only — operators must measure their own stationery.
      *
      * @return array<string, mixed>
      */
-    public function tirupatiProvisionalLayoutJson(): array
+    public function samplePartloadBiltyLayoutJson(): array
     {
-        // Landscape sheet ≈ A4 portrait half-height stack of two A5-landscape-like copies.
         $width = 210.0;
         $height = 148.0;
         $half = 74.0;
 
-        $copyFields = static function (string $copyKey, float $yShift = 0.0): array {
+        $copyFields = static function (string $copyKey): array {
             $fields = [
                 ['field_key' => 'gr_number', 'x_mm' => 155, 'y_mm' => 10, 'width_mm' => 45, 'height_mm' => 5, 'font_size_pt' => 11, 'font_weight' => 'bold'],
                 ['field_key' => 'bilty_date', 'x_mm' => 155, 'y_mm' => 16, 'width_mm' => 45, 'height_mm' => 5, 'font_size_pt' => 9],
@@ -375,7 +375,6 @@ final class StationeryLayoutService
                 $out[] = array_merge($field, [
                     'id' => $copyKey.'_'.$i,
                     'copy_key' => $copyKey,
-                    'y_mm' => $field['y_mm'] + $yShift,
                     'align' => $field['align'] ?? 'left',
                     'valign' => 'middle',
                     'wrap' => false,
@@ -387,6 +386,14 @@ final class StationeryLayoutService
             return $out;
         };
 
+        $goodsColumns = [
+            ['field_key' => 'packages', 'x_mm' => 18, 'width_mm' => 12, 'align' => 'center'],
+            ['field_key' => 'goods_description', 'x_mm' => 32, 'width_mm' => 70, 'align' => 'left', 'wrap' => true],
+            ['field_key' => 'charged_weight_kg', 'x_mm' => 105, 'width_mm' => 18, 'align' => 'right'],
+            ['field_key' => 'freight_rate', 'x_mm' => 125, 'width_mm' => 16, 'align' => 'right'],
+            ['field_key' => 'line_freight', 'x_mm' => 165, 'width_mm' => 30, 'align' => 'right'],
+        ];
+
         return [
             'schema_version' => 1,
             'paper' => [
@@ -397,57 +404,45 @@ final class StationeryLayoutService
             ],
             'copies' => [
                 [
-                    'key' => 'consignee',
-                    'name' => 'Consignee Copy',
+                    'key' => 'copy_1',
+                    'name' => 'Copy 1',
                     'offset_x_mm' => 0,
                     'offset_y_mm' => 0,
                     'width_mm' => $width,
                     'height_mm' => $half,
                 ],
                 [
-                    'key' => 'driver',
-                    'name' => 'Driver Copy',
+                    'key' => 'copy_2',
+                    'name' => 'Copy 2',
                     'offset_x_mm' => 0,
                     'offset_y_mm' => $half,
                     'width_mm' => $width,
                     'height_mm' => $half,
                 ],
             ],
-            'fields' => array_merge($copyFields('consignee'), $copyFields('driver')),
+            'fields' => array_merge($copyFields('copy_1'), $copyFields('copy_2')),
             'regions' => [
                 [
-                    'id' => 'goods_consignee',
+                    'id' => 'goods_copy_1',
                     'type' => 'goods_rows',
-                    'copy_key' => 'consignee',
+                    'copy_key' => 'copy_1',
                     'x_mm' => 18,
                     'y_mm' => 36,
                     'row_height_mm' => 4.5,
                     'max_rows' => 4,
                     'font_size_pt' => 8,
-                    'columns' => [
-                        ['field_key' => 'packages', 'x_mm' => 18, 'width_mm' => 12, 'align' => 'center'],
-                        ['field_key' => 'goods_description', 'x_mm' => 32, 'width_mm' => 70, 'align' => 'left', 'wrap' => true],
-                        ['field_key' => 'charged_weight_kg', 'x_mm' => 105, 'width_mm' => 18, 'align' => 'right'],
-                        ['field_key' => 'freight_rate', 'x_mm' => 125, 'width_mm' => 16, 'align' => 'right'],
-                        ['field_key' => 'line_freight', 'x_mm' => 165, 'width_mm' => 30, 'align' => 'right'],
-                    ],
+                    'columns' => $goodsColumns,
                 ],
                 [
-                    'id' => 'goods_driver',
+                    'id' => 'goods_copy_2',
                     'type' => 'goods_rows',
-                    'copy_key' => 'driver',
+                    'copy_key' => 'copy_2',
                     'x_mm' => 18,
                     'y_mm' => 36,
                     'row_height_mm' => 4.5,
                     'max_rows' => 4,
                     'font_size_pt' => 8,
-                    'columns' => [
-                        ['field_key' => 'packages', 'x_mm' => 18, 'width_mm' => 12, 'align' => 'center'],
-                        ['field_key' => 'goods_description', 'x_mm' => 32, 'width_mm' => 70, 'align' => 'left', 'wrap' => true],
-                        ['field_key' => 'charged_weight_kg', 'x_mm' => 105, 'width_mm' => 18, 'align' => 'right'],
-                        ['field_key' => 'freight_rate', 'x_mm' => 125, 'width_mm' => 16, 'align' => 'right'],
-                        ['field_key' => 'line_freight', 'x_mm' => 165, 'width_mm' => 30, 'align' => 'right'],
-                    ],
+                    'columns' => $goodsColumns,
                 ],
             ],
             'reference' => [
@@ -456,8 +451,18 @@ final class StationeryLayoutService
                 'crop' => null,
             ],
             'provisional' => true,
-            'provisional_note' => 'Coordinates estimated from stationery photograph. Measure physical sheet and test-print before production use.',
+            'provisional_note' => 'Sample coordinates for illustration only. Measure physical stationery and test-print before production use.',
         ];
+    }
+
+    /**
+     * @deprecated Use samplePartloadBiltyLayoutJson()
+     *
+     * @return array<string, mixed>
+     */
+    public function tirupatiProvisionalLayoutJson(): array
+    {
+        return $this->samplePartloadBiltyLayoutJson();
     }
 
     /**

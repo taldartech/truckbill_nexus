@@ -96,12 +96,12 @@ final class StationeryPrintService
         ];
     }
 
-    public function ensureProvisionalTirupati(User $owner, Company $company): PrintStationeryLayout
+    public function ensureSampleLayout(User $owner, Company $company): PrintStationeryLayout
     {
         $existing = PrintStationeryLayout::query()
             ->where('company_id', $company->id)
             ->where('document_type', PrintDocumentType::PartloadBilty->value)
-            ->where('name', 'Tirupati Road Lines — Partload Bilty')
+            ->where('name', 'Sample — Partload Bilty')
             ->whereNull('deleted_at')
             ->first();
 
@@ -110,12 +110,12 @@ final class StationeryPrintService
         }
 
         return $this->layouts->create($owner, $company, [
-            'name' => 'Tirupati Road Lines — Partload Bilty',
+            'name' => 'Sample — Partload Bilty',
             'document_type' => PrintDocumentType::PartloadBilty->value,
             'paper_size' => 'custom',
             'paper_width_mm' => 210,
             'paper_height_mm' => 148,
-            'layout_json' => $this->layouts->tirupatiProvisionalLayoutJson(),
+            'layout_json' => $this->layouts->samplePartloadBiltyLayoutJson(),
             'is_active' => true,
         ]);
     }
