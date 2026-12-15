@@ -260,4 +260,4 @@ Nested Owner shell padding + non-fullscreen page layout left a short clipped can
 | Simplify layout register                    | `1f76661f` |
 | One-click default bilty print               | `326e6aa5` |
 | Simplify experience Pest coverage           | `edfd1962` |
-| Docs: simplified configuration guide        | pending    |
+| Docs: simplified configuration guide        | `c6546c60` |
