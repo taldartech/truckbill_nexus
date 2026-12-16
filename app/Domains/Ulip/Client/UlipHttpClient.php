@@ -151,15 +151,7 @@ final class UlipHttpClient
      */
     private function sanitizeOutboundHeaders(array $headers): array
     {
-        $safe = [];
-        foreach ($headers as $key => $value) {
-            if (! is_string($key) || ! is_string($value)) {
-                continue;
-            }
-            $safe[$key] = $value;
-        }
-
-        return $safe;
+        return $headers;
     }
 
     private function classifyConnectionFailure(ConnectionException $e): string

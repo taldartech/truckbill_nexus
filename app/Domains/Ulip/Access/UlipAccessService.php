@@ -184,7 +184,7 @@ final class UlipAccessService
 
         $purposes = array_values(array_filter(
             $catalogue,
-            static fn (mixed $value): bool => is_string($value) && $value !== '',
+            static fn (string $value): bool => $value !== '',
         ));
 
         $overrides = $this->permissionPurposeOverrides($api, $context);
@@ -229,10 +229,15 @@ final class UlipAccessService
 
             $allowed = $permission->allowed_purposes;
             if (is_array($allowed)) {
-                return array_values(array_filter(
-                    $allowed,
-                    static fn (mixed $value): bool => is_string($value) && $value !== '',
-                ));
+                /** @var list<mixed> $allowed */
+                $normalized = [];
+                foreach ($allowed as $value) {
+                    if (is_string($value) && $value !== '') {
+                        $normalized[] = $value;
+                    }
+                }
+
+                return $normalized;
             }
         }
 

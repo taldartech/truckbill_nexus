@@ -263,7 +263,7 @@ final class UlipUsageService
         if (! $increment) {
             $value = Redis::get($counterKey);
 
-            return $value === null || $value === false ? $durable : (int) $value;
+            return $value === null ? $durable : (int) $value;
         }
 
         $count = (int) Redis::incr($counterKey);

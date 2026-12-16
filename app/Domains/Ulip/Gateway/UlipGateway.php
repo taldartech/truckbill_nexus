@@ -198,11 +198,6 @@ final class UlipGateway
                     $token,
                     $payload,
                 );
-                $this->finalizeRetryAttempt(
-                    $retryAttempt,
-                    $httpResponse,
-                    $started,
-                );
                 $attempt = $retryAttempt;
                 $attemptId = $attempt->attempt_id;
                 $dispatchState = UlipDispatchState::ResponseReceived;
@@ -303,16 +298,16 @@ final class UlipGateway
         $finalDispatchState = UlipDispatchState::NotDispatched;
         $retainQuota = false;
 
-        if ($e instanceof UlipAuthenticationException && ! $dispatchInitiated) {
+        if ($e instanceof UlipAuthenticationException) {
             $status = UlipResultStatus::AuthenticationFailed;
             $errorClassification = 'authentication_failed';
-            $finalDispatchState = UlipDispatchState::NotDispatched;
-            $retainQuota = false;
-        } elseif ($e instanceof UlipAuthenticationException && $dispatchInitiated) {
-            $status = UlipResultStatus::AuthenticationFailed;
-            $errorClassification = 'authentication_failed';
-            $finalDispatchState = UlipDispatchState::Completed;
-            $retainQuota = true;
+            if ($dispatchInitiated) {
+                $finalDispatchState = UlipDispatchState::Completed;
+                $retainQuota = true;
+            } else {
+                $finalDispatchState = UlipDispatchState::NotDispatched;
+                $retainQuota = false;
+            }
         } elseif ($e instanceof UlipTransportException && $dispatchInitiated && $e->isUncertainOutcome()) {
             $status = UlipResultStatus::Uncertain;
             $errorClassification = $e->classification;
@@ -329,7 +324,7 @@ final class UlipGateway
             $errorClassification = 'dispatch_outcome_uncertain';
             $finalDispatchState = UlipDispatchState::DispatchUncertain;
             $retainQuota = true;
-        } elseif ($e instanceof UlipAuthenticationException || $e instanceof RuntimeException) {
+        } elseif ($e instanceof RuntimeException) {
             $status = UlipResultStatus::AuthenticationFailed;
             $errorClassification = 'authentication_failed';
             $finalDispatchState = UlipDispatchState::NotDispatched;
@@ -411,15 +406,6 @@ final class UlipGateway
             executionId: (string) Str::uuid(),
             retryOfAttemptId: $original->attempt_id,
         );
-    }
-
-    private function finalizeRetryAttempt(
-        UlipApiRequest $retryAttempt,
-        UlipHttpResponse $httpResponse,
-        float $started,
-    ): void {
-        // Timestamps for the retry attempt are finalized by the success/failure path.
-        unset($retryAttempt, $httpResponse, $started);
     }
 
     private function rejectEarly(
