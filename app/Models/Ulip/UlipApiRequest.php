@@ -32,6 +32,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $dispatched_at
  * @property Carbon|null $completed_at
  * @property bool $was_dispatched
+ * @property string $dispatch_state
+ * @property Carbon|null $dispatch_initiated_at
  * @property int|null $http_status
  * @property string $result_status
  * @property int|null $duration_ms
@@ -39,6 +41,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_authentication_call
  * @property string|null $error_classification
  * @property string|null $sanitized_message
+ * @property Carbon|null $archived_at
  */
 class UlipApiRequest extends Model
 {
@@ -63,8 +66,10 @@ class UlipApiRequest extends Model
         'request_identifier_masked',
         'requested_at',
         'dispatched_at',
+        'dispatch_initiated_at',
         'completed_at',
         'was_dispatched',
+        'dispatch_state',
         'http_status',
         'result_status',
         'duration_ms',
@@ -72,6 +77,7 @@ class UlipApiRequest extends Model
         'is_authentication_call',
         'error_classification',
         'sanitized_message',
+        'archived_at',
     ];
 
     /**
@@ -82,7 +88,9 @@ class UlipApiRequest extends Model
         return [
             'requested_at' => 'datetime',
             'dispatched_at' => 'datetime',
+            'dispatch_initiated_at' => 'datetime',
             'completed_at' => 'datetime',
+            'archived_at' => 'datetime',
             'was_dispatched' => 'boolean',
             'is_authentication_call' => 'boolean',
         ];
