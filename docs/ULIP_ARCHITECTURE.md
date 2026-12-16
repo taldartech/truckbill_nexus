@@ -45,14 +45,18 @@ Models live under `app/Models/Ulip/`. Config: `config/ulip.php`. Admin UI: `/adm
 
 1. Build trusted `UlipExecutionContext` (user, optional company/branch/lead, purpose, correlation id).
 2. Resolve API from registry (must be implemented + enabled + environment-authorized).
-3. Enforce Internal/RBAC permissions and approved purpose.
-4. Validate adapter input.
-5. Atomically reserve quota (global → company → user daily/monthly).
-6. Obtain bearer token (reuse Redis; lock concurrent login).
-7. Dispatch via HTTP client; record attempt; count consumption if dispatched.
-8. Normalize / filter response; never persist raw bodies by default.
-9. Write audit metadata (≥ 1 year retention policy).
-10. Return standardized `UlipResult` to the caller.
+3. Enforce Internal/RBAC **and** API-specific allow flags (global/company/user).
+4. Enforce approved purposes (**fail closed** if missing/empty/unknown); production blocks staging-only purposes and MCA CRM purposes unless explicitly enabled.
+5. Validate adapter input.
+6. Atomically reserve quota (global → company → user daily/monthly). Redis usage counters increment even when a scope is unlimited so mid-period limit changes remain accurate; counters are seeded from durable `ulip_api_usage_daily` after Redis loss.
+7. Persist audit attempt (`dispatch_state=quota_reserved`). Audit persistence failure aborts execution.
+8. Obtain bearer token (reuse Redis; login lock TTL ≥ connect+request timeout; validate token before recording auth success).
+9. Mark `dispatch_initiated` **before** upstream HTTP; then call transport.
+10. On HTTP response: `response_received` → parse/normalize → commit quota → `completed`.
+11. On timeout/connection loss after initiation: `dispatch_uncertain` / `Uncertain` — **retain** quota; count as dispatched attempt.
+12. Release quota only when confirmed not dispatched.
+13. Daily usage via PostgreSQL upsert; auth attempts logged separately.
+14. Retention: `ulip:archive-audit-logs` archives rows older than ≥365 days; never purges younger rows.
 
 Adapters do not authenticate, enforce quotas, or write audit rows themselves.
 
@@ -90,7 +94,7 @@ From ULIP MCA Integration Requirement v4.0 (18 May 2026) — **do not invent res
 
 ## 7. Consumption rule
 
-Every **dispatched** business API attempt counts (success, no-data, provider error, retry). Local validation / authz / quota rejection does **not** count. Authentication login calls are tracked separately.
+Every **dispatched** business API attempt counts (success, no-data, provider error, **uncertain**, retry). Local validation / authz / quota rejection does **not** count. Authentication login calls are tracked separately. Uncertain outcomes keep reserved quota until reconciled.
 
 ## 8. Extending with a new API
 
