@@ -2,27 +2,35 @@
 
 **Updated:** 2026-12-17
 
-| Phase | Description | Status |
-|-------|-------------|--------|
-| 1 | Architecture, catalogue design, migrations, config | In Progress |
-| 2 | Authentication, Redis token management, HTTP client | Pending |
-| 3 | Registry, adapter contracts, gateway | Pending |
-| 4 | Permissions, purpose, quotas, audit | Pending |
-| 5 | Internal Admin ULIP UI | Pending |
-| 6 | MCA_03 / MCA_04 / MCA_05 + MCA Search | Pending |
-| 7 | CRM CIN + lead workflows (prod gated) | Pending |
-| 8 | Security review, automated + browser verification | Pending |
-| 9 | Developer handover + certification evidence | Pending |
+| Phase | Description                                         | Status                       |
+| ----- | --------------------------------------------------- | ---------------------------- |
+| 1     | Architecture, catalogue design, migrations, config  | Complete (foundation)        |
+| 2     | Authentication, Redis token management, HTTP client | Complete (foundation)        |
+| 3     | Registry, adapter contracts, gateway                | Complete (MCA + gateway)     |
+| 4     | Permissions, purpose, quotas, audit                 | Complete (foundation)        |
+| 5     | Internal Admin ULIP UI                              | Complete (this batch)        |
+| 6     | MCA_03 / MCA_04 / MCA_05 + MCA Search               | Complete (mock + admin UI)   |
+| 7     | CRM CIN + lead workflows (prod gated)               | Complete (config-gated prod) |
+| 8     | Security review, automated + browser verification   | Pending                      |
+| 9     | Developer handover + certification evidence         | In Progress (docs drafted)   |
 
 ## Blockers
 
-| ID | Blocker | Impact |
-|----|---------|--------|
-| ULIP-CRED | Staging/production credentials + India egress IP whitelist not available in this workspace | Live staging verification Pending; mock transport used for automated tests |
-| ULIP-PURPOSE | Production MCA CRM use-case / NDA evidence not attached in-repo | Production CRM actions remain config-gated off |
+| ID           | Blocker                                                                                    | Impact                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| ULIP-CRED    | Staging/production credentials + India egress IP whitelist not available in this workspace | Live staging verification Pending; mock transport used for automated tests |
+| ULIP-PURPOSE | Production MCA CRM use-case / NDA evidence not attached in-repo                            | Production CRM actions remain config-gated off                             |
 
-## Commit log (filled as work lands)
+## Deliverables (this batch)
 
-| Milestone | SHA |
-|-----------|-----|
-| Architecture docs | pending |
+- Internal Admin routes under `/admin/ulip/*`
+- React pages: dashboard, catalogue, access, usage, logs, settings, MCA search, probe
+- CRM `cin` column + MCA add-to-lead + lead verify/apply
+- Feature tests: `tests/Feature/Ulip/UlipAdminMcaTest.php`
+
+## Commit log
+
+| Milestone                       | SHA                                    |
+| ------------------------------- | -------------------------------------- |
+| Domain foundation (prior)       | c8eb6ef0, b1f9d43c, 7756663d, cad079e8 |
+| Admin UI + CRM MCA (this batch) | pending local commit                   |

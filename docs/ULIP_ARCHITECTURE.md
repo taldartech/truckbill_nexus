@@ -58,11 +58,11 @@ Adapters do not authenticate, enforce quotas, or write audit rows themselves.
 
 ## 4. Environments
 
-| TruckBill | ULIP | Notes |
-|-----------|------|-------|
-| local / testing | mock transport | No live calls unless explicitly opted in |
-| staging | ULIP staging | Separate credentials + Redis namespace |
-| production | ULIP production | Requires credentials **and** `ULIP_PRODUCTION_ENABLED=true` + purpose approval gates |
+| TruckBill       | ULIP            | Notes                                                                                |
+| --------------- | --------------- | ------------------------------------------------------------------------------------ |
+| local / testing | mock transport  | No live calls unless explicitly opted in                                             |
+| staging         | ULIP staging    | Separate credentials + Redis namespace                                               |
+| production      | ULIP production | Requires credentials **and** `ULIP_PRODUCTION_ENABLED=true` + purpose approval gates |
 
 No runtime user toggle between staging and production.
 
@@ -70,14 +70,14 @@ No runtime user toggle between staging and production.
 
 From ULIP MCA Integration Requirement v4.0 (18 May 2026) — **do not invent resolutions without staging evidence**:
 
-| Topic | Observed conflict | Implementation stance |
-|-------|-------------------|------------------------|
-| Staging hostname | Login sample uses `ulip.dpiitstaging.gov.in`; MCA samples use `ulipstaging.dpiit.gov.in` | Configurable `ULIP_BASE_URL` / `ULIP_LOGIN_URL`; document verified host after staging |
-| Request keys | Examples mix `"cin"` / `"CIN"` and `"DIN"` | Prefer documented curl `--data-raw` keys (`CIN`, `DIN`); keep configurable if staging rejects |
-| Obsolete endpoint | Auth section still references `MCA/01` | Catalogue registers MCA_03/04/05 only for execution |
-| Token lifetime | “Generally 30 minutes of inactivity” | Configurable TTL with refresh-on-use; invalidate on 401 |
-| Response types | Strings `"null"`, `"true"`/`"false"`, numeric pincode | Normalized in MCA adapters |
-| Duplicate directors | Sample MCA_04 duplicates | Exact-duplicate dedupe; preserve distinct associations |
+| Topic               | Observed conflict                                                                        | Implementation stance                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Staging hostname    | Login sample uses `ulip.dpiitstaging.gov.in`; MCA samples use `ulipstaging.dpiit.gov.in` | Configurable `ULIP_BASE_URL` / `ULIP_LOGIN_URL`; document verified host after staging         |
+| Request keys        | Examples mix `"cin"` / `"CIN"` and `"DIN"`                                               | Prefer documented curl `--data-raw` keys (`CIN`, `DIN`); keep configurable if staging rejects |
+| Obsolete endpoint   | Auth section still references `MCA/01`                                                   | Catalogue registers MCA_03/04/05 only for execution                                           |
+| Token lifetime      | “Generally 30 minutes of inactivity”                                                     | Configurable TTL with refresh-on-use; invalidate on 401                                       |
+| Response types      | Strings `"null"`, `"true"`/`"false"`, numeric pincode                                    | Normalized in MCA adapters                                                                    |
+| Duplicate directors | Sample MCA_04 duplicates                                                                 | Exact-duplicate dedupe; preserve distinct associations                                        |
 
 **Never** reuse example bearer tokens from the PDF.
 
