@@ -324,6 +324,16 @@ final class PermissionCodes
 
     public const INTERNAL_AUDIT_EXPORT = 'internal.audit.export';
 
+    public const INTERNAL_ULIP_VIEW = 'internal.ulip.view';
+
+    public const INTERNAL_ULIP_MCA_SEARCH = 'internal.ulip.mca.search';
+
+    public const INTERNAL_ULIP_MCA_EXECUTE = 'internal.ulip.mca.execute';
+
+    public const INTERNAL_ULIP_MANAGE = 'internal.ulip.manage';
+
+    public const INTERNAL_ULIP_LOGS = 'internal.ulip.logs';
+
     /**
      * All Customer-domain permission codes (never includes Internal permissions).
      *
@@ -583,6 +593,11 @@ final class PermissionCodes
             self::INTERNAL_SETTINGS_MANAGE,
             self::INTERNAL_AUDIT_VIEW,
             self::INTERNAL_AUDIT_EXPORT,
+            self::INTERNAL_ULIP_VIEW,
+            self::INTERNAL_ULIP_MCA_SEARCH,
+            self::INTERNAL_ULIP_MCA_EXECUTE,
+            self::INTERNAL_ULIP_MANAGE,
+            self::INTERNAL_ULIP_LOGS,
         ];
     }
 }

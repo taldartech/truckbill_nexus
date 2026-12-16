@@ -333,6 +333,11 @@ class RbacSeeder extends Seeder
             [PermissionCodes::INTERNAL_SETTINGS_MANAGE, 'system_settings', 'roles', 'Manage System Settings & RBAC', 'Create/edit roles and configure permissions within authority ceiling'],
             [PermissionCodes::INTERNAL_AUDIT_VIEW, 'audit', 'logs', 'View Platform Audit', 'View platform audit trails and role change logs'],
             [PermissionCodes::INTERNAL_AUDIT_EXPORT, 'audit', 'logs', 'Export Platform Audit', 'Export platform audit trails'],
+            [PermissionCodes::INTERNAL_ULIP_VIEW, 'ulip', 'workspace', 'View ULIP', 'View ULIP integration workspace and catalogue'],
+            [PermissionCodes::INTERNAL_ULIP_MCA_SEARCH, 'ulip', 'mca', 'Search MCA', 'Search MCA company and director records via ULIP'],
+            [PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE, 'ulip', 'mca', 'Execute MCA APIs', 'Dispatch MCA ULIP API calls'],
+            [PermissionCodes::INTERNAL_ULIP_MANAGE, 'ulip', 'configuration', 'Manage ULIP', 'Manage ULIP API enablement, limits and permissions'],
+            [PermissionCodes::INTERNAL_ULIP_LOGS, 'ulip', 'logs', 'View ULIP Logs', 'View ULIP transaction metadata and usage logs'],
         ]);
 
         return $definitions;
