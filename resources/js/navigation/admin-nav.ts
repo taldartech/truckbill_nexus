@@ -3,6 +3,7 @@ import {
     Calculator,
     CreditCard,
     FileSearch,
+    Globe2,
     Landmark,
     LayoutDashboard,
     LifeBuoy,
@@ -77,6 +78,45 @@ export function buildAdminNavigation(options: {
             label: 'CRM',
             icon: LifeBuoy,
             items: crm,
+        });
+    }
+
+    const ulip = filterItems([
+        has('internal.ulip.view', 'internal.ulip.manage') &&
+            item('ULIP Dashboard', '/admin/ulip', LayoutDashboard, [
+                '/admin/ulip',
+            ]),
+        has(
+            'internal.ulip.mca.search',
+            'internal.ulip.view',
+            'internal.ulip.manage',
+        ) && item('MCA Search', '/admin/ulip/mca', Globe2, ['/admin/ulip/mca']),
+        has('internal.ulip.view', 'internal.ulip.manage') &&
+            item('API Catalogue', '/admin/ulip/catalogue', FileSearch, [
+                '/admin/ulip/catalogue',
+            ]),
+        has('internal.ulip.manage') &&
+            item('Access & Limits', '/admin/ulip/access', Settings, [
+                '/admin/ulip/access',
+            ]),
+        has('internal.ulip.view', 'internal.ulip.manage') &&
+            item('Usage', '/admin/ulip/usage', Percent, ['/admin/ulip/usage']),
+        has('internal.ulip.logs', 'internal.ulip.manage') &&
+            item('Request Logs', '/admin/ulip/logs', FileSearch, [
+                '/admin/ulip/logs',
+            ]),
+        has('internal.ulip.view', 'internal.ulip.manage') &&
+            item('ULIP Settings', '/admin/ulip/settings', Settings, [
+                '/admin/ulip/settings',
+            ]),
+    ]);
+
+    if (ulip.length > 0) {
+        categories.push({
+            id: 'ulip',
+            label: 'ULIP',
+            icon: Globe2,
+            items: ulip,
         });
     }
 

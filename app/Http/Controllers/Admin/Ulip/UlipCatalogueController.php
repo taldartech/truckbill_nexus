@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin\Ulip;
+
+use App\Domains\Rbac\PermissionCodes;
+use App\Http\Controllers\Admin\Ulip\Concerns\AuthorizesUlipAdmin;
+use App\Http\Controllers\Controller;
+use App\Models\Ulip\UlipApi;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class UlipCatalogueController extends Controller
+{
+    use AuthorizesUlipAdmin;
+
+    public function index(Request $request): Response
+    {
+        $actor = $this->authorizeUlipView($request);
+        $canManage = $this->ulipInternalAuth()->allows($actor, PermissionCodes::INTERNAL_ULIP_MANAGE);
+
+        $apis = UlipApi::query()->orderBy('category')->orderBy('code')->get();
+
+        return Inertia::render('admin/ulip/catalogue', [
+            'canManage' => $canManage,
+            'apis' => $apis->map(fn (UlipApi $api): array => [
+                'id' => $api->id,
+                'code' => $api->code,
+                'name' => $api->name,
+                'category' => $api->category,
+                'description' => $api->description,
+                'implementation_status' => $api->implementation_status->value,
+                'is_enabled' => $api->is_enabled,
+                'default_daily_limit' => $api->default_daily_limit,
+                'default_monthly_limit' => $api->default_monthly_limit,
+                'last_successful_at' => $api->last_successful_at?->toIso8601String(),
+                'update_url' => $canManage ? route('admin.ulip.catalogue.update', $api) : null,
+            ])->values()->all(),
+        ]);
+    }
+
+    public function update(Request $request, UlipApi $api): RedirectResponse
+    {
+        $this->authorizeUlipManage($request);
+
+        $validated = $request->validate([
+            'is_enabled' => ['sometimes', 'boolean'],
+            'default_daily_limit' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'default_monthly_limit' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000000'],
+        ]);
+
+        $api->fill($validated);
+        $api->save();
+
+        return redirect()
+            ->route('admin.ulip.catalogue')
+            ->with('success', "{$api->code} catalogue row updated.");
+    }
+}
