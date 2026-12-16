@@ -1131,6 +1131,13 @@ final class UnifiedPdfRenderer
                 'solidHeader' => false,
                 'compact' => false,
             ],
+            'pod' => [
+                'primary' => [0.08, 0.45, 0.55],
+                'soft' => [0.92, 0.98, 0.99],
+                'border' => [0.14, 0.55, 0.65],
+                'solidHeader' => true,
+                'compact' => false,
+            ],
             'legacy_compact', 'compact', 'print_compact' => [
                 'primary' => [0.18, 0.22, 0.28],
                 'soft' => [0.95, 0.96, 0.97],

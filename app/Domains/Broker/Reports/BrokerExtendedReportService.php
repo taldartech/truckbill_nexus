@@ -2,6 +2,7 @@
 
 namespace App\Domains\Broker\Reports;
 
+use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Enums\VoucherPaymentMode;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -105,8 +106,9 @@ final class BrokerExtendedReportService
             $query->where('status', (string) $filters['status']);
         }
 
-        if (filled($filters['party_id'] ?? null)) {
-            $partyId = (string) $filters['party_id'];
+        $customerFilter = $filters['customer_id'] ?? $filters['party_id'] ?? null;
+        if (filled($customerFilter)) {
+            $partyId = (string) $customerFilter;
             $query->where(function (Builder $q) use ($partyId): void {
                 $q->where('consignor_party_id', $partyId)
                     ->orWhere('consignee_party_id', $partyId);
@@ -124,7 +126,7 @@ final class BrokerExtendedReportService
             });
         }
 
-        $receipts = $query->orderByDesc('lr_date')->orderByDesc('created_at')->limit(500)->get();
+        $receipts = $query->orderByDesc('lr_date')->orderByDesc('lr_number')->limit(500)->get();
 
         $totalWeight = 0.0;
         $totalFreight = 0.0;
@@ -200,7 +202,7 @@ final class BrokerExtendedReportService
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->whereNull('deleted_at')
-            ->with(['billingCustomer:id,name']);
+            ->with(['billingCustomer:id,name,gstin,state']);
 
         $this->applyDateRange($query, 'invoice_date', $filters);
 
@@ -248,7 +250,7 @@ final class BrokerExtendedReportService
             });
         }
 
-        $invoices = $query->orderByDesc('invoice_date')->orderByDesc('created_at')->limit(500)->get();
+        $invoices = $query->orderByDesc('invoice_date')->orderByDesc('invoice_number')->limit(500)->get();
 
         $totalBilled = 0.0;
         $totalReceived = 0.0;
@@ -276,14 +278,12 @@ final class BrokerExtendedReportService
                 'invoice_number' => $inv->invoice_number,
                 'invoice_date' => $inv->invoice_date->format('Y-m-d') ?? '—',
                 'invoice_total' => $this->presentMoney($total, $maySeeFreight),
-                'place_of_supply' => $inv->billingCustomer->state ?? '—',
+                'place_of_supply' => $inv->getAttribute('place_of_supply') ?: ($inv->billingCustomer?->state ?: ($branch->state ?? '—')),
                 'reverse_charge' => $taxLiability === 'rcm' ? 'Y' : 'N',
                 'applicable_percent' => $gstRate,
                 'invoice_type' => 'Regular',
-                'ecommerce_gstin' => '—',
-                'rate' => $gstRate,
+                'rate' => '5.00',
                 'taxable_total' => $this->presentMoney((float) ($inv->taxable_total ?? 0), $maySeeFreight),
-                'cess_amount' => '0.00',
                 '_links' => [
                     'invoice_number' => route('branch.broker.invoices.show', [$inv], absolute: false),
                 ],
@@ -311,10 +311,8 @@ final class BrokerExtendedReportService
                 ['key' => 'reverse_charge', 'label' => 'Reverse Charge', 'format' => 'text', 'align' => 'left'],
                 ['key' => 'applicable_percent', 'label' => 'Applicable % of Tax', 'format' => 'percent', 'align' => 'right'],
                 ['key' => 'invoice_type', 'label' => 'Invoice Type', 'format' => 'text', 'align' => 'left'],
-                ['key' => 'ecommerce_gstin', 'label' => 'E-Commerce GSTIN', 'format' => 'text', 'align' => 'left'],
-                ['key' => 'rate', 'label' => 'Rate', 'format' => 'percent', 'align' => 'right'],
+                ['key' => 'rate', 'label' => 'Rate', 'format' => 'text', 'align' => 'right'],
                 ['key' => 'taxable_total', 'label' => 'Taxable Value', 'format' => 'amount', 'align' => 'right'],
-                ['key' => 'cess_amount', 'label' => 'Cess Amount', 'format' => 'amount', 'align' => 'right'],
             ],
             'rows' => $rows,
         ];
@@ -369,8 +367,9 @@ final class BrokerExtendedReportService
             $query->where('status', (string) $filters['status']);
         }
 
-        if (filled($filters['party_id'] ?? null)) {
-            $partyId = (string) $filters['party_id'];
+        $customerFilter = $filters['customer_id'] ?? $filters['party_id'] ?? null;
+        if (filled($customerFilter)) {
+            $partyId = (string) $customerFilter;
             $query->where(function (Builder $q) use ($partyId): void {
                 $q->where('billing_customer_party_id', $partyId)
                     ->orWhereHas('lorryHire', fn (Builder $h) => $h->where('transporter_party_id', $partyId));
@@ -386,7 +385,7 @@ final class BrokerExtendedReportService
             });
         }
 
-        $receipts = $query->orderByDesc('lr_date')->orderByDesc('created_at')->limit(500)->get();
+        $receipts = $query->orderByDesc('lr_date')->orderByDesc('lr_number')->limit(500)->get();
 
         $totalRevenue = 0.0;
         $totalHire = 0.0;
@@ -475,7 +474,7 @@ final class BrokerExtendedReportService
             ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
             ->where('balance_due', '>', 0)
             ->whereHas('lines.lorryReceipt', fn (Builder $q): Builder => $q->whereIn('workflow_context', [LrWorkflowContext::Broker->value, LrWorkflowContext::OwnFleet->value]))
-            ->with(['billingCustomer:id,name']);
+            ->with(['billingCustomer:id,name,gstin,state']);
 
         $this->applyDateRange($query, 'invoice_date', $filters);
 
@@ -592,8 +591,9 @@ final class BrokerExtendedReportService
 
         $this->applyDateRange($query, 'lr_date', $filters);
 
-        if (filled($filters['party_id'] ?? null)) {
-            $partyId = (string) $filters['party_id'];
+        $customerFilter = $filters['customer_id'] ?? $filters['party_id'] ?? null;
+        if (filled($customerFilter)) {
+            $partyId = (string) $customerFilter;
             $query->where(function (Builder $q) use ($partyId): void {
                 $q->where('billing_customer_party_id', $partyId)
                     ->orWhere('consignor_party_id', $partyId)
@@ -610,7 +610,7 @@ final class BrokerExtendedReportService
             });
         }
 
-        $receipts = $query->orderByDesc('lr_date')->orderByDesc('created_at')->limit(500)->get();
+        $receipts = $query->orderByDesc('lr_date')->orderByDesc('lr_number')->limit(500)->get();
 
         $totalLrAmt = 0.0;
         $totalBillAmt = 0.0;
@@ -692,6 +692,7 @@ final class BrokerExtendedReportService
                     ->whereIn('workflow_context', [LrWorkflowContext::Broker->value, LrWorkflowContext::OwnFleet->value])
                     ->where('branch_id', $branch->id)
                     ->whereNull('deleted_at');
+                $this->applyDateRange($q, 'lr_date', $filters);
                 if (filled($filters['consignor_id'] ?? null)) {
                     $query->where('consignor_party_id', (string) $filters['consignor_id']);
                 }
@@ -706,15 +707,15 @@ final class BrokerExtendedReportService
 
                 if (filled($filters['transporter_id'] ?? null)) {
                     $transporterId = (string) $filters['transporter_id'];
-                    $query->whereHas('lorryHire', fn (Builder $h) => $h->where('transporter_party_id', $transporterId));
+                    $q->whereHas('lorryHire', fn (Builder $h) => $h->where('transporter_party_id', $transporterId));
                 }
 
                 if (filled($filters['vehicle_id'] ?? null)) {
-                    $query->where('vehicle_id', (string) $filters['vehicle_id']);
+                    $q->where('vehicle_id', (string) $filters['vehicle_id']);
                 }
 
                 if (filled($filters['status'] ?? null)) {
-                    $query->where('status', (string) $filters['status']);
+                    $q->where('status', (string) $filters['status']);
                 }
 
                 if (filled($filters['party_id'] ?? null)) {
@@ -729,8 +730,6 @@ final class BrokerExtendedReportService
                 'lorryReceipt.goodsRows:id,lorry_receipt_id,charged_weight,freight_rate',
                 'lorryReceipt.lorryHire.transporter:id,name,contact_number',
             ]);
-
-        $this->applyDateRange($query, 'valid_until', $filters);
 
         if (filled($filters['search'] ?? null)) {
             $like = CaseInsensitiveLike::containsPattern((string) $filters['search']);
@@ -849,8 +848,9 @@ final class BrokerExtendedReportService
             $query->where('status', (string) $filters['status']);
         }
 
-        if (filled($filters['party_id'] ?? null)) {
-            $partyId = (string) $filters['party_id'];
+        $customerFilter = $filters['customer_id'] ?? $filters['party_id'] ?? null;
+        if (filled($customerFilter)) {
+            $partyId = (string) $customerFilter;
             $query->where(fn (Builder $q) => $q->where('pump_vendor_party_id', $partyId)->orWhere('transporter_party_id', $partyId));
         }
 
@@ -863,7 +863,18 @@ final class BrokerExtendedReportService
             });
         }
 
-        $vouchers = $query->orderByDesc('voucher_date')->limit(500)->get();
+        $vouchers = $query
+            ->orderByDesc(
+                LorryReceipt::query()
+                    ->select('lr_date')
+                    ->join('lorry_hires', 'lorry_hires.lorry_receipt_id', '=', 'lorry_receipts.id')
+                    ->whereColumn('lorry_hires.id', 'transporter_vouchers.lorry_hire_id')
+                    ->limit(1),
+            )
+            ->orderByDesc('voucher_date')
+            ->orderByDesc('voucher_number')
+            ->limit(500)
+            ->get();
         $totalAmount = 0.0;
         $rows = [];
         $sr = 0;
@@ -913,10 +924,10 @@ final class BrokerExtendedReportService
      */
     private function transporterMasterReport(Company $company, Branch $branch, array $filters): array
     {
-        $type = (string) ($filters['type'] ?? '');
+        $type = (string) ($filters['status'] ?? $filters['type'] ?? '');
         $roleValues = match ($type) {
             'transporter' => [PartyRoleType::Transporter->value],
-            'owner' => [PartyRoleType::TruckOwner->value],
+            'truck_owner', 'owner' => [PartyRoleType::TruckOwner->value],
             default => [PartyRoleType::Transporter->value, PartyRoleType::TruckOwner->value],
         };
 
@@ -924,6 +935,20 @@ final class BrokerExtendedReportService
             ->visibleInBranch($company->id, $branch->id)
             ->whereNull('deleted_at')
             ->whereHas('roles', fn (Builder $q) => $q->whereIn('role', $roleValues)->whereNull('deleted_at'))
+            ->when(
+                $type === 'transporter',
+                fn (Builder $q): Builder => $q->whereDoesntHave('roles', fn (Builder $r) => $r->where('role', PartyRoleType::TruckOwner->value)->whereNull('deleted_at')),
+            )
+            ->when(
+                in_array($type, ['truck_owner', 'owner'], true),
+                fn (Builder $q): Builder => $q->whereDoesntHave('roles', fn (Builder $r) => $r->where('role', PartyRoleType::Transporter->value)->whereNull('deleted_at')),
+            )
+            ->when(
+                $type === 'both',
+                fn (Builder $q): Builder => $q
+                    ->whereHas('roles', fn (Builder $r) => $r->where('role', PartyRoleType::Transporter->value)->whereNull('deleted_at'))
+                    ->whereHas('roles', fn (Builder $r) => $r->where('role', PartyRoleType::TruckOwner->value)->whereNull('deleted_at')),
+            )
             ->with(['roles']);
 
         if (filled($filters['search'] ?? null)) {
@@ -978,7 +1003,17 @@ final class BrokerExtendedReportService
             $agg = $hireAggs->get($party->id);
             $totalTrucks = (int) ($truckCounts->get($party->id) ?? $agg?->truck_cnt ?? 0);
             $advanceAmt = (float) ($advanceSums->get($party->id) ?? 0);
-            $tdsPct = $party->getAttribute('tds_percent') ?? $agg?->max_tds;
+            $roleTdsPct = $party->roles
+                ->map(function ($r) {
+                    $attrsArr = is_array($r->role_attributes) ? $r->role_attributes : [];
+
+                    return $attrsArr['applicable_tds_rate']
+                        ?? $attrsArr['tds_percentage']
+                        ?? $r->getAttribute('applicable_tds_rate')
+                        ?? null;
+                })
+                ->first(fn ($v): bool => $v !== null);
+            $tdsPct = $roleTdsPct ?? $party->getAttribute('applicable_tds_rate') ?? $party->getAttribute('tds_percent') ?? $agg?->max_tds;
 
             $rows[] = [
                 'id' => $party->id,
@@ -1074,7 +1109,18 @@ final class BrokerExtendedReportService
             });
         }
 
-        $vouchers = $vQuery->orderByDesc('voucher_date')->limit(500)->get();
+        $vouchers = $vQuery
+            ->orderByDesc(
+                LorryReceipt::query()
+                    ->select('lr_date')
+                    ->join('lorry_hires', 'lorry_hires.lorry_receipt_id', '=', 'lorry_receipts.id')
+                    ->whereColumn('lorry_hires.id', 'transporter_vouchers.lorry_hire_id')
+                    ->limit(1),
+            )
+            ->orderByDesc('voucher_date')
+            ->orderByDesc('voucher_number')
+            ->limit(500)
+            ->get();
         $totalAmount = 0.0;
         $rows = [];
         $sr = 0;
@@ -1172,8 +1218,9 @@ final class BrokerExtendedReportService
             $query->where('status', (string) $filters['status']);
         }
 
-        if (filled($filters['party_id'] ?? null)) {
-            $partyId = (string) $filters['party_id'];
+        $customerFilter = $filters['customer_id'] ?? $filters['party_id'] ?? null;
+        if (filled($customerFilter)) {
+            $partyId = (string) $customerFilter;
             $query->where(fn (Builder $q) => $q->where('consignor_party_id', $partyId)->orWhere('consignee_party_id', $partyId)->orWhere('billing_customer_party_id', $partyId));
         }
 
@@ -1182,7 +1229,7 @@ final class BrokerExtendedReportService
             $query->whereRaw('LOWER(lr_number) LIKE ?', [$like]);
         }
 
-        $receipts = $query->orderByDesc('lr_date')->limit(500)->get();
+        $receipts = $query->orderByDesc('lr_date')->orderByDesc('lr_number')->limit(500)->get();
         $rows = [];
 
         foreach ($receipts as $lr) {
@@ -1208,6 +1255,7 @@ final class BrokerExtendedReportService
             ->where('branch_id', $branch->id)
             ->whereNull('deleted_at')
             ->orderByDesc('lr_date')
+            ->orderByDesc('lr_number')
             ->limit(500)
             ->get(['id', 'lr_number', 'billing_customer_party_id', 'lr_date'])
             ->map(fn (LorryReceipt $opt): array => [
@@ -1321,7 +1369,7 @@ final class BrokerExtendedReportService
             $query->whereHas('delivery', fn (Builder $q) => $q->whereRaw('LOWER(memo_number) LIKE ?', [$like]));
         }
 
-        $grouped = $query->orderByDesc('lr_date')->get()->groupBy(fn (LorryReceipt $lr): string => (string) ($lr->delivery->memo_number ?? ''));
+        $grouped = $query->orderByDesc('lr_date')->orderByDesc('lr_number')->get()->groupBy(fn (LorryReceipt $lr): string => (string) ($lr->delivery->memo_number ?? ''));
         $rows = [];
 
         foreach ($grouped as $memo => $bilties) {
@@ -1351,6 +1399,111 @@ final class BrokerExtendedReportService
                 ['key' => 'freight', 'label' => 'Total Freight', 'format' => 'amount', 'align' => 'right'],
             ],
             'rows' => $rows,
+            'memo_copy' => $this->buildMemoCopyPayload($company, $branch, $filters),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function buildMemoCopyPayload(Company $company, Branch $branch, array $filters): array
+    {
+        $selectedMemo = trim((string) ($filters['memo_number'] ?? ''));
+        $selectedCustomerId = trim((string) ($filters['customer_id'] ?? $filters['party_id'] ?? ''));
+
+        $memoOptions = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->where('workflow_context', LrWorkflowContext::Broker->value)
+            ->whereNull('deleted_at')
+            ->whereHas('delivery', fn (Builder $q) => $q->whereNotNull('memo_number')->where('memo_number', '!=', ''))
+            ->with(['delivery:id,lorry_receipt_id,memo_number'])
+            ->orderByDesc('lr_date')
+            ->orderByDesc('lr_number')
+            ->limit(300)
+            ->get()
+            ->map(fn (LorryReceipt $lr): array => [
+                'memo_number' => (string) ($lr->delivery->memo_number ?? ''),
+                'customer_id' => (string) ($lr->billing_customer_party_id ?? ''),
+            ])
+            ->filter(fn (array $m): bool => $m['memo_number'] !== '')
+            ->unique(fn (array $m): string => $m['memo_number'].'|'.$m['customer_id'])
+            ->values()
+            ->all();
+
+        $detailRows = [];
+        $summaryByLane = [];
+        $totals = ['loading_mt' => 0.0, 'unloading_mt' => 0.0, 'damage' => 0.0, 'shortage' => 0.0, 'amount' => 0.0];
+        $customer = null;
+
+        if ($selectedMemo !== '') {
+            $receipts = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereNull('deleted_at')
+                ->whereHas('delivery', fn (Builder $d) => $d->where('memo_number', $selectedMemo)->whereNull('deleted_at'))
+                ->when($selectedCustomerId !== '', fn (Builder $q) => $q->where('billing_customer_party_id', $selectedCustomerId))
+                ->with(['vehicle:id,registration_number', 'billingCustomer:id,name,address,city', 'goodsRows', 'lorryHire.adjustments'])
+                ->orderByDesc('lr_date')
+                ->orderByDesc('lr_number')
+                ->get();
+
+            $customer = $receipts->first()?->billingCustomer;
+
+            foreach ($receipts as $lr) {
+                $loadingMt = (float) $lr->goodsRows->sum('charged_weight') / 1000;
+                $unloadingMt = (float) ($lr->unloading_weight_mt ?? $loadingMt);
+                $rate = (float) ($lr->goodsRows->first()?->freight_rate ?? 0);
+                $damage = (float) ($lr->lorryHire?->adjustments?->where('type', 'damage')->sum('amount') ?? 0);
+                $shortage = (float) ($lr->lorryHire?->adjustments?->where('type', 'shortage')->sum('amount') ?? 0);
+                $amount = (float) ($lr->freight_total ?? 0);
+                $lane = 'Road';
+
+                $detailRows[] = [
+                    'truck_no' => $lr->vehicle?->registration_number ?? '—',
+                    'from_place' => $lr->from_text ?? '—',
+                    'to_place' => $lr->to_text ?? '—',
+                    'lr_number' => $lr->lr_number,
+                    'lr_date' => $lr->lr_date?->format('d-m-Y') ?? '—',
+                    'lane' => $lane,
+                    'loading_mt' => $loadingMt,
+                    'unloading_mt' => $unloadingMt,
+                    'rate' => $rate,
+                    'damage' => $damage,
+                    'shortage' => $shortage,
+                    'amount' => $amount,
+                ];
+
+                $summaryByLane[$lane]['lane'] = $lane;
+                $summaryByLane[$lane]['weight'] = ($summaryByLane[$lane]['weight'] ?? 0.0) + $loadingMt;
+                $summaryByLane[$lane]['amount'] = ($summaryByLane[$lane]['amount'] ?? 0.0) + $amount;
+
+                $totals['loading_mt'] += $loadingMt;
+                $totals['unloading_mt'] += $unloadingMt;
+                $totals['damage'] += $damage;
+                $totals['shortage'] += $shortage;
+                $totals['amount'] += $amount;
+            }
+        }
+
+        return [
+            'memos' => $memoOptions,
+            'selected_memo' => $selectedMemo,
+            'selected_customer_id' => $selectedCustomerId,
+            'company' => [
+                'name' => $company->name,
+                'address' => trim(($branch->address ?? $company->address ?? '').(filled($branch->city ?? null) ? ', '.$branch->city : '')),
+                'phone' => $branch->contact_number ?? $company->contact_number ?? '—',
+            ],
+            'customer' => $customer !== null ? [
+                'name' => $customer->name,
+                'address' => trim(($customer->address ?? '').(filled($customer->city ?? null) ? ', '.$customer->city : '')),
+            ] : null,
+            'date' => date('d-m-Y'),
+            'summary_rows' => array_values($summaryByLane),
+            'rows' => $detailRows,
+            'totals' => $totals,
         ];
     }
 
@@ -1360,78 +1513,75 @@ final class BrokerExtendedReportService
      */
     private function partyBillReport(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        $optionsQuery = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-            ->with('billingCustomer:id,name');
+        $partyId = filled($filters['party_id'] ?? null) ? (string) $filters['party_id'] : null;
+        $invoiceId = filled($filters['invoice_id'] ?? null) ? (string) $filters['invoice_id'] : null;
 
-        if (filled($filters['consignor_id'] ?? null)) {
-            $query->where('consignor_party_id', (string) $filters['consignor_id']);
-        }
-
-        if (filled($filters['consignee_id'] ?? null)) {
-            $query->where('consignee_party_id', (string) $filters['consignee_id']);
-        }
-
-        if (filled($filters['customer_id'] ?? null)) {
-            $query->where('billing_customer_party_id', (string) $filters['customer_id']);
-        }
-
-        if (filled($filters['transporter_id'] ?? null)) {
-            $transporterId = (string) $filters['transporter_id'];
-            $query->whereHas('lorryHire', fn (Builder $h) => $h->where('transporter_party_id', $transporterId));
-        }
-
-        if (filled($filters['vehicle_id'] ?? null)) {
-            $query->where('vehicle_id', (string) $filters['vehicle_id']);
-        }
-
-        if (filled($filters['status'] ?? null)) {
-            $query->where('status', (string) $filters['status']);
-        }
-
-        if (filled($filters['party_id'] ?? null)) {
-            $optionsQuery->where('billing_customer_party_id', (string) $filters['party_id']);
-        }
-
-        $invoiceList = $optionsQuery->orderByDesc('invoice_date')->orderByDesc('created_at')->limit(200)->get();
-        $invoiceOptions = $invoiceList->map(fn (BrokerInvoice $inv): array => [
-            'id' => $inv->id,
-            'invoice_number' => $inv->invoice_number,
-            'customer_id' => $inv->billing_customer_party_id,
-            'customer_name' => $inv->billingCustomer->name ?? '—',
-        ])->values()->all();
-
-        $selectedId = filled($filters['invoice_id'] ?? null)
-            ? (string) $filters['invoice_id']
-            : ($invoiceList->first()?->id ?? null);
-
-        $selected = $selectedId !== null
-            ? BrokerInvoice::query()
+        // TTC parity: invoice list loads only after Party is selected; bill copy only after Party + Invoice.
+        $invoiceOptions = [];
+        if ($partyId !== null) {
+            $invoiceOptions = BrokerInvoice::query()
                 ->where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
-                ->whereKey($selectedId)
+                ->whereNull('deleted_at')
+                ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
+                ->where('billing_customer_party_id', $partyId)
+                ->with('billingCustomer:id,name')
+                ->orderByDesc('invoice_date')
+                ->orderByDesc('created_at')
+                ->limit(200)
+                ->get()
+                ->map(fn (BrokerInvoice $inv): array => [
+                    'id' => $inv->id,
+                    'invoice_number' => $inv->invoice_number,
+                    'customer_id' => $inv->billing_customer_party_id,
+                    'customer_name' => $inv->billingCustomer->name ?? '—',
+                ])
+                ->values()
+                ->all();
+        }
+
+        $selected = null;
+        if ($partyId !== null && $invoiceId !== null) {
+            $selected = BrokerInvoice::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($invoiceId)
+                ->where('billing_customer_party_id', $partyId)
+                ->whereNull('deleted_at')
+                ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
                 ->with([
                     'billingCustomer',
                     'lines.lorryReceipt.vehicle:id,registration_number',
                     'lines.lorryReceipt.goodsRows:id,lorry_receipt_id,actual_weight,charged_weight,package_count,freight_rate',
+                    'lines.lorryReceipt.lorryHire.adjustments',
                 ])
-                ->first()
-            : null;
+                ->first();
+        }
 
         $rows = [];
         $sr = 0;
 
         if ($selected !== null) {
-            foreach ($selected->lines as $line) {
+            $lines = $selected->lines->sortByDesc(function ($line): string {
+                $lr = $line->lorryReceipt;
+
+                return ($lr?->lr_date?->format('Y-m-d') ?? '0000-00-00').'|'.(string) ($line->lr_number ?? '');
+            })->values();
+
+            foreach ($lines as $line) {
                 $sr++;
                 $lr = $line->lorryReceipt;
                 $loadingWt = $lr !== null ? (float) $lr->goodsRows->sum('actual_weight') : 0.0;
                 $unloadingWt = $lr !== null ? (float) $lr->goodsRows->sum('charged_weight') : 0.0;
                 $bags = $lr !== null ? (int) $lr->goodsRows->sum('package_count') : 0;
                 $rate = $lr !== null ? (float) ($lr->goodsRows->first()?->freight_rate ?? 0) : 0.0;
+                $adjustments = $lr?->lorryHire?->adjustments ?? collect();
+                $shortage = (float) $adjustments
+                    ->filter(fn ($adj): bool => $adj->type === BrokerAdjustmentType::Shortage)
+                    ->sum('amount');
+                $damage = (float) $adjustments
+                    ->filter(fn ($adj): bool => $adj->type === BrokerAdjustmentType::Damage)
+                    ->sum('amount');
 
                 $rows[] = [
                     'id' => $line->id,
@@ -1445,8 +1595,8 @@ final class BrokerExtendedReportService
                     'unloading_wt' => number_format($unloadingWt / 1000, 3, '.', ''),
                     'bags' => (string) $bags,
                     'fr_rate' => $this->presentMoney($rate, $maySeeFreight),
-                    'shortage' => $this->presentMoney((float) ($line->shortage_damage_amount ?? 0), $maySeeFreight),
-                    'damage' => '0.00',
+                    'shortage' => $this->presentMoney($shortage, $maySeeFreight),
+                    'damage' => $this->presentMoney($damage, $maySeeFreight),
                     'amount' => $this->presentMoney((float) ($line->line_total ?? 0), $maySeeFreight),
                 ];
             }
@@ -1474,7 +1624,7 @@ final class BrokerExtendedReportService
         return [
             'report' => 'party_bill',
             'title' => 'Party Bill',
-            'description' => 'Select a Customer (optional) and Invoice Number to view, export, or print the Transportation Bill.',
+            'description' => 'Select Party and Invoice Number, then Apply to view, export, or print the Transportation Bill.',
             'summary' => [
                 ['label' => 'Line Items', 'value' => (string) count($rows), 'format' => 'count', 'tone' => 'neutral'],
                 ['label' => 'Bill Amount', 'value' => $meta !== null ? $meta['total_amount'] : '0.00', 'format' => 'amount', 'tone' => 'positive'],
@@ -1497,7 +1647,7 @@ final class BrokerExtendedReportService
             'rows' => $rows,
             'party_bill' => [
                 'invoice_options' => $invoiceOptions,
-                'selected_invoice_id' => $selectedId ?? '',
+                'selected_invoice_id' => $selected?->id ?? ($invoiceId ?? ''),
                 'meta' => $meta,
             ],
         ];

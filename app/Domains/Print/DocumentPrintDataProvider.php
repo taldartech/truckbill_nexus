@@ -652,17 +652,81 @@ final class DocumentPrintDataProvider
         }
 
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::MemoPod, $previewTemplateKey);
+        $variant = is_string($template['layout_variant'] ?? null) ? $template['layout_variant'] : null;
+        $templateKey = (string) ($template['template_key'] ?? 'standard');
+        $isBrokerClassic = $variant === 'broker_classic' || $templateKey === 'broker_classic';
+        $isPod = $variant === 'pod' || $templateKey === 'pod';
+
+        $memoNumber = (string) $delivery->memo_number;
+        $siblingReceipts = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('branch_id', $branch->id)
+            ->whereNull('deleted_at')
+            ->whereHas('delivery', fn ($q) => $q->where('memo_number', $memoNumber)->whereNull('deleted_at'))
+            ->with([
+                'vehicle:id,registration_number',
+                'billingCustomer:id,name,address,gstin',
+                'consignor:id,name',
+                'consignee:id,name',
+                'fromStation:id,name',
+                'toStation:id,name',
+                'goodsRows.goodsType',
+                'delivery',
+                'lorryHire.adjustments',
+                'lorryHire.transporter:id,name',
+                'lorryHire.vehicle:id,registration_number',
+            ])
+            ->orderBy('lr_date')
+            ->get();
+
+        if ($siblingReceipts->isEmpty()) {
+            $siblingReceipts = collect([$lr])->filter();
+        }
 
         $shortageTotal = '0.00';
         $damageTotal = '0.00';
-        foreach ($hire->adjustments as $adj) {
-            if ($adj->type === BrokerAdjustmentType::Shortage) {
-                $shortageTotal = DecimalMath::add($shortageTotal, $this->moneyStr($adj->amount), 2);
-            } elseif ($adj->type === BrokerAdjustmentType::Damage) {
-                $damageTotal = DecimalMath::add($damageTotal, $this->moneyStr($adj->amount), 2);
+        $customerFreight = '0.00';
+        $detailRows = [];
+        foreach ($siblingReceipts as $siblingLr) {
+            $siblingHire = $siblingLr->lorryHire;
+            $rowShortage = '0.00';
+            $rowDamage = '0.00';
+            foreach ($siblingHire?->adjustments ?? [] as $adj) {
+                if ($adj->type === BrokerAdjustmentType::Shortage) {
+                    $rowShortage = DecimalMath::add($rowShortage, $this->moneyStr($adj->amount), 2);
+                } elseif ($adj->type === BrokerAdjustmentType::Damage) {
+                    $rowDamage = DecimalMath::add($rowDamage, $this->moneyStr($adj->amount), 2);
+                }
             }
+            $shortageTotal = DecimalMath::add($shortageTotal, $rowShortage, 2);
+            $damageTotal = DecimalMath::add($damageTotal, $rowDamage, 2);
+            $rowFreight = $this->moneyStr($siblingLr->freight_total ?? 0);
+            $customerFreight = DecimalMath::add($customerFreight, $rowFreight, 2);
+
+            $loadingMt = DisplayNumberFormatter::kgAsMt($siblingLr->goodsRows->sum('charged_weight') ?? 0);
+            $unloadingMt = $siblingLr->unloading_weight_mt !== null
+                ? DisplayNumberFormatter::quantity($siblingLr->unloading_weight_mt)
+                : $loadingMt;
+            $rate = $maySeeFreight
+                ? $this->inr($siblingLr->goodsRows->first()?->freight_rate ?? 0)
+                : '—';
+
+            $detailRows[] = [
+                (string) ($siblingHire?->vehicle?->registration_number ?? $siblingLr->vehicle?->registration_number ?? '—'),
+                (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—'),
+                (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—'),
+                (string) ($siblingLr->lr_number ?? '—'),
+                $siblingLr->lr_date?->format('d-m-Y') ?? '—',
+                'Road',
+                $loadingMt,
+                $unloadingMt,
+                $rate,
+                $maySeeFreight ? $this->inr($rowDamage) : '—',
+                $maySeeFreight ? $this->inr($rowShortage) : '—',
+                $maySeeFreight ? $this->inr($rowFreight) : '—',
+            ];
         }
-        $customerFreight = $this->moneyStr($lr->freight_total ?? 0);
+
         $deductions = DecimalMath::add($shortageTotal, $damageTotal, 2);
         $netMemo = DecimalMath::sub($customerFreight, $deductions, 2);
         if (DecimalMath::compare($netMemo, '0.00', 2) < 0) {
@@ -681,24 +745,70 @@ final class DocumentPrintDataProvider
         }
 
         $summaryRows = $maySeeFreight ? [
-            ['label' => 'Customer Freight', 'value' => $this->inr($customerFreight), 'bold' => false],
-            ['label' => 'Shortage Deduction', 'value' => $this->inr($shortageTotal), 'bold' => false],
-            ['label' => 'Damage Deduction', 'value' => $this->inr($damageTotal), 'bold' => false],
+            ['label' => 'Gross Freight', 'value' => $this->inr($customerFreight), 'bold' => false],
+            ['label' => 'Less : Shortage', 'value' => $this->inr($shortageTotal), 'bold' => false],
+            ['label' => 'Less : Damage', 'value' => $this->inr($damageTotal), 'bold' => false],
             ['label' => 'Net Memo Total', 'value' => $this->inr($netMemo), 'bold' => true],
         ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]];
 
-        return $this->assembleDocumentShell(
-            company: $company,
-            branch: $branch,
-            freightVisible: $maySeeFreight,
-            template: $template,
-            title: 'DELIVERY MEMO & POD',
-            documentNumber: (string) $delivery->memo_number,
-            documentDate: ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '',
-            statusBadge: filled($delivery->pod_number) ? 'POD: '.$delivery->pod_number : 'MEMO ISSUED',
-            watermark: null,
-            gstinOverride: null,
-            pages: [[
+        $title = match (true) {
+            $isPod => 'PROOF OF DELIVERY & MEMO',
+            $isBrokerClassic => 'MEMO COPY',
+            default => 'MEMO COPY',
+        };
+
+        $declaration = 'We hereby declare that we have not availed GST credit paid on input or capital goods used for providing services under GST rules 2017. GST service file under RCM & GST liabilities is of service recipient.';
+        $notes = $this->cleanLines($delivery->remarks, $declaration);
+
+        $page = $isBrokerClassic
+            ? [
+                'header_banner' => null,
+                'meta_pairs' => [
+                    ['label' => 'Memo No.', 'value' => $memoNumber],
+                    ['label' => 'Customer', 'value' => (string) ($lr->billingCustomer->name ?? '—')],
+                    ['label' => 'Date', 'value' => ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? ''],
+                    ['label' => 'Phone', 'value' => (string) ($branch->contact_number ?? $company->mobile ?? '—')],
+                ],
+                'party_boxes' => [
+                    [
+                        'heading' => 'Billing Customer',
+                        'lines' => [
+                            (string) ($lr->billingCustomer->name ?? '—'),
+                            (string) ($lr->billingCustomer->address ?? ''),
+                            ($lr->billingCustomer->gstin ?? null) ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
+                        ],
+                    ],
+                ],
+                'tables' => [[
+                    'heading' => 'Memo Copy Consignments',
+                    'columns' => [
+                        ['label' => 'Truck No', 'width' => 10, 'align' => 'left'],
+                        ['label' => 'From', 'width' => 10, 'align' => 'left'],
+                        ['label' => 'To', 'width' => 10, 'align' => 'left'],
+                        ['label' => 'LR No', 'width' => 10, 'align' => 'left'],
+                        ['label' => 'Date', 'width' => 8, 'align' => 'left'],
+                        ['label' => 'Lane', 'width' => 6, 'align' => 'left'],
+                        ['label' => 'Load MT', 'width' => 8, 'align' => 'right'],
+                        ['label' => 'Unload MT', 'width' => 8, 'align' => 'right'],
+                        ['label' => 'Rate', 'width' => 7, 'align' => 'right'],
+                        ['label' => 'Damage', 'width' => 7, 'align' => 'right'],
+                        ['label' => 'Shortage', 'width' => 8, 'align' => 'right'],
+                        ['label' => 'Amt.', 'width' => 8, 'align' => 'right'],
+                    ],
+                    'rows' => $detailRows,
+                ]],
+                'summary_rows' => $summaryRows,
+                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($netMemo) : null,
+                'notes' => $notes,
+                'footer_left' => 'DECLARATION · GTA RCM',
+                'footer_right' => 'For '.(string) $company->name,
+            ]
+            : [
+                'header_banner' => $isPod
+                    ? 'POD Ref: '.((string) ($delivery->pod_number ?? 'Pending'))
+                        .' · Delivery: '.(($delivery->delivery_date ?? $delivery->memo_date)?->format('d-m-Y') ?? '—')
+                        .' · Acknowledgement: Delivered in good condition'
+                    : null,
                 'meta_pairs' => [
                     ['label' => 'LR Number', 'value' => (string) ($lr->lr_number ?? '—')],
                     ['label' => 'LR Date', 'value' => $lr?->lr_date?->format('d-m-Y') ?? '—'],
@@ -725,7 +835,7 @@ final class DocumentPrintDataProvider
                     ],
                 ],
                 'tables' => [[
-                    'heading' => 'Delivered Consignment Goods',
+                    'heading' => $isPod ? 'POD Delivered Goods' : 'Delivered Consignment Goods',
                     'columns' => [
                         ['label' => '#', 'width' => 6, 'align' => 'left'],
                         ['label' => 'Goods', 'width' => 44, 'align' => 'left'],
@@ -737,10 +847,25 @@ final class DocumentPrintDataProvider
                 ]],
                 'summary_rows' => $summaryRows,
                 'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($netMemo) : null,
-                'notes' => $this->cleanLines($delivery->remarks),
-                'footer_left' => 'Consignee Acknowledgement',
+                'notes' => $notes,
+                'footer_left' => $isPod ? 'Consignee POD Acknowledgement' : 'Consignee Acknowledgement',
                 'footer_right' => 'For '.(string) $company->name,
-            ]],
+            ];
+
+        return $this->assembleDocumentShell(
+            company: $company,
+            branch: $branch,
+            freightVisible: $maySeeFreight,
+            template: $template,
+            title: $title,
+            documentNumber: $memoNumber,
+            documentDate: ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '',
+            statusBadge: $isPod
+                ? (filled($delivery->pod_number) ? 'POD: '.$delivery->pod_number : 'POD PENDING')
+                : (filled($delivery->pod_number) ? 'POD: '.$delivery->pod_number : 'MEMO ISSUED'),
+            watermark: null,
+            gstinOverride: null,
+            pages: [$page],
         );
     }
 

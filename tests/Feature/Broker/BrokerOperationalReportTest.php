@@ -86,24 +86,108 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('broker/reports/index')
             ->where('report.report', 'dispatch')
+            ->where('report.generated', false)
+            ->where('report.rows', []));
+
+    $dateFilters = [
+        'report' => 'dispatch',
+        'from_date' => now()->subDays(7)->toDateString(),
+        'to_date' => now()->toDateString(),
+    ];
+
+    $this->get(route('branch.broker.reports.index', $dateFilters))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('broker/reports/index')
+            ->where('report.report', 'dispatch')
+            ->where('report.generated', true)
             ->where('report.rows.0.lr_number', $lr->lr_number)
+            ->where('report.rows.0.loading_weight', '12.345')
             ->where('report.rows.0.charged_weight_mt', '12.345')
             ->where('report.rows.0.customer_freight', '15000.00')
-            ->where('report.rows.0.profit_loss', '4750.00'));
+            ->where('report.rows.0.gr_number', $hire->hire_number)
+            ->where('report.rows.0.profit_loss', '4750.00')
+            ->has('report.rows.0.diff'));
 
     $this->get(route('branch.broker.reports.index', ['report' => 'transporter']))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('report.report', 'transporter')
+            ->where('report.generated', false)
+            ->where('report.rows', []));
+
+    $this->get(route('branch.broker.reports.index', [
+        'report' => 'transporter',
+        'from_date' => now()->subDays(7)->toDateString(),
+        'to_date' => now()->toDateString(),
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('report.report', 'transporter')
+            ->where('report.generated', true)
             ->where('report.rows.0.hire_number', $hire->hire_number)
             ->where('report.rows.0.active_vouchers', '1000.00'));
 
     foreach (['pending_memo', 'pending_invoice', 'vouchers', 'tds', 'shortage_damage'] as $tab) {
         $this->get(route('branch.broker.reports.index', ['report' => $tab]))
             ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('report.report', $tab));
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('report.report', $tab)
+                ->where('report.generated', false)
+                ->where('report.rows', []));
+
+        $this->get(route('branch.broker.reports.index', [
+            'report' => $tab,
+            'from_date' => now()->subDays(7)->toDateString(),
+            'to_date' => now()->toDateString(),
+        ]))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('report.report', $tab)
+                ->where('report.generated', true));
     }
 
-    $csv = $this->get(route('branch.broker.reports.export', ['report' => 'dispatch']))->assertOk();
+    // TTC pending-memo parity: default status is Delivered; In-Progress excluded unless selected.
+    brokerDeliverLr($lr, $ctx);
+    $this->get(route('branch.broker.reports.index', [
+        'report' => 'pending_memo',
+        'from_date' => now()->subDays(7)->toDateString(),
+        'to_date' => now()->toDateString(),
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('report.report', 'pending_memo')
+            ->where('report.title', 'Pending Memo / POD')
+            ->where('report.generated', true)
+            ->where('report.rows.0.consignment_no', $lr->lr_number)
+            ->where('report.columns.7.label', 'QTY(MT)')
+            ->where('report.columns.9.label', 'Damage')
+            ->where('report.columns.10.label', 'Shortage')
+            ->where('report.columns.11.label', 'Amt.'));
+
+    $this->get(route('branch.broker.reports.index', [
+        'report' => 'pending_memo',
+        'from_date' => now()->subDays(7)->toDateString(),
+        'to_date' => now()->toDateString(),
+        'status' => 'in_progress',
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('report.report', 'pending_memo')
+            ->where('report.rows', []));
+
+    $csv = $this->get(route('branch.broker.reports.export', $dateFilters))->assertOk();
     expect($csv->streamedContent())->toContain($lr->lr_number)->toContain('12.345');
+
+    // TTC date filter workflow: inverted range swapped; >3 months clamped with flash.
+    $clamped = $this->get(route('branch.broker.reports.index', [
+        'report' => 'dispatch',
+        'from_date' => now()->subMonths(6)->toDateString(),
+        'to_date' => now()->toDateString(),
+    ]))->assertOk();
+    $clamped->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('report.generated', true)
+        ->where('filters.from_date', now()->subMonths(3)->toDateString())
+        ->where('filters.to_date', now()->toDateString()));
+    expect(session('error'))->toContain('Maximum allowed date range is 3 months');
 });

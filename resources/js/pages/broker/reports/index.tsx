@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import {
     AppIndexFilters,
@@ -63,6 +63,7 @@ type Props = {
         report: ReportKey;
         title: string;
         description: string;
+        generated?: boolean;
         summary: SummaryMetric[];
         columns: ColumnSpec[];
         rows: ReportRow[];
@@ -79,6 +80,36 @@ type Props = {
                 print_url: string;
                 export_url: string;
             } | null;
+        };
+        memo_copy?: {
+            memos: Array<{ memo_number: string; customer_id: string }>;
+            selected_memo: string;
+            selected_customer_id: string;
+            company: { name: string; address: string; phone: string };
+            customer: { name: string; address: string } | null;
+            date: string;
+            summary_rows: Array<{ lane: string; weight: number; amount: number }>;
+            rows: Array<{
+                truck_no: string;
+                from_place: string;
+                to_place: string;
+                lr_number: string;
+                lr_date: string;
+                lane: string;
+                loading_mt: number;
+                unloading_mt: number;
+                rate: number;
+                damage: number;
+                shortage: number;
+                amount: number;
+            }>;
+            totals: {
+                loading_mt: number;
+                unloading_mt: number;
+                damage: number;
+                shortage: number;
+                amount: number;
+            };
         };
         party_bill?: {
             invoice_options: Array<{
@@ -111,12 +142,15 @@ type Props = {
         report: ReportKey;
         from_date: string;
         to_date: string;
+        balance_as_on_date?: string;
         party_id: string;
         consignor_id?: string;
         consignee_id?: string;
         customer_id?: string;
         transporter_id?: string;
         vehicle_id?: string;
+        reference_by?: string;
+        memo_number?: string;
         branch_id?: string;
         profit_loss?: string;
         invoice_id?: string;
@@ -128,6 +162,8 @@ type Props = {
         parties: Array<{ id: string; name: string }>;
         pumps?: Array<{ id: string; name: string }>;
         customers?: Array<{ id: string; name: string }>;
+        transporters?: Array<{ id: string; name: string }>;
+        references?: string[];
         paymentModes: Array<{ value: string; label: string }>;
         voucherStatuses: Array<{ value: string; label: string }>;
         vehicles?: Array<{ id: string; registration_number: string }>;
@@ -140,6 +176,10 @@ type Props = {
         index: string;
         export: string;
     };
+    date_defaults?: {
+        from_date: string;
+        to_date: string;
+    } | null;
 };
 
 const REPORT_TABS: Array<{ key: ReportKey; label: string }> = [
@@ -147,11 +187,9 @@ const REPORT_TABS: Array<{ key: ReportKey; label: string }> = [
     { key: 'transporter', label: 'Transporter Report' },
     { key: 'pending_memo', label: 'Pending Memo / POD' },
     { key: 'pending_invoice', label: 'Pending Invoice' },
-    { key: 'vouchers', label: 'Voucher Disbursements' },
     { key: 'tds', label: 'TDS & Declarations' },
     { key: 'shortage_damage', label: 'Shortage & Damage' },
     { key: 'consignor_consignee', label: 'Consignor / Consignee' },
-    { key: 'invoice', label: 'Invoice Register' },
     { key: 'profitability', label: 'Profitability' },
     { key: 'party_pending_invoice', label: 'Party Pending Invoices' },
     { key: 'party_ledger', label: 'Party Ledger' },
@@ -160,7 +198,6 @@ const REPORT_TABS: Array<{ key: ReportKey; label: string }> = [
     { key: 'transporter_master', label: 'Transporter Master' },
     { key: 'bank', label: 'Bank Register' },
     { key: 'cash', label: 'Cash Register' },
-    { key: 'lr_copy', label: 'LR Copy' },
     { key: 'memo_copy', label: 'Memo Copy' },
     { key: 'party_bill', label: 'Party Bill' },
 ];
@@ -210,6 +247,9 @@ function buildExportUrl(baseUrl: string, filters: Props['filters']): string {
     if (filters.to_date) {
         params.set('to_date', filters.to_date);
     }
+    if (filters.balance_as_on_date) {
+        params.set('balance_as_on_date', filters.balance_as_on_date);
+    }
     if (filters.party_id) {
         params.set('party_id', filters.party_id);
     }
@@ -227,6 +267,12 @@ function buildExportUrl(baseUrl: string, filters: Props['filters']): string {
     }
     if (filters.vehicle_id) {
         params.set('vehicle_id', filters.vehicle_id);
+    }
+    if (filters.reference_by) {
+        params.set('reference_by', filters.reference_by);
+    }
+    if (filters.memo_number) {
+        params.set('memo_number', filters.memo_number);
     }
     if (filters.profit_loss) {
         params.set('profit_loss', filters.profit_loss);
@@ -252,25 +298,36 @@ export default function BrokerReportsIndex({
     filters,
     options,
     urls,
+    date_defaults = null,
 }: Props) {
+    const { flash } = usePage<{
+        flash?: { error?: string | null; success?: string | null };
+    }>().props;
+
     const switchTab = (tab: ReportKey) => {
-        router.get(urls.index, {
-            report: tab,
-            from_date: filters.from_date || undefined,
-            to_date: filters.to_date || undefined,
-            party_id: filters.party_id || undefined,
-            search: filters.search || undefined,
-            payment_mode: filters.payment_mode || undefined,
-            status: filters.status || undefined,
-        });
+        // Fresh tab: show date defaults in the form, but do not generate until Apply.
+        router.get(urls.index, { report: tab });
     };
 
     const exportHref = buildExportUrl(urls.export, filters);
+    const usesDateApply =
+        report.report !== 'memo_copy' && report.report !== 'party_bill';
+    const fromDateValue =
+        filters.from_date ||
+        (usesDateApply ? (date_defaults?.from_date ?? '') : '');
+    const toDateValue =
+        filters.to_date ||
+        (usesDateApply ? (date_defaults?.to_date ?? '') : '');
 
     return (
         <>
             <Head title={`Broker Reports · ${report.title}`} />
             <AppIndexPage className="broker-reports-index">
+                {flash?.error ? (
+                    <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                        {flash.error}
+                    </div>
+                ) : null}
                 <div className="mb-3 flex flex-wrap gap-1.5" role="tablist">
                     {REPORT_TABS.map((tab) => {
                         const active = tab.key === report.report;
@@ -307,20 +364,43 @@ export default function BrokerReportsIndex({
                                     </a>
                                 </Button>
                             ) : null}
-                            <Button
-                                asChild
-                                size="sm"
-                                variant="secondary"
-                                data-testid="broker-report-export-csv"
-                            >
-                                <a href={exportHref}>
-                                    <Download
-                                        className="mr-1.5 size-3.5"
-                                        aria-hidden
-                                    />
-                                    Export CSV
-                                </a>
-                            </Button>
+                            {report.report === 'memo_copy' &&
+                            (filters.memo_number ||
+                                report.memo_copy?.selected_memo) ? (
+                                <Button asChild size="sm" variant="destructive">
+                                    <a
+                                        href={`/broker/reports/memo-copy-print?memo_number=${encodeURIComponent(filters.memo_number ?? report.memo_copy?.selected_memo ?? '')}&customer_id=${encodeURIComponent(filters.customer_id ?? '')}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        PDF
+                                    </a>
+                                </Button>
+                            ) : null}
+                            {((usesDateApply && report.generated !== false) ||
+                                (!usesDateApply &&
+                                    (report.report !== 'party_bill' ||
+                                        Boolean(report.party_bill?.meta)))) &&
+                            (report.report !== 'memo_copy' ||
+                                Boolean(
+                                    filters.memo_number ||
+                                        report.memo_copy?.selected_memo,
+                                )) ? (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    variant="secondary"
+                                    data-testid="broker-report-export-csv"
+                                >
+                                    <a href={exportHref}>
+                                        <Download
+                                            className="mr-1.5 size-3.5"
+                                            aria-hidden
+                                        />
+                                        Export CSV
+                                    </a>
+                                </Button>
+                            ) : null}
                         </div>
                     }
                 >
@@ -336,6 +416,9 @@ export default function BrokerReportsIndex({
                                     undefined,
                                 to_date:
                                     (data.get('to_date') as string) ||
+                                    undefined,
+                                balance_as_on_date:
+                                    (data.get('balance_as_on_date') as string) ||
                                     undefined,
                                 party_id:
                                     (data.get('party_id') as string) ||
@@ -354,6 +437,12 @@ export default function BrokerReportsIndex({
                                     undefined,
                                 vehicle_id:
                                     (data.get('vehicle_id') as string) ||
+                                    undefined,
+                                reference_by:
+                                    (data.get('reference_by') as string) ||
+                                    undefined,
+                                memo_number:
+                                    (data.get('memo_number') as string) ||
                                     undefined,
                                 profit_loss:
                                     (data.get('profit_loss') as string) ||
@@ -376,28 +465,58 @@ export default function BrokerReportsIndex({
                             });
                         }}
                     >
-                        {report.report !== 'transporter_master' ? (
+                        {usesDateApply ? (
                             <>
                                 <div className="broker-filter-field">
-                                    <Label htmlFor="from_date">From Date</Label>
+                                    <Label htmlFor="from_date">
+                                        Start Date
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    </Label>
                                     <Input
                                         id="from_date"
                                         name="from_date"
                                         type="date"
-                                        defaultValue={filters.from_date}
+                                        defaultValue={fromDateValue}
+                                        required
                                         className="broker-filter-control h-8 text-xs"
                                     />
                                 </div>
                                 <div className="broker-filter-field">
-                                    <Label htmlFor="to_date">To Date</Label>
+                                    <Label htmlFor="to_date">
+                                        End Date
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    </Label>
                                     <Input
                                         id="to_date"
                                         name="to_date"
                                         type="date"
-                                        defaultValue={filters.to_date}
+                                        defaultValue={toDateValue}
+                                        required
                                         className="broker-filter-control h-8 text-xs"
                                     />
                                 </div>
+                                {report.report === 'dispatch' ? (
+                                    <div className="broker-filter-field">
+                                        <Label htmlFor="balance_as_on_date">
+                                            Balance As On Date
+                                        </Label>
+                                        <Input
+                                            id="balance_as_on_date"
+                                            name="balance_as_on_date"
+                                            type="date"
+                                            defaultValue={
+                                                filters.balance_as_on_date ?? ''
+                                            }
+                                            className="broker-filter-control h-8 text-xs"
+                                        />
+                                    </div>
+                                ) : null}
                             </>
                         ) : null}
                         {report.report === 'consignor_consignee' ? (
@@ -415,7 +534,10 @@ export default function BrokerReportsIndex({
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
                                         <option value="">All consignors</option>
-                                        {options.parties.map((party) => (
+                                        {(
+                                            options.transporters ??
+                                            options.parties
+                                        ).map((party) => (
                                             <option
                                                 key={party.id}
                                                 value={party.id}
@@ -438,7 +560,10 @@ export default function BrokerReportsIndex({
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
                                         <option value="">All consignees</option>
-                                        {options.parties.map((party) => (
+                                        {(
+                                            options.transporters ??
+                                            options.parties
+                                        ).map((party) => (
                                             <option
                                                 key={party.id}
                                                 value={party.id}
@@ -449,7 +574,8 @@ export default function BrokerReportsIndex({
                                     </select>
                                 </div>
                             </>
-                        ) : report.report === 'profitability' ? (
+                        ) : report.report === 'dispatch' ||
+                          report.report === 'profitability' ? (
                             <>
                                 <div className="broker-filter-field">
                                     <Label htmlFor="customer_id">
@@ -483,7 +609,10 @@ export default function BrokerReportsIndex({
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
                                         <option value="">All Customers</option>
-                                        {options.parties.map((party) => (
+                                        {(
+                                            options.customers ??
+                                            options.parties
+                                        ).map((party) => (
                                             <option
                                                 key={party.id}
                                                 value={party.id}
@@ -508,7 +637,10 @@ export default function BrokerReportsIndex({
                                         <option value="">
                                             All Transporters
                                         </option>
-                                        {options.parties.map((party) => (
+                                        {(
+                                            options.transporters ??
+                                            options.parties
+                                        ).map((party) => (
                                             <option
                                                 key={party.id}
                                                 value={party.id}
@@ -518,86 +650,136 @@ export default function BrokerReportsIndex({
                                         ))}
                                     </select>
                                 </div>
-                                <div className="broker-filter-field">
-                                    <Label htmlFor="profit_loss">
-                                        Profit / Loss
-                                    </Label>
-                                    <select
-                                        id="profit_loss"
-                                        name="profit_loss"
-                                        defaultValue={filters.profit_loss ?? ''}
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
-                                    >
-                                        <option value="">All</option>
-                                        <option value="profit">Profit</option>
-                                        <option value="loss">Loss</option>
-                                    </select>
-                                </div>
-                                <div className="broker-filter-field">
-                                    <Label htmlFor="vehicle_id">Vehicle</Label>
-                                    <select
-                                        id="vehicle_id"
-                                        name="vehicle_id"
-                                        defaultValue={filters.vehicle_id ?? ''}
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
-                                    >
-                                        <option value="">All Vehicles</option>
-                                        {(options.vehicles ?? []).map((v) => (
-                                            <option key={v.id} value={v.id}>
-                                                {v.registration_number}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="broker-filter-field">
-                                    <Label htmlFor="status">Status</Label>
-                                    <select
-                                        id="status"
-                                        name="status"
-                                        defaultValue={filters.status ?? ''}
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
-                                    >
-                                        <option value="">All Status</option>
-                                        <option value="created">Created</option>
-                                        <option value="in_transit">
-                                            In Transit
-                                        </option>
-                                        <option value="delivered">
-                                            Delivered
-                                        </option>
-                                        <option value="invoiced">
-                                            Invoiced
-                                        </option>
-                                    </select>
-                                </div>
-                                <div className="broker-filter-field">
-                                    <Label htmlFor="branch_id">Branch</Label>
-                                    <select
-                                        id="branch_id"
-                                        name="branch_id"
-                                        defaultValue={filters.branch_id ?? ''}
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
-                                    >
-                                        <option value="">All Branches</option>
-                                        {(options.branches ?? []).map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                {report.report === 'profitability' ? (
+                                    <>
+                                        <div className="broker-filter-field">
+                                            <Label htmlFor="profit_loss">
+                                                Profit / Loss
+                                            </Label>
+                                            <select
+                                                id="profit_loss"
+                                                name="profit_loss"
+                                                defaultValue={
+                                                    filters.profit_loss ?? ''
+                                                }
+                                                className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                            >
+                                                <option value="">All</option>
+                                                <option value="profit">
+                                                    Profit
+                                                </option>
+                                                <option value="loss">
+                                                    Loss
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <div className="broker-filter-field">
+                                            <Label htmlFor="vehicle_id">
+                                                Vehicle
+                                            </Label>
+                                            <select
+                                                id="vehicle_id"
+                                                name="vehicle_id"
+                                                defaultValue={
+                                                    filters.vehicle_id ?? ''
+                                                }
+                                                className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                            >
+                                                <option value="">
+                                                    All Vehicles
+                                                </option>
+                                                {(options.vehicles ?? []).map(
+                                                    (v) => (
+                                                        <option
+                                                            key={v.id}
+                                                            value={v.id}
+                                                        >
+                                                            {
+                                                                v.registration_number
+                                                            }
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                        </div>
+                                        <div className="broker-filter-field">
+                                            <Label htmlFor="status">
+                                                Status
+                                            </Label>
+                                            <select
+                                                id="status"
+                                                name="status"
+                                                defaultValue={
+                                                    filters.status ?? ''
+                                                }
+                                                className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                            >
+                                                <option value="">
+                                                    All Status
+                                                </option>
+                                                <option value="created">
+                                                    Pending
+                                                </option>
+                                                <option value="in_transit">
+                                                    In Progress
+                                                </option>
+                                                <option value="delivered">
+                                                    Delivered
+                                                </option>
+                                                <option value="invoiced">
+                                                    Invoiced
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <div className="broker-filter-field">
+                                            <Label htmlFor="branch_id">
+                                                Branch
+                                            </Label>
+                                            <select
+                                                id="branch_id"
+                                                name="branch_id"
+                                                defaultValue={
+                                                    filters.branch_id ?? ''
+                                                }
+                                                className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                            >
+                                                <option value="">
+                                                    All Branches
+                                                </option>
+                                                {(options.branches ?? []).map(
+                                                    (b) => (
+                                                        <option
+                                                            key={b.id}
+                                                            value={b.id}
+                                                        >
+                                                            {b.name}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </select>
+                                        </div>
+                                    </>
+                                ) : null}
                             </>
                         ) : report.report === 'pending_memo' ? (
                             <>
                                 <div className="broker-filter-field">
-                                    <Label htmlFor="party_id">Customer</Label>
+                                    <Label htmlFor="party_id">
+                                        Customer
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    </Label>
                                     <select
                                         id="party_id"
                                         name="party_id"
                                         defaultValue={filters.party_id}
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
-                                        <option value="">All Customers</option>
+                                        <option value="">
+                                            Search customer…
+                                        </option>
                                         {(options.customers ?? []).map(
                                             (party) => (
                                                 <option
@@ -615,17 +797,18 @@ export default function BrokerReportsIndex({
                                     <select
                                         id="status"
                                         name="status"
-                                        defaultValue={filters.status}
+                                        defaultValue={
+                                            filters.status || 'delivered'
+                                        }
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
-                                        <option value="">All Status</option>
-                                        <option value="created">Created</option>
-                                        <option value="in_transit">
-                                            In Transit
-                                        </option>
                                         <option value="delivered">
                                             Delivered
                                         </option>
+                                        <option value="in_progress">
+                                            In-Progress
+                                        </option>
+                                        <option value="both">Both</option>
                                     </select>
                                 </div>
                             </>
@@ -664,6 +847,7 @@ export default function BrokerReportsIndex({
                                     <option value="truck_owner">
                                         Truck Owner
                                     </option>
+                                    <option value="both">Both</option>
                                 </select>
                             </div>
                         ) : report.report === 'pump' ? (
@@ -711,7 +895,158 @@ export default function BrokerReportsIndex({
                                     </select>
                                 </div>
                             </>
-                        ) : (
+                        ) : report.report === 'transporter' ? (
+                            <>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="transporter_id">
+                                        Transporter/Owner
+                                    </Label>
+                                    <select
+                                        id="transporter_id"
+                                        name="transporter_id"
+                                        defaultValue={
+                                            filters.transporter_id ?? ''
+                                        }
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">
+                                            Select Transporter/Truck Owner
+                                        </option>
+                                        {(
+                                            options.transporters ??
+                                            options.parties
+                                        ).map((party) => (
+                                            <option
+                                                key={party.id}
+                                                value={party.id}
+                                            >
+                                                {party.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="vehicle_id">
+                                        Truck No
+                                    </Label>
+                                    <select
+                                        id="vehicle_id"
+                                        name="vehicle_id"
+                                        defaultValue={filters.vehicle_id ?? ''}
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">Select Truck No</option>
+                                        {(options.vehicles ?? []).map((v) => (
+                                            <option key={v.id} value={v.id}>
+                                                {v.registration_number}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="reference_by">
+                                        Reference
+                                    </Label>
+                                    <select
+                                        id="reference_by"
+                                        name="reference_by"
+                                        defaultValue={
+                                            filters.reference_by ?? ''
+                                        }
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">
+                                            Select Reference By
+                                        </option>
+                                        {(options.references ?? []).map(
+                                            (ref) => (
+                                                <option key={ref} value={ref}>
+                                                    {ref}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                            </>
+                        ) : report.report === 'memo_copy' ? (
+                            <>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="customer_id">
+                                        Customer *
+                                    </Label>
+                                    <select
+                                        id="customer_id"
+                                        name="customer_id"
+                                        defaultValue={filters.customer_id ?? ''}
+                                        onChange={(e) => {
+                                            const memoSelect =
+                                                document.getElementById(
+                                                    'memo_number',
+                                                ) as HTMLSelectElement | null;
+                                            if (!memoSelect) return;
+                                            const cid = e.target.value;
+                                            Array.from(
+                                                memoSelect.options,
+                                            ).forEach((opt) => {
+                                                if (!opt.value) return;
+                                                const optCid =
+                                                    opt.getAttribute(
+                                                        'data-customer-id',
+                                                    ) ?? '';
+                                                opt.hidden =
+                                                    Boolean(cid) &&
+                                                    optCid !== cid;
+                                            });
+                                            memoSelect.value = '';
+                                        }}
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">
+                                            Select Customer
+                                        </option>
+                                        {(options.customers ?? []).map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="memo_number">
+                                        Memo ID / POD *
+                                    </Label>
+                                    <select
+                                        id="memo_number"
+                                        name="memo_number"
+                                        defaultValue={filters.memo_number ?? ''}
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">
+                                            Select Memo / POD ID
+                                        </option>
+                                        {(report.memo_copy?.memos ?? []).map(
+                                            (m) => (
+                                                <option
+                                                    key={`${m.memo_number}-${m.customer_id}`}
+                                                    value={m.memo_number}
+                                                    data-customer-id={
+                                                        m.customer_id
+                                                    }
+                                                >
+                                                    {m.memo_number}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                            </>
+                        ) : report.report !== 'cash' &&
+                          report.report !== 'bank' &&
+                          report.report !== 'eway_bill' &&
+                          report.report !== 'shortage_damage' &&
+                          report.report !== 'tds' &&
+                          report.report !== 'dispatch' &&
+                          report.report !== 'party_bill' ? (
                             <div className="broker-filter-field">
                                 <Label htmlFor="party_id">Party</Label>
                                 <select
@@ -728,7 +1063,7 @@ export default function BrokerReportsIndex({
                                     ))}
                                 </select>
                             </div>
-                        )}
+                        ) : null}
                         {report.report === 'lr_copy' ? (
                             <>
                                 <div className="broker-filter-field">
@@ -790,32 +1125,71 @@ export default function BrokerReportsIndex({
                             </>
                         ) : null}
                         {report.report === 'party_bill' ? (
-                            <div className="broker-filter-field">
-                                <Label htmlFor="invoice_id">
-                                    Invoice Number
-                                </Label>
-                                <select
-                                    id="invoice_id"
-                                    name="invoice_id"
-                                    defaultValue={
-                                        report.party_bill
-                                            ?.selected_invoice_id ??
-                                        filters.invoice_id ??
-                                        ''
-                                    }
-                                    className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
-                                >
-                                    <option value="">Select invoice...</option>
-                                    {(
-                                        report.party_bill?.invoice_options ?? []
-                                    ).map((inv) => (
-                                        <option key={inv.id} value={inv.id}>
-                                            {inv.invoice_number} (
-                                            {inv.customer_name})
+                            <>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="party_id">
+                                        Party
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    </Label>
+                                    <select
+                                        id="party_id"
+                                        name="party_id"
+                                        defaultValue={filters.party_id}
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">Select party...</option>
+                                        {options.parties.map((party) => (
+                                            <option
+                                                key={party.id}
+                                                value={party.id}
+                                            >
+                                                {party.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="broker-filter-field">
+                                    <Label htmlFor="invoice_id">
+                                        Invoice Number
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    </Label>
+                                    <select
+                                        id="invoice_id"
+                                        name="invoice_id"
+                                        defaultValue={
+                                            report.party_bill
+                                                ?.selected_invoice_id ??
+                                            filters.invoice_id ??
+                                            ''
+                                        }
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                    >
+                                        <option value="">
+                                            {filters.party_id
+                                                ? 'Select invoice...'
+                                                : 'Select party first...'}
                                         </option>
-                                    ))}
-                                </select>
-                            </div>
+                                        {(
+                                            report.party_bill
+                                                ?.invoice_options ?? []
+                                        ).map((inv) => (
+                                            <option
+                                                key={inv.id}
+                                                value={inv.id}
+                                            >
+                                                {inv.invoice_number} (
+                                                {inv.customer_name})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </>
                         ) : null}
                         {report.report === 'vouchers' ? (
                             <>
@@ -861,17 +1235,26 @@ export default function BrokerReportsIndex({
                                 </div>
                             </>
                         ) : null}
-                        {report.report !== 'transporter_master' ? (
+                        {report.report === 'cash' ||
+                        report.report === 'bank' ? (
                             <div className="broker-filter-field">
-                                <Label htmlFor="search">Search</Label>
-                                <Input
-                                    id="search"
-                                    name="search"
-                                    type="search"
-                                    defaultValue={filters.search}
-                                    placeholder="LR / Hire / Truck / Party..."
-                                    className="broker-filter-control h-8 text-xs"
-                                />
+                                <Label htmlFor="status">Payment Status</Label>
+                                <select
+                                    id="status"
+                                    name="status"
+                                    defaultValue={filters.status}
+                                    className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                >
+                                    <option value="">All Statuses</option>
+                                    {options.voucherStatuses.map((status) => (
+                                        <option
+                                            key={status.value}
+                                            value={status.value}
+                                        >
+                                            {status.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         ) : null}
                         <div className="flex items-end gap-2">
@@ -893,8 +1276,11 @@ export default function BrokerReportsIndex({
                         </div>
                     </AppIndexFilters>
 
-                    <div className="grid gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5">
-                        {report.summary.map((metric) => (
+                    {report.report !== 'memo_copy' &&
+                    report.report !== 'party_bill' &&
+                    report.generated !== false ? (
+                        <div className="grid gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5">
+                            {report.summary.map((metric) => (
                             <div
                                 key={metric.label}
                                 className="rounded-lg border border-slate-200 bg-white px-3 py-2"
@@ -920,8 +1306,10 @@ export default function BrokerReportsIndex({
                             </div>
                         ))}
                     </div>
+                    ) : null}
 
-                    {report.report === 'lr_copy' ? (
+                    {report.report === 'lr_copy' &&
+                    report.generated !== false ? (
                         report.lr_copy?.selected_lr?.print_url ? (
                             <div className="space-y-3 p-4">
                                 <div className="flex items-center justify-between">
@@ -954,27 +1342,420 @@ export default function BrokerReportsIndex({
                             </div>
                         )
                     ) : null}
+                    {report.report === 'memo_copy' ? (
+                        !report.memo_copy?.selected_memo ? (
+                            <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                                Please select the Customer and Memo ID / POD to
+                                generate the report.
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto rounded-md border bg-white p-3">
+                                <table className="w-full border-collapse text-xs">
+                                    <tbody>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 py-1.5 text-center text-base font-bold"
+                                            >
+                                                {report.memo_copy.company.name}
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 py-1 text-center text-xs font-semibold"
+                                            >
+                                                {
+                                                    report.memo_copy.company
+                                                        .address
+                                                }
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 py-1 text-center text-xs font-semibold"
+                                            >
+                                                Phone No{' '}
+                                                {report.memo_copy.company.phone}
+                                            </td>
+                                        </tr>
+                                        <tr className="font-semibold">
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            >
+                                                Memo No.:{' '}
+                                                {report.memo_copy.selected_memo}
+                                            </td>
+                                            <td
+                                                colSpan={9}
+                                                className="border border-slate-300 px-2 py-1"
+                                            >
+                                                {report.memo_copy.customer
+                                                    ? `${report.memo_copy.customer.name}${report.memo_copy.customer.address ? `, ${report.memo_copy.customer.address}` : ''}`
+                                                    : '—'}
+                                            </td>
+                                            <td
+                                                colSpan={3}
+                                                className="border border-slate-300 px-2 py-1"
+                                            >
+                                                Dt: {report.memo_copy.date}
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 py-1 text-center font-bold"
+                                            >
+                                                Summary
+                                            </td>
+                                        </tr>
+                                        <tr className="bg-slate-50 font-semibold">
+                                            <td
+                                                colSpan={7}
+                                                className="border border-slate-300 px-2 py-1"
+                                            >
+                                                Charge Type
+                                            </td>
+                                            <td
+                                                colSpan={3}
+                                                className="border border-slate-300 px-2 py-1 text-right"
+                                            >
+                                                QTY (MT)
+                                            </td>
+                                            <td
+                                                colSpan={4}
+                                                className="border border-slate-300 px-2 py-1 text-right"
+                                            >
+                                                Amount
+                                            </td>
+                                        </tr>
+                                        {report.memo_copy.summary_rows.map(
+                                            (s) => (
+                                                <tr key={s.lane}>
+                                                    <td
+                                                        colSpan={7}
+                                                        className="border border-slate-300 px-2 py-1"
+                                                    >
+                                                        {s.lane}
+                                                    </td>
+                                                    <td
+                                                        colSpan={3}
+                                                        className="border border-slate-300 px-2 py-1 text-right"
+                                                    >
+                                                        {s.weight.toFixed(2)}
+                                                    </td>
+                                                    <td
+                                                        colSpan={4}
+                                                        className="border border-slate-300 px-2 py-1 text-right"
+                                                    >
+                                                        {s.amount.toFixed(2)}
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                        <tr className="bg-slate-50 font-semibold">
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                Truck No
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                From Place
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                To Place
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                Consignment No
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                Date
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1">
+                                                Lane
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Loading QTY(MT)
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Unloading QTY(MT)
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Rate
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Damage
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Shortage
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                Amt.
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                S.Tax
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                S.B.Cess
+                                            </td>
+                                        </tr>
+                                        {report.memo_copy.rows.map((r, idx) => (
+                                            <tr key={idx}>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.truck_no}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.from_place}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.to_place}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.lr_number}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.lr_date}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1">
+                                                    {r.lane}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.loading_mt.toFixed(3)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.unloading_mt.toFixed(3)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.rate.toFixed(2)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.damage.toFixed(2)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.shortage.toFixed(2)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    {r.amount.toFixed(2)}
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    0.00
+                                                </td>
+                                                <td className="border border-slate-300 px-2 py-1 text-right">
+                                                    0.00
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right font-bold"
+                                            >
+                                                Gross Total:
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right font-bold">
+                                                {report.memo_copy.totals.amount.toFixed(
+                                                    2,
+                                                )}
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right font-bold"
+                                            >
+                                                Less :Shortage
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                {report.memo_copy.totals.shortage.toFixed(
+                                                    2,
+                                                )}
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right font-bold"
+                                            >
+                                                Less: Damage
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                {report.memo_copy.totals.damage.toFixed(
+                                                    2,
+                                                )}
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr className="bg-slate-50 font-bold">
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right"
+                                            >
+                                                Net Total
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                {(
+                                                    report.memo_copy.totals
+                                                        .amount -
+                                                    report.memo_copy.totals
+                                                        .shortage -
+                                                    report.memo_copy.totals
+                                                        .damage
+                                                ).toFixed(2)}
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right font-bold"
+                                            >
+                                                Service Tax
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                0.00
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right font-bold"
+                                            >
+                                                Swachh Bharat cess
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                0.00
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr className="bg-slate-50 font-bold">
+                                            <td
+                                                colSpan={11}
+                                                className="border border-slate-300 px-2 py-1 text-right"
+                                            >
+                                                Total Value :
+                                            </td>
+                                            <td className="border border-slate-300 px-2 py-1 text-right">
+                                                {(
+                                                    report.memo_copy.totals
+                                                        .amount -
+                                                    report.memo_copy.totals
+                                                        .shortage -
+                                                    report.memo_copy.totals
+                                                        .damage
+                                                ).toFixed(2)}
+                                            </td>
+                                            <td
+                                                colSpan={2}
+                                                className="border border-slate-300 px-2 py-1"
+                                            />
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 py-1 text-center font-bold"
+                                            >
+                                                DECLARATION
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 px-2 py-1 text-[11px]"
+                                            >
+                                                We hereby declare that we have
+                                                not availed GST credit paid on
+                                                input or capital goods used for
+                                                providing services under GST
+                                                rules 2017. GST service file
+                                                under RCM &amp; GST liabilities
+                                                is of service recipient.
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td
+                                                colSpan={14}
+                                                className="border border-slate-300 px-2 pt-6 pb-2 text-right font-bold"
+                                            >
+                                                <div>
+                                                    For{' '}
+                                                    {
+                                                        report.memo_copy.company
+                                                            .name
+                                                    }
+                                                </div>
+                                                <div className="mt-4">
+                                                    Authorized Signatory
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        )
+                    ) : null}
                     {report.report === 'party_bill' &&
                     report.party_bill?.meta ? (
                         <div className="mb-4 rounded-lg border border-slate-200 bg-white p-4 text-xs">
-                            <div className="text-center">
-                                <p className="text-base font-bold text-slate-900">
-                                    {report.party_bill.meta.company_name}
-                                </p>
-                                {report.party_bill.meta.company_address ? (
-                                    <p className="text-slate-600">
-                                        {report.party_bill.meta.company_address}
-                                    </p>
-                                ) : null}
-                                <p className="mt-1 font-semibold tracking-wider text-slate-800 uppercase">
-                                    TRANSPORTATION BILL
-                                </p>
-                            </div>
-                            <div className="mt-3 grid gap-4 border-t border-slate-200 pt-3 sm:grid-cols-2">
-                                <div className="space-y-0.5">
-                                    <p className="font-semibold text-slate-700">
-                                        To,
-                                    </p>
+                            <table className="w-full border-collapse text-xs">
+                                <tbody>
+                                    <tr>
+                                        <td
+                                            colSpan={2}
+                                            className="py-1 text-center text-base font-bold text-slate-900"
+                                        >
+                                            {
+                                                report.party_bill.meta
+                                                    .company_name
+                                            }
+                                        </td>
+                                    </tr>
+                                    {report.party_bill.meta.company_address ? (
+                                        <tr>
+                                            <td
+                                                colSpan={2}
+                                                className="py-0.5 text-center font-semibold text-slate-700"
+                                            >
+                                                {
+                                                    report.party_bill.meta
+                                                        .company_address
+                                                }
+                                            </td>
+                                        </tr>
+                                    ) : null}
+                                    <tr>
+                                        <td
+                                            colSpan={2}
+                                            className="py-1.5 text-center font-bold tracking-wider text-slate-800 uppercase"
+                                        >
+                                            TRANSPORTATION BILL
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td className="w-1/2 p-1 align-top">
+                                            <p className="font-semibold text-slate-700">
+                                                To,
+                                            </p>
                                     <p className="font-semibold text-slate-900">
                                         {report.party_bill.meta.customer_name}
                                     </p>
@@ -998,8 +1779,8 @@ export default function BrokerReportsIndex({
                                         State:{' '}
                                         {report.party_bill.meta.customer_state}
                                     </p>
-                                </div>
-                                <div className="space-y-0.5 sm:text-right">
+                                        </td>
+                                        <td className="w-1/2 p-1 align-top sm:text-right">
                                     <p>
                                         <span className="text-slate-500">
                                             PAN No.:{' '}
@@ -1054,12 +1835,130 @@ export default function BrokerReportsIndex({
                                             {report.party_bill.meta.sac_code}
                                         </span>
                                     </p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <div className="mt-3 overflow-x-auto">
+                                <table className="w-full border-collapse text-xs">
+                                    <thead>
+                                        <tr className="border-y border-slate-300 bg-slate-50 text-left font-bold text-slate-800">
+                                            {report.columns.map((column) => (
+                                                <th
+                                                    key={column.key}
+                                                    className={cn(
+                                                        'px-2 py-1.5 whitespace-nowrap',
+                                                        column.align ===
+                                                            'right' &&
+                                                            'text-right',
+                                                    )}
+                                                >
+                                                    {column.label}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {report.rows.map((row, idx) => (
+                                            <tr
+                                                key={String(row.id ?? idx)}
+                                                className="border-b border-slate-200"
+                                            >
+                                                {report.columns.map(
+                                                    (column) => (
+                                                        <td
+                                                            key={column.key}
+                                                            className={cn(
+                                                                'px-2 py-1.5 whitespace-nowrap',
+                                                                column.align ===
+                                                                    'right' &&
+                                                                    'text-right',
+                                                            )}
+                                                        >
+                                                            {formatCellValue(
+                                                                row[column.key],
+                                                                column,
+                                                            )}
+                                                        </td>
+                                                    ),
+                                                )}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="mt-4 grid gap-4 text-xs sm:grid-cols-2">
+                                <div className="space-y-1">
+                                    <p>
+                                        <span className="font-semibold">
+                                            Account No:{' '}
+                                        </span>
+                                        <span>—</span>
+                                    </p>
+                                    <p>
+                                        <span className="font-semibold">
+                                            IFSC CODE:{' '}
+                                        </span>
+                                        <span>—</span>
+                                    </p>
+                                    <p>
+                                        <span className="font-semibold">
+                                            BANK:{' '}
+                                        </span>
+                                        <span>—</span>
+                                    </p>
+                                </div>
+                                <div className="space-y-1 sm:text-right">
+                                    {report.summary.map((metric) => (
+                                        <p key={metric.label}>
+                                            <span className="font-semibold">
+                                                {metric.label}:{' '}
+                                            </span>
+                                            <span>
+                                                {formatSummaryValue(metric)}
+                                            </span>
+                                        </p>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="mt-4 flex flex-col justify-between gap-4 border-t border-slate-200 pt-3 text-xs sm:flex-row sm:items-end">
+                                <div className="font-semibold text-slate-800">
+                                    For {report.party_bill.meta.company_name}
+                                </div>
+                                <div className="text-right">
+                                    <div className="mt-6 font-semibold text-slate-800">
+                                        Authorized Signature
+                                    </div>
+                                    <div className="mt-1 text-[10px] text-slate-500">
+                                        Digitally Managed by TruckBill
+                                        (www.truckbill.in)
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     ) : null}
 
-                    {report.report !== 'lr_copy' ? (
+                    {usesDateApply && report.generated === false ? (
+                        <div className="m-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                            Please generate the report by selecting Dates.
+                        </div>
+                    ) : null}
+
+                    {report.report === 'party_bill' &&
+                    !report.party_bill?.meta ? (
+                        <div className="m-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                            Please select Party and Invoice Number, then Apply
+                            to generate the Party Bill.
+                        </div>
+                    ) : null}
+
+                    {report.report !== 'lr_copy' &&
+                    report.report !== 'memo_copy' &&
+                    report.report !== 'party_bill' &&
+                    report.generated !== false ? (
                         <div className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-slate-200 text-xs">
                             <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
@@ -1085,8 +1984,8 @@ export default function BrokerReportsIndex({
                                             colSpan={report.columns.length}
                                             className="px-4 py-8 text-center text-sm text-slate-500"
                                         >
-                                            No matching Broker records found for
-                                            the selected filters.
+                                            No records found for the selected
+                                            criteria.
                                         </td>
                                     </tr>
                                 ) : (

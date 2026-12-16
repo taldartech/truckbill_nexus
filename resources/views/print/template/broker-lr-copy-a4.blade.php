@@ -130,7 +130,7 @@
 <body>
 @php
     $copies = ['CONSIGNOR COPY', 'DRIVER COPY'];
-    $ewayNos = $lr->ewayBills->pluck('eway_bill_number')->filter()->implode(', ');
+    $ewayNos = $lr->ewayBills->pluck('ewb_number')->filter()->implode(', ');
     $totalQty = $lr->goodsRows->sum('quantity');
     $totalWeight = $lr->goodsRows->sum('weight_mt');
     $truckOwnerPan = $lr->lorryHire?->transporter?->pan ?? '';
