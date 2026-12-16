@@ -22,3 +22,8 @@ Schedule::command('tax:reset-transporter-declarations')
     ->yearlyOn(4, 1, '00:05')
     ->timezone('Asia/Kolkata')
     ->withoutOverlapping();
+
+Schedule::command('ulip:archive-audit-logs')
+    ->dailyAt('03:20')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping();
