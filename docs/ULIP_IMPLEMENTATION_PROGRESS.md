@@ -30,9 +30,10 @@
 
 ## Commit log
 
-| Milestone                 | SHA                                    |
-| ------------------------- | -------------------------------------- |
-| Domain foundation (prior) | c8eb6ef0, b1f9d43c, 7756663d, cad079e8 |
-| Admin UI + MCA search     | 930ab963                               |
-| Tests + handover docs     | 3376109c                               |
-| CRM CIN + MCA integration | 31bbbc04                               |
+| Milestone                               | SHA                                    |
+| --------------------------------------- | -------------------------------------- |
+| Domain foundation (prior)               | c8eb6ef0, b1f9d43c, 7756663d, cad079e8 |
+| Admin UI + MCA search                   | 930ab963                               |
+| Tests + handover docs                   | 3376109c                               |
+| CRM CIN + MCA integration               | 31bbbc04                               |
+| Security/test report + browser evidence | 9a6f7da9                               |
