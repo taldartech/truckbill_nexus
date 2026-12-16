@@ -3,14 +3,21 @@
 **Date:** 2026-12-17  
 **Transport:** Mock (`ULIP_FORCE_MOCK` / testing)  
 **Live staging:** Not executed (ULIP-CRED)  
-**Hardening review of commits:** `c8eb6ef0` → `0e177063`, fixes through `81201b28`
+**Hardening review of commits:** `c8eb6ef0` → `0e177063`, fixes through `8898c8f7`
 
 ## Automated
 
-| Suite                                    | Result                                                                                                                                                                                                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tests/Unit/Ulip` + `tests/Feature/Ulip` | **29 passed** (94 assertions) — hardening + prior MCA/CRM coverage                                                                                                                                                 |
-| Covered                                  | Dispatch uncertain/timeout, purpose deny-by-default, API-specific deny, mid-period quota, PG usage upsert, audit retention ≥365d, synthetic adapter handover, transport isolation, MCA mock paths, admin CRM gates |
+| Suite / command                                                                   | Result                                                                                                                                                        |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip`                   | **29 passed** (94 assertions)                                                                                                                                 |
+| `php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip tests/Feature/Crm` | **31 passed** (139 assertions)                                                                                                                                |
+| PHPStan on hardened ULIP paths                                                    | **0 errors**                                                                                                                                                  |
+| Full-app PHPStan                                                                  | Pre-existing non-ULIP errors remain                                                                                                                           |
+| `npm run check` / `types:check` / `build`                                         | Pass (1 pre-existing eslint unused-import warning)                                                                                                            |
+| `vendor/bin/pest --compact --parallel`                                            | Failed — shared `nexus_test` TRUNCATE privilege conflicts under workers (not ULIP-specific)                                                                   |
+| Full sequential Pest (~2.2k)                                                      | Not finished in local hardening window — rely on CI for complete app gate                                                                                     |
+| Playwright favicon smoke                                                          | Failed local demo login (password env mismatch; unrelated to ULIP)                                                                                            |
+| Covered ULIP                                                                      | Dispatch uncertain/timeout, purpose deny-by-default, API-specific deny, mid-period quota, upsert, retention, synthetic handover, transport isolation, MCA/CRM |
 
 ## Browser (mock transport, Super Admin) — hardening pass
 
