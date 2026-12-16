@@ -50,3 +50,5 @@
 | Transport / env isolation               | 01a8628e                               |
 | Audit retention controls                | a66dfc9d                               |
 | Hardening regression tests              | 81201b28                               |
+| PHPStan cleanups on hardened paths      | 75d0d236                               |
+| Handover docs + browser screenshots     | 57f0c96b                               |
