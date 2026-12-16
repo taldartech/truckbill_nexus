@@ -34,6 +34,19 @@ final class UlipServiceProvider extends ServiceProvider
             $forceMock = (bool) config('ulip.force_mock', false);
             $environment = (string) config('ulip.environment', 'mock');
 
+            // Production must never serve mock responses as genuine verification outside automated tests.
+            if ($environment === 'production') {
+                if ($forceMock && ! $app->environment('testing')) {
+                    throw new \RuntimeException('ULIP_FORCE_MOCK cannot be enabled when ULIP_ENVIRONMENT=production.');
+                }
+
+                if ($forceMock && $app->environment('testing')) {
+                    return new MockUlipTransport;
+                }
+
+                return new LiveUlipTransport($app->make(UlipHttpClient::class));
+            }
+
             if ($forceMock || $environment === 'mock') {
                 return new MockUlipTransport;
             }

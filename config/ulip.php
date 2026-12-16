@@ -42,6 +42,27 @@ return [
     'request_timeout' => (float) env('ULIP_REQUEST_TIMEOUT', 30),
 
     /**
+     * Authentication lock lifetime (seconds). When unset, derived from
+     * connect_timeout + request_timeout + buffer so the lock outlives login HTTP.
+     */
+    'auth_lock_seconds' => (int) env('ULIP_AUTH_LOCK_SECONDS', 0),
+
+    /**
+     * TLS certificate verification for live ULIP HTTPS calls.
+     */
+    'tls_verify' => (bool) env('ULIP_TLS_VERIFY', true),
+
+    /**
+     * Additional approved upstream hosts (beyond base_url / login_url hosts).
+     *
+     * @var list<string>
+     */
+    'allowed_hosts' => array_values(array_filter(array_map(
+        static fn (string $host): string => strtolower(trim($host)),
+        explode(',', (string) env('ULIP_ALLOWED_HOSTS', '')),
+    ))),
+
+    /**
      * Conservative token cache TTL (seconds). Doc: ~30 minutes inactivity.
      * Refresh sliding window on successful business calls when enabled.
      */
@@ -57,6 +78,12 @@ return [
      * Values below 365 are clamped at runtime.
      */
     'audit_retention_days' => max(365, (int) env('ULIP_AUDIT_RETENTION_DAYS', 365)),
+
+    /**
+     * Soft-delete (archive) transaction rows older than retention.
+     * Destructive hard-delete is never performed by the scheduler.
+     */
+    'audit_archive_enabled' => (bool) env('ULIP_AUDIT_ARCHIVE_ENABLED', true),
 
     /**
      * Production CRM “Add to Lead” / lead update from MCA requires explicit enablement
