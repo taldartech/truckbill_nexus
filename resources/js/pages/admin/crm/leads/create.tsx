@@ -81,6 +81,19 @@ export default function CrmLeadCreate({
                             <Label htmlFor="company_name">Company name</Label>
                             <Input id="company_name" name="company_name" />
                         </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="cin">CIN (optional)</Label>
+                            <Input
+                                id="cin"
+                                name="cin"
+                                maxLength={21}
+                                placeholder="21-character MCA CIN"
+                                autoComplete="off"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Used for ULIP MCA verification when available.
+                            </p>
+                        </div>
                     </FormSection>
 
                     <FormSection title="Geography" columns={1}>

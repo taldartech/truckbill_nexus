@@ -2,17 +2,17 @@
 
 **Updated:** 2026-12-17
 
-| Phase | Description                                         | Status                       |
-| ----- | --------------------------------------------------- | ---------------------------- |
-| 1     | Architecture, catalogue design, migrations, config  | Complete (foundation)        |
-| 2     | Authentication, Redis token management, HTTP client | Complete (foundation)        |
-| 3     | Registry, adapter contracts, gateway                | Complete (MCA + gateway)     |
-| 4     | Permissions, purpose, quotas, audit                 | Complete (foundation)        |
-| 5     | Internal Admin ULIP UI                              | Complete (this batch)        |
-| 6     | MCA_03 / MCA_04 / MCA_05 + MCA Search               | Complete (mock + admin UI)   |
-| 7     | CRM CIN + lead workflows (prod gated)               | Complete (config-gated prod) |
-| 8     | Security review, automated + browser verification   | Pending                      |
-| 9     | Developer handover + certification evidence         | In Progress (docs drafted)   |
+| Phase | Description                                         | Status                                           |
+| ----- | --------------------------------------------------- | ------------------------------------------------ |
+| 1     | Architecture, catalogue design, migrations, config  | Complete (foundation)                            |
+| 2     | Authentication, Redis token management, HTTP client | Complete (foundation)                            |
+| 3     | Registry, adapter contracts, gateway                | Complete (MCA + gateway)                         |
+| 4     | Permissions, purpose, quotas, audit                 | Complete (foundation)                            |
+| 5     | Internal Admin ULIP UI                              | Complete (this batch)                            |
+| 6     | MCA_03 / MCA_04 / MCA_05 + MCA Search               | Complete (mock + admin UI)                       |
+| 7     | CRM CIN + lead workflows (prod gated)               | Complete (config-gated prod)                     |
+| 8     | Security review, automated + browser verification   | Partial (mock automated + browser; live Pending) |
+| 9     | Developer handover + certification evidence         | Complete (docs); live cert Pending               |
 
 ## Blockers
 

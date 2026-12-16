@@ -30,6 +30,7 @@ type LeadDefaults = {
     email: string | null;
     mobile: string | null;
     company_name: string | null;
+    cin: string | null;
     state: string | null;
     city: string | null;
     state_id: string | null;
@@ -301,6 +302,20 @@ export default function CrmLeadEdit({
                                 name="company_name"
                                 defaultValue={lead.company_name ?? ''}
                             />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="cin">CIN (optional)</Label>
+                            <Input
+                                id="cin"
+                                name="cin"
+                                maxLength={21}
+                                defaultValue={lead.cin ?? ''}
+                                placeholder="21-character MCA CIN"
+                                autoComplete="off"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Used for ULIP MCA verification on this lead.
+                            </p>
                         </div>
                     </FormSection>
 

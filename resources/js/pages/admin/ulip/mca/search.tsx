@@ -266,14 +266,12 @@ export default function UlipMcaSearch(props: Props) {
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                addLeadForm
-                                    .transform(() => ({
-                                        confirm: true,
-                                        cin: company.cin ?? cin,
-                                        company_name:
-                                            company.company_name ?? '',
-                                    }))
-                                    .post(props.urls.add_to_lead);
+                                addLeadForm.setData({
+                                    confirm: true,
+                                    cin: company.cin ?? cin,
+                                    company_name: company.company_name ?? '',
+                                });
+                                addLeadForm.post(props.urls.add_to_lead);
                             }}
                         >
                             <Button
