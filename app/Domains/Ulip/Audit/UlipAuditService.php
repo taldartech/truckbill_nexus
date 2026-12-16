@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Ulip\Audit;
+
+use App\Domains\Ulip\DTOs\UlipExecutionContext;
+use App\Domains\Ulip\Enums\UlipEnvironment;
+use App\Domains\Ulip\Enums\UlipResultStatus;
+use App\Models\Ulip\UlipApi;
+use App\Models\Ulip\UlipApiRequest;
+use Illuminate\Support\Str;
+
+final class UlipAuditService
+{
+    public function startBusinessAttempt(
+        UlipExecutionContext $context,
+        UlipApi $api,
+        UlipEnvironment $environment,
+        ?string $requestIdentifierMasked,
+    ): UlipApiRequest {
+        return UlipApiRequest::query()->create([
+            'execution_id' => $context->executionId,
+            'attempt_id' => (string) Str::uuid(),
+            'ulip_api_id' => $api->id,
+            'api_code' => $api->code,
+            'environment' => $environment->value,
+            'consumer_type' => $context->consumerType->value,
+            'user_id' => $context->user->id,
+            'company_id' => $context->companyId,
+            'branch_id' => $context->branchId,
+            'lead_id' => $context->leadId,
+            'operational_reference' => $context->operationalReference,
+            'purpose' => $context->purpose,
+            'correlation_id' => $context->correlationId,
+            'request_identifier_masked' => $requestIdentifierMasked,
+            'requested_at' => now(),
+            'was_dispatched' => false,
+            'result_status' => UlipResultStatus::InternalError->value,
+        ]);
+    }
+
+    public function completeBusinessAttempt(
+        UlipApiRequest $attempt,
+        UlipResultStatus $status,
+        ?int $httpStatus,
+        ?int $durationMs,
+        ?string $sanitizedMessage,
+        ?string $errorClassification = null,
+        bool $wasDispatched = false,
+    ): void {
+        $attempt->fill([
+            'completed_at' => now(),
+            'dispatched_at' => $wasDispatched ? ($attempt->dispatched_at ?? now()) : $attempt->dispatched_at,
+            'was_dispatched' => $wasDispatched,
+            'http_status' => $httpStatus,
+            'result_status' => $status->value,
+            'duration_ms' => $durationMs,
+            'sanitized_message' => $sanitizedMessage,
+            'error_classification' => $errorClassification,
+        ])->save();
+    }
+
+    public function recordInternalReject(
+        UlipExecutionContext $context,
+        string $apiCode,
+        UlipEnvironment $environment,
+        UlipResultStatus $status,
+        ?string $message = null,
+    ): UlipApiRequest {
+        return UlipApiRequest::query()->create([
+            'execution_id' => $context->executionId,
+            'attempt_id' => (string) Str::uuid(),
+            'ulip_api_id' => null,
+            'api_code' => $apiCode,
+            'environment' => $environment->value,
+            'consumer_type' => $context->consumerType->value,
+            'user_id' => $context->user->id,
+            'company_id' => $context->companyId,
+            'branch_id' => $context->branchId,
+            'lead_id' => $context->leadId,
+            'operational_reference' => $context->operationalReference,
+            'purpose' => $context->purpose,
+            'correlation_id' => $context->correlationId,
+            'request_identifier_masked' => null,
+            'requested_at' => now(),
+            'completed_at' => now(),
+            'was_dispatched' => false,
+            'result_status' => $status->value,
+            'sanitized_message' => $message,
+        ]);
+    }
+
+    public function recordAuthenticationAttempt(
+        UlipEnvironment $environment,
+        int $httpStatus,
+        int $durationMs,
+        UlipResultStatus $resultStatus,
+        ?string $message = null,
+    ): void {
+        UlipApiRequest::query()->create([
+            'execution_id' => (string) Str::uuid(),
+            'attempt_id' => (string) Str::uuid(),
+            'ulip_api_id' => null,
+            'api_code' => 'AUTH_LOGIN',
+            'environment' => $environment->value,
+            'consumer_type' => 'system',
+            'user_id' => null,
+            'purpose' => 'internal_staging_test',
+            'correlation_id' => 'auth:'.Str::uuid(),
+            'requested_at' => now(),
+            'completed_at' => now(),
+            'dispatched_at' => now(),
+            'was_dispatched' => true,
+            'http_status' => $httpStatus,
+            'result_status' => $resultStatus->value,
+            'duration_ms' => $durationMs,
+            'is_authentication_call' => true,
+            'sanitized_message' => $message,
+        ]);
+    }
+
+    public static function maskIdentifier(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $length = strlen($value);
+        if ($length <= 4) {
+            return str_repeat('*', $length);
+        }
+
+        return substr($value, 0, 2).str_repeat('*', max(2, $length - 4)).substr($value, -2);
+    }
+}
