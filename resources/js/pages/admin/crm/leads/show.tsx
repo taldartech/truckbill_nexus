@@ -26,6 +26,7 @@ import {
     PortalErrorList,
     PortalFlashBanner,
 } from '@/components/admin/portal-feedback';
+import { LeadUlipVerifySection } from '@/components/admin/lead-ulip-verify';
 import { AppIconAction } from '@/components/app-icon-action';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
@@ -116,6 +117,7 @@ type Props = {
         email: string | null;
         mobile: string | null;
         company_name: string | null;
+        cin: string | null;
         state: string | null;
         city: string | null;
         status: string;
@@ -215,6 +217,17 @@ type Props = {
         destroy?: string;
         direct_payment?: string | null;
     };
+    ulip_verify?: {
+        can_verify: boolean;
+        production_blocked: boolean;
+        last_result: {
+            status: string;
+            retrieved_at: string;
+            data?: { company?: Record<string, string | null | undefined> | null } | null;
+        } | null;
+        verify_url: string;
+        apply_url: string;
+    };
 };
 
 const selectClass =
@@ -308,6 +321,7 @@ export default function CrmLeadShow({
     billing_summary,
     support_summary,
     urls,
+    ulip_verify,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: {
@@ -502,6 +516,11 @@ export default function CrmLeadShow({
                             />
                             <DetailItem
                                 compact
+                                label="CIN"
+                                value={lead.cin ?? '—'}
+                            />
+                            <DetailItem
+                                compact
                                 label="State"
                                 value={lead.state ?? '—'}
                             />
@@ -546,6 +565,17 @@ export default function CrmLeadShow({
                             ) : null}
                         </dl>
                     </FormSection>
+
+                    {ulip_verify ? (
+                        <LeadUlipVerifySection
+                            cin={lead.cin}
+                            can_verify={ulip_verify.can_verify}
+                            production_blocked={ulip_verify.production_blocked}
+                            last_result={ulip_verify.last_result}
+                            verify_url={ulip_verify.verify_url}
+                            apply_url={ulip_verify.apply_url}
+                        />
+                    ) : null}
 
                     {hasCampaignAttribution(lead) ||
                     lead.allowed_transitions.length > 0 ? (

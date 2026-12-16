@@ -84,6 +84,8 @@ final class MockUlipTransport implements UlipTransport
                         'CIN' => self::HAPPY_CIN,
                         'COMPANY_NAME' => 'TRUCKBILL MOCK LOGISTICS PRIVATE LIMITED',
                         'COMPANY_STATUS' => 'Active',
+                        'REGISTERED_STATE' => 'Andhra Pradesh',
+                        'REGISTERED_CITY' => 'Visakhapatnam',
                         'DATE_OF_INCORPORATION' => '2018-04-12',
                     ],
                     [

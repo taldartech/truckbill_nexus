@@ -26,6 +26,7 @@ use LogicException;
  * @property string|null $email
  * @property string|null $mobile
  * @property string|null $company_name
+ * @property string|null $cin
  * @property string|null $state
  * @property string|null $city
  * @property LeadSource $source
@@ -66,6 +67,7 @@ class Lead extends Model
         'email',
         'mobile',
         'company_name',
+        'cin',
         'state',
         'city',
         'source',

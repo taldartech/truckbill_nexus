@@ -300,7 +300,9 @@ class LeadController extends Controller
         try {
             $lead = $this->leads->create($actor, $validated);
         } catch (CrmDomainException $e) {
-            throw ValidationException::withMessages(['email' => $e->getMessage()]);
+            $message = $e->getMessage();
+            $field = str_contains($message, 'CIN') ? 'cin' : 'email';
+            throw ValidationException::withMessages([$field => $message]);
         }
 
         return redirect()
@@ -334,6 +336,7 @@ class LeadController extends Controller
                 'email' => $lead->email,
                 'mobile' => $lead->mobile,
                 'company_name' => $lead->company_name,
+                'cin' => $lead->cin,
                 'state' => $lead->state,
                 'city' => $lead->city,
                 'state_id' => $matched['state_id'],
@@ -402,6 +405,7 @@ class LeadController extends Controller
                 str_contains($message, 'reason') => 'trial_product_change_reason',
                 str_contains($message, 'interested product') => 'interested_products',
                 str_contains($message, 'Remark') => 'remarks',
+                str_contains($message, 'CIN') => 'cin',
                 default => 'email',
             };
             throw ValidationException::withMessages([$field => $message]);
@@ -469,6 +473,7 @@ class LeadController extends Controller
                 'email' => $lead->email,
                 'mobile' => $lead->mobile,
                 'company_name' => $lead->company_name,
+                'cin' => $lead->cin,
                 'state' => $lead->state,
                 'city' => $lead->city,
                 'status' => $lead->status->value,
@@ -539,6 +544,14 @@ class LeadController extends Controller
             'billing_summary' => $billingSummary,
             'support_summary' => $supportSummary,
             'can_record_direct_payment' => $canRecordDirectPayment && $primaryCompanyId !== null,
+            'ulip_verify' => [
+                'can_verify' => $canMutate && $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE),
+                'production_blocked' => config('ulip.environment') === 'production'
+                    && ! (bool) config('ulip.mca_crm_purpose_enabled', false),
+                'last_result' => $request->session()->get('lead_ulip_verify_'.$lead->id),
+                'verify_url' => route('admin.crm.leads.ulip.verify', $lead),
+                'apply_url' => route('admin.crm.leads.ulip.apply', $lead),
+            ],
             'urls' => [
                 'index' => route('admin.crm.leads.index'),
                 'transition' => route('admin.crm.leads.transition', $lead),
@@ -1023,6 +1036,7 @@ class LeadController extends Controller
                 'email' => ['sometimes', 'nullable', 'email', 'max:255'],
                 'mobile' => ['sometimes', 'nullable', 'string', new IndianMobileNumber],
                 'company_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+                'cin' => ['sometimes', 'nullable', 'string', 'max:21'],
                 'state' => ['sometimes', 'nullable', 'string', 'max:100'],
                 'city' => ['sometimes', 'nullable', 'string', 'max:100'],
                 'state_id' => ['sometimes', 'nullable', 'uuid'],
@@ -1046,6 +1060,7 @@ class LeadController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'mobile' => ['nullable', 'string', new IndianMobileNumber],
             'company_name' => ['nullable', 'string', 'max:255'],
+            'cin' => ['nullable', 'string', 'max:21'],
             'state' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
             'state_id' => ['nullable', 'uuid'],

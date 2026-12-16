@@ -10,6 +10,7 @@ use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
+use App\Domains\Ulip\Support\CinNormalizer;
 use App\Models\Company;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
@@ -50,6 +51,8 @@ final class LeadService
      *     interested_products?: list<string|InterestedProduct>|null,
      *     remarks?: string|null,
      *     assigned_to_user_id?: int|null,
+     *     source_channel?: string|null,
+     *     cin?: string|null,
      *     duplicate_override?: bool,
      *     duplicate_override_remark?: string|null
      * }  $attributes
@@ -91,17 +94,23 @@ final class LeadService
 
         $state = $this->normalizeGeoText($attributes['state'] ?? null);
         $city = $this->normalizeGeoText($attributes['city'] ?? null);
+        $cin = $this->normalizeCin($attributes['cin'] ?? null);
+        if ($cin !== null) {
+            $this->assertCinAvailable($cin);
+        }
 
-        return $this->withPlatformTenant(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
-            return $this->auditedTransaction->run(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city): Lead {
+        return $this->withPlatformTenant(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city, $cin): Lead {
+            return $this->auditedTransaction->run(function () use ($actor, $attributes, $source, $product, $products, $normalized, $override, $overrideRemark, $assigneeId, $email, $state, $city, $cin): Lead {
                 $lead = Lead::query()->create([
                     'contact_name' => trim((string) $attributes['contact_name']),
                     'email' => $email !== '' ? $email : null,
                     'mobile' => isset($attributes['mobile']) ? trim((string) $attributes['mobile']) : null,
                     'company_name' => isset($attributes['company_name']) ? trim((string) $attributes['company_name']) : null,
+                    'cin' => $cin,
                     'state' => $state,
                     'city' => $city,
                     'source' => $source,
+                    'source_channel' => isset($attributes['source_channel']) ? trim((string) $attributes['source_channel']) : null,
                     'interested_product' => $product,
                     'interested_products' => $products,
                     'status' => LeadStatus::New,
@@ -144,7 +153,8 @@ final class LeadService
      *     remark?: string|null,
      *     remarks?: string|null,
      *     trial_product_change_reason?: string|null,
-     *     assigned_to_user_id?: int|null
+     *     assigned_to_user_id?: int|null,
+     *     cin?: string|null
      * }  $attributes
      */
     public function update(User $actor, Lead $lead, array $attributes): Lead
@@ -210,6 +220,13 @@ final class LeadService
             ? $this->normalizeGeoText($attributes['city'])
             : $lead->city;
 
+        $cin = array_key_exists('cin', $attributes)
+            ? $this->normalizeCin($attributes['cin'])
+            : $lead->cin;
+        if ($cin !== null && strcasecmp((string) $cin, (string) ($lead->cin ?? '')) !== 0) {
+            $this->assertCinAvailable($cin, $lead->id);
+        }
+
         $nextStatus = null;
         $transitionRemark = trim((string) ($attributes['remark'] ?? $attributes['remarks'] ?? ''));
         if (array_key_exists('status', $attributes) && $attributes['status'] !== null && $attributes['status'] !== '') {
@@ -242,6 +259,7 @@ final class LeadService
             $email,
             $state,
             $city,
+            $cin,
             $nextStatus,
             $transitionRemark,
             $oldProducts,
@@ -261,6 +279,7 @@ final class LeadService
                 $email,
                 $state,
                 $city,
+                $cin,
                 $nextStatus,
                 $transitionRemark,
                 $oldProducts,
@@ -284,6 +303,7 @@ final class LeadService
                     'company_name' => array_key_exists('company_name', $attributes)
                         ? (trim((string) ($attributes['company_name'] ?? '')) ?: null)
                         : $lead->company_name,
+                    'cin' => $cin,
                     'state' => $state,
                     'city' => $city,
                     'source' => $source,
@@ -1051,7 +1071,39 @@ final class LeadService
             'interested_products' => $lead->interestedProductCodes(),
             'state' => $lead->state,
             'city' => $lead->city,
+            'cin' => $lead->cin,
         ];
+    }
+
+    private function normalizeCin(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $normalized = CinNormalizer::normalize($trimmed);
+        if ($normalized === null || ! CinNormalizer::isValid($normalized)) {
+            throw new CrmDomainException('CIN format is invalid.');
+        }
+
+        return $normalized;
+    }
+
+    private function assertCinAvailable(string $cin, ?string $exceptLeadId = null): void
+    {
+        $query = Lead::query()->whereRaw('lower(cin) = ?', [strtolower($cin)]);
+        if ($exceptLeadId !== null) {
+            $query->where('id', '!=', $exceptLeadId);
+        }
+
+        if ($query->exists()) {
+            throw new CrmDomainException('Another active lead already uses this CIN.');
+        }
     }
 
     /**

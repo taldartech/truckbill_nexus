@@ -9,5 +9,6 @@ enum LeadSource: string
     case ColdCall = 'cold_call';
     case Event = 'event';
     case Partner = 'partner';
+    case UlipMca = 'ulip_mca';
     case Other = 'other';
 }

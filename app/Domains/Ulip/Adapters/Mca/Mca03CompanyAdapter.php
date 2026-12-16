@@ -82,6 +82,8 @@ final class Mca03CompanyAdapter implements UlipApiAdapter
             'CIN',
             'COMPANY_NAME',
             'COMPANY_STATUS',
+            'REGISTERED_STATE',
+            'REGISTERED_CITY',
             'DATE_OF_INCORPORATION',
             'FIN_YEAR',
             'TURNOVER',
