@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin\Ulip;
 
+use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipScopeType;
 use App\Domains\Ulip\Support\UlipScopeKey;
+use App\Domains\Ulip\Usage\UlipUsageService;
 use App\Http\Controllers\Admin\Ulip\Concerns\AuthorizesUlipAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiLimit;
 use App\Models\Ulip\UlipApiPermission;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +53,7 @@ final class UlipAccessController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, UlipUsageService $usageService): RedirectResponse
     {
         $this->authorizeUlipManage($request);
 
@@ -64,10 +67,14 @@ final class UlipAccessController extends Controller
             'rows.*.monthly_limit' => ['nullable', 'integer', 'min:0', 'max:10000000'],
         ]);
 
-        DB::transaction(function () use ($validated): void {
+        DB::transaction(function () use ($validated, $usageService): void {
+            $environment = UlipEnvironment::fromConfig(config('ulip.environment'));
+            $now = CarbonImmutable::now((string) config('ulip.quota_timezone', 'Asia/Kolkata'));
+            $scopeKey = UlipScopeKey::make(UlipScopeType::Global, null, null);
+
             foreach ($validated['rows'] as $row) {
                 $apiId = (string) $row['api_id'];
-                $scopeKey = UlipScopeKey::make(UlipScopeType::Global, null, null);
+                $api = UlipApi::query()->findOrFail($apiId);
 
                 UlipApiPermission::query()->updateOrCreate(
                     [
@@ -95,6 +102,22 @@ final class UlipAccessController extends Controller
                         'daily_limit' => $row['daily_limit'] ?? null,
                         'monthly_limit' => $row['monthly_limit'] ?? null,
                     ],
+                );
+
+                // Mid-period limit changes must seed Redis from durable usage.
+                $usageService->ensureCounterReflectsDurableUsage(
+                    $environment,
+                    $api->code,
+                    'daily',
+                    $now->format('Y-m-d'),
+                    $scopeKey,
+                );
+                $usageService->ensureCounterReflectsDurableUsage(
+                    $environment,
+                    $api->code,
+                    'monthly',
+                    $now->format('Y-m'),
+                    $scopeKey,
                 );
             }
         });
