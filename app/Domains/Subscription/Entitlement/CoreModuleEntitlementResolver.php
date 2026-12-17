@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
 use App\Models\SubscriptionAddon;
+use App\Support\Cache\RequestScopedMemo;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -251,28 +252,56 @@ final class CoreModuleEntitlementResolver
      * @param  list<string>  $statuses
      * @return array<string, SubscriptionModule>
      */
+    /**
+     * @param  list<string>  $statuses
+     * @return Collection<int, CompanySubscription>
+     */
+    private function fetchSubscriptions(
+        Company $company,
+        array $statuses,
+        bool $requireActivated = false,
+    ): Collection {
+        $today = $this->clock->now()->toDateString();
+        $sortedStatuses = $statuses;
+        sort($sortedStatuses);
+        $memoKey = sprintf(
+            'entitlement.subs.%s.%s.%d.%s',
+            $company->id,
+            implode(',', $sortedStatuses),
+            $requireActivated ? 1 : 0,
+            $today,
+        );
+
+        /** @var Collection<int, CompanySubscription> */
+        return app(RequestScopedMemo::class)->remember($memoKey, function () use ($company, $statuses, $requireActivated, $today): Collection {
+            return CompanySubscription::query()
+                ->where('company_id', $company->id)
+                ->whereIn('status', $statuses)
+                ->when($requireActivated, fn ($q) => $q->whereNotNull('activated_at'))
+                ->when(
+                    $statuses === ['active'] && ! $requireActivated,
+                    fn ($q) => $q->where(fn ($sub) => $sub
+                        ->whereNull('paid_through_date')
+                        ->orWhereDate('paid_through_date', '>=', $today)),
+                )
+                ->whereNull('deleted_at')
+                ->with(['items.addon'])
+                ->orderByDesc('activated_at')
+                ->orderByDesc('created_at')
+                ->get();
+        });
+    }
+
+    /**
+     * @param  list<string>  $statuses
+     * @return array<string, SubscriptionModule>
+     */
     private function modulesFromSubscription(
         Company $company,
         array $statuses,
         bool $requireActivated = false,
     ): array {
-        $today = $this->clock->now()->toDateString();
-
-        $subscriptions = CompanySubscription::query()
-            ->where('company_id', $company->id)
-            ->whereIn('status', $statuses)
-            ->when($requireActivated, fn ($q) => $q->whereNotNull('activated_at'))
-            ->when(
-                $statuses === ['active'] && ! $requireActivated,
-                fn ($q) => $q->where(fn ($sub) => $sub
-                    ->whereNull('paid_through_date')
-                    ->orWhereDate('paid_through_date', '>=', $today)),
-            )
-            ->whereNull('deleted_at')
-            ->with('items')
-            ->orderByDesc('activated_at')
-            ->orderByDesc('created_at')
-            ->get();
+        $subscriptions = $this->fetchSubscriptions($company, $statuses, $requireActivated);
 
         if ($subscriptions->isEmpty()) {
             return [];
@@ -304,23 +333,7 @@ final class CoreModuleEntitlementResolver
         array $statuses,
         bool $requireActivated = false,
     ): Collection {
-        $today = $this->clock->now()->toDateString();
-
-        $subscriptions = CompanySubscription::query()
-            ->where('company_id', $company->id)
-            ->whereIn('status', $statuses)
-            ->when($requireActivated, fn ($q) => $q->whereNotNull('activated_at'))
-            ->when(
-                $statuses === ['active'] && ! $requireActivated,
-                fn ($q) => $q->where(fn ($sub) => $sub
-                    ->whereNull('paid_through_date')
-                    ->orWhereDate('paid_through_date', '>=', $today)),
-            )
-            ->whereNull('deleted_at')
-            ->with(['items.addon'])
-            ->orderByDesc('activated_at')
-            ->orderByDesc('created_at')
-            ->get();
+        $subscriptions = $this->fetchSubscriptions($company, $statuses, $requireActivated);
 
         if ($subscriptions->isEmpty()) {
             return collect();
@@ -372,23 +385,7 @@ final class CoreModuleEntitlementResolver
         array $statuses,
         bool $requireActivated = false,
     ): array {
-        $today = $this->clock->now()->toDateString();
-
-        $subscriptions = CompanySubscription::query()
-            ->where('company_id', $company->id)
-            ->whereIn('status', $statuses)
-            ->when($requireActivated, fn ($q) => $q->whereNotNull('activated_at'))
-            ->when(
-                $statuses === ['active'] && ! $requireActivated,
-                fn ($q) => $q->where(fn ($sub) => $sub
-                    ->whereNull('paid_through_date')
-                    ->orWhereDate('paid_through_date', '>=', $today)),
-            )
-            ->whereNull('deleted_at')
-            ->with(['items.addon'])
-            ->orderByDesc('activated_at')
-            ->orderByDesc('created_at')
-            ->get();
+        $subscriptions = $this->fetchSubscriptions($company, $statuses, $requireActivated);
 
         if ($subscriptions->isEmpty()) {
             return [];

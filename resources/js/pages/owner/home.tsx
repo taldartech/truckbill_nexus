@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     Building2,
     CreditCard,
@@ -8,8 +8,10 @@ import {
     TriangleAlert,
     Users,
 } from 'lucide-react';
+import { formatInrCompact } from '@/components/charts/dashboard-charts';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { WorkspaceContextAction } from '@/components/workspace-context-action';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MetricCard } from '@/components/ui/metric-card';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
@@ -37,8 +39,40 @@ type AttentionItem = {
     href: string | null;
 };
 
+type PortfolioBranch = {
+    id: string;
+    name: string;
+    is_active: boolean;
+    lrs_in_period: number;
+    customer_outstanding: string;
+    enter_url: string | null;
+};
+
+type PortfolioCompany = {
+    id: string;
+    name: string;
+    status: string;
+    subscription_status: string;
+    modules: string[];
+    capacity: {
+        branches_used: number;
+        branches_limit: number | null;
+        seats_used: number;
+        seats_limit: number | null;
+    } | null;
+    metrics: {
+        lrs_in_period: number;
+        ownfleet_trips: number | null;
+        broker_hires: number | null;
+        partload_challans: number | null;
+        customer_outstanding: string;
+    };
+    branches: PortfolioBranch[];
+};
+
 type Props = {
     owner_name: string;
+    period_label?: string;
     totals: {
         companies: number;
         active_companies: number;
@@ -47,6 +81,7 @@ type Props = {
         trial_or_attention: number;
     };
     companies: CompanyCard[];
+    portfolio?: PortfolioCompany[];
     attention: AttentionItem[];
     links: {
         companies: string;
@@ -60,8 +95,10 @@ type Props = {
 
 export default function OwnerHome({
     owner_name,
+    period_label = 'This Month',
     totals,
     companies,
+    portfolio = [],
     attention,
     links,
 }: Props) {
@@ -283,6 +320,87 @@ export default function OwnerHome({
                         </div>
                     </section>
                 </div>
+
+                {portfolio.length > 0 && (totals.companies > 1 || totals.branches > 1) ? (
+                    <section
+                        aria-label="Company & branch overview"
+                        className="space-y-3"
+                    >
+                        <h2 className="text-[15px] font-semibold text-foreground">
+                            Business &amp; Branch Comparison ({period_label})
+                        </h2>
+                        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                            <table className="w-full text-left text-xs">
+                                <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">Company</th>
+                                        <th className="px-3 py-2 font-medium">Modules</th>
+                                        <th className="px-3 py-2 font-medium">Capacity</th>
+                                        <th className="px-3 py-2 text-right font-medium">Bilties</th>
+                                        <th className="px-3 py-2 text-right font-medium">Outstanding</th>
+                                        <th className="px-3 py-2 font-medium">Branches</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border tabular-nums">
+                                    {portfolio.map((item) => (
+                                        <tr key={item.id} className="hover:bg-muted/20">
+                                            <td className="px-3 py-2.5 font-medium text-foreground">
+                                                {item.name}
+                                            </td>
+                                            <td className="px-3 py-2.5">
+                                                <div className="flex flex-wrap gap-1">
+                                                    {item.modules.map((mod) => (
+                                                        <Badge key={mod} variant="secondary" className="capitalize">
+                                                            {mod}
+                                                        </Badge>
+                                                    ))}
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2.5 text-muted-foreground">
+                                                {item.capacity ? (
+                                                    <span>
+                                                        {item.capacity.branches_used}
+                                                        {item.capacity.branches_limit !== null ? `/${item.capacity.branches_limit}` : ''} br ·{' '}
+                                                        {item.capacity.seats_used}
+                                                        {item.capacity.seats_limit !== null ? `/${item.capacity.seats_limit}` : ''} seats
+                                                    </span>
+                                                ) : (
+                                                    '—'
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right font-medium text-foreground">
+                                                {item.metrics.lrs_in_period}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right font-medium text-foreground">
+                                                {formatInrCompact(item.metrics.customer_outstanding)}
+                                            </td>
+                                            <td className="px-3 py-2.5">
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {item.branches.map((br) =>
+                                                        br.enter_url ? (
+                                                            <Button
+                                                                key={br.id}
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-6 px-2 text-[11px]"
+                                                                onClick={() => {
+                                                                    router.post(br.enter_url!);
+                                                                }}
+                                                            >
+                                                                {br.name} ({br.lrs_in_period})
+                                                            </Button>
+                                                        ) : null,
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                ) : null}
             </OwnerPageHeader>
         </>
     );

@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Broker\BrokerOperationalOverview;
+use App\Domains\Company\BranchDashboardService;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\Exceptions\CompanyAccessException;
 use App\Domains\Company\WorkspaceNavigationService;
 use App\Domains\OwnFleet\Trip\OwnFleetOperationalOverview;
+use App\Domains\Partload\PartloadOperationalOverview;
 use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
@@ -27,7 +31,14 @@ class BranchDashboardController extends Controller
         private readonly ?CompanyCapabilityResolver $capabilities = null,
         private readonly OwnFleetOperationalOverview $ownFleetOverview = new OwnFleetOperationalOverview,
         private readonly BrokerOperationalOverview $brokerOverview = new BrokerOperationalOverview,
+        private readonly PartloadOperationalOverview $partloadOverview = new PartloadOperationalOverview,
+        private readonly ?BranchDashboardService $dashboardService = null,
     ) {}
+
+    private function dashboardService(): BranchDashboardService
+    {
+        return $this->dashboardService ?? app(BranchDashboardService::class);
+    }
 
     private function capabilities(): CompanyCapabilityResolver
     {
@@ -60,10 +71,41 @@ class BranchDashboardController extends Controller
 
         $ownFleet = $this->ownFleetOverview->forBranch($company, $branch, $user);
         $broker = $this->brokerOverview->forBranch($company, $branch, $user);
+        $partload = $this->partloadOverview->forBranch($company, $branch, $user);
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
+
+        $dashboardService = $this->dashboardService();
+        $period = $dashboardService->resolvePeriod(
+            $company,
+            $request->string('period')->toString() ?: null,
+            $request->string('from_date')->toString() ?: null,
+            $request->string('to_date')->toString() ?: null,
+        );
+        $dashboard = $dashboardService->buildPrimary(
+            $company,
+            $branch,
+            $user,
+            $period,
+            $ownFleet,
+            $broker,
+            $partload,
+        );
 
         $modules = $this->moduleShortcuts($nav, $broker);
         $description = $this->dashboardDescription($nav);
+        $capabilities = $this->capabilities();
+
+        $canOwnFleetReports = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_LR)
+            && $this->authorizer->allowsCustomer($user, PermissionCodes::REPORTS_VIEW, $company, $branch);
+        $canBrokerReports = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_LR)
+            && $this->authorizer->allowsCustomer($user, PermissionCodes::REPORTS_VIEW, $company, $branch);
+        $canPartloadReports = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_LR)
+            && $this->authorizer->allowsCustomer($user, PermissionCodes::REPORTS_VIEW, $company, $branch);
+        $canInvoices = ($capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
+            || $capabilities->allowsRead($company, CompanyCapabilities::BROKER_INVOICES)
+            || $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_INVOICES))
+            && ($this->authorizer->allowsCustomer($user, PermissionCodes::INVOICE_VIEW, $company, $branch)
+                || $this->authorizer->allowsCustomer($user, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch));
 
         return Inertia::render('branch/dashboard', [
             'company' => [
@@ -81,6 +123,9 @@ class BranchDashboardController extends Controller
             'dashboardDescription' => $description,
             'ownFleet' => $ownFleet,
             'broker' => $broker,
+            'partload' => $partload,
+            'dashboard' => $dashboard,
+            'analytics' => Inertia::defer(fn (): array => $dashboardService->buildAnalytics($company, $branch, $user)),
             'siblingBranches' => $siblingBranches,
             'links' => [
                 'dashboard' => route('branch.dashboard', absolute: false),
@@ -96,6 +141,21 @@ class BranchDashboardController extends Controller
                     : null,
                 'create_bilty' => $nav['create_bilty']
                     ? route('branch.lorry-receipts.create', absolute: false)
+                    : null,
+                'invoices' => $canInvoices
+                    ? route('branch.invoices.index', absolute: false)
+                    : null,
+                'ownfleet_reports' => $canOwnFleetReports
+                    ? route('branch.ownfleet.reports.index', absolute: false)
+                    : null,
+                'broker_reports' => $canBrokerReports
+                    ? route('branch.broker.reports.index', absolute: false)
+                    : null,
+                'partload_reports' => $canPartloadReports
+                    ? route('branch.partload.reports.index', absolute: false)
+                    : null,
+                'accounting_workspace' => $nav['accounting']
+                    ? route('branch.accounting.workspace', absolute: false)
                     : null,
             ],
         ]);

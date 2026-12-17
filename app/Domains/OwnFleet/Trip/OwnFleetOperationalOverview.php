@@ -15,6 +15,7 @@ use App\Models\TripExpense;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Presentation\FreightAmountPresentation;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Branch Dashboard OwnFleet operational snapshot — discoverability, not advanced reporting.
@@ -40,7 +41,7 @@ final class OwnFleetOperationalOverview
         $canView = $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_VIEW, $company, $branch);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
-        $ownVehicleIds = Vehicle::query()
+        $ownVehicles = Vehicle::query()
             ->where('company_id', $company->id)
             ->where('ownership', VehicleOwnership::Own->value)
             ->whereNull('deleted_at')
@@ -48,40 +49,48 @@ final class OwnFleetOperationalOverview
             ->where(function ($query) use ($branch): void {
                 $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
             })
-            ->pluck('id');
+            ->count();
 
-        $ownVehicles = $ownVehicleIds->count();
+        $vehiclesOnTrip = (int) Trip::query()
+            ->join('vehicles', 'vehicles.id', '=', 'trips.vehicle_id')
+            ->where('trips.company_id', $company->id)
+            ->where('trips.branch_id', $branch->id)
+            ->whereNull('trips.deleted_at')
+            ->whereIn('trips.status', [TripStatus::Pending->value, TripStatus::InProgress->value])
+            ->where('vehicles.company_id', $company->id)
+            ->where('vehicles.ownership', VehicleOwnership::Own->value)
+            ->whereNull('vehicles.deleted_at')
+            ->where('vehicles.is_active', true)
+            ->where(function ($query) use ($branch): void {
+                $query->whereNull('vehicles.branch_id')->orWhere('vehicles.branch_id', $branch->id);
+            })
+            ->distinct('trips.vehicle_id')
+            ->count('trips.vehicle_id');
 
-        $activeTripVehicleIds = Trip::query()
+        $availableVehicles = max(0, $ownVehicles - $vehiclesOnTrip);
+
+        $tripCounts = Trip::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
             ->whereNull('deleted_at')
-            ->whereIn('status', [TripStatus::Pending->value, TripStatus::InProgress->value])
-            ->pluck('vehicle_id')
-            ->unique()
-            ->filter()
-            ->values();
+            ->select([
+                DB::raw("COALESCE(SUM(CASE WHEN status = '".TripStatus::Pending->value."' THEN 1 ELSE 0 END), 0) as pending_count"),
+                DB::raw("COALESCE(SUM(CASE WHEN status = '".TripStatus::InProgress->value."' THEN 1 ELSE 0 END), 0) as in_progress_count"),
+                DB::raw("COALESCE(SUM(CASE WHEN status = '".TripStatus::Completed->value."' THEN 1 ELSE 0 END), 0) as completed_count"),
+            ])
+            ->first();
 
-        $vehiclesOnTrip = $activeTripVehicleIds->intersect($ownVehicleIds)->count();
-        $availableVehicles = max(0, $ownVehicles - $vehiclesOnTrip);
-
-        $tripBase = Trip::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at');
-
-        $tripsPending = (clone $tripBase)->where('status', TripStatus::Pending->value)->count();
-        $tripsInProgress = (clone $tripBase)->where('status', TripStatus::InProgress->value)->count();
-        $tripsCompleted = (clone $tripBase)->where('status', TripStatus::Completed->value)->count();
+        $tripsPending = (int) ($tripCounts->pending_count ?? 0);
+        $tripsInProgress = (int) ($tripCounts->in_progress_count ?? 0);
+        $tripsCompleted = (int) ($tripCounts->completed_count ?? 0);
 
         $expensesRecorded = TripExpense::query()
+            ->join('trips', 'trips.id', '=', 'trip_expenses.trip_id')
             ->where('trip_expenses.company_id', $company->id)
             ->whereNull('trip_expenses.deleted_at')
-            ->whereHas('trip', function ($query) use ($company, $branch): void {
-                $query->where('company_id', $company->id)
-                    ->where('branch_id', $branch->id)
-                    ->whereNull('deleted_at');
-            })
+            ->where('trips.company_id', $company->id)
+            ->where('trips.branch_id', $branch->id)
+            ->whereNull('trips.deleted_at')
             ->count();
 
         return [
