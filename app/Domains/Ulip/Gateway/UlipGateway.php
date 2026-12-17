@@ -115,7 +115,18 @@ final class UlipGateway
             );
         }
 
-        if (! $this->accessService->canExecute($context->user, $api)) {
+        if (! $this->consumerAllowed($context, $api)) {
+            return $this->rejectEarly(
+                $context,
+                $apiCode,
+                $environment,
+                UlipResultStatus::AccessDenied,
+                'Consumer type is not approved for this API.',
+                $attemptId,
+            );
+        }
+
+        if (! $this->accessService->canExecute($context->user, $api, $context)) {
             $status = $this->accessService->accessDeniedStatus($context->user);
 
             return $this->rejectEarly(
@@ -344,6 +355,15 @@ final class UlipGateway
             message: $resultMessage,
             wasDispatched: $wasDispatched,
         );
+    }
+
+    private function consumerAllowed(UlipExecutionContext $context, UlipApi $api): bool
+    {
+        $allowed = $api->supported_consumer_types;
+
+        return is_array($allowed)
+            && $allowed !== []
+            && in_array($context->consumerType->value, $allowed, true);
     }
 
     private function rejectEarly(

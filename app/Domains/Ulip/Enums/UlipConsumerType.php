@@ -9,4 +9,5 @@ enum UlipConsumerType: string
     case InternalAdmin = 'internal_admin';
     case Crm = 'crm';
     case System = 'system';
+    case Workspace = 'workspace';
 }

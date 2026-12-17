@@ -115,6 +115,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationCentreController;
@@ -239,6 +240,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/management/companies', [OwnerCompaniesController::class, 'index'])->name('owner.companies.index');
     Route::get('/management/companies/create', [OwnerCompaniesController::class, 'create'])->name('owner.companies.create');
     Route::post('/management/companies', [OwnerCompaniesController::class, 'store'])->name('owner.companies.store');
+    Route::post('/gstin-lookup', GstinLookupController::class)
+        ->middleware('throttle:30,1')
+        ->name('gstin.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])

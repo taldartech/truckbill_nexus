@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domains\Ulip\Access;
 
+use App\Domains\Company\CompanyAccessService;
 use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipResultStatus;
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\Ulip\UlipApi;
 use App\Models\User;
 
@@ -28,6 +32,8 @@ final class UlipAccessService
 
     public function __construct(
         private readonly InternalAuthorization $internalAuthorization = new InternalAuthorization,
+        private readonly CompanyAccessService $companyAccess = new CompanyAccessService,
+        private readonly PermissionAuthorizer $permissions = new PermissionAuthorizer,
     ) {}
 
     public function moduleEnabled(): bool
@@ -76,6 +82,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'GST'
+            && $purpose === 'business_gstin_verification'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.gst_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -85,9 +100,9 @@ final class UlipAccessService
         return true;
     }
 
-    public function canExecute(User $user, UlipApi|string $api): bool
+    public function canExecute(User $user, UlipApi|string $api, ?UlipExecutionContext $context = null): bool
     {
-        if (! $user->isInternal() || ! $user->isActive()) {
+        if (! $user->isActive() || $user->trashed()) {
             return false;
         }
 
@@ -100,10 +115,57 @@ final class UlipAccessService
         }
 
         if ($apiModel->category === 'MCA') {
-            return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE);
+            return $user->isInternal()
+                && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE);
         }
 
-        return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
+        if ($apiModel->category === 'GST') {
+            return $this->canVerifyGstin($user, $context);
+        }
+
+        return $user->isInternal()
+            && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
+    }
+
+    private function canVerifyGstin(User $user, ?UlipExecutionContext $context): bool
+    {
+        if ($user->isInternal()) {
+            return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
+        }
+
+        if (! $user->isCustomer() || $context === null || $context->purpose !== 'business_gstin_verification') {
+            return false;
+        }
+
+        if ($context->companyId === null) {
+            return true;
+        }
+
+        $company = Company::query()->whereKey($context->companyId)->whereNull('deleted_at')->first();
+        if ($company === null) {
+            return false;
+        }
+
+        if ($this->companyAccess->isCompanyOwner($user, $company)) {
+            return true;
+        }
+
+        if ($context->branchId === null) {
+            return false;
+        }
+
+        $branch = Branch::query()
+            ->whereKey($context->branchId)
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if ($branch === null) {
+            return false;
+        }
+
+        return $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
+            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch);
     }
 
     public function accessDeniedStatus(User $user): UlipResultStatus
