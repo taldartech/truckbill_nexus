@@ -234,8 +234,6 @@ final class PermissionCodes
 
     public const FLEET_FINANCIAL_APPROVE = 'fleet.financial.approve';
 
-    public const FLEET_REPORT_VIEW = 'fleet.report.view';
-
     public const FLEET_REPORT_EXPORT = 'fleet.report.export';
 
     // Customer Platform Support
@@ -521,7 +519,6 @@ final class PermissionCodes
             self::FLEET_INVENTORY_ADJUST,
             self::FLEET_EXPENSE_VIEW,
             self::FLEET_FINANCIAL_APPROVE,
-            self::FLEET_REPORT_VIEW,
             self::FLEET_REPORT_EXPORT,
         ];
     }

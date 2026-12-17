@@ -300,18 +300,6 @@ export function buildBranchNavigation(
             }),
     ]);
 
-    const fleetReports = filterItems([
-        (nav.fleet_report_documents ||
-            nav.fleet_report_tyres ||
-            nav.fleet_report_batteries ||
-            nav.fleet_report_maintenance ||
-            nav.fleet_report_inventory ||
-            nav.fleet_report_vehicle_costs) &&
-            item('Fleet Reports', '/fleet/reports', FileSearch, {
-                match: ['/fleet/reports'],
-            }),
-    ]);
-
     const accountingItems = nav.accounting
         ? filterItems([
               item('Accounting Dashboard', '/accounting', LayoutDashboard),
@@ -567,15 +555,6 @@ export function buildBranchNavigation(
             label: 'Stores & Inventory',
             icon: Package,
             items: storesInventory,
-        });
-    }
-
-    if (fleetReports.length > 0) {
-        categories.push({
-            id: 'fleet-reports',
-            label: 'Fleet Reports',
-            icon: FileSearch,
-            items: fleetReports,
         });
     }
 

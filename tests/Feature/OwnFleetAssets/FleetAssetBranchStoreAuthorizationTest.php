@@ -11,7 +11,6 @@ use App\Domains\OwnFleetAssets\Enums\TyreStatus;
 use App\Domains\OwnFleetAssets\Enums\WorkshopType;
 use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
-use App\Domains\OwnFleetAssets\Reporting\FleetAssetReportService;
 use App\Domains\OwnFleetAssets\Tyres\TyreService;
 use App\Domains\OwnFleetAssets\Workshop\JobCardService;
 use App\Domains\OwnFleetAssets\Workshop\WorkshopService;
@@ -317,27 +316,4 @@ test('P10-SEC-001 branch-A operator cannot install tyre stocked at branch-B stor
     $balance->refresh();
     expect((string) $balance->physical_qty)->toBe('1.000')
         ->and($tyre->fresh()->status)->toBe(TyreStatus::InStock);
-});
-
-test('P10-SEC-001 vehicle_costs report requires FLEET_EXPENSE_VIEW', function (): void {
-    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value], p10SecAddonCodes());
-    /** @var Company $company */
-    $company = $ctx['company'];
-    $branch = $ctx['branch'];
-
-    $reportOnlyViewer = rbacCustomBranchPersona(
-        $ctx,
-        'p10-sec-report-no-expense',
-        'Fleet Report Without Expense View',
-        [PermissionCodes::FLEET_REPORT_VIEW],
-    );
-
-    expect(fn () => app(FleetAssetReportService::class)->build(
-        $reportOnlyViewer,
-        $company,
-        $branch,
-        'vehicle_costs',
-        [],
-        25,
-    ))->toThrow(AuthorizationException::class);
 });

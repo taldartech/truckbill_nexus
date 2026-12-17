@@ -1099,7 +1099,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::FLEET_INVENTORY_VIEW,
                     PermissionCodes::FLEET_INVENTORY_ISSUE,
                     PermissionCodes::FLEET_EXPENSE_VIEW,
-                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
             self::ROLE_VIEWER => [
@@ -1119,7 +1118,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::FLEET_MAINTENANCE_VIEW,
                     PermissionCodes::FLEET_INVENTORY_VIEW,
                     PermissionCodes::FLEET_EXPENSE_VIEW,
-                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
         ];
