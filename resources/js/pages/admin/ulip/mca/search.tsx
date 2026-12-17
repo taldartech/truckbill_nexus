@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { UlipSubnav } from '@/components/admin/ulip-subnav';
 import { PortalFlashBanner } from '@/components/admin/portal-feedback';
@@ -148,14 +148,9 @@ export default function UlipMcaSearch(props: Props) {
                 </p>
             )}
 
-            <p className="mb-4 text-sm text-muted-foreground">
-                Mock hint CIN: <code>{props.happy_path_hint.cin}</code> · DIN:{' '}
-                <code>{props.happy_path_hint.din}</code>
-            </p>
-
             <div className="mb-4 grid gap-4 lg:grid-cols-2">
                 <section className="rounded-lg border p-4">
-                    <h2 className="mb-3 font-semibold">Company (MCA_03)</h2>
+                    <h2 className="mb-3 font-semibold">Company Search</h2>
                     <div className="space-y-2">
                         <div>
                             <Label htmlFor="cin">CIN</Label>
@@ -174,128 +169,105 @@ export default function UlipMcaSearch(props: Props) {
                                 post(props.urls.company, { cin }, 'company')
                             }
                         >
-                            {busy === 'company'
-                                ? 'Searching…'
-                                : 'Search company'}
+                            {busy === 'company' ? 'Searching…' : 'Search'}
                         </Button>
+                    </div>
+
+                    <div className="mt-4 space-y-3">
+                        <ResultPanel
+                            title="Company"
+                            result={props.company_result}
+                        />
+                        {props.company_result?.status === 'success' &&
+                            company && (
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="outline"
+                                        disabled={
+                                            !props.canExecute ||
+                                            busy === 'directors'
+                                        }
+                                        onClick={() =>
+                                            post(
+                                                props.urls.directors,
+                                                { cin },
+                                                'directors',
+                                            )
+                                        }
+                                    >
+                                        {busy === 'directors'
+                                            ? 'Fetching…'
+                                            : 'Fetch Directors'}
+                                    </Button>
+                                    {props.canAddToLead &&
+                                        !props.production_crm_blocked && (
+                                            <form
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    addLeadForm.setData({
+                                                        confirm: true,
+                                                        cin: company.cin ?? cin,
+                                                        company_name:
+                                                            company.company_name ??
+                                                            '',
+                                                    });
+                                                    addLeadForm.post(
+                                                        props.urls.add_to_lead,
+                                                    );
+                                                }}
+                                            >
+                                                <Button
+                                                    type="submit"
+                                                    disabled={
+                                                        addLeadForm.processing
+                                                    }
+                                                >
+                                                    Add to Lead / Open Existing
+                                                </Button>
+                                            </form>
+                                        )}
+                                </div>
+                            )}
+                        <ResultPanel
+                            title="Directors"
+                            result={props.directors_result}
+                        />
                     </div>
                 </section>
 
                 <section className="rounded-lg border p-4">
-                    <h2 className="mb-3 font-semibold">
-                        Directors (MCA_04 / MCA_05)
-                    </h2>
-                    <div className="space-y-3">
+                    <h2 className="mb-3 font-semibold">Director Search</h2>
+                    <div className="space-y-2">
                         <div>
-                            <Label>Company CIN (directors)</Label>
+                            <Label htmlFor="din">DIN</Label>
                             <Input
-                                value={cin}
-                                onChange={(e) =>
-                                    setCin(e.target.value.toUpperCase())
-                                }
-                            />
-                            <Button
-                                className="mt-2"
-                                variant="outline"
-                                disabled={
-                                    !props.canExecute || busy === 'directors'
-                                }
-                                onClick={() =>
-                                    post(
-                                        props.urls.directors,
-                                        { cin },
-                                        'directors',
-                                    )
-                                }
-                            >
-                                Fetch directors
-                            </Button>
-                        </div>
-                        <div>
-                            <Label>DIN</Label>
-                            <Input
+                                id="din"
                                 value={din}
                                 onChange={(e) => setDin(e.target.value)}
                             />
-                            <Button
-                                className="mt-2"
-                                variant="outline"
-                                disabled={
-                                    !props.canExecute || busy === 'director'
-                                }
-                                onClick={() =>
-                                    post(
-                                        props.urls.director,
-                                        { din },
-                                        'director',
-                                    )
-                                }
-                            >
-                                Search director
-                            </Button>
                         </div>
+                        <Button
+                            disabled={!props.canExecute || busy === 'director'}
+                            onClick={() =>
+                                post(props.urls.director, { din }, 'director')
+                            }
+                        >
+                            {busy === 'director' ? 'Searching…' : 'Search'}
+                        </Button>
+                    </div>
+                    <div className="mt-4">
+                        <ResultPanel
+                            title="Director"
+                            result={props.director_result}
+                        />
                     </div>
                 </section>
             </div>
-
-            <div className="space-y-4">
-                <ResultPanel
-                    title="Company result"
-                    result={props.company_result}
-                />
-                <ResultPanel
-                    title="Directors result"
-                    result={props.directors_result}
-                />
-                <ResultPanel
-                    title="Director result"
-                    result={props.director_result}
-                />
-            </div>
-
-            {props.canAddToLead &&
-                company &&
-                props.company_result?.status === 'success' &&
-                !props.production_crm_blocked && (
-                    <section className="mt-4 rounded-lg border p-4">
-                        <h3 className="mb-2 font-semibold">Add to CRM lead</h3>
-                        <p className="mb-3 text-sm text-muted-foreground">
-                            Opens an existing lead when CIN matches; otherwise
-                            creates a new lead from MCA company name.
-                        </p>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                addLeadForm.setData({
-                                    confirm: true,
-                                    cin: company.cin ?? cin,
-                                    company_name: company.company_name ?? '',
-                                });
-                                addLeadForm.post(props.urls.add_to_lead);
-                            }}
-                        >
-                            <Button
-                                type="submit"
-                                disabled={addLeadForm.processing}
-                            >
-                                Confirm add / open lead
-                            </Button>
-                        </form>
-                    </section>
-                )}
 
             {!props.canExecute && (
                 <p className="mt-4 text-sm text-muted-foreground">
                     You can view this page but need MCA execute permission to
                     dispatch searches.
-                </p>
-            )}
-
-            {props.canExecute && (
-                <p className="mt-4 text-sm">
-                    <Link href="/admin/ulip/test" className="text-primary">
-                        Open staging probe
-                    </Link>
                 </p>
             )}
         </PageShell>
