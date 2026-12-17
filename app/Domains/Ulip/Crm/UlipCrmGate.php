@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Domains\Ulip\Crm;
 
 use App\Domains\Crm\Exceptions\CrmDomainException;
+use App\Domains\Ulip\Enums\UlipEnvironment;
 
 final class UlipCrmGate
 {
     public function productionCrmBlocked(): bool
     {
-        return config('ulip.environment') === 'production'
+        return UlipEnvironment::fromApp() === UlipEnvironment::Production
             && ! (bool) config('ulip.mca_crm_purpose_enabled', false);
     }
 

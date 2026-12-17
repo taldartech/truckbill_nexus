@@ -12,7 +12,8 @@ class UlipApiCatalogueSeeder extends Seeder
 {
     public function run(): void
     {
-        $mcaEnabled = in_array(config('ulip.environment'), ['mock', 'staging'], true);
+        // MCA adapters stay enabled outside production until explicitly authorized there.
+        $mcaEnabled = ! app()->environment('production');
 
         foreach ($this->definitions($mcaEnabled) as $definition) {
             UlipApi::query()->updateOrCreate(

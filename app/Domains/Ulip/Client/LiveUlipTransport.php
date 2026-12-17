@@ -6,6 +6,7 @@ namespace App\Domains\Ulip\Client;
 
 use App\Domains\Ulip\Contracts\UlipTransport;
 use App\Domains\Ulip\DTOs\UlipHttpResponse;
+use App\Domains\Ulip\Enums\UlipEnvironment;
 
 final class LiveUlipTransport implements UlipTransport
 {
@@ -19,15 +20,9 @@ final class LiveUlipTransport implements UlipTransport
      */
     public function request(string $method, string $path, array $headers, ?array $json): UlipHttpResponse
     {
-        $environment = (string) config('ulip.environment', 'mock');
-        if ($environment === 'mock' || (bool) config('ulip.force_mock', false)) {
-            throw new UlipTransportException(
-                UlipTransportException::CLASSIFICATION_HOST_REJECTED,
-                'Live ULIP transport is disabled for mock environments.',
-            );
-        }
-
-        if ($environment === 'production' && ! (bool) config('ulip.production_enabled', false)) {
+        if (UlipEnvironment::fromApp() === UlipEnvironment::Production
+            && ! (bool) config('ulip.production_enabled', false)
+        ) {
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_HOST_REJECTED,
                 'Live ULIP production transport is not enabled.',

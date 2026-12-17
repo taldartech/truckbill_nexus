@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Ulip\Client;
 
 use App\Domains\Ulip\DTOs\UlipHttpResponse;
+use App\Domains\Ulip\Enums\UlipEnvironment;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -30,7 +31,7 @@ final class UlipHttpClient
                 'allow_redirects' => false,
                 'verify' => (bool) config('ulip.tls_verify', true),
             ])
-            ->withHeaders($this->sanitizeOutboundHeaders($headers));
+            ->withHeaders($headers);
 
         try {
             $response = match (strtoupper($method)) {
@@ -47,8 +48,7 @@ final class UlipHttpClient
         } catch (UlipTransportException $e) {
             throw $e;
         } catch (ConnectionException $e) {
-            $classification = $this->classifyConnectionFailure($e);
-            throw new UlipTransportException($classification, 'ULIP transport connection failed.', $e);
+            throw new UlipTransportException($this->classifyConnectionFailure($e), 'ULIP transport connection failed.', $e);
         } catch (\Throwable $e) {
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_CONNECTION,
@@ -95,16 +95,15 @@ final class UlipHttpClient
         }
 
         $host = strtolower($parts['host']);
-        $allowedHosts = $this->allowedHosts();
-        if (! in_array($host, $allowedHosts, true)) {
+        $allowed = $this->allowedHosts();
+        if ($allowed !== [] && ! in_array($host, $allowed, true)) {
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_HOST_REJECTED,
                 'ULIP request host is not on the approved allowlist.',
             );
         }
 
-        $environment = (string) config('ulip.environment', 'mock');
-        if ($environment === 'staging' && $this->looksLikeProductionHost($host)) {
+        if (UlipEnvironment::fromApp() === UlipEnvironment::Staging && $this->looksLikeProductionHost($host)) {
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_HOST_REJECTED,
                 'Staging ULIP environment cannot target production hosts.',
@@ -128,13 +127,6 @@ final class UlipHttpClient
             }
         }
 
-        $extra = (array) config('ulip.allowed_hosts', []);
-        foreach ($extra as $host) {
-            if (is_string($host) && $host !== '') {
-                $hosts[] = strtolower($host);
-            }
-        }
-
         return array_values(array_unique($hosts));
     }
 
@@ -143,15 +135,6 @@ final class UlipHttpClient
         return str_contains($host, 'ulip.dpiit.gov.in')
             && ! str_contains($host, 'staging')
             && ! str_contains($host, 'ulipstaging');
-    }
-
-    /**
-     * @param  array<string, string>  $headers
-     * @return array<string, string>
-     */
-    private function sanitizeOutboundHeaders(array $headers): array
-    {
-        return $headers;
     }
 
     private function classifyConnectionFailure(ConnectionException $e): string

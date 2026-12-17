@@ -9,7 +9,6 @@ use App\Domains\Ulip\Client\UlipTransportException;
 use App\Domains\Ulip\Contracts\UlipTransport;
 use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipResultStatus;
-use Illuminate\Support\Str;
 use Throwable;
 
 final class UlipAuthenticationService
@@ -33,23 +32,27 @@ final class UlipAuthenticationService
                 return $cached;
             }
 
-            $owner = (string) Str::uuid();
-            $token = $this->login($environment, $owner);
-            $this->tokenManager->put($environment, $token, $owner);
+            $token = $this->login($environment);
+            $this->tokenManager->put($environment, $token);
 
             return $token;
         });
     }
 
-    public function invalidate(UlipEnvironment $environment, ?string $ownerToken = null): void
+    public function invalidate(UlipEnvironment $environment): void
     {
-        $this->tokenManager->forget($environment, $ownerToken);
+        $this->tokenManager->forget($environment);
     }
 
-    private function login(UlipEnvironment $environment, string $ownerToken): string
+    private function login(UlipEnvironment $environment): string
     {
         $username = trim((string) config('ulip.username', ''));
         $password = (string) config('ulip.password', '');
+
+        if ($username === '' || $password === '') {
+            throw new UlipAuthenticationException('ULIP credentials are not configured.');
+        }
+
         $loginUrl = config('ulip.login_url');
         $path = is_string($loginUrl) && $loginUrl !== ''
             ? $loginUrl
@@ -75,7 +78,7 @@ final class UlipAuthenticationService
                 resultStatus: UlipResultStatus::AuthenticationFailed,
                 message: 'ULIP login transport failed.',
                 errorClassification: $e->classification,
-                wasDispatched: $e->isUncertainOutcome() || $e->classification !== UlipTransportException::CLASSIFICATION_HOST_REJECTED,
+                wasDispatched: $e->isUncertainOutcome(),
             );
 
             throw new UlipAuthenticationException('ULIP authentication transport failed.', $e);
@@ -96,30 +99,25 @@ final class UlipAuthenticationService
         $token = $this->extractToken($response->json ?? [], $response->body);
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 
-        if (! $response->isSuccessful()) {
+        if (! $response->isSuccessful() || $token === null) {
             $this->auditService->recordAuthenticationAttempt(
                 environment: $environment,
                 httpStatus: $response->status,
                 durationMs: $durationMs,
                 resultStatus: UlipResultStatus::AuthenticationFailed,
-                message: 'ULIP login rejected by provider.',
-                errorClassification: 'authentication_http_'.$response->status,
+                message: $token === null
+                    ? 'ULIP login response missing usable token.'
+                    : 'ULIP login rejected by provider.',
+                errorClassification: $token === null
+                    ? 'authentication_invalid_token'
+                    : 'authentication_http_'.$response->status,
             );
 
-            throw new UlipAuthenticationException('ULIP authentication failed.');
-        }
-
-        if ($token === null) {
-            $this->auditService->recordAuthenticationAttempt(
-                environment: $environment,
-                httpStatus: $response->status,
-                durationMs: $durationMs,
-                resultStatus: UlipResultStatus::AuthenticationFailed,
-                message: 'ULIP login response missing usable token.',
-                errorClassification: 'authentication_invalid_token',
+            throw new UlipAuthenticationException(
+                $token === null
+                    ? 'ULIP authentication response did not include a token.'
+                    : 'ULIP authentication failed.',
             );
-
-            throw new UlipAuthenticationException('ULIP authentication response did not include a token.');
         }
 
         $this->auditService->recordAuthenticationAttempt(
@@ -127,12 +125,7 @@ final class UlipAuthenticationService
             httpStatus: $response->status,
             durationMs: $durationMs,
             resultStatus: UlipResultStatus::Success,
-            message: null,
-            errorClassification: null,
         );
-
-        // ownerToken reserved for future stale-write guards on put/forget.
-        unset($ownerToken);
 
         return $token;
     }
