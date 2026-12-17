@@ -1618,7 +1618,10 @@ final class BrokerExtendedReportService
             'reverse_charge' => ($snapshot['tax_liability'] ?? 'fcm') === 'rcm' ? 'Yes' : 'No',
             'sac_code' => '996511',
             'total_amount' => $this->presentMoney((float) ($selected->invoice_total ?? 0), $maySeeFreight),
-            'print_url' => route('branch.broker.invoices.print', [$selected], absolute: false),
+            // Download through unified Customer Invoice PDF so Print Config
+            // (standard / broker_classic / legacy_*) selects the layout.
+            'print_url' => route('branch.documents.pdf', ['broker_invoice', $selected->id], absolute: false),
+            'browser_print_url' => route('branch.broker.invoices.print', [$selected], absolute: false),
         ] : null;
 
         return [

@@ -100,6 +100,69 @@ test('broker classic memo PDF payload uses legacy classic memo layout style', fu
     expect($document['pages'][0]['classic_memo']['declaration'] ?? '')->toContain('GST');
 });
 
+test('party bill PDF download uses company customer invoice print configuration', function (string $templateKey): void {
+    $ctx = brokerWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+
+    $hire = brokerCreateLorryHire($ctx);
+    $customer = brokerSetBillingCustomer($hire->lorryReceipt, $ctx);
+    brokerDeliverLr($hire->lorryReceipt, $ctx);
+    $invoice = app(BrokerInvoiceService::class)->createInvoice($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'billing_customer_party_id' => $customer->id,
+        'lorry_receipt_ids' => [$hire->lorry_receipt_id],
+    ]);
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::CustomerInvoice->value,
+        $templateKey,
+    );
+
+    rbacHttpAs($ctx['member'], $ctx);
+    $this->get(route('branch.broker.reports.index', [
+        'report' => 'party_bill',
+        'party_id' => $customer->id,
+        'invoice_id' => $invoice->id,
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('broker/reports/index')
+            ->where('report.party_bill.meta.print_url', route('branch.documents.pdf', [
+                'subjectType' => 'broker_invoice',
+                'subjectId' => $invoice->id,
+            ], absolute: false)));
+
+    rbacHttpAs($ctx['member'], $ctx);
+    $this->get(route('branch.documents.pdf', [
+        'subjectType' => 'broker_invoice',
+        'subjectId' => $invoice->id,
+    ]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('X-Print-Template-Key', $templateKey);
+
+    $document = app(DocumentPrintDataProvider::class)->build(
+        $ctx['company'],
+        $ctx['branch'],
+        'broker_invoice',
+        (string) $invoice->id,
+        $ctx['member'],
+    );
+
+    if ($templateKey === 'broker_classic') {
+        expect($document['title'] ?? null)->toBe('TRANSPORTATION BILL');
+        expect($document['pages'][0]['layout_style'] ?? null)->toBe('broker_classic_party_bill');
+    } else {
+        expect($document['title'] ?? null)->toBe('TAX INVOICE');
+        expect($document['pages'][0]['layout_style'] ?? null)->toBeNull();
+    }
+})->with([
+    'standard',
+    'broker_classic',
+]);
+
 test('party bill copy stays hidden until both party and invoice are selected', function () {
     $ctx = brokerWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);

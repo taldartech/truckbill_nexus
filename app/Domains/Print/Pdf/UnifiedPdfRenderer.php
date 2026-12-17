@@ -140,6 +140,12 @@ final class UnifiedPdfRenderer
             return;
         }
 
+        if (($section['layout_style'] ?? null) === 'broker_classic_party_bill') {
+            $this->renderBrokerClassicPartyBillSection($document, $section);
+
+            return;
+        }
+
         $this->startNewPage();
         $this->drawWatermark($document);
         $this->drawDocumentHeader($document, $section);
@@ -369,6 +375,198 @@ final class UnifiedPdfRenderer
         $this->drawRightAlignedText($signatory, 8.5, true, $x + $contentWidth - 8.0, $this->cursorY - 14.0);
         $this->drawRightAlignedText('Authorised Signatory', 8.0, true, $x + $contentWidth - 8.0, $this->cursorY - 36.0);
         $this->cursorY -= 44.0;
+
+        $this->setFillColor(0.45, 0.45, 0.45);
+        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $x + $contentWidth - 4.0, $this->cursorY - 4.0);
+
+        $this->pages[] = $this->currentStream;
+        $this->currentStream = '';
+    }
+
+    /**
+     * Legacy-parity Broker Classic Party Bill / Transportation Bill layout.
+     *
+     * @param  array<string, mixed>  $document
+     * @param  array<string, mixed>  $section
+     */
+    private function renderBrokerClassicPartyBillSection(array $document, array $section): void
+    {
+        $this->startNewPage();
+        $this->drawWatermark($document);
+
+        $bill = is_array($section['classic_party_bill'] ?? null) ? $section['classic_party_bill'] : [];
+        $contentWidth = $this->contentWidth();
+        $x = self::MARGIN_X;
+        $centerX = $x + ($contentWidth / 2.0);
+
+        $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
+        $companyAddress = (string) ($bill['company_address'] ?? '');
+        $phone = (string) ($bill['phone'] ?? '—');
+
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.8 w\n";
+        $this->currentStream .= sprintf(
+            "%.2F %.2F %.2F %.2F re S\n",
+            $x,
+            self::MARGIN_BOTTOM,
+            $contentWidth,
+            $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM,
+        );
+
+        $headerLines = [
+            ['text' => $companyName, 'size' => 13.0, 'bold' => true, 'gap' => 16.0],
+        ];
+        if ($companyAddress !== '') {
+            foreach ($this->regularFont->wrapText($companyAddress, 9.0, $contentWidth - 16.0) as $line) {
+                $headerLines[] = ['text' => $line, 'size' => 9.0, 'bold' => true, 'gap' => 12.0];
+            }
+        }
+        $headerLines[] = ['text' => 'Phone No: '.($phone !== '' ? $phone : '—'), 'size' => 9.0, 'bold' => true, 'gap' => 14.0];
+        $headerLines[] = ['text' => 'TRANSPORTATION BILL', 'size' => 11.0, 'bold' => true, 'gap' => 16.0];
+
+        $headerHeight = 10.0;
+        foreach ($headerLines as $line) {
+            $headerHeight += (float) $line['gap'];
+        }
+        $this->ensureSpace($headerHeight + 4.0);
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $lineY = $this->cursorY - 14.0;
+        foreach ($headerLines as $line) {
+            $this->drawCenteredText((string) $line['text'], (float) $line['size'], (bool) $line['bold'], $centerX, $lineY);
+            $lineY -= (float) $line['gap'];
+        }
+        $this->cursorY -= $headerHeight;
+
+        $rightX = $x + ($contentWidth * 0.55);
+        $customerBlock = array_values(array_filter([
+            'To,',
+            (string) ($bill['customer_name'] ?? '—'),
+            (string) ($bill['customer_address'] ?? ''),
+            'GSTIN: '.(string) ($bill['customer_gstin'] ?? '—'),
+            'PAN No.: '.(string) ($bill['customer_pan'] ?? '—'),
+            'State: '.(string) ($bill['customer_state'] ?? '—'),
+        ], static fn (string $v): bool => trim($v) !== ''));
+
+        $metaBlock = [
+            'PAN No.: '.(string) ($bill['company_pan'] ?? '—'),
+            'Bill No.: '.(string) ($bill['bill_no'] ?? '—'),
+            'Bill Date: '.(string) ($bill['bill_date'] ?? '—'),
+            'GSTIN: '.(string) ($bill['company_gstin'] ?? '—'),
+            'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—'),
+            'SAC Code: '.(string) ($bill['sac_code'] ?? '996511'),
+        ];
+
+        $blockHeight = max(count($customerBlock), count($metaBlock)) * 12.0 + 6.0;
+        $this->ensureSpace($blockHeight + 4.0);
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.4 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $blockHeight, $contentWidth * 0.55, $blockHeight);
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $rightX, $this->cursorY - $blockHeight, $contentWidth * 0.45, $blockHeight);
+
+        $ly = $this->cursorY - 12.0;
+        $this->setFillColor(0.0, 0.0, 0.0);
+        foreach ($customerBlock as $i => $text) {
+            $fitted = $this->fitClassicMemoText($text, 7.6, $i <= 1, ($contentWidth * 0.55) - 8.0);
+            $this->drawText($fitted, 7.6, $i <= 1, $x + 4.0, $ly);
+            $ly -= 12.0;
+        }
+        $ry = $this->cursorY - 12.0;
+        foreach ($metaBlock as $text) {
+            $fitted = $this->fitClassicMemoText($text, 7.6, true, ($contentWidth * 0.45) - 8.0);
+            $this->drawText($fitted, 7.6, true, $rightX + 4.0, $ry);
+            $ry -= 12.0;
+        }
+        $this->cursorY -= $blockHeight + 4.0;
+
+        $detailCols = [
+            ['label' => 'Sr.', 'width' => 0.05, 'align' => 'left'],
+            ['label' => 'LR No.', 'width' => 0.10, 'align' => 'left'],
+            ['label' => 'Date', 'width' => 0.09, 'align' => 'left'],
+            ['label' => 'Truck No.', 'width' => 0.11, 'align' => 'left'],
+            ['label' => 'From', 'width' => 0.09, 'align' => 'left'],
+            ['label' => 'To', 'width' => 0.09, 'align' => 'left'],
+            ['label' => 'Goods', 'width' => 0.14, 'align' => 'left'],
+            ['label' => 'Weight', 'width' => 0.08, 'align' => 'right'],
+            ['label' => 'Rate', 'width' => 0.08, 'align' => 'right'],
+            ['label' => 'Freight', 'width' => 0.09, 'align' => 'right'],
+            ['label' => 'Total', 'width' => 0.08, 'align' => 'right'],
+        ];
+        $this->drawClassicMemoTableHeader($detailCols, $x, $contentWidth, 16.0, 6.4);
+
+        $detailRows = is_array($bill['detail_rows'] ?? null) ? $bill['detail_rows'] : [];
+        if ($detailRows === []) {
+            $this->drawClassicMemoTableRow(array_fill(0, 11, '—'), $detailCols, $x, $contentWidth, 12.0, 6.2, false);
+        } else {
+            foreach ($detailRows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $cells = [];
+                foreach ($detailCols as $idx => $_) {
+                    $cells[] = (string) ($row[$idx] ?? '');
+                }
+                $this->drawClassicMemoTableRow($cells, $detailCols, $x, $contentWidth, 12.0, 6.2, false);
+            }
+        }
+
+        $totals = is_array($bill['totals'] ?? null) ? $bill['totals'] : [];
+        foreach ($totals as $total) {
+            if (! is_array($total)) {
+                continue;
+            }
+            $label = (string) ($total['label'] ?? '');
+            $value = (string) ($total['value'] ?? '');
+            $bold = (bool) ($total['bold'] ?? false);
+            $this->ensureSpace(13.0);
+            $this->setStrokeColor(0.0, 0.0, 0.0);
+            $this->currentStream .= "0.35 w\n";
+            $this->currentStream .= sprintf("%.2F %.2F %.2F 13.00 re S\n", $x, $this->cursorY - 13.0, $contentWidth);
+            $this->setFillColor(0.0, 0.0, 0.0);
+            $this->drawRightAlignedText($label, 7.5, true, $x + ($contentWidth * 0.82), $this->cursorY - 9.5);
+            $this->drawRightAlignedText($value, 7.5, $bold, $x + $contentWidth - 4.0, $this->cursorY - 9.5);
+            $this->cursorY -= 13.0;
+        }
+
+        $words = isset($bill['amount_in_words']) && is_string($bill['amount_in_words']) ? $bill['amount_in_words'] : null;
+        if ($words !== null && $words !== '') {
+            $this->ensureSpace(14.0);
+            $this->setStrokeColor(0.0, 0.0, 0.0);
+            $this->currentStream .= sprintf("%.2F %.2F %.2F 14.00 re S\n", $x, $this->cursorY - 14.0, $contentWidth);
+            $this->setFillColor(0.0, 0.0, 0.0);
+            $this->drawText(
+                $this->fitClassicMemoText('Amount in Words: '.$words, 7.4, true, $contentWidth - 8.0),
+                7.4,
+                true,
+                $x + 4.0,
+                $this->cursorY - 10.0,
+            );
+            $this->cursorY -= 14.0;
+        }
+
+        $bankDetails = array_values(array_map('strval', is_array($bill['bank_details'] ?? null) ? $bill['bank_details'] : []));
+        $rcmNote = (string) ($bill['rcm_note'] ?? '');
+        $signatory = (string) ($bill['signatory'] ?? ('For '.(string) ($document['company']['name'] ?? 'Company')));
+        $footerHeight = max(52.0, (count($bankDetails) + ($rcmNote !== '' ? 2 : 0)) * 10.0 + 20.0);
+        $this->ensureSpace($footerHeight + 6.0);
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $footerHeight, $contentWidth, $footerHeight);
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $fy = $this->cursorY - 12.0;
+        $this->drawText('Bank Details:', 7.6, true, $x + 4.0, $fy);
+        $fy -= 11.0;
+        foreach ($bankDetails as $bankLine) {
+            $this->drawText($this->fitClassicMemoText($bankLine, 7.0, false, ($contentWidth * 0.58) - 8.0), 7.0, false, $x + 4.0, $fy);
+            $fy -= 10.0;
+        }
+        if ($rcmNote !== '') {
+            foreach ($this->regularFont->wrapText($rcmNote, 6.8, ($contentWidth * 0.58) - 8.0) as $noteLine) {
+                $this->drawText($noteLine, 6.8, false, $x + 4.0, $fy);
+                $fy -= 9.5;
+            }
+        }
+        $this->drawRightAlignedText($signatory, 8.2, true, $x + $contentWidth - 8.0, $this->cursorY - 16.0);
+        $this->drawRightAlignedText('Authorised Signatory', 7.6, true, $x + $contentWidth - 8.0, $this->cursorY - $footerHeight + 10.0);
+        $this->cursorY -= $footerHeight + 4.0;
 
         $this->setFillColor(0.45, 0.45, 0.45);
         $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $x + $contentWidth - 4.0, $this->cursorY - 4.0);

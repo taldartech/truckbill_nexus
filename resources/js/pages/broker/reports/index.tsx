@@ -364,7 +364,7 @@ export default function BrokerReportsIndex({
                                         target="_blank"
                                         rel="noreferrer"
                                     >
-                                        PDF / Print
+                                        PDF
                                     </a>
                                 </Button>
                             ) : null}
@@ -1142,19 +1142,25 @@ export default function BrokerReportsIndex({
                                     <select
                                         id="party_id"
                                         name="party_id"
-                                        defaultValue={filters.party_id}
+                                        key={`party-${filters.party_id || 'none'}`}
+                                        defaultValue={filters.party_id || ''}
                                         onChange={(e) => {
                                             const partyId = e.target.value;
+                                            // Load invoice options for this billing party immediately.
                                             router.get(
                                                 urls.index,
                                                 {
                                                     report: 'party_bill',
-                                                    party_id:
-                                                        partyId || undefined,
+                                                    ...(partyId !== ''
+                                                        ? {
+                                                              party_id: partyId,
+                                                          }
+                                                        : {}),
                                                 },
                                                 {
                                                     preserveScroll: true,
                                                     replace: true,
+                                                    only: ['report', 'filters'],
                                                 },
                                             );
                                         }}
@@ -1184,15 +1190,14 @@ export default function BrokerReportsIndex({
                                     <select
                                         id="invoice_id"
                                         name="invoice_id"
-                                        key={`invoice-${filters.party_id ?? 'none'}-${report.party_bill?.selected_invoice_id ?? filters.invoice_id ?? ''}`}
+                                        key={`invoice-${filters.party_id || 'none'}`}
                                         defaultValue={
                                             report.party_bill
                                                 ?.selected_invoice_id ??
                                             filters.invoice_id ??
                                             ''
                                         }
-                                        disabled={!filters.party_id}
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
                                         <option value="">
                                             {filters.party_id
