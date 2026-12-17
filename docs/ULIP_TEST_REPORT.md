@@ -1,67 +1,38 @@
-# ULIP Test Report
+# ULIP Simplification — Test Report
 
 **Date:** 2026-12-17  
-**Transport:** Mock (`ULIP_FORCE_MOCK` / testing)  
-**Live staging:** Not executed (ULIP-CRED)  
-**Hardening review of commits:** `c8eb6ef0` → `0e177063`, fixes through `8898c8f7`
+**Transport under test:** Mock for Pest (`APP_ENV=testing`); local browser against live app (`APP_ENV` local → staging label)  
+**Code baseline:** `46361349` … `2adbc4c7` (+ docs commit)
 
-## Automated
+## Automated results
 
-| Suite / command                                                                   | Result                                                                                                                                                        |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip`                   | **29 passed** (94 assertions)                                                                                                                                 |
-| `php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip tests/Feature/Crm` | **31 passed** (139 assertions)                                                                                                                                |
-| PHPStan on hardened ULIP paths                                                    | **0 errors**                                                                                                                                                  |
-| Full-app PHPStan                                                                  | Pre-existing non-ULIP errors remain                                                                                                                           |
-| `npm run check` / `types:check` / `build`                                         | Pass (1 pre-existing eslint unused-import warning)                                                                                                            |
-| `vendor/bin/pest --compact --parallel`                                            | Failed — shared `nexus_test` TRUNCATE privilege conflicts under workers (not ULIP-specific)                                                                   |
-| Full sequential Pest (~2.2k)                                                      | Not finished in local hardening window — rely on CI for complete app gate                                                                                     |
-| Playwright favicon smoke                                                          | Failed local demo login (password env mismatch; unrelated to ULIP)                                                                                            |
-| Covered ULIP                                                                      | Dispatch uncertain/timeout, purpose deny-by-default, API-specific deny, mid-period quota, upsert, retention, synthetic handover, transport isolation, MCA/CRM |
+```text
+php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip
+→ 26 passed
+```
 
-## Browser (mock transport, Super Admin) — hardening pass
+Also verified: `npm run types:check`, `npm run build`, `vendor/bin/pint --dirty`, migration `2026_12_17_060000_drop_ulip_quota_and_permission_tables`.
 
-| Surface                 | Result                                     | Evidence                                       |
-| ----------------------- | ------------------------------------------ | ---------------------------------------------- |
-| `/admin/ulip` dashboard | Pass — metrics + recent requests           | `docs/assets/ulip-hardening-dashboard.png`     |
-| API Catalogue           | Pass — 16 APIs; MCA On; others Off         | `docs/assets/ulip-hardening-catalogue.png`     |
-| Access & Limits         | Pass — per-API allow + limit fields        | `docs/assets/ulip-hardening-access.png`        |
-| API Usage               | Pass — filters + dispatched/success counts | `docs/assets/ulip-hardening-usage.png`         |
-| Request Logs            | Pass — pagination; masked CIN              | `docs/assets/ulip-hardening-logs.png`          |
-| Settings                | Pass — no credentials; purpose labels      | `docs/assets/ulip-hardening-settings.png`      |
-| Staging Probe           | Pass — MCA_03 success                      | `docs/assets/ulip-hardening-probe.png`         |
-| MCA Company Search      | Pass — company + Add to Lead control       | `docs/assets/ulip-hardening-mca-company.png`   |
-| MCA Company Directors   | Pass — directors list                      | `docs/assets/ulip-hardening-mca-directors.png` |
-| MCA Director Search     | Pass — director result                     | `docs/assets/ulip-hardening-mca-director.png`  |
+Covered: MCA_03/04/05, no-data, validation, disabled/unimplemented, purpose fail-closed, dispatch uncertain/timeout, auth audit without secrets, retention archive floor, synthetic adapter, catalogue toggle, MCA Search + CRM add-to-lead + duplicate CIN, production CRM gate, RBAC denial, missing-credentials unavailable outside mock, production transport gate.
 
-## Requirement compliance matrix (foundation)
+## Browser verification (local Internal Team)
 
-| Requirement                          | Status            | Notes                                                     |
-| ------------------------------------ | ----------------- | --------------------------------------------------------- |
-| Gateway lifecycle                    | Compliant         | Dispatch initiation before transport; uncertain retained  |
-| API adapters MCA_03/04/05            | Mock-verified     | Live staging Pending                                      |
-| Authentication + token lock          | Compliant         | Lock ≥ HTTP timeout; token validated before success audit |
-| Access control (RBAC + API-specific) | Compliant         | Category + per-API allow flags                            |
-| Purpose authorization                | Compliant         | Fail-closed; no substring CRM matching                    |
-| Quota reservation + mid-period       | Compliant         | Always-increment; durable seed; PG upsert                 |
-| Usage counters                       | Compliant         | Concurrent-safe upsert                                    |
-| API request audit                    | Compliant         | `dispatch_state`, correlation, masked ids                 |
-| Retention ≥ 1 year                   | Compliant         | Config clamp + scheduled archive                          |
-| Transport isolation                  | Compliant         | HTTPS allowlist; mock≠production                          |
-| Internal Admin pages                 | Browser-pass      | All implemented pages exercised                           |
-| CRM CIN / add-to-lead                | Mock-verified     | Production purpose gate tested                            |
-| Developer handover (synthetic)       | Compliant         | `SYNTH_01` adapter without gateway changes                |
-| Live staging / production            | **Not certified** | ULIP-CRED / IP whitelist                                  |
+| Check                   | Result                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| ULIP sidebar items      | MCA Search, API Catalogue, Request Logs only                                              |
+| `/admin/ulip` redirect  | → `/admin/ulip/mca`                                                                       |
+| `/admin/ulip/access`    | 404 (removed)                                                                             |
+| MCA Search layout       | Company + Director search; no staging probe link                                          |
+| MCA without credentials | Clear `authentication_failed` / “credentials are not configured”                          |
+| API Catalogue           | All 16 codes; MCA enable/disable; pending APIs non-toggleable                             |
+| Request Logs            | Totals + filters + sanitized register (screenshot `docs/assets/ulip-simplified-logs.png`) |
 
-## Certification levels
+## Not claimed
 
-| Level                                     | Status                                                 |
-| ----------------------------------------- | ------------------------------------------------------ |
-| Implementation verified (automated, mock) | **Yes**                                                |
-| Browser verified (mock)                   | **Yes** (all implemented ULIP pages)                   |
-| Live staging verified                     | **No** (credentials/IP)                                |
-| Production authorized                     | **No**                                                 |
-| Production deployment verified            | **No**                                                 |
-| Ready for remaining-13 adapter handover   | **Yes** (mock foundation hardened; live still Pending) |
+Live staging/production ULIP provider calls (no local credentials / allowlisted IP in this pass).
 
-Do not elevate staging/production certification without corresponding evidence.
+## Environmental blockers
+
+- Local `.env` had no `ULIP_USERNAME`/`ULIP_PASSWORD` — browser MCA happy-path against provider blocked; Pest mock coverage remains the automated substitute.
+- Full application regression suite and Larastan not re-run end-to-end in this pass (ULIP-focused verification only).
+- Unrelated Partload/docs working-tree changes left uncommitted.

@@ -1,22 +1,28 @@
-# ULIP Deployment Guide (placeholders)
+# ULIP Deployment Guide
 
-Configure via environment secrets only — never commit credentials.
+## Environment variables
 
-| Variable                          | Purpose                                 |
-| --------------------------------- | --------------------------------------- |
-| `ULIP_ENABLED`                    | Master module switch                    |
-| `ULIP_ENVIRONMENT`                | `mock` / `staging` / `production` label |
-| `ULIP_PRODUCTION_ENABLED`         | Production dispatch gate                |
-| `ULIP_FORCE_MOCK`                 | Force mock transport                    |
-| `ULIP_BASE_URL`                   | Business API host                       |
-| `ULIP_LOGIN_URL`                  | Optional login host override            |
-| `ULIP_USERNAME` / `ULIP_PASSWORD` | Staging/production credentials          |
-| `ULIP_MCA_CRM_PURPOSE_ENABLED`    | Production CRM MCA actions              |
+```env
+ULIP_ENABLED=true
+ULIP_BASE_URL=https://www.ulipstaging.dpiit.gov.in
+# ULIP_LOGIN_URL=   # only if auth host differs from BASE_URL
+ULIP_USERNAME=...
+ULIP_PASSWORD=...
+ULIP_PRODUCTION_ENABLED=false
+ULIP_MCA_CRM_PURPOSE_ENABLED=false
+```
 
-## Checklist
+`APP_ENV` selects the audit environment label (`staging` / `production` / `testing`→mock). Deployments must use separate credentials and approved endpoints — never runtime switching.
 
-1. Enable module and set environment label.
-2. Provide credentials and India egress IP whitelist (staging/production).
-3. Seed catalogue (`php artisan db:seed --class=UlipApiCatalogueSeeder`) in non-production setups.
-4. Assign internal permissions (`internal.ulip.*`) via RBAC.
-5. Enable `ULIP_MCA_CRM_PURPOSE_ENABLED` only after approved MCA CRM use-case documentation.
+## Production checklist
+
+1. India-based hosting and provider IP allowlisting completed.
+2. `ULIP_PRODUCTION_ENABLED=true` only after authorization.
+3. Credentials present; module enabled.
+4. `ULIP_MCA_CRM_PURPOSE_ENABLED` only after approved MCA CRM use-case.
+5. Scheduler runs `ulip:archive-audit-logs` daily.
+6. Confirm Redis available for token cache / login lock.
+
+## Removed variables
+
+`ULIP_ENVIRONMENT`, `ULIP_FORCE_MOCK`, token TTL/sliding refresh, Redis prefix, connect/request timeout, retry counts, quota timezone, configurable audit retention, and related feature switches.

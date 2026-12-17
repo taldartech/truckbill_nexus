@@ -1,23 +1,19 @@
-# ULIP MCA CRM Integration
+# ULIP MCA Integration
 
-Internal MCA company search can create or open CRM leads when:
+Implemented APIs: **MCA_03** (company), **MCA_04** (directors by CIN), **MCA_05** (director by DIN).
 
-- Actor has `internal.ulip.mca.execute` and `internal.crm.create`
-- `ULIP_MCA_CRM_PURPOSE_ENABLED=true` when `ULIP_ENVIRONMENT=production` (mock/staging unaffected)
+## Internal MCA Search
 
-## Lead fields
+- **Company Search** — CIN → MCA_03. Then optional **Fetch Directors** (MCA_04) and **Add to Lead / Open Existing**.
+- **Director Search** — DIN → MCA_05.
 
-- `crm_leads.cin` (nullable, partial unique among non-deleted rows)
-- `LeadSource::UlipMca` with `source_channel` `ULIP-MCA`
+Authorization: Super Admin and Internal Team users with MCA search/execute permissions. No Company Owner / Branch User access.
 
-## Admin flows
+## CRM
 
-1. **MCA Search** — `POST /admin/ulip/mca/company` then **Add to lead** when verification succeeds.
-2. **Lead show** — Verify CIN (MCA_03) and apply selected fields (`company_name`, `city`, `state`, `cin`).
+- Optional CIN on leads; duplicate CIN prevention.
+- Manual review before save; selective field application.
+- Lead source `ulip_mca` / channel `ULIP-MCA`.
+- Production lead actions blocked until `ULIP_MCA_CRM_PURPOSE_ENABLED=true`.
 
-Director DOB / father name are never copied into CRM.
-
-## Mock identifiers (tests)
-
-- CIN `U01100AP2018PTC107442`
-- DIN `09597232`
+Do not permanently store director personal identifiers beyond permitted display fields, or complete MCA financial records.

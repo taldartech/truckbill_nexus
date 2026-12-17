@@ -1,106 +1,77 @@
-# ULIP Integration Architecture
+# ULIP Architecture & Configuration
 
-**Status:** Implementation baseline (MCA first)  
-**Date:** 2026-12-17  
-**Scope:** Centralized ULIP gateway inside TruckBill Nexus; MCA_03 / MCA_04 / MCA_05 as reference adapters.  
-**External exposure / monetization:** Out of scope for this phase.
+**Status:** Simplified integration layer (not an API management platform)  
+**Baseline commits:** `46361349` … `2adbc4c7`
 
-## 1. Position in TruckBill
+## Essential components
 
-ULIP is a dedicated bounded context under `app/Domains/Ulip/`. Operational modules and Internal Admin controllers never call ULIP HTTP endpoints directly. They invoke `UlipGateway` with a server-built `UlipExecutionContext`.
+| Component         | Responsibility                                        |
+| ----------------- | ----------------------------------------------------- |
+| `UlipClient`      | Authentication, token reuse, HTTP transport           |
+| `UlipGateway`     | Access validation, API execution, transaction logging |
+| `UlipApiRegistry` | Catalogue resolution + adapter registration           |
+| API adapters      | Request validation, payload build, response mapping   |
 
-```text
-Internal Admin / CRM / future modules
-        │
-        ▼
-   UlipGateway  ──► Access / Purpose / Quota / Audit
-        │
-        ├── UlipApiRegistry + Adapter (MCA_03…)
-        ├── UlipAuthenticationService + UlipTokenManager (Redis)
-        └── UlipHttpClient ──► ULIP staging/production
-```
+Supporting pieces: `UlipAccessService` (RBAC + approved purposes), `UlipAuditService` (request logs), Redis token cache with login lock.
 
-## 2. Directory layout
+## Environment configuration
 
-```text
-app/Domains/Ulip/
-├── Contracts/          UlipApiAdapter, transport interfaces
-├── Authentication/     login + Redis token lifecycle
-├── Client/             UlipHttpClient
-├── Registry/           catalogue + adapter resolution
-├── Gateway/            UlipGateway lifecycle
-├── Access/             purpose + permission checks
-├── Usage/              atomic quotas + attempt counting
-├── Audit/              one-year transaction metadata
-├── Exceptions/
-├── DTOs/
-├── Adapters/Mca/       MCA_03 / MCA_04 / MCA_05
-├── Support/            CIN/DIN normalization, response helpers
-└── Enums/
-```
+Preferred deployment secrets:
 
-Models live under `app/Models/Ulip/`. Config: `config/ulip.php`. Admin UI: `/admin/ulip/*`.
+- `ULIP_BASE_URL`
+- `ULIP_USERNAME`
+- `ULIP_PASSWORD`
 
-## 3. Execution lifecycle
+Also required for operational gates (not “technical knobs”):
 
-1. Build trusted `UlipExecutionContext` (user, optional company/branch/lead, purpose, correlation id).
-2. Resolve API from registry (must be implemented + enabled + environment-authorized).
-3. Enforce Internal/RBAC **and** API-specific allow flags (global/company/user).
-4. Enforce approved purposes (**fail closed** if missing/empty/unknown); production blocks staging-only purposes and MCA CRM purposes unless explicitly enabled.
-5. Validate adapter input.
-6. Atomically reserve quota (global → company → user daily/monthly). Redis usage counters increment even when a scope is unlimited so mid-period limit changes remain accurate; counters are seeded from durable `ulip_api_usage_daily` after Redis loss.
-7. Persist audit attempt (`dispatch_state=quota_reserved`). Audit persistence failure aborts execution.
-8. Obtain bearer token (reuse Redis; login lock TTL ≥ connect+request timeout; validate token before recording auth success).
-9. Mark `dispatch_initiated` **before** upstream HTTP; then call transport.
-10. On HTTP response: `response_received` → parse/normalize → commit quota → `completed`.
-11. On timeout/connection loss after initiation: `dispatch_uncertain` / `Uncertain` — **retain** quota; count as dispatched attempt.
-12. Release quota only when confirmed not dispatched.
-13. Daily usage via PostgreSQL upsert; auth attempts logged separately.
-14. Retention: `ulip:archive-audit-logs` archives rows older than ≥365 days; never purges younger rows.
+| Variable                       | Purpose                                                     |
+| ------------------------------ | ----------------------------------------------------------- |
+| `ULIP_ENABLED`                 | Master module switch                                        |
+| `ULIP_PRODUCTION_ENABLED`      | Explicit production dispatch authorization (SOP)            |
+| `ULIP_MCA_CRM_PURPOSE_ENABLED` | Production CRM MCA actions                                  |
+| `ULIP_LOGIN_URL`               | Optional — only when auth host differs from `ULIP_BASE_URL` |
 
-Adapters do not authenticate, enforce quotas, or write audit rows themselves.
+Staging vs production is derived from `APP_ENV` via `UlipEnvironment::fromApp()`. There is **no** runtime environment switch.
 
-## 4. Environments
+Technical defaults (not env-configurable): connect/request timeouts, token TTL (~25 min), TLS verify, audit retention (≥365 days).
 
-| TruckBill       | ULIP            | Notes                                                                                |
-| --------------- | --------------- | ------------------------------------------------------------------------------------ |
-| local / testing | mock transport  | No live calls unless explicitly opted in                                             |
-| staging         | ULIP staging    | Separate credentials + Redis namespace                                               |
-| production      | ULIP production | Requires credentials **and** `ULIP_PRODUCTION_ENABLED=true` + purpose approval gates |
+### Removed configuration
 
-No runtime user toggle between staging and production.
+Manual ULIP environment selection, `ULIP_FORCE_MOCK`, configurable token lifetime/sliding refresh, Redis prefixes, timeouts, retries, quota timezone, audit retention env, and other redundant knobs.
 
-## 5. Documented ULIP specification discrepancies
+### Transport rules
 
-From ULIP MCA Integration Requirement v4.0 (18 May 2026) — **do not invent resolutions without staging evidence**:
+- Automated tests bind `MockUlipTransport` when `APP_ENV=testing`.
+- Production never silently falls back to mock.
+- Missing credentials outside mock → clear unavailable / authentication-failed result.
 
-| Topic               | Observed conflict                                                                        | Implementation stance                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Staging hostname    | Login sample uses `ulip.dpiitstaging.gov.in`; MCA samples use `ulipstaging.dpiit.gov.in` | Configurable `ULIP_BASE_URL` / `ULIP_LOGIN_URL`; document verified host after staging         |
-| Request keys        | Examples mix `"cin"` / `"CIN"` and `"DIN"`                                               | Prefer documented curl `--data-raw` keys (`CIN`, `DIN`); keep configurable if staging rejects |
-| Obsolete endpoint   | Auth section still references `MCA/01`                                                   | Catalogue registers MCA_03/04/05 only for execution                                           |
-| Token lifetime      | “Generally 30 minutes of inactivity”                                                     | Configurable TTL with refresh-on-use; invalidate on 401                                       |
-| Response types      | Strings `"null"`, `"true"`/`"false"`, numeric pincode                                    | Normalized in MCA adapters                                                                    |
-| Duplicate directors | Sample MCA_04 duplicates                                                                 | Exact-duplicate dedupe; preserve distinct associations                                        |
+## Request lifecycle
 
-**Never** reuse example bearer tokens from the PDF.
+1. Module / credentials / production gate / catalogue / RBAC / purpose checks.
+2. Adapter validation.
+3. Persist audit attempt (`prepared`).
+4. Resolve bearer token (reuse Redis cache; login lock for concurrent auth).
+5. Mark `dispatch_initiated`, then HTTP POST.
+6. Parse via adapter; complete audit (`completed` / `dispatch_uncertain` / etc.).
+7. On provider 401: invalidate token once and retry.
 
-## 6. Access model (MCA)
+Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispatched=true` (never as undispatched).
 
-- Super Admin or Internal users with explicit `internal.ulip.*` permissions.
-- No Company Owner / Branch Operator MCA access.
-- CRM lead create/update still requires existing `internal.crm.*` permissions.
-- Production CRM “Add to Lead” gated by approved purpose flag (`ulip.mca_crm_purpose_enabled`).
+## Database (active)
 
-## 7. Consumption rule
+- `ulip_apis` — catalogue (16 codes; enable/disable for implemented APIs)
+- `ulip_api_requests` — transaction metadata (SOP retention ≥ 1 year)
 
-Every **dispatched** business API attempt counts (success, no-data, provider error, **uncertain**, retry). Local validation / authz / quota rejection does **not** count. Authentication login calls are tracked separately. Uncertain outcomes keep reserved quota until reconciled.
+Dropped from active use (safe migration `2026_12_17_060000_*`): quota reservations, daily usage aggregates, API permission rows, API limit rows.
 
-## 8. Extending with a new API
+## Admin UI
 
-1. Register row in `ulip_apis` (or seeder) as Pending → Implemented.
-2. Implement `UlipApiAdapter`.
-3. Wire adapter in the registry service provider.
-4. Add permissions / purposes / limits as needed.
-5. Add Pest tests + (optional) Internal Admin search UI.
-6. Staging verify; update catalogue status. Do **not** change gateway internals.
+Internal Team only:
+
+1. MCA Search
+2. API Catalogue
+3. Request Logs
+
+## Extending with a new API
+
+See `docs/ULIP_DEVELOPER_GUIDE.md`.

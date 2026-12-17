@@ -1,24 +1,23 @@
-# ULIP Database Schema
+# ULIP Database Schema (Simplified)
 
-## Core tables
+## Active tables
 
-| Table                     | Purpose                                           |
-| ------------------------- | ------------------------------------------------- |
-| `ulip_apis`               | Catalogue metadata, enablement, default limits    |
-| `ulip_api_permissions`    | Scope permissions (`global` / `company` / `user`) |
-| `ulip_api_limits`         | Scope daily/monthly limits                        |
-| `ulip_api_requests`       | Sanitized transaction metadata                    |
-| `ulip_api_usage_daily`    | Aggregated usage counters                         |
-| `ulip_quota_reservations` | Concurrency / quota reservations                  |
+### `ulip_apis`
 
-## CRM extension
+API catalogue: code, name, category, implementation status, enabled flag, approved purposes, consumer types, upstream path, adapter key, production authorization markers.
 
-| Column | Table       | Notes                                                                            |
-| ------ | ----------- | -------------------------------------------------------------------------------- |
-| `cin`  | `crm_leads` | `varchar(21)`, index + partial unique on `lower(cin)` where `deleted_at IS NULL` |
+### `ulip_api_requests`
 
-Migration: `2026_12_16_185240_add_cin_to_crm_leads_table.php`
+Transaction metadata: attempt/execution ids, API code, user/company/lead refs, purpose, environment, timestamps, dispatch state, HTTP status, duration, sanitized error fields, authentication-call flag, archive marker.
 
-## Seeding
+Raw ULIP bodies and secrets are **not** stored.
 
-`UlipApiCatalogueSeeder` seeds catalogue rows for tests and local admin; no ULIP credentials in seed data.
+## Dropped (migration `2026_12_17_060000_drop_ulip_quota_and_permission_tables`)
+
+- `ulip_quota_reservations`
+- `ulip_api_usage_daily`
+- `ulip_api_limits`
+- `ulip_api_permissions`
+- Columns `ulip_apis.default_daily_limit` / `default_monthly_limit`
+
+Historical request logs are preserved. Usage statistics are queried from `ulip_api_requests`.
