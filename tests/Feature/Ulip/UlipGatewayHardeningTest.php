@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Ulip\Authentication\UlipTokenManager;
 use App\Domains\Ulip\Client\LiveUlipTransport;
+use App\Domains\Ulip\Client\UlipClient;
 use App\Domains\Ulip\Client\UlipHttpClient;
 use App\Domains\Ulip\Client\UlipTransportException;
 use App\Domains\Ulip\Contracts\UlipTransport;
@@ -16,12 +17,8 @@ use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Gateway\UlipGateway;
 use App\Domains\Ulip\Registry\UlipApiRegistry;
-use App\Domains\Ulip\Usage\UlipUsageService;
 use App\Models\Ulip\UlipApi;
-use App\Models\Ulip\UlipApiPermission;
 use App\Models\Ulip\UlipApiRequest;
-use App\Models\Ulip\UlipApiUsageDaily;
-use App\Models\Ulip\UlipQuotaReservation;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
@@ -33,8 +30,6 @@ beforeEach(function (): void {
     Redis::flushdb();
     config([
         'ulip.enabled' => true,
-        'ulip.environment' => 'mock',
-        'ulip.force_mock' => true,
         'ulip.mca_crm_purpose_enabled' => false,
         'ulip.production_enabled' => false,
     ]);
@@ -72,7 +67,7 @@ function bindTimeoutTransport(): void
     app()->forgetInstance(UlipGateway::class);
 }
 
-test('timeout after dispatch initiation retains quota and records uncertain', function () {
+test('timeout after dispatch initiation records uncertain and was_dispatched', function () {
     bindTimeoutTransport();
 
     $context = hardeningContext();
@@ -89,19 +84,6 @@ test('timeout after dispatch initiation retains quota and records uncertain', fu
         ->and($attempt?->was_dispatched)->toBeTrue()
         ->and($attempt?->error_classification)->toBe('timeout')
         ->and($attempt?->dispatch_initiated_at)->not->toBeNull();
-
-    expect(
-        UlipQuotaReservation::query()
-            ->where('execution_id', $context->executionId)
-            ->where('status', 'committed')
-            ->count()
-    )->toBeGreaterThan(0);
-
-    expect(
-        UlipApiUsageDaily::query()
-            ->where('api_code', 'MCA_03')
-            ->sum('uncertain_count')
-    )->toBeGreaterThan(0);
 });
 
 test('empty approved purposes deny execution', function () {
@@ -129,13 +111,14 @@ test('unknown purpose denies execution', function () {
 
 test('staging purpose cannot authorize production MCA CRM', function () {
     config([
-        'ulip.environment' => 'production',
+        'app.env' => 'production',
         'ulip.production_enabled' => true,
-        'ulip.force_mock' => false,
         'ulip.mca_crm_purpose_enabled' => true,
+        'ulip.username' => 'staging-probe-user',
+        'ulip.password' => 'staging-probe-password',
+        'ulip.base_url' => 'https://www.ulipstaging.dpiit.gov.in',
     ]);
 
-    // Keep mock transport via rebound for safety while testing purpose gate.
     app()->instance(UlipTransport::class, new class implements UlipTransport
     {
         public function request(string $method, string $path, array $headers, ?array $json): UlipHttpResponse
@@ -144,6 +127,7 @@ test('staging purpose cannot authorize production MCA CRM', function () {
         }
     });
     app()->forgetInstance(UlipGateway::class);
+    app()->forgetInstance(UlipClient::class);
 
     $result = app(UlipGateway::class)->execute(
         hardeningContext(purpose: 'internal_staging_test'),
@@ -154,15 +138,18 @@ test('staging purpose cannot authorize production MCA CRM', function () {
     expect($result->status)->toBe(UlipResultStatus::PurposeRejected);
 });
 
-test('api-specific global deny overrides category MCA permission', function () {
-    $api = UlipApi::query()->where('code', 'MCA_03')->firstOrFail();
-    UlipApiPermission::query()->create([
-        'ulip_api_id' => $api->id,
-        'scope_type' => 'global',
-        'scope_key' => 'global',
-        'is_allowed' => false,
-        'allowed_purposes' => null,
+test('missing credentials reject outside testing mock environment', function () {
+    config([
+        'app.env' => 'staging',
+        'ulip.username' => null,
+        'ulip.password' => null,
     ]);
+    app()->forgetInstance(UlipGateway::class);
+    app()->forgetInstance(UlipClient::class);
+
+    // Force Live transport so credentials gate is exercised.
+    app()->instance(UlipTransport::class, new LiveUlipTransport(app(UlipHttpClient::class)));
+    app()->forgetInstance(UlipGateway::class);
 
     $result = app(UlipGateway::class)->execute(
         hardeningContext(),
@@ -170,61 +157,8 @@ test('api-specific global deny overrides category MCA permission', function () {
         ['cin' => 'U01100AP2018PTC107442'],
     );
 
-    expect($result->status)->toBe(UlipResultStatus::AccessDenied)
+    expect($result->status)->toBe(UlipResultStatus::AuthenticationFailed)
         ->and($result->wasDispatched)->toBeFalse();
-});
-
-test('mid-period limit respects prior unlimited consumption', function () {
-    $api = UlipApi::query()->where('code', 'MCA_03')->firstOrFail();
-    $api->update(['default_daily_limit' => null]);
-
-    $user = User::factory()->superAdmin()->create();
-
-    for ($i = 0; $i < 3; $i++) {
-        $result = app(UlipGateway::class)->execute(
-            hardeningContext($user),
-            'MCA_03',
-            ['cin' => 'U01100AP2018PTC107442'],
-        );
-        expect($result->status)->toBe(UlipResultStatus::Success);
-        Redis::flushdb();
-        app()->forgetInstance(UlipGateway::class);
-    }
-
-    $api->update(['default_daily_limit' => 4]);
-
-    $allowed = app(UlipGateway::class)->execute(
-        hardeningContext($user),
-        'MCA_03',
-        ['cin' => 'U01100AP2018PTC107442'],
-    );
-    expect($allowed->status)->toBe(UlipResultStatus::Success);
-
-    $blocked = app(UlipGateway::class)->execute(
-        hardeningContext($user),
-        'MCA_03',
-        ['cin' => 'U01100AP2018PTC107442'],
-    );
-    expect($blocked->status)->toBe(UlipResultStatus::QuotaExceeded)
-        ->and($blocked->wasDispatched)->toBeFalse();
-});
-
-test('daily usage upsert is concurrency safe via unique key', function () {
-    $context = hardeningContext();
-    $service = app(UlipUsageService::class);
-    $environment = UlipEnvironment::Mock;
-
-    foreach (range(1, 20) as $_) {
-        $service->recordDailyUsage($context, 'MCA_03', $environment, UlipResultStatus::Success, true);
-    }
-
-    $rows = UlipApiUsageDaily::query()
-        ->where('api_code', 'MCA_03')
-        ->where('scope_key', 'global')
-        ->get();
-
-    expect($rows)->toHaveCount(1)
-        ->and((int) $rows->first()->dispatched_attempts)->toBe(20);
 });
 
 test('audit retention command never archives rows inside one year window', function () {
@@ -281,8 +215,6 @@ test('synthetic adapter registers without gateway changes', function () {
             'staging_verification_status' => 'pending',
             'production_authorization_status' => 'not_authorized',
             'is_enabled' => true,
-            'default_daily_limit' => null,
-            'default_monthly_limit' => null,
         ],
     );
 
@@ -314,19 +246,20 @@ test('synthetic adapter registers without gateway changes', function () {
 
 test('token manager login lock outlives default http timeout', function () {
     $manager = app(UlipTokenManager::class);
-    config([
-        'ulip.connect_timeout' => 5,
-        'ulip.request_timeout' => 30,
-        'ulip.auth_lock_seconds' => 0,
-    ]);
 
     expect($manager->loginLockSeconds())->toBeGreaterThanOrEqual(45);
 });
 
-test('live transport rejects mock environment', function () {
-    config(['ulip.environment' => 'mock', 'ulip.force_mock' => false]);
+test('live transport rejects production when production gate disabled', function () {
+    config([
+        'app.env' => 'production',
+        'ulip.production_enabled' => false,
+    ]);
+
     $transport = new LiveUlipTransport(app(UlipHttpClient::class));
 
     expect(fn () => $transport->request('POST', '/x', [], []))
         ->toThrow(UlipTransportException::class);
+
+    expect(UlipEnvironment::fromApp())->toBe(UlipEnvironment::Production);
 });

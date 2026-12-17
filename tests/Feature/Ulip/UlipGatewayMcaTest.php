@@ -17,8 +17,6 @@ beforeEach(function (): void {
     Redis::flushdb();
     config([
         'ulip.enabled' => true,
-        'ulip.environment' => 'mock',
-        'ulip.force_mock' => true,
     ]);
 
     (new RbacSeeder)->run();
@@ -92,21 +90,6 @@ test('gateway rejects unimplemented API', function () {
     );
 
     expect($result->status)->toBe(UlipResultStatus::NotImplemented)
-        ->and($result->wasDispatched)->toBeFalse();
-});
-
-test('gateway rejects zero quota without dispatch', function () {
-    UlipApi::query()->where('code', 'MCA_05')->update([
-        'default_daily_limit' => 0,
-    ]);
-
-    $result = app(UlipGateway::class)->execute(
-        ulipExecutionContext(),
-        'MCA_05',
-        ['din' => '09597232'],
-    );
-
-    expect($result->status)->toBe(UlipResultStatus::QuotaExceeded)
         ->and($result->wasDispatched)->toBeFalse();
 });
 

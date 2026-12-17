@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Crm\Lead;
+use App\Models\Ulip\UlipApi;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
@@ -13,8 +14,6 @@ beforeEach(function (): void {
     Redis::flushdb();
     config([
         'ulip.enabled' => true,
-        'ulip.environment' => 'mock',
-        'ulip.force_mock' => true,
         'ulip.mca_crm_purpose_enabled' => true,
     ]);
 
@@ -32,15 +31,23 @@ function ulipBranchCustomer(): User
     return User::factory()->create();
 }
 
-test('super admin can access ulip dashboard and run mca company search', function (): void {
+test('super admin can access mca search and run company lookup', function (): void {
     $admin = ulipSuperAdmin();
 
     $this->actingAs($admin)
         ->get(route('admin.ulip.dashboard'))
-        ->assertOk();
+        ->assertRedirect('/admin/ulip/mca');
 
     $this->actingAs($admin)
         ->get(route('admin.ulip.mca.index'))
+        ->assertOk();
+
+    $this->actingAs($admin)
+        ->get(route('admin.ulip.catalogue'))
+        ->assertOk();
+
+    $this->actingAs($admin)
+        ->get(route('admin.ulip.logs'))
         ->assertOk();
 
     $this->actingAs($admin)
@@ -57,7 +64,7 @@ test('branch customer cannot access ulip admin routes', function (): void {
     $user = ulipBranchCustomer();
 
     $this->actingAs($user)
-        ->get(route('admin.ulip.dashboard'))
+        ->get(route('admin.ulip.mca.index'))
         ->assertForbidden();
 });
 
@@ -65,7 +72,7 @@ test('internal user without ulip permissions is rejected', function (): void {
     $internal = User::factory()->internal()->create();
 
     $this->actingAs($internal)
-        ->get(route('admin.ulip.dashboard'))
+        ->get(route('admin.ulip.mca.index'))
         ->assertForbidden();
 });
 
@@ -98,7 +105,7 @@ test('mca add to lead creates lead in mock mode and duplicate cin opens existing
 
 test('production mca crm gate blocks add to lead when purpose disabled', function (): void {
     config([
-        'ulip.environment' => 'production',
+        'app.env' => 'production',
         'ulip.production_enabled' => true,
         'ulip.mca_crm_purpose_enabled' => false,
     ]);
@@ -136,4 +143,19 @@ test('lead service rejects duplicate cin on create', function (): void {
             'cin' => 'U01100AP2018PTC107442',
         ])
         ->assertSessionHasErrors('cin');
+});
+
+test('catalogue enable toggle works for implemented apis', function (): void {
+    $admin = ulipSuperAdmin();
+    $api = UlipApi::query()->where('code', 'MCA_03')->firstOrFail();
+    $api->update(['is_enabled' => true]);
+
+    $this->actingAs($admin)
+        ->post(route('admin.ulip.catalogue.update', $api), [
+            '_method' => 'patch',
+            'is_enabled' => false,
+        ])
+        ->assertRedirect(route('admin.ulip.catalogue'));
+
+    expect($api->fresh()->is_enabled)->toBeFalse();
 });
