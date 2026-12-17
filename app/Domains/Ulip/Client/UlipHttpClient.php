@@ -158,21 +158,10 @@ final class UlipHttpClient
             );
         }
 
-        if (! extension_loaded('curl')) {
+        if (! extension_loaded('curl') || ! defined('CURLPROXY_SOCKS5_HOSTNAME')) {
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_PROXY,
-                'PHP cURL is required for ULIP SOCKS5 proxy support.',
-            );
-        }
-
-        $version = curl_version();
-        $protocols = is_array($version) && isset($version['protocols']) && is_array($version['protocols'])
-            ? array_map('strtolower', $version['protocols'])
-            : [];
-        if ($protocols !== [] && ! in_array('socks5', $protocols, true) && ! in_array('socks5h', $protocols, true)) {
-            throw new UlipTransportException(
-                UlipTransportException::CLASSIFICATION_PROXY,
-                'PHP cURL was built without SOCKS5 support required for ULIP_PROXY_URL.',
+                'PHP cURL with SOCKS5 support is required for ULIP_PROXY_URL.',
             );
         }
 
