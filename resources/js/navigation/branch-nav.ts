@@ -459,9 +459,33 @@ export function buildBranchNavigation(
     ]);
 
     const reportItems = filterItems([
-        nav.ownfleet_reports &&
-            item('OwnFleet Reports', '/ownfleet/reports', FileSearch, {
+        nav.fleet_reports &&
+            item('Operations', '/ownfleet/reports?report=trip_profitability', FileSearch, {
                 match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['trip_profitability', 'route_profitability', 'truck_wise_trips', 'driver_wise_trips'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Finance', '/ownfleet/reports?report=trip_expense_summary', Wallet, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['trip_expense_summary', 'fuel_performance'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Fleet', '/ownfleet/reports?report=fleet_monthly', Truck, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['fleet_monthly'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Utilization', '/ownfleet/reports?report=vehicle_utilization', CalendarClock, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['vehicle_utilization'],
+                },
             }),
         nav.broker_reports &&
             item('FTL Reports', '/broker/reports', FileSearch, {

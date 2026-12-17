@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, RotateCcw } from 'lucide-react';
+import { FileSpreadsheet, RotateCcw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AppIndexFilters, AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
@@ -127,63 +127,140 @@ export default function OwnFleetReportsIndex({
     const isExpenseSummary = draft.report === 'trip_expense_summary';
 
     return (
-        <AppIndexPage
-            title="OwnFleet Reports"
-            description={`Operational & financial parity reports (${report.period})`}
-        >
+        <AppIndexPage>
             <Head title="OwnFleet Reports" />
-
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    {report_options.map((opt) => (
-                        <Button
-                            key={opt.value}
-                            type="button"
-                            size="sm"
-                            variant={
-                                draft.report === opt.value
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => applyFilters({ report: opt.value })}
-                        >
-                            {opt.label}
-                        </Button>
-                    ))}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => (window.location.href = exportUrl())}
-                    >
-                        <Download className="mr-1.5 size-3.5" />
-                        Excel
-                    </Button>
-                </div>
-            </div>
 
             {report.summary.cards.length > 0 ? (
                 <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:flex-nowrap lg:items-stretch">
-                    {report.summary.cards.map((card) => (
-                        <div
-                            key={card.label}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 lg:min-w-0 lg:flex-1"
-                        >
-                            <div className="truncate text-[11px] text-slate-500">
-                                {card.label}
+                    {report.summary.cards.map((card) => {
+                        const rawNum =
+                            card.value === null
+                                ? NaN
+                                : Number.parseFloat(
+                                      String(card.value).replace(/,/g, ''),
+                                  );
+                        const label = card.label.toLowerCase();
+
+                        let tone = {
+                            box: 'border-slate-200 bg-white',
+                            label: 'text-slate-500',
+                            value: 'text-slate-900 bg-slate-100/70',
+                        };
+
+                        if (card.value === null) {
+                            tone = {
+                                box: 'border-slate-200 bg-slate-50/50',
+                                label: 'text-slate-500',
+                                value: 'text-slate-500 bg-slate-100',
+                            };
+                        } else if (
+                            /variance/.test(label) &&
+                            !Number.isNaN(rawNum) &&
+                            rawNum < 0
+                        ) {
+                            tone = {
+                                box: 'border-emerald-200/70 bg-emerald-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-emerald-700 bg-emerald-50',
+                            };
+                        } else if (
+                            /loss|idle|overdue|deficit/.test(label) ||
+                            (!Number.isNaN(rawNum) && rawNum < 0)
+                        ) {
+                            tone = {
+                                box: 'border-rose-200/70 bg-rose-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-rose-700 bg-rose-50',
+                            };
+                        } else if (
+                            /profit|margin|income|freight|collection|saving|available/.test(
+                                label,
+                            )
+                        ) {
+                            tone = {
+                                box: 'border-emerald-200/70 bg-emerald-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-emerald-700 bg-emerald-50',
+                            };
+                        } else if (/maintenance|service/.test(label)) {
+                            tone = {
+                                box: 'border-violet-200/70 bg-violet-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-violet-700 bg-violet-50',
+                            };
+                        } else if (/total fuel cost/.test(label)) {
+                            tone = {
+                                box: 'border-slate-200 bg-white',
+                                label: 'text-slate-600',
+                                value: 'text-slate-900 bg-slate-100/70',
+                            };
+                        } else if (/diesel|fuel/.test(label)) {
+                            tone = {
+                                box: 'border-orange-200/70 bg-orange-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-orange-700 bg-orange-50',
+                            };
+                        } else if (/expense|cost|spend/.test(label)) {
+                            tone = {
+                                box: 'border-red-200/70 bg-red-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-red-700 bg-red-50',
+                            };
+                        } else if (/utilization|litre|avg/.test(label)) {
+                            tone = {
+                                box: 'border-teal-200/70 bg-teal-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-teal-700 bg-teal-50',
+                            };
+                        } else if (/in transit|transit/.test(label)) {
+                            tone = {
+                                box: 'border-sky-200/70 bg-sky-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-sky-700 bg-sky-50',
+                            };
+                        } else if (
+                            /revenue|bill|bilty|bilties|trip|vehicle|truck|driver|km|distance/.test(
+                                label,
+                            )
+                        ) {
+                            tone = {
+                                box: 'border-blue-200/70 bg-blue-50/25',
+                                label: 'text-slate-600',
+                                value: 'text-blue-700 bg-blue-50',
+                            };
+                        }
+
+                        return (
+                            <div
+                                key={card.label}
+                                className={cn(
+                                    'rounded-lg border px-2.5 py-2 lg:min-w-0 lg:flex-1',
+                                    tone.box,
+                                )}
+                            >
+                                <div
+                                    className={cn(
+                                        'truncate text-[11px] font-medium',
+                                        tone.label,
+                                    )}
+                                >
+                                    {card.label}
+                                </div>
+                                <div
+                                    className={cn(
+                                        'mt-1 inline-block rounded px-1.5 py-0.5 text-sm font-semibold tabular-nums whitespace-nowrap',
+                                        tone.value,
+                                    )}
+                                >
+                                    {card.value === null
+                                        ? 'Restricted'
+                                        : card.numeric
+                                          ? formatAmount(card.value)
+                                          : card.value}
+                                </div>
                             </div>
-                            <div className="mt-0.5 text-sm font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                                {card.value === null
-                                    ? 'Restricted'
-                                    : card.numeric
-                                      ? formatAmount(card.value)
-                                      : card.value}
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             ) : null}
 
@@ -355,7 +432,40 @@ export default function OwnFleetReportsIndex({
                 </div>
             </AppIndexFilters>
 
-            <AppIndexListCard>
+            <AppIndexListCard
+                title={
+                    <div className="flex items-center gap-2.5">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-white">
+                            Report
+                        </span>
+                        <select
+                            aria-label="Select Report"
+                            className="h-8 min-w-[220px] rounded-md border border-emerald-300 bg-white px-2.5 text-sm font-medium text-slate-900 shadow-xs transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                            value={draft.report}
+                            onChange={(e) =>
+                                applyFilters({ report: e.target.value })
+                            }
+                        >
+                            {report_options.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                }
+                toolbar={
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="border border-white/80 bg-white font-medium text-emerald-700 shadow-xs hover:bg-emerald-50"
+                        onClick={() => (window.location.href = exportUrl())}
+                    >
+                        <FileSpreadsheet className="mr-1.5 size-4 text-emerald-600" />
+                        Export Excel
+                    </Button>
+                }
+            >
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-xs">
                         <thead>

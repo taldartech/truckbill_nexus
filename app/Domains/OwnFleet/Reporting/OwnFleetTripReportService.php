@@ -31,10 +31,10 @@ final class OwnFleetTripReportService
     public function availableReports(bool $maySeeFreight): array
     {
         $all = [
-            ['value' => 'trip_profitability', 'label' => 'Trip Profitability', 'requires_freight' => true],
-            ['value' => 'truck_wise_trips', 'label' => 'Truck-wise Trips', 'requires_freight' => false],
-            ['value' => 'driver_wise_trips', 'label' => 'Driver-wise Trips', 'requires_freight' => false],
-            ['value' => 'trip_expense_summary', 'label' => 'Trip Expense Summary', 'requires_freight' => false],
+            ['value' => 'trip_profitability', 'label' => 'Bilty Profitability', 'requires_freight' => true],
+            ['value' => 'truck_wise_trips', 'label' => 'Truck-wise Bilties', 'requires_freight' => false],
+            ['value' => 'driver_wise_trips', 'label' => 'Driver-wise Bilties', 'requires_freight' => false],
+            ['value' => 'trip_expense_summary', 'label' => 'Bilty Expense Summary', 'requires_freight' => false],
             ['value' => 'route_profitability', 'label' => 'Route Profitability', 'requires_freight' => true],
             ['value' => 'fuel_performance', 'label' => 'Fuel Performance', 'requires_freight' => false],
             ['value' => 'vehicle_utilization', 'label' => 'Vehicle Utilization & Idle', 'requires_freight' => false],
@@ -143,10 +143,10 @@ final class OwnFleetTripReportService
         }, $built['rows']);
 
         $titleMap = [
-            'trip_profitability' => 'OwnFleet Trip Profitability',
-            'truck_wise_trips' => 'OwnFleet Truck-wise Trips',
-            'driver_wise_trips' => 'OwnFleet Driver-wise Trips',
-            'trip_expense_summary' => 'OwnFleet Trip Expense Summary',
+            'trip_profitability' => 'OwnFleet Bilty Profitability',
+            'truck_wise_trips' => 'OwnFleet Truck-wise Bilties',
+            'driver_wise_trips' => 'OwnFleet Driver-wise Bilties',
+            'trip_expense_summary' => 'OwnFleet Bilty Expense Summary',
             'route_profitability' => 'OwnFleet Route Profitability',
             'fuel_performance' => 'OwnFleet Fuel Performance',
             'vehicle_utilization' => 'OwnFleet Vehicle Utilization & Idle',
@@ -385,20 +385,20 @@ final class OwnFleetTripReportService
         return [
             'columns' => [
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
-                ['key' => 'trip_number', 'label' => 'LR', 'tooltip' => 'LR', 'numeric' => false, 'truncate' => true],
+                ['key' => 'trip_number', 'label' => 'Bilty', 'tooltip' => 'Bilty', 'numeric' => false, 'truncate' => true],
                 ['key' => 'truck_no', 'label' => 'Truck No.', 'tooltip' => 'Truck Number', 'numeric' => false],
                 ['key' => 'driver', 'label' => 'Driver', 'tooltip' => 'Driver', 'numeric' => false, 'truncate' => true],
                 ['key' => 'customer', 'label' => 'Customer', 'tooltip' => 'Customer', 'numeric' => false, 'truncate' => true],
                 ['key' => 'start_date', 'label' => 'Date', 'tooltip' => 'Date', 'numeric' => false],
                 ['key' => 'freight', 'label' => 'Freight', 'tooltip' => 'Total Freight Amount', 'numeric' => true],
                 ['key' => 'expenses', 'label' => 'Expenses', 'tooltip' => 'Total Expense Amount', 'numeric' => true],
-                ['key' => 'profit', 'label' => 'Profit', 'tooltip' => 'Net Trip Profit', 'numeric' => true],
+                ['key' => 'profit', 'label' => 'Profit', 'tooltip' => 'Net Bilty Profit', 'numeric' => true],
                 ['key' => 'total_km', 'label' => 'Total KM', 'tooltip' => 'Total Distance (KM)', 'numeric' => true],
             ],
             'rows' => $rows,
             'summary' => [
                 'cards' => [
-                    ['label' => 'Trips', 'value' => (string) count($rows), 'numeric' => false],
+                    ['label' => 'Bilties', 'value' => (string) count($rows), 'numeric' => false],
                     ['label' => 'Freight', 'value' => $maySeeFreight ? $totalFreight : null, 'numeric' => true],
                     ['label' => 'Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
                     ['label' => 'Profit', 'value' => $maySeeFreight ? $totalProfit : null, 'numeric' => true],
@@ -475,7 +475,7 @@ final class OwnFleetTripReportService
             'columns' => [
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'truck_no', 'label' => 'Truck No.', 'tooltip' => 'Truck Number', 'numeric' => false],
-                ['key' => 'trip_count', 'label' => 'LR', 'tooltip' => 'LR Count', 'numeric' => true],
+                ['key' => 'trip_count', 'label' => 'Bilties', 'tooltip' => 'Bilty Count', 'numeric' => true],
                 ['key' => 'total_km', 'label' => 'Total KM', 'tooltip' => 'Total Distance (KM)', 'numeric' => true],
                 ['key' => 'freight', 'label' => 'Freight', 'tooltip' => 'Total Freight', 'numeric' => true],
                 ['key' => 'expenses', 'label' => 'Expenses', 'tooltip' => 'Total Expenses', 'numeric' => true],
@@ -485,7 +485,7 @@ final class OwnFleetTripReportService
             'summary' => [
                 'cards' => [
                     ['label' => 'Trucks', 'value' => (string) count($rows), 'numeric' => false],
-                    ['label' => 'LR', 'value' => (string) $trips->count(), 'numeric' => false],
+                    ['label' => 'Bilties', 'value' => (string) $trips->count(), 'numeric' => false],
                     ['label' => 'Freight', 'value' => $maySeeFreight ? $totalFreight : null, 'numeric' => true],
                     ['label' => 'Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
                     ['label' => 'Profit', 'value' => $maySeeFreight ? $totalProfit : null, 'numeric' => true],
@@ -561,7 +561,7 @@ final class OwnFleetTripReportService
             'columns' => [
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'driver', 'label' => 'Driver', 'tooltip' => 'Driver Name', 'numeric' => false, 'truncate' => true],
-                ['key' => 'trip_count', 'label' => 'Trips', 'tooltip' => 'Trip Count', 'numeric' => true],
+                ['key' => 'trip_count', 'label' => 'Bilties', 'tooltip' => 'Bilty Count', 'numeric' => true],
                 ['key' => 'total_km', 'label' => 'Total KM', 'tooltip' => 'Total Distance (KM)', 'numeric' => true],
                 ['key' => 'freight', 'label' => 'Freight', 'tooltip' => 'Total Freight', 'numeric' => true],
                 ['key' => 'expenses', 'label' => 'Expenses', 'tooltip' => 'Total Expenses', 'numeric' => true],
@@ -571,7 +571,7 @@ final class OwnFleetTripReportService
             'summary' => [
                 'cards' => [
                     ['label' => 'Drivers', 'value' => (string) count($rows), 'numeric' => false],
-                    ['label' => 'Trips', 'value' => (string) $trips->count(), 'numeric' => false],
+                    ['label' => 'Bilties', 'value' => (string) $trips->count(), 'numeric' => false],
                     ['label' => 'Freight', 'value' => $maySeeFreight ? $totalFreight : null, 'numeric' => true],
                     ['label' => 'Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
                     ['label' => 'Profit', 'value' => $maySeeFreight ? $totalProfit : null, 'numeric' => true],
@@ -670,7 +670,7 @@ final class OwnFleetTripReportService
             'columns' => [
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'expense_date', 'label' => 'Date', 'tooltip' => 'Expense Date', 'numeric' => false],
-                ['key' => 'trip_number', 'label' => 'LR', 'tooltip' => 'LR', 'numeric' => false, 'truncate' => true],
+                ['key' => 'trip_number', 'label' => 'Bilty', 'tooltip' => 'Bilty', 'numeric' => false, 'truncate' => true],
                 ['key' => 'truck_no', 'label' => 'Truck No.', 'tooltip' => 'Truck Number', 'numeric' => false],
                 ['key' => 'driver', 'label' => 'Driver', 'tooltip' => 'Driver Name', 'numeric' => false, 'truncate' => true],
                 ['key' => 'category', 'label' => 'Category', 'tooltip' => 'Expense Category', 'numeric' => false],
@@ -794,7 +794,7 @@ final class OwnFleetTripReportService
             'columns' => [
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'route', 'label' => 'Route', 'tooltip' => 'Origin → Destination', 'numeric' => false, 'truncate' => true],
-                ['key' => 'trip_count', 'label' => 'Trips', 'tooltip' => 'Trip Count', 'numeric' => true],
+                ['key' => 'trip_count', 'label' => 'Bilties', 'tooltip' => 'Bilty Count', 'numeric' => true],
                 ['key' => 'total_km', 'label' => 'Total KM', 'tooltip' => 'Total Distance (KM)', 'numeric' => true],
                 ['key' => 'freight', 'label' => 'Freight', 'tooltip' => 'Total Freight', 'numeric' => true],
                 ['key' => 'expenses', 'label' => 'Expenses', 'tooltip' => 'Allocated Expenses', 'numeric' => true],
@@ -804,7 +804,7 @@ final class OwnFleetTripReportService
             'summary' => [
                 'cards' => [
                     ['label' => 'Routes', 'value' => (string) count($rows), 'numeric' => false],
-                    ['label' => 'Trips', 'value' => (string) $trips->count(), 'numeric' => false],
+                    ['label' => 'Bilties', 'value' => (string) $trips->count(), 'numeric' => false],
                     ['label' => 'Freight', 'value' => $maySeeFreight ? $totalFreight : null, 'numeric' => true],
                     ['label' => 'Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
                     ['label' => 'Profit', 'value' => $maySeeFreight ? $totalProfit : null, 'numeric' => true],
@@ -1013,9 +1013,9 @@ final class OwnFleetTripReportService
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
-            $status = ! $v->is_active ? 'Inactive' : ($vTrips->contains(fn (Trip $t) => $t->status === TripStatus::InProgress) ? 'On Trip' : ($idleDays > 3 ? 'Idle' : 'Available'));
+            $status = ! $v->is_active ? 'Inactive' : ($vTrips->contains(fn (Trip $t) => $t->status === TripStatus::InProgress) ? 'In Transit' : ($idleDays > 3 ? 'Idle' : 'Available'));
 
-            if ($status === 'On Trip') {
+            if ($status === 'In Transit') {
                 $onTripCount++;
             } elseif ($status === 'Available') {
                 $availableCount++;
@@ -1051,7 +1051,7 @@ final class OwnFleetTripReportService
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'truck_no', 'label' => 'Truck No.', 'tooltip' => 'Truck Number', 'numeric' => false],
                 ['key' => 'status', 'label' => 'Status', 'tooltip' => 'Operational Status', 'numeric' => false],
-                ['key' => 'trip_count', 'label' => 'Trips', 'tooltip' => 'Trips Count', 'numeric' => true],
+                ['key' => 'trip_count', 'label' => 'Bilties', 'tooltip' => 'Bilties Count', 'numeric' => true],
                 ['key' => 'running_days', 'label' => 'Run Days', 'tooltip' => 'Running Days', 'numeric' => true],
                 ['key' => 'idle_days', 'label' => 'Idle Days', 'tooltip' => 'Idle Days', 'numeric' => true],
                 ['key' => 'util_pct', 'label' => 'Util. %', 'tooltip' => 'Utilization Rate (%)', 'numeric' => true],
@@ -1063,12 +1063,12 @@ final class OwnFleetTripReportService
             'summary' => [
                 'cards' => [
                     ['label' => 'Total Fleet', 'value' => (string) count($rows), 'numeric' => false],
-                    ['label' => 'On Trip', 'value' => (string) $onTripCount, 'numeric' => false],
+                    ['label' => 'In Transit', 'value' => (string) $onTripCount, 'numeric' => false],
                     ['label' => 'Available', 'value' => (string) $availableCount, 'numeric' => false],
                     ['label' => 'Idle (7+ Days)', 'value' => (string) $idle7PlusCount, 'numeric' => false],
                     ['label' => 'Fleet Utilization', 'value' => number_format($overallUtil, 1, '.', '').'%', 'numeric' => false],
                     ['label' => 'Revenue', 'value' => $maySeeFreight ? $totalRevenue : null, 'numeric' => true],
-                    ['label' => 'Trip Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
+                    ['label' => 'Bilty Expenses', 'value' => $maySeeFreight ? $totalExpenses : null, 'numeric' => true],
                     ['label' => 'Net Profit', 'value' => $maySeeFreight ? $netProfit : null, 'numeric' => true],
                 ],
                 'totals' => $maySeeFreight ? [[
@@ -1218,7 +1218,7 @@ final class OwnFleetTripReportService
                 ['key' => 's_no', 'label' => '#', 'tooltip' => 'Serial Number', 'numeric' => true],
                 ['key' => 'truck_no', 'label' => 'Truck No.', 'tooltip' => 'Truck Number', 'numeric' => false],
                 ['key' => 'driver', 'label' => 'Driver', 'tooltip' => 'Primary Driver', 'numeric' => false, 'truncate' => true],
-                ['key' => 'trip_count', 'label' => 'Trips', 'tooltip' => 'Trip Count', 'numeric' => true],
+                ['key' => 'trip_count', 'label' => 'Bilties', 'tooltip' => 'Bilty Count', 'numeric' => true],
                 ['key' => 'total_km', 'label' => 'Total KM', 'tooltip' => 'Total Distance (KM)', 'numeric' => true],
                 ['key' => 'diesel_litres', 'label' => 'Diesel (L)', 'tooltip' => 'Diesel Litres', 'numeric' => true],
                 ['key' => 'avg_mileage', 'label' => 'Mileage', 'tooltip' => 'Mileage (KM/L)', 'numeric' => true],
