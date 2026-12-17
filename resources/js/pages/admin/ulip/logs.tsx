@@ -8,18 +8,13 @@ import { formatDisplayDateSmart } from '@/lib/dates';
 
 type LogRow = {
     id: string;
+    attempt_id: string;
     api_code: string;
     environment: string;
-    consumer_type: string;
-    purpose: string;
     result_status: string;
-    was_dispatched: boolean;
-    http_status: number | null;
     duration_ms: number | null;
-    request_identifier_masked: string | null;
-    sanitized_message: string | null;
     requested_at: string | null;
-    user: { name: string; email: string } | null;
+    user: { name: string } | null;
 };
 
 type Paginated = {
@@ -31,12 +26,20 @@ type Props = {
     filters: {
         api_code: string;
         result_status: string;
-        environment: string;
+        user_id: string;
+        date_from: string;
+        date_to: string;
+    };
+    totals: {
+        total: number;
+        success: number;
+        no_data: number;
+        failed: number;
     };
     logs: Paginated;
 };
 
-export default function UlipLogs({ filters, logs }: Props) {
+export default function UlipLogs({ filters, totals, logs }: Props) {
     const apply = (patch: Partial<typeof filters>) => {
         router.get(
             '/admin/ulip/logs',
@@ -46,45 +49,66 @@ export default function UlipLogs({ filters, logs }: Props) {
     };
 
     return (
-        <PageShell title="ULIP Logs">
-            <Head title="ULIP Logs" />
+        <PageShell title="ULIP Request Logs">
+            <Head title="ULIP Request Logs" />
             <UlipSubnav active="/admin/ulip/logs" />
 
-            <div className="mb-4 grid gap-3 rounded-lg border p-3 md:grid-cols-4">
+            <div className="mb-4 grid gap-3 sm:grid-cols-4">
+                <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Total</div>
+                    <div className="text-xl font-semibold">{totals.total}</div>
+                </div>
+                <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Success</div>
+                    <div className="text-xl font-semibold">{totals.success}</div>
+                </div>
+                <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">No data</div>
+                    <div className="text-xl font-semibold">{totals.no_data}</div>
+                </div>
+                <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Failed</div>
+                    <div className="text-xl font-semibold">{totals.failed}</div>
+                </div>
+            </div>
+
+            <div className="mb-4 grid gap-3 rounded-lg border p-3 md:grid-cols-5">
                 <div>
-                    <Label>API code</Label>
+                    <Label>Date from</Label>
+                    <Input
+                        type="date"
+                        defaultValue={filters.date_from}
+                        onBlur={(e) => apply({ date_from: e.target.value })}
+                    />
+                </div>
+                <div>
+                    <Label>Date to</Label>
+                    <Input
+                        type="date"
+                        defaultValue={filters.date_to}
+                        onBlur={(e) => apply({ date_to: e.target.value })}
+                    />
+                </div>
+                <div>
+                    <Label>API</Label>
                     <Input
                         defaultValue={filters.api_code}
                         onBlur={(e) => apply({ api_code: e.target.value })}
                     />
                 </div>
                 <div>
-                    <Label>Result status</Label>
+                    <Label>Status</Label>
                     <Input
                         defaultValue={filters.result_status}
                         onBlur={(e) => apply({ result_status: e.target.value })}
                     />
                 </div>
                 <div>
-                    <Label>Environment</Label>
+                    <Label>User ID</Label>
                     <Input
-                        defaultValue={filters.environment}
-                        onBlur={(e) => apply({ environment: e.target.value })}
+                        defaultValue={filters.user_id}
+                        onBlur={(e) => apply({ user_id: e.target.value })}
                     />
-                </div>
-                <div className="flex items-end">
-                    <Button
-                        variant="outline"
-                        onClick={() =>
-                            apply({
-                                api_code: '',
-                                result_status: '',
-                                environment: '',
-                            })
-                        }
-                    >
-                        Clear
-                    </Button>
                 </div>
             </div>
 
@@ -92,30 +116,36 @@ export default function UlipLogs({ filters, logs }: Props) {
                 <table className="w-full text-left text-sm">
                     <thead>
                         <tr className="border-b bg-muted/40 text-muted-foreground">
-                            <th className="p-2">When</th>
+                            <th className="p-2">Date & Time</th>
                             <th className="p-2">API</th>
-                            <th className="p-2">Status</th>
                             <th className="p-2">User</th>
-                            <th className="p-2">Message</th>
+                            <th className="p-2">Environment</th>
+                            <th className="p-2">Status</th>
+                            <th className="p-2">Response Time</th>
+                            <th className="p-2">Request Reference</th>
                         </tr>
                     </thead>
                     <tbody>
                         {logs.data.map((row) => (
-                            <tr key={row.id} className="border-b align-top">
+                            <tr key={row.id} className="border-b">
                                 <td className="p-2 whitespace-nowrap">
                                     {formatDisplayDateSmart(row.requested_at)}
                                 </td>
                                 <td className="p-2 font-mono text-xs">
                                     {row.api_code}
                                 </td>
-                                <td className="p-2">{row.result_status}</td>
                                 <td className="p-2 text-xs">
                                     {row.user?.name ?? '—'}
                                 </td>
-                                <td className="p-2 text-xs text-muted-foreground">
-                                    {row.sanitized_message ??
-                                        row.request_identifier_masked ??
-                                        '—'}
+                                <td className="p-2">{row.environment}</td>
+                                <td className="p-2">{row.result_status}</td>
+                                <td className="p-2">
+                                    {row.duration_ms != null
+                                        ? `${row.duration_ms} ms`
+                                        : '—'}
+                                </td>
+                                <td className="p-2 font-mono text-xs">
+                                    {row.attempt_id.slice(0, 8)}…
                                 </td>
                             </tr>
                         ))}

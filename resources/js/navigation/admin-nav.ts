@@ -82,10 +82,6 @@ export function buildAdminNavigation(options: {
     }
 
     const ulip = filterItems([
-        has('internal.ulip.view', 'internal.ulip.manage') &&
-            item('ULIP Dashboard', '/admin/ulip', LayoutDashboard, [
-                '/admin/ulip',
-            ]),
         has(
             'internal.ulip.mca.search',
             'internal.ulip.view',
@@ -95,19 +91,9 @@ export function buildAdminNavigation(options: {
             item('API Catalogue', '/admin/ulip/catalogue', FileSearch, [
                 '/admin/ulip/catalogue',
             ]),
-        has('internal.ulip.manage') &&
-            item('Access & Limits', '/admin/ulip/access', Settings, [
-                '/admin/ulip/access',
-            ]),
-        has('internal.ulip.view', 'internal.ulip.manage') &&
-            item('Usage', '/admin/ulip/usage', Percent, ['/admin/ulip/usage']),
         has('internal.ulip.logs', 'internal.ulip.manage') &&
             item('Request Logs', '/admin/ulip/logs', FileSearch, [
                 '/admin/ulip/logs',
-            ]),
-        has('internal.ulip.view', 'internal.ulip.manage') &&
-            item('ULIP Settings', '/admin/ulip/settings', Settings, [
-                '/admin/ulip/settings',
             ]),
     ]);
 

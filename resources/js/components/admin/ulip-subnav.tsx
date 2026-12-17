@@ -1,13 +1,9 @@
 import { Link } from '@inertiajs/react';
 
 const links = [
-    { title: 'Dashboard', href: '/admin/ulip' },
     { title: 'MCA Search', href: '/admin/ulip/mca' },
-    { title: 'Catalogue', href: '/admin/ulip/catalogue' },
-    { title: 'Access', href: '/admin/ulip/access' },
-    { title: 'Usage', href: '/admin/ulip/usage' },
-    { title: 'Logs', href: '/admin/ulip/logs' },
-    { title: 'Settings', href: '/admin/ulip/settings' },
+    { title: 'API Catalogue', href: '/admin/ulip/catalogue' },
+    { title: 'Request Logs', href: '/admin/ulip/logs' },
 ];
 
 export function UlipSubnav({ active }: { active: string }) {

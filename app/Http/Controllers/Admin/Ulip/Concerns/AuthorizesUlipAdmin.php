@@ -8,6 +8,7 @@ use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Ulip\Admin\UlipAdminContextFactory;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
+use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -75,16 +76,14 @@ trait AuthorizesUlipAdmin
      */
     protected function ulipSettingsSnapshot(): array
     {
-        $environment = (string) config('ulip.environment', 'mock');
         $username = (string) (config('ulip.username') ?? '');
         $password = (string) (config('ulip.password') ?? '');
 
         return [
             'enabled' => (bool) config('ulip.enabled', false),
-            'environment' => $environment,
+            'environment' => UlipEnvironment::fromApp()->value,
             'production_enabled' => (bool) config('ulip.production_enabled', false),
             'mca_crm_purpose_enabled' => (bool) config('ulip.mca_crm_purpose_enabled', false),
-            'force_mock' => (bool) config('ulip.force_mock', false),
             'credentials_configured' => $username !== '' && $password !== '',
         ];
     }

@@ -31,14 +31,9 @@ use App\Http\Controllers\Admin\Support\SupportConfigurationController;
 use App\Http\Controllers\Admin\Support\SupportReportController;
 use App\Http\Controllers\Admin\Support\SupportTicketAttachmentController as AdminSupportTicketAttachmentController;
 use App\Http\Controllers\Admin\TdsRuleController;
-use App\Http\Controllers\Admin\Ulip\UlipAccessController;
 use App\Http\Controllers\Admin\Ulip\UlipCatalogueController;
-use App\Http\Controllers\Admin\Ulip\UlipDashboardController;
 use App\Http\Controllers\Admin\Ulip\UlipLogsController;
 use App\Http\Controllers\Admin\Ulip\UlipMcaSearchController;
-use App\Http\Controllers\Admin\Ulip\UlipSettingsController;
-use App\Http\Controllers\Admin\Ulip\UlipTestController;
-use App\Http\Controllers\Admin\Ulip\UlipUsageController;
 use App\Http\Controllers\Api\EnquiryV1ApiController;
 use App\Http\Controllers\Api\GeographyController;
 use App\Http\Controllers\Api\GeographyQuickCreateController;
@@ -1210,22 +1205,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/admin/crm/leads/{lead}/ulip/apply', [LeadUlipVerificationController::class, 'apply'])
         ->name('admin.crm.leads.ulip.apply');
 
-    Route::get('/admin/ulip', UlipDashboardController::class)
-        ->name('admin.ulip.dashboard');
+    Route::redirect('/admin/ulip', '/admin/ulip/mca')->name('admin.ulip.dashboard');
     Route::get('/admin/ulip/catalogue', [UlipCatalogueController::class, 'index'])
         ->name('admin.ulip.catalogue');
     Route::match(['put', 'patch', 'post'], '/admin/ulip/catalogue/{api}', [UlipCatalogueController::class, 'update'])
         ->name('admin.ulip.catalogue.update');
-    Route::get('/admin/ulip/access', [UlipAccessController::class, 'index'])
-        ->name('admin.ulip.access');
-    Route::post('/admin/ulip/access', [UlipAccessController::class, 'store'])
-        ->name('admin.ulip.access.store');
-    Route::get('/admin/ulip/usage', [UlipUsageController::class, 'index'])
-        ->name('admin.ulip.usage');
     Route::get('/admin/ulip/logs', [UlipLogsController::class, 'index'])
         ->name('admin.ulip.logs');
-    Route::get('/admin/ulip/settings', [UlipSettingsController::class, 'index'])
-        ->name('admin.ulip.settings');
     Route::get('/admin/ulip/mca', [UlipMcaSearchController::class, 'index'])
         ->name('admin.ulip.mca.index');
     Route::post('/admin/ulip/mca/company', [UlipMcaSearchController::class, 'company'])
@@ -1236,10 +1222,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.ulip.mca.director');
     Route::post('/admin/ulip/mca/add-to-lead', [UlipMcaSearchController::class, 'addToLead'])
         ->name('admin.ulip.mca.add-to-lead');
-    Route::get('/admin/ulip/test', [UlipTestController::class, 'index'])
-        ->name('admin.ulip.test');
-    Route::post('/admin/ulip/test', [UlipTestController::class, 'probe'])
-        ->name('admin.ulip.test.probe');
 
     Route::get('/admin/crm/tickets', [CrmSupportTicketController::class, 'index'])
         ->name('admin.crm.tickets.index');

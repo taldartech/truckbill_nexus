@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Ulip;
 
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Http\Controllers\Admin\Ulip\Concerns\AuthorizesUlipAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\Ulip\UlipApi;
@@ -31,12 +32,10 @@ final class UlipCatalogueController extends Controller
                 'code' => $api->code,
                 'name' => $api->name,
                 'category' => $api->category,
-                'description' => $api->description,
                 'implementation_status' => $api->implementation_status->value,
                 'is_enabled' => $api->is_enabled,
-                'default_daily_limit' => $api->default_daily_limit,
-                'default_monthly_limit' => $api->default_monthly_limit,
-                'last_successful_at' => $api->last_successful_at?->toIso8601String(),
+                'can_toggle' => $canManage
+                    && $api->implementation_status === UlipImplementationStatus::Implemented,
                 'update_url' => $canManage ? route('admin.ulip.catalogue.update', $api) : null,
             ])->values()->all(),
         ]);
@@ -46,17 +45,20 @@ final class UlipCatalogueController extends Controller
     {
         $this->authorizeUlipManage($request);
 
+        if ($api->implementation_status !== UlipImplementationStatus::Implemented) {
+            return redirect()
+                ->route('admin.ulip.catalogue')
+                ->with('error', 'Only implemented APIs can be enabled or disabled.');
+        }
+
         $validated = $request->validate([
-            'is_enabled' => ['sometimes', 'boolean'],
-            'default_daily_limit' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000'],
-            'default_monthly_limit' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10000000'],
+            'is_enabled' => ['required', 'boolean'],
         ]);
 
-        $api->fill($validated);
-        $api->save();
+        $api->forceFill(['is_enabled' => (bool) $validated['is_enabled']])->save();
 
         return redirect()
             ->route('admin.ulip.catalogue')
-            ->with('success', "{$api->code} catalogue row updated.");
+            ->with('success', "{$api->code} ".($api->is_enabled ? 'enabled' : 'disabled').'.');
     }
 }

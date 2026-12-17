@@ -4,7 +4,6 @@ import { UlipSubnav } from '@/components/admin/ulip-subnav';
 import { PortalFlashBanner } from '@/components/admin/portal-feedback';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type ApiRow = {
@@ -12,27 +11,25 @@ type ApiRow = {
     code: string;
     name: string;
     category: string;
-    description: string | null;
     implementation_status: string;
     is_enabled: boolean;
-    default_daily_limit: number | null;
-    default_monthly_limit: number | null;
+    can_toggle: boolean;
     update_url: string | null;
 };
 
 type Props = { canManage: boolean; apis: ApiRow[] };
 
-export default function UlipCatalogue({ canManage, apis }: Props) {
+export default function UlipCatalogue({ apis }: Props) {
     const [savingId, setSavingId] = useState<string | null>(null);
 
-    const save = (row: ApiRow, patch: Record<string, unknown>) => {
-        if (!row.update_url) {
+    const toggle = (row: ApiRow) => {
+        if (!row.update_url || !row.can_toggle) {
             return;
         }
         setSavingId(row.id);
         router.post(
             row.update_url,
-            { _method: 'patch', ...patch },
+            { _method: 'patch', is_enabled: !row.is_enabled },
             {
                 preserveScroll: true,
                 onFinish: () => setSavingId(null),
@@ -50,103 +47,46 @@ export default function UlipCatalogue({ canManage, apis }: Props) {
                 <table className="w-full text-left text-sm">
                     <thead>
                         <tr className="border-b bg-muted/40 text-muted-foreground">
-                            <th className="p-2">Code</th>
-                            <th className="p-2">Name</th>
+                            <th className="p-2">API Code</th>
+                            <th className="p-2">API Name</th>
+                            <th className="p-2">Category</th>
+                            <th className="p-2">Implementation</th>
                             <th className="p-2">Status</th>
-                            <th className="p-2">Enabled</th>
-                            <th className="p-2">Daily</th>
-                            <th className="p-2">Monthly</th>
+                            <th className="p-2">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {apis.map((row) => (
-                            <tr key={row.id} className="border-b align-top">
+                            <tr key={row.id} className="border-b">
                                 <td className="p-2 font-mono text-xs">
                                     {row.code}
                                 </td>
-                                <td className="p-2">
-                                    <div className="font-medium">
-                                        {row.name}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                        {row.description}
-                                    </div>
-                                </td>
+                                <td className="p-2 font-medium">{row.name}</td>
+                                <td className="p-2">{row.category}</td>
                                 <td className="p-2">
                                     <WorkspaceStatusBadge
                                         status={row.implementation_status}
                                     />
                                 </td>
                                 <td className="p-2">
-                                    {canManage ? (
+                                    {row.is_enabled ? 'Enabled' : 'Disabled'}
+                                </td>
+                                <td className="p-2">
+                                    {row.can_toggle ? (
                                         <Button
                                             size="sm"
-                                            variant={
-                                                row.is_enabled
-                                                    ? 'default'
-                                                    : 'outline'
-                                            }
+                                            variant="outline"
                                             disabled={savingId === row.id}
-                                            onClick={() =>
-                                                save(row, {
-                                                    is_enabled: !row.is_enabled,
-                                                })
-                                            }
+                                            onClick={() => toggle(row)}
                                         >
-                                            {row.is_enabled ? 'On' : 'Off'}
+                                            {row.is_enabled
+                                                ? 'Disable'
+                                                : 'Enable'}
                                         </Button>
-                                    ) : row.is_enabled ? (
-                                        'Yes'
                                     ) : (
-                                        'No'
-                                    )}
-                                </td>
-                                <td className="p-2">
-                                    {canManage ? (
-                                        <Input
-                                            type="number"
-                                            className="h-8 w-24"
-                                            defaultValue={
-                                                row.default_daily_limit ?? ''
-                                            }
-                                            onBlur={(e) =>
-                                                save(row, {
-                                                    default_daily_limit:
-                                                        e.target.value === ''
-                                                            ? null
-                                                            : Number(
-                                                                  e.target
-                                                                      .value,
-                                                              ),
-                                                })
-                                            }
-                                        />
-                                    ) : (
-                                        (row.default_daily_limit ?? '—')
-                                    )}
-                                </td>
-                                <td className="p-2">
-                                    {canManage ? (
-                                        <Input
-                                            type="number"
-                                            className="h-8 w-24"
-                                            defaultValue={
-                                                row.default_monthly_limit ?? ''
-                                            }
-                                            onBlur={(e) =>
-                                                save(row, {
-                                                    default_monthly_limit:
-                                                        e.target.value === ''
-                                                            ? null
-                                                            : Number(
-                                                                  e.target
-                                                                      .value,
-                                                              ),
-                                                })
-                                            }
-                                        />
-                                    ) : (
-                                        (row.default_monthly_limit ?? '—')
+                                        <span className="text-xs text-muted-foreground">
+                                            —
+                                        </span>
                                     )}
                                 </td>
                             </tr>
