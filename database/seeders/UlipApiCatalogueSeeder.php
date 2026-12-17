@@ -21,6 +21,8 @@ class UlipApiCatalogueSeeder extends Seeder
                 $definition,
             );
         }
+
+        $this->upsertGst($mcaEnabled);
     }
 
     /**
@@ -81,12 +83,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'name' => 'FASTag API 02',
                 'category' => 'FASTag',
                 'description' => 'FASTag API 02 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'GST_01',
-                'name' => 'GST lookup',
-                'category' => 'GST',
-                'description' => 'GST lookup (Pending Implementation).',
             ]),
             array_merge($mcaTemplate, [
                 'code' => 'MCA_03',
@@ -158,5 +154,63 @@ class UlipApiCatalogueSeeder extends Seeder
                 'description' => 'VAHAN API 05 (Pending Implementation).',
             ]),
         ];
+    }
+
+    /**
+     * Promote GST_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertGst(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_gstin_verification',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'GST_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'GST_01',
+                'name' => 'GST lookup',
+                'category' => 'GST',
+                'description' => 'GSTIN business information lookup.',
+                'adapter_key' => 'gst_01',
+                'upstream_path' => '/ulip/v1.0.0/GST/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'GST lookup',
+            'category' => 'GST',
+            'description' => 'GSTIN business information lookup.',
+            'adapter_key' => 'gst_01',
+            'upstream_path' => '/ulip/v1.0.0/GST/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
     }
 }

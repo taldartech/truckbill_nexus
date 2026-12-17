@@ -380,6 +380,10 @@ final class UlipGateway
             return UlipAuditService::maskIdentifier((string) $validated['din']);
         }
 
+        if (isset($validated['gstin'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['gstin']);
+        }
+
         return null;
     }
 }

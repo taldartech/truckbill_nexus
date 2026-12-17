@@ -8,6 +8,7 @@ use App\Domains\Ulip\Contracts\UlipTransport;
 use App\Domains\Ulip\DTOs\UlipHttpResponse;
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\GstinNormalizer;
 
 final class MockUlipTransport implements UlipTransport
 {
@@ -16,6 +17,14 @@ final class MockUlipTransport implements UlipTransport
     private const NO_DATA_CIN = 'U01100AP2018PTC000001';
 
     private const HAPPY_DIN = '09597232';
+
+    private const HAPPY_GSTIN = '06AAXCS8821M1ZF';
+
+    private const NO_DATA_GSTIN = '29ABCDE1234F1Z5';
+
+    private const CANCELLED_GSTIN = '07AABCU9603R1ZM';
+
+    private const MISMATCH_GSTIN = '27AAPFU0939F1ZV';
 
     /**
      * @param  array<string, string>  $headers
@@ -43,6 +52,10 @@ final class MockUlipTransport implements UlipTransport
 
         if (str_contains($normalizedPath, 'mca/05')) {
             return $this->mca05Response($json ?? []);
+        }
+
+        if (str_contains($normalizedPath, 'gst/01')) {
+            return $this->gst01Response($json ?? []);
         }
 
         return new UlipHttpResponse(
@@ -162,6 +175,122 @@ final class MockUlipTransport implements UlipTransport
                         'DIN_STATUS' => 'Approved',
                     ],
                 ],
+            ],
+            body: '',
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     */
+    private function gst01Response(array $json): UlipHttpResponse
+    {
+        $gstin = GstinNormalizer::normalize($json['gstin'] ?? null);
+
+        if ($gstin === self::NO_DATA_GSTIN) {
+            return new UlipHttpResponse(
+                status: 200,
+                json: [
+                    'response' => [[
+                        'response' => [
+                            'error' => 'record_not_found',
+                            'error_description' => 'No record found: Invalid GSTIN / UID',
+                        ],
+                        'responseStatus' => 'ERROR',
+                    ]],
+                    'error' => 'false',
+                    'code' => '200',
+                    'message' => 'Success',
+                ],
+                body: '',
+            );
+        }
+
+        if ($gstin === self::MISMATCH_GSTIN) {
+            return $this->gstSuccess(self::HAPPY_GSTIN, 'Active', '');
+        }
+
+        if ($gstin === self::CANCELLED_GSTIN) {
+            return $this->gstSuccess($gstin, 'Cancelled', '01/01/2024');
+        }
+
+        if ($gstin === self::HAPPY_GSTIN) {
+            return $this->gstSuccess($gstin, 'Active', '');
+        }
+
+        return new UlipHttpResponse(
+            status: 200,
+            json: [
+                'response' => [[
+                    'response' => [
+                        'error' => 'record_not_found',
+                        'error_description' => 'No record found: Invalid GSTIN / UID',
+                    ],
+                    'responseStatus' => 'ERROR',
+                ]],
+                'error' => 'false',
+                'code' => '200',
+                'message' => 'Success',
+            ],
+            body: '',
+        );
+    }
+
+    private function gstSuccess(string $gstin, string $status, string $cancelledOn): UlipHttpResponse
+    {
+        return new UlipHttpResponse(
+            status: 200,
+            json: [
+                'response' => [[
+                    'response' => [
+                        'gstIdentificationNumber' => $gstin,
+                        'legalNameOfBusiness' => 'SAVADIKA RETAIL PRIVATE LIMITED',
+                        'tradeName' => 'SAVADIKA RETAIL',
+                        'gstinStatus' => $status,
+                        'taxpayerType' => 'Regular',
+                        'constitutionOfBusiness' => 'Private Limited Company',
+                        'dateOfRegistration' => '01/07/2017',
+                        'dateOfCancellation' => $cancelledOn,
+                        'lastUpdatedDate' => '20/05/2022',
+                        'natureOfBusinessActivity' => ['Retail Business'],
+                        'centerJurisdiction' => 'R-37',
+                        'centerJurisdictionCode' => 'ZO0602',
+                        'stateJurisdiction' => 'Gurgaon (East) Ward 7',
+                        'stateJurisdictionCode' => 'HR052',
+                        'principalPlaceOfBusinessFields' => [
+                            'natureOfPrincipalPlaceOfBusiness' => 'Retail Business',
+                            'principalPlaceOfBusinessAddress' => [
+                                'buildingNumber' => 'Office Bearing No 406, C',
+                                'buildingName' => 'CENTRUM PLAZA',
+                                'floorNumber' => '4th Floor',
+                                'streetName' => 'Golf Course Road, Sector 53',
+                                'location' => 'Tehsil Wazirabad',
+                                'city' => '',
+                                'districtName' => 'Gurugram',
+                                'stateName' => 'Haryana',
+                                'pincode' => '122001',
+                            ],
+                        ],
+                        'additionalPlaceOfBusinessFields' => [[
+                            'natureOfAdditionalPlaceOfBusiness' => 'Warehouse / Depot',
+                            'additionalPlaceOfBusinessAddress' => [
+                                'buildingNumber' => 'G-36',
+                                'buildingName' => '',
+                                'floorNumber' => 'Ground Floor',
+                                'streetName' => 'Ambience Mall',
+                                'location' => 'Gurgaon',
+                                'city' => '',
+                                'districtName' => 'Gurugram',
+                                'stateName' => 'Haryana',
+                                'pincode' => '122002',
+                            ],
+                        ]],
+                    ],
+                    'responseStatus' => 'SUCCESS',
+                ]],
+                'error' => 'false',
+                'code' => '200',
+                'message' => 'Success',
             ],
             body: '',
         );

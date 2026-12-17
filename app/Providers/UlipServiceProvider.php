@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Domains\Ulip\Access\UlipAccessService;
+use App\Domains\Ulip\Adapters\Gst\Gst01Adapter;
 use App\Domains\Ulip\Adapters\Mca\Mca03CompanyAdapter;
 use App\Domains\Ulip\Adapters\Mca\Mca04DirectorsAdapter;
 use App\Domains\Ulip\Adapters\Mca\Mca05DirectorAdapter;
@@ -43,6 +44,7 @@ final class UlipServiceProvider extends ServiceProvider
         $this->app->singleton(UlipApiRegistry::class, function ($app): UlipApiRegistry {
             $registry = new UlipApiRegistry($app);
             $registry->registerAdapters([
+                Gst01Adapter::class,
                 Mca03CompanyAdapter::class,
                 Mca04DirectorsAdapter::class,
                 Mca05DirectorAdapter::class,

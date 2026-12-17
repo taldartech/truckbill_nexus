@@ -51,10 +51,17 @@ return [
     'tls_verify' => true,
     'audit_retention_days' => 365,
 
+    /**
+     * Customer GSTIN verification in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'gst_verification_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
         'internal_admin_probe' => 'Authorized Internal Team API probe',
+        'business_gstin_verification' => 'Verify a GSTIN while maintaining a company, branch, or party',
     ],
 
     'default_purpose' => 'internal_lead_identification',

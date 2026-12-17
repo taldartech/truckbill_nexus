@@ -85,8 +85,8 @@ test('gateway rejects disabled API without dispatch', function () {
 test('gateway rejects unimplemented API', function () {
     $result = app(UlipGateway::class)->execute(
         ulipExecutionContext(),
-        'GST_01',
-        ['gstin' => '29ABCDE1234F1Z5'],
+        'ECHALLAN_01',
+        ['challan' => '1'],
     );
 
     expect($result->status)->toBe(UlipResultStatus::NotImplemented)
