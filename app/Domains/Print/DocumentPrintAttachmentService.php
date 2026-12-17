@@ -377,6 +377,7 @@ final class DocumentPrintAttachmentService
                 'ewayBills',
                 'consignor',
                 'consignee',
+                'billingCustomer',
                 'fromStation',
                 'toStation',
                 'vehicle',
@@ -410,6 +411,7 @@ final class DocumentPrintAttachmentService
         return [
             'lr_number' => (string) $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString() ?? '',
+            'client_invoice_number' => (string) ($lr->client_invoice_number ?? ''),
             'consignor_name' => (string) ($lr->consignor->name ?? '—'),
             'consignor_address' => (string) ($lr->consignor->address ?? ''),
             'consignor_gstin' => (string) ($lr->consignor->gstin ?? ''),
@@ -429,7 +431,7 @@ final class DocumentPrintAttachmentService
             'ewb_number' => (string) ($ewb?->ewb_number ?? ''),
             'ewb_date' => $ewb?->ewb_date?->toDateString() ?? '',
             'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?? '',
-            'gst_number' => (string) ($lr->consignor->gstin ?? ''),
+            'gst_number' => (string) ($lr->billingCustomer?->gstin ?? ''),
         ];
     }
 

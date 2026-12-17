@@ -67,6 +67,7 @@ type LorryReceipt = {
     consignor_name: string | null;
     consignee_name: string | null;
     billing_customer_name?: string | null;
+    billing_customer_gstin?: string | null;
     vehicle_registration?: string | null;
     driver_name?: string | null;
     intended_payee_type?: string | null;

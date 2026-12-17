@@ -56,6 +56,7 @@
 
     $lrNo = $isReal ? (string) ($d['lr_number'] ?? '—') : 'LR-2026-0042';
     $lrDate = $isReal ? (string) ($d['lr_date'] ?? '—') : '09-12-2026';
+    $clientInvoiceNumber = $isReal ? (string) ($d['client_invoice_number'] ?? '') : 'INV-OF-001';
     $consignorName = $isReal ? (string) ($d['consignor_name'] ?? '—') : 'Apex Manufacturing Pvt Ltd';
     $consignorAddress = $isReal ? (string) ($d['consignor_address'] ?? '') : 'MIDC Chakan, Pune, Maharashtra';
     $consignorGstin = $isReal ? (string) ($d['consignor_gstin'] ?? '') : '27AAACA1234B1Z2';
@@ -168,6 +169,10 @@
                 <tr>
                     <td class="of-grid-label">GST Number</td><td class="of-grid-val">{{ $gstNumber }}</td>
                     <td class="of-grid-label">EWB Validity</td><td class="of-grid-val">{{ $ewbValidUntil }}</td>
+                </tr>
+                <tr>
+                    <td class="of-grid-label">Invoice Number</td><td class="of-grid-val">{{ $clientInvoiceNumber }}</td>
+                    <td class="of-grid-label"></td><td class="of-grid-val"></td>
                 </tr>
             </table>
 

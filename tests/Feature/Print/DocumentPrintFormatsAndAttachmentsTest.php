@@ -602,6 +602,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
         remark: 'OwnFleet print consignee',
     );
     $customer = tripCreateBillingCustomer($ctx);
+    $customer->forceFill(['gstin' => '27AABCB9999C1Z1'])->save();
 
     $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
         'workflow_context' => LrWorkflowContext::OwnFleet->value,
@@ -613,6 +614,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
         'billing_customer_party_id' => $customer->id,
         'consignor_party_id' => $consignor->id,
         'consignee_party_id' => $consignee->id,
+        'client_invoice_number' => 'INV-OF-PRINT-001',
         'goods' => [[
             'goods_type_id' => $ctx['goodsType']->id,
             'package_type_id' => $ctx['packageType']->id,
@@ -645,7 +647,10 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
             ->where('lorryReceipt.consignor_name', 'OwnFleet Consignor Works')
             ->where('lorryReceipt.consignor_address', 'Plot 12, MIDC Chakan, Pune')
             ->where('lorryReceipt.consignee_name', 'OwnFleet Consignee Depot')
-            ->where('lorryReceipt.consignee_address', 'Warehouse 4, Bhiwandi, Thane'));
+            ->where('lorryReceipt.consignee_address', 'Warehouse 4, Bhiwandi, Thane')
+            ->where('lorryReceipt.client_invoice_number', 'INV-OF-PRINT-001')
+            ->where('lorryReceipt.billing_customer_gstin', '27AABCB9999C1Z1')
+            ->where('lorryReceipt.consignor_gstin', '27AAACN1234A1Z5'));
 
     $this->get(route('branch.documents.pdf', ['lorry_receipt', $lr->id]))
         ->assertOk()
@@ -693,5 +698,17 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
         ->and($templateHtml)->toContain('CONSIGNEE (TO)')
         ->and($templateHtml)->toContain('of-outer')
         ->and($templateHtml)->toContain((string) $lr->lr_number)
+        ->and($templateHtml)->toContain('Invoice Number')
+        ->and($templateHtml)->toContain('INV-OF-PRINT-001')
+        ->and($templateHtml)->toContain('27AABCB9999C1Z1')
+        ->and($templateHtml)->toContain('GST Number')
         ->and($templateHtml)->not->toContain('Apex Manufacturing Pvt Ltd');
+
+    $ownFleetDataMethod = $reflect->getMethod('buildOwnFleetBiltyData');
+    $ownFleetDataMethod->setAccessible(true);
+    $ownFleetData = $ownFleetDataMethod->invoke($service, $ctx['company']->id, $lr->id);
+    expect($ownFleetData)->toBeArray()
+        ->and($ownFleetData['client_invoice_number'])->toBe('INV-OF-PRINT-001')
+        ->and($ownFleetData['gst_number'])->toBe('27AABCB9999C1Z1')
+        ->and($ownFleetData['consignor_gstin'])->toBe('27AAACN1234A1Z5');
 });

@@ -54,6 +54,7 @@ type LorryReceipt = {
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
     billing_customer_name?: string | null;
+    billing_customer_gstin?: string | null;
     vehicle_registration?: string | null;
     driver_name?: string | null;
     intended_payee_type?: string | null;
@@ -1080,7 +1081,7 @@ function SingleLorryReceiptPrint({
                                                       GST Number
                                                   </td>
                                                   <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.consignor_gstin ??
+                                                      {lorryReceipt.billing_customer_gstin ??
                                                           ''}
                                                   </td>
                                                   <td className="border border-black px-2 py-1 font-bold">
@@ -1091,6 +1092,17 @@ function SingleLorryReceiptPrint({
                                                           ewb?.valid_until ??
                                                           ''}
                                                   </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Invoice Number
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.client_invoice_number ??
+                                                          ''}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold" />
+                                                  <td className="border border-black px-2 py-1" />
                                               </tr>
                                           </tbody>
                                       </table>

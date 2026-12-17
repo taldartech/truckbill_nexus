@@ -5323,6 +5323,12 @@ export default function LrForm({
                                                     ...patch,
                                                 }))
                                             }
+                                            clientInvoiceNumber={
+                                                clientInvoiceNumber
+                                            }
+                                            onClientInvoiceNumberChange={
+                                                setClientInvoiceNumber
+                                            }
                                             referenceByPartyId={
                                                 referenceByPartyId
                                             }

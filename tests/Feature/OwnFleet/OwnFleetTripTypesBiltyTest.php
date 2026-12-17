@@ -1354,3 +1354,78 @@ test('the route leg bilty backfill keeps historical round trips on their single 
         ->and($legs[2]->lorry_receipt_id)->toBeNull()
         ->and(LorryReceipt::query()->find($trip->lorry_receipt_id)?->billing_customer_party_id)->toBe($outward->id);
 });
+
+test('ownfleet bilty create and edit persist optional client invoice number without affecting freight', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $customer = tripCreateBillingCustomer($ctx, 'AACCPINV01');
+
+    ownFleetHttpAs($ctx['member'], $ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'trip_type' => 'one_way',
+        'client_invoice_number' => 'OF-CINV-1001',
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'Invoice number cargo',
+            'package_count' => 5,
+            'actual_weight' => '2000.000',
+            'charged_weight' => '2000.000',
+            'freight_rate_type' => FreightRateType::PerChargedWeight->value,
+            'rate_semantics' => FreightRateSemantics::WeightMt->value,
+            'freight_rate' => '2500.00',
+            'goods_value' => '50000.00',
+        ]],
+    ])->assertRedirect();
+
+    $lr = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->latest('created_at')
+        ->firstOrFail();
+
+    expect($lr->workflow_context)->toBe(LrWorkflowContext::OwnFleet)
+        ->and($lr->client_invoice_number)->toBe('OF-CINV-1001')
+        ->and($lr->freight_total)->toBe('5000.00');
+
+    ownFleetHttpAs($ctx['member'], $ctx);
+    $this->get(route('branch.lorry-receipts.show', [$lr]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('lorryReceipt.client_invoice_number', 'OF-CINV-1001')
+            ->where('lorryReceipt.billing_customer_name', $customer->name));
+
+    ownFleetHttpAs($ctx['member'], $ctx);
+    $this->patch(route('branch.lorry-receipts.update', [$lr]), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'trip_type' => 'one_way',
+        'client_invoice_number' => 'OF-CINV-1001-UPD',
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'Invoice number cargo',
+            'package_count' => 5,
+            'actual_weight' => '2000.000',
+            'charged_weight' => '2000.000',
+            'freight_rate_type' => FreightRateType::PerChargedWeight->value,
+            'rate_semantics' => FreightRateSemantics::WeightMt->value,
+            'freight_rate' => '2500.00',
+        ]],
+    ])->assertRedirect();
+
+    $lr->refresh();
+    expect($lr->client_invoice_number)->toBe('OF-CINV-1001-UPD')
+        ->and($lr->freight_total)->toBe('5000.00');
+});

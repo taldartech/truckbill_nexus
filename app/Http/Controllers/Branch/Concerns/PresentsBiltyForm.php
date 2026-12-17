@@ -318,6 +318,7 @@ trait PresentsBiltyForm
             'intended_payee_contact_number' => $lr->intendedPayee?->contact_number,
             'billing_customer_party_id' => $lr->billing_customer_party_id,
             'billing_customer_name' => $lr->billingCustomer?->name,
+            'billing_customer_gstin' => $lr->billingCustomer?->gstin,
             'cartage_type' => $lr->cartage_type,
             'cartage_account_id' => $lr->cartage_account_id,
             'cartage_account_name' => filled($lr->cartage_account_id)

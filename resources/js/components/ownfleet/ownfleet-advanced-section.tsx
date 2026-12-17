@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 type Props = {
     planning: OwnFleetTripPlanningState;
     onChangePlanning: (patch: Partial<OwnFleetTripPlanningState>) => void;
+    clientInvoiceNumber: string;
+    onClientInvoiceNumberChange: (value: string) => void;
     referenceByPartyId: string;
     referenceByPartyName?: string | null;
     referenceByText: string;
@@ -22,6 +24,8 @@ type Props = {
 export function OwnFleetAdvancedSection({
     planning,
     onChangePlanning,
+    clientInvoiceNumber,
+    onClientInvoiceNumberChange,
     referenceByPartyId,
     referenceByPartyName,
     referenceByText,
@@ -34,6 +38,7 @@ export function OwnFleetAdvancedSection({
     const [open, setOpen] = useState(
         Boolean(
             planning.ending_odometer ||
+            clientInvoiceNumber ||
             referenceByPartyId ||
             planning.planning_notes,
         ),
@@ -65,8 +70,8 @@ export function OwnFleetAdvancedSection({
                             Reference, End Meter &amp; Notes
                         </h2>
                         <p className="lrf-section__desc">
-                            End meter reading, optional reference party and trip
-                            notes
+                            End meter reading, optional invoice number,
+                            reference party and trip notes
                         </p>
                     </div>
                 </div>
@@ -80,7 +85,7 @@ export function OwnFleetAdvancedSection({
             </button>
 
             <div className={cn('lrf-section__body', !open && 'hidden')}>
-                <div className="grid gap-3 md:grid-cols-3">
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                     {/* End Meter Reading */}
                     <div className="trf-lf">
                         <label
@@ -107,6 +112,29 @@ export function OwnFleetAdvancedSection({
                             className="trf-input h-9"
                         />
                         <InputError message={errors.ending_odometer} />
+                    </div>
+
+                    {/* Invoice Number */}
+                    <div className="trf-lf">
+                        <label
+                            htmlFor="client_invoice_number"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            Invoice Number
+                        </label>
+                        <input
+                            id="client_invoice_number"
+                            name="client_invoice_number"
+                            type="text"
+                            maxLength={100}
+                            value={clientInvoiceNumber}
+                            onChange={(e) =>
+                                onClientInvoiceNumberChange(e.target.value)
+                            }
+                            placeholder="Client material / E-Way invoice"
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.client_invoice_number} />
                     </div>
 
                     {/* Reference */}
