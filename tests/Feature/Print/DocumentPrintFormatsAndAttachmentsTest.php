@@ -13,15 +13,21 @@ use App\Domains\Communications\CommunicationProviderRegistry;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
+use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptOperationalStatusService;
+use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
+use App\Domains\Master\Party\Enums\PartyRoleType;
+use App\Domains\Master\Party\PartyService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Partload\Delivery\PartloadDeliveryReceiptService;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\DocumentPrintDataProvider;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\PermissionCodes;
@@ -33,6 +39,7 @@ use App\Models\BankCashAccount;
 use App\Models\CommunicationConsent;
 use App\Models\CustomerWebSession;
 use App\Models\User;
+use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\CommunicationFoundationSeeder;
 use Database\Seeders\RbacSeeder;
@@ -543,4 +550,148 @@ test('deterministic email and whatsapp PDF attachments use the resolved branch o
     $revertedMeta = $attachments->resolveMetadata($ctx['company'], $ctx['branch'], 'broker_invoice', $invoice->id, $invoice->invoice_number);
     expect($revertedMeta['template_key'])->toBe('legacy_modern')
         ->and($revertedMeta['resolution'])->toBe('company_default');
+});
+
+test('ownfleet bilty print and pdf download expose consignor/consignee addresses on the selected ownfleet_bilty layout', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    TenantContextHolder::inject(new TenantContext(
+        companyId: $ctx['company']->id,
+        branchId: $ctx['branch']->id,
+        ownerId: (string) $ctx['company']->owner_user_id,
+    ));
+
+    $parties = app(PartyService::class);
+    $consignor = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'OwnFleet Consignor Works',
+            'address' => 'Plot 12, MIDC Chakan, Pune',
+            'contact_number' => '9811100001',
+            'state' => 'MH',
+            'city' => 'Pune',
+            'gstin' => '27AAACN1234A1Z5',
+            'is_gst_applicable' => true,
+        ],
+        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
+        remark: 'OwnFleet print consignor',
+    );
+    $consignee = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'OwnFleet Consignee Depot',
+            'address' => 'Warehouse 4, Bhiwandi, Thane',
+            'contact_number' => '9811100002',
+            'state' => 'MH',
+            'city' => 'Thane',
+            'gstin' => '27AAACE5678B1Z9',
+            'is_gst_applicable' => true,
+        ],
+        roles: [['role' => PartyRoleType::Consignee->value, 'attributes' => []]],
+        remark: 'OwnFleet print consignee',
+    );
+    $customer = tripCreateBillingCustomer($ctx);
+
+    $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'workflow_context' => LrWorkflowContext::OwnFleet->value,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'number_mode' => 'auto',
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'billing_customer_party_id' => $customer->id,
+        'consignor_party_id' => $consignor->id,
+        'consignee_party_id' => $consignee->id,
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'Industrial Machinery Parts',
+            'package_count' => 20,
+            'actual_weight' => 10000,
+            'charged_weight' => 10000,
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => 18500,
+            'goods_value' => 250000,
+        ]],
+    ]);
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::OwnfleetBilty->value,
+        'ownfleet_bilty',
+    );
+
+    printAuthBranch($ctx);
+
+    $this->get(route('branch.lorry-receipts.print', [$lr]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('branch/lorry-receipts/print')
+            ->where('printTemplate.template_key', 'ownfleet_bilty')
+            ->where('printTemplate.layout_variant', 'ownfleet_bilty')
+            ->where('lorryReceipt.consignor_name', 'OwnFleet Consignor Works')
+            ->where('lorryReceipt.consignor_address', 'Plot 12, MIDC Chakan, Pune')
+            ->where('lorryReceipt.consignee_name', 'OwnFleet Consignee Depot')
+            ->where('lorryReceipt.consignee_address', 'Warehouse 4, Bhiwandi, Thane'));
+
+    $this->get(route('branch.documents.pdf', ['lorry_receipt', $lr->id]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('X-Print-Template-Key', 'ownfleet_bilty');
+
+    $service = app(DocumentPrintAttachmentService::class);
+    $rendered = $service->renderForDownload(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+    );
+    expect($rendered['template_key'])->toBe('ownfleet_bilty')
+        ->and(str_starts_with($rendered['bytes'], '%PDF'))->toBeTrue();
+
+    $document = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+    );
+    $reflect = new ReflectionClass($service);
+    $method = $reflect->getMethod('renderTemplateHtml');
+    $method->setAccessible(true);
+    $templateHtml = $method->invoke(
+        $service,
+        $document,
+        $ctx['company']->id,
+        (string) ($ctx['company']->city ?? ''),
+        (string) ($ctx['company']->mobile ?? ''),
+        true,
+        'lorry_receipt',
+        $lr->id,
+        $ctx['branch'],
+    );
+    expect($templateHtml)->toBeString()
+        ->and($templateHtml)->toContain('OwnFleet Consignor Works')
+        ->and($templateHtml)->toContain('Plot 12, MIDC Chakan, Pune')
+        ->and($templateHtml)->toContain('OwnFleet Consignee Depot')
+        ->and($templateHtml)->toContain('Warehouse 4, Bhiwandi, Thane')
+        ->and($templateHtml)->toContain('CONSIGNOR (FROM)')
+        ->and($templateHtml)->toContain('CONSIGNEE (TO)')
+        ->and($templateHtml)->toContain('of-outer')
+        ->and($templateHtml)->toContain((string) $lr->lr_number)
+        ->and($templateHtml)->not->toContain('Apex Manufacturing Pvt Ltd');
 });

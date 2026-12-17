@@ -324,11 +324,13 @@ trait PresentsBiltyForm
                 ? BankCashAccount::query()->whereKey($lr->cartage_account_id)->value('name')
                 : null,
             'consignor_name' => $lr->consignor?->name,
+            'consignor_address' => $lr->consignor?->address,
             'consignor_city' => $lr->consignor?->city,
             'consignor_state' => $lr->consignor?->state,
             'consignor_contact_number' => $lr->consignor?->contact_number,
             'consignor_gstin' => $lr->consignor?->gstin,
             'consignee_name' => $lr->consignee?->name,
+            'consignee_address' => $lr->consignee?->address,
             'consignee_city' => $lr->consignee?->city,
             'consignee_state' => $lr->consignee?->state,
             'consignee_contact_number' => $lr->consignee?->contact_number,

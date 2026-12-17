@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Print;
 
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
@@ -13,6 +14,7 @@ use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
+use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
@@ -245,6 +247,7 @@ final class DocumentPrintAttachmentService
         $templateKey = (string) ($document['template_key'] ?? '');
 
         $viewName = match ([$type, $templateKey]) {
+            [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty'] => 'print.template.ownfleet-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
             [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
@@ -263,6 +266,10 @@ final class DocumentPrintAttachmentService
         $logoBytes = $company['logo_bytes'] ?? null;
         $logoDataUri = (is_string($logoBytes) && $logoBytes !== '')
             ? 'data:image/png;base64,'.base64_encode($logoBytes)
+            : null;
+        $signatureBytes = $company['signature_bytes'] ?? null;
+        $signatureDataUri = (is_string($signatureBytes) && $signatureBytes !== '')
+            ? 'data:image/png;base64,'.base64_encode($signatureBytes)
             : null;
 
         $pages = is_array($document['pages'] ?? null) ? $document['pages'] : [];
@@ -317,6 +324,11 @@ final class DocumentPrintAttachmentService
             $voucherData = $this->buildTransporterVoucherData($companyId, $subjectId, (string) ($document['pages'][0]['amount_in_words'] ?? ''), $branch, $includeFreight);
         }
 
+        $ownfleetData = null;
+        if ($type === PrintDocumentType::OwnfleetBilty->value && $templateKey === 'ownfleet_bilty' && $subjectType === 'lorry_receipt' && $subjectId !== '') {
+            $ownfleetData = $this->buildOwnFleetBiltyData($companyId, $subjectId);
+        }
+
         return view($viewName, [
             'document' => $document,
             'standardInvoice' => $standardInvoiceData,
@@ -324,6 +336,7 @@ final class DocumentPrintAttachmentService
             'mainChallanData' => $partloadMainChallanData,
             'drData' => $partloadDeliveryReceiptData,
             'voucherData' => $voucherData,
+            'ownfleetData' => $ownfleetData,
             'branches' => $branches,
             'branch_line' => (string) ($company['branch_line'] ?? ''),
             'title' => (string) ($document['document_number'] ?? $document['template_name'] ?? 'Document'),
@@ -337,12 +350,87 @@ final class DocumentPrintAttachmentService
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
                 'pan' => (string) ($company['pan'] ?? ''),
-                'address' => (string) ($company['address'] ?? ''),
+                'address' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->address)
+                    ? (string) $branch->address
+                    : (string) ($company['address'] ?? ''),
                 'city' => $companyCity,
-                'mobile' => $companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? ''),
+                'mobile' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
+                    ? (string) $branch->contact_number
+                    : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? '')),
                 'logo_data_uri' => $logoDataUri,
+                'signature_data_uri' => $signatureDataUri,
             ],
         ])->render();
+    }
+
+    /**
+     * Flat OwnFleet Trip Bilty fields aligned with the Inertia ownfleet_bilty print layout.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function buildOwnFleetBiltyData(string $companyId, string $lrId): ?array
+    {
+        $lr = LorryReceipt::query()
+            ->where('company_id', $companyId)
+            ->with([
+                'goodsRows.goodsType',
+                'ewayBills',
+                'consignor',
+                'consignee',
+                'fromStation',
+                'toStation',
+                'vehicle',
+            ])
+            ->find($lrId);
+
+        if ($lr === null || $lr->workflow_context !== LrWorkflowContext::OwnFleet) {
+            return null;
+        }
+
+        $ewb = $lr->ewayBills->first();
+        $packageTotal = 0;
+        $hasPackages = false;
+        $weightKg = '0.000';
+        $goodsLabels = [];
+        foreach ($lr->goodsRows as $row) {
+            if ($row->package_count !== null && $row->package_count !== '') {
+                $packageTotal += (int) round((float) $row->package_count);
+                $hasPackages = true;
+            }
+            $weightSource = $row->charged_weight ?? $row->actual_weight ?? 0;
+            $weightKg = bcadd($weightKg, DecimalMoney::normalize($weightSource, 3), 3);
+            $label = filled($row->goods_description)
+                ? (string) $row->goods_description
+                : (string) ($row->goodsType->name ?? '');
+            if ($label !== '') {
+                $goodsLabels[] = $label;
+            }
+        }
+
+        return [
+            'lr_number' => (string) $lr->lr_number,
+            'lr_date' => $lr->lr_date?->toDateString() ?? '',
+            'consignor_name' => (string) ($lr->consignor->name ?? '—'),
+            'consignor_address' => (string) ($lr->consignor->address ?? ''),
+            'consignor_gstin' => (string) ($lr->consignor->gstin ?? ''),
+            'consignee_name' => (string) ($lr->consignee->name ?? '—'),
+            'consignee_address' => (string) ($lr->consignee->address ?? ''),
+            'consignee_gstin' => (string) ($lr->consignee->gstin ?? ''),
+            'vehicle_no' => (string) ($lr->vehicle->registration_number ?? '—'),
+            'load_type' => $lr->freight_payment_term?->label() ?? 'Full Truck Load',
+            'origin' => (string) ($lr->fromStation->name ?? ($lr->from_text ?? '—')),
+            'destination' => (string) ($lr->toStation->name ?? ($lr->to_text ?? '—')),
+            'goods_description' => $goodsLabels !== [] ? implode(', ', $goodsLabels) : '—',
+            'pickup_date' => $lr->lr_date?->toDateString() ?? '',
+            'total_weight' => DisplayNumberFormatter::kgAsMt($weightKg),
+            'packages' => $hasPackages ? (string) $packageTotal : '',
+            'declared_value' => $lr->goods_value !== null ? (string) $lr->goods_value : '',
+            'freight_total' => DisplayNumberFormatter::amount($lr->freight_total ?? 0),
+            'ewb_number' => (string) ($ewb?->ewb_number ?? ''),
+            'ewb_date' => $ewb?->ewb_date?->toDateString() ?? '',
+            'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?? '',
+            'gst_number' => (string) ($lr->consignor->gstin ?? ''),
+        ];
     }
 
     /**

@@ -45,9 +45,11 @@ type LorryReceipt = {
     from_station_name: string | null;
     to_station_name: string | null;
     consignor_name: string | null;
+    consignor_address?: string | null;
     consignor_gstin?: string | null;
     consignor_contact_number?: string | null;
     consignee_name: string | null;
+    consignee_address?: string | null;
     consignee_gstin?: string | null;
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
@@ -121,6 +123,7 @@ type Props = {
     company: {
         name: string;
         gstin?: string | null;
+        pan?: string | null;
         registered_address?: string | null;
         mobile?: string | null;
         logo_url?: string | null;
@@ -832,22 +835,36 @@ function SingleLorryReceiptPrint({
                                   >
                                       <div className="flex items-start justify-between px-1 pb-2">
                                           <div>
-                                              <p className="text-[15px] font-bold">
-                                                  {company.name}
-                                              </p>
-                                              <p className="text-[8.5px]">
+                                              <div className="mb-0.5 flex items-center gap-2.5">
+                                                  {(printTemplate?.options
+                                                      ?.show_company_logo ??
+                                                      true) &&
+                                                  company.logo_url ? (
+                                                      <img
+                                                          src={company.logo_url}
+                                                          alt={`${company.name} logo`}
+                                                          className="max-h-[38px] max-w-[90px] object-contain"
+                                                      />
+                                                  ) : null}
+                                                  <p className="text-[15px] font-bold">
+                                                      {company.name}
+                                                  </p>
+                                              </div>
+                                              <p className="text-[8.5px] leading-[1.35]">
                                                   {branch.address ??
                                                       company.registered_address ??
                                                       ''}
-                                                  {company.mobile
-                                                      ? `, Ph. ${company.mobile}`
+                                                  {branch.contact_number ||
+                                                  company.mobile
+                                                      ? `, Ph. ${branch.contact_number || company.mobile}`
                                                       : ''}
                                               </p>
-                                              <p className="text-[8.5px]">
+                                              <p className="text-[8.5px] leading-[1.35]">
                                                   GST:{' '}
                                                   {branch.gstin ??
                                                       company.gstin ??
-                                                      '—'}
+                                                      '—'}{' '}
+                                                  | PAN: {company.pan ?? '—'}
                                               </p>
                                           </div>
                                           <div className="text-right">
@@ -883,6 +900,13 @@ function SingleLorryReceiptPrint({
                                                   <td className="border border-black p-2.5 align-top font-semibold">
                                                       {lorryReceipt.consignor_name ??
                                                           '—'}
+                                                      {lorryReceipt.consignor_address ? (
+                                                          <div className="mt-0.5 text-[9.5px] leading-snug font-semibold">
+                                                              {
+                                                                  lorryReceipt.consignor_address
+                                                              }
+                                                          </div>
+                                                      ) : null}
                                                       {lorryReceipt.consignor_gstin ? (
                                                           <div className="mt-0.5 text-[9px] font-normal">
                                                               GSTIN:{' '}
@@ -895,6 +919,13 @@ function SingleLorryReceiptPrint({
                                                   <td className="border border-black p-2.5 align-top font-semibold">
                                                       {lorryReceipt.consignee_name ??
                                                           '—'}
+                                                      {lorryReceipt.consignee_address ? (
+                                                          <div className="mt-0.5 text-[9.5px] leading-snug font-semibold">
+                                                              {
+                                                                  lorryReceipt.consignee_address
+                                                              }
+                                                          </div>
+                                                      ) : null}
                                                       {lorryReceipt.consignee_gstin ? (
                                                           <div className="mt-0.5 text-[9px] font-normal">
                                                               GSTIN:{' '}
