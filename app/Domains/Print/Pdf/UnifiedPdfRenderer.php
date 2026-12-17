@@ -146,6 +146,12 @@ final class UnifiedPdfRenderer
             return;
         }
 
+        if (($section['layout_style'] ?? null) === 'standard_transportation_bill') {
+            $this->renderStandardTransportationBillSection($document, $section);
+
+            return;
+        }
+
         $this->startNewPage();
         $this->drawWatermark($document);
         $this->drawDocumentHeader($document, $section);
@@ -385,6 +391,7 @@ final class UnifiedPdfRenderer
 
     /**
      * Legacy-parity Broker Classic Party Bill / Transportation Bill layout.
+     * Matches Owner Print Config preview (single bordered grid, one signatory line).
      *
      * @param  array<string, mixed>  $document
      * @param  array<string, mixed>  $section
@@ -397,116 +404,89 @@ final class UnifiedPdfRenderer
         $bill = is_array($section['classic_party_bill'] ?? null) ? $section['classic_party_bill'] : [];
         $contentWidth = $this->contentWidth();
         $x = self::MARGIN_X;
-        $centerX = $x + ($contentWidth / 2.0);
+        /** @var list<float> $cols */
+        $cols = [0.05, 0.10, 0.09, 0.11, 0.09, 0.09, 0.14, 0.08, 0.08, 0.09, 0.08];
 
         $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
         $companyAddress = (string) ($bill['company_address'] ?? '');
         $phone = (string) ($bill['phone'] ?? '—');
+        if ($phone === '') {
+            $phone = '—';
+        }
 
-        $this->setStrokeColor(0.0, 0.0, 0.0);
-        $this->currentStream .= "0.8 w\n";
-        $this->currentStream .= sprintf(
-            "%.2F %.2F %.2F %.2F re S\n",
-            $x,
-            self::MARGIN_BOTTOM,
-            $contentWidth,
-            $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM,
-        );
+        $this->drawClassicPartyBillGridRow([
+            ['text' => $companyName, 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 12.0],
+        ], $cols, $x, $contentWidth, 16.0);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => $companyAddress !== '' ? $companyAddress : '—', 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
+        ], $cols, $x, $contentWidth, 13.0);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+        ], $cols, $x, $contentWidth, 12.0);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => '', 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 8.0],
+        ], $cols, $x, $contentWidth, 10.0);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => 'TRANSPORTATION BILL', 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 11.0],
+        ], $cols, $x, $contentWidth, 14.0);
 
-        $headerLines = [
-            ['text' => $companyName, 'size' => 13.0, 'bold' => true, 'gap' => 16.0],
+        $customerName = (string) ($bill['customer_name'] ?? '—');
+        $customerAddress = (string) ($bill['customer_address'] ?? '—');
+        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
+        $customerPan = (string) ($bill['customer_pan'] ?? '—');
+        $customerState = (string) ($bill['customer_state'] ?? '—');
+        $metaPairs = [
+            ['To,', ''],
+            [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
+            [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
+            ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+            ['PAN No.: '.$customerPan, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
+            ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
+            ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
         ];
-        if ($companyAddress !== '') {
-            foreach ($this->regularFont->wrapText($companyAddress, 9.0, $contentWidth - 16.0) as $line) {
-                $headerLines[] = ['text' => $line, 'size' => 9.0, 'bold' => true, 'gap' => 12.0];
-            }
+        foreach ($metaPairs as $i => [$left, $right]) {
+            $leftBold = $i <= 2;
+            $this->drawClassicPartyBillGridRow([
+                ['text' => $left, 'span' => 5, 'align' => 'left', 'bold' => $leftBold, 'size' => 7.6],
+                ['text' => '', 'span' => 2, 'align' => 'left', 'bold' => false, 'size' => 7.6],
+                ['text' => $right, 'span' => 4, 'align' => 'left', 'bold' => true, 'size' => 7.6],
+            ], $cols, $x, $contentWidth, 12.0);
         }
-        $headerLines[] = ['text' => 'Phone No: '.($phone !== '' ? $phone : '—'), 'size' => 9.0, 'bold' => true, 'gap' => 14.0];
-        $headerLines[] = ['text' => 'TRANSPORTATION BILL', 'size' => 11.0, 'bold' => true, 'gap' => 16.0];
 
-        $headerHeight = 10.0;
-        foreach ($headerLines as $line) {
-            $headerHeight += (float) $line['gap'];
-        }
-        $this->ensureSpace($headerHeight + 4.0);
-        $this->setFillColor(0.0, 0.0, 0.0);
-        $lineY = $this->cursorY - 14.0;
-        foreach ($headerLines as $line) {
-            $this->drawCenteredText((string) $line['text'], (float) $line['size'], (bool) $line['bold'], $centerX, $lineY);
-            $lineY -= (float) $line['gap'];
-        }
-        $this->cursorY -= $headerHeight;
-
-        $rightX = $x + ($contentWidth * 0.55);
-        $customerBlock = array_values(array_filter([
-            'To,',
-            (string) ($bill['customer_name'] ?? '—'),
-            (string) ($bill['customer_address'] ?? ''),
-            'GSTIN: '.(string) ($bill['customer_gstin'] ?? '—'),
-            'PAN No.: '.(string) ($bill['customer_pan'] ?? '—'),
-            'State: '.(string) ($bill['customer_state'] ?? '—'),
-        ], static fn (string $v): bool => trim($v) !== ''));
-
-        $metaBlock = [
-            'PAN No.: '.(string) ($bill['company_pan'] ?? '—'),
-            'Bill No.: '.(string) ($bill['bill_no'] ?? '—'),
-            'Bill Date: '.(string) ($bill['bill_date'] ?? '—'),
-            'GSTIN: '.(string) ($bill['company_gstin'] ?? '—'),
-            'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—'),
-            'SAC Code: '.(string) ($bill['sac_code'] ?? '996511'),
-        ];
-
-        $blockHeight = max(count($customerBlock), count($metaBlock)) * 12.0 + 6.0;
-        $this->ensureSpace($blockHeight + 4.0);
-        $this->setStrokeColor(0.0, 0.0, 0.0);
-        $this->currentStream .= "0.4 w\n";
-        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $blockHeight, $contentWidth * 0.55, $blockHeight);
-        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $rightX, $this->cursorY - $blockHeight, $contentWidth * 0.45, $blockHeight);
-
-        $ly = $this->cursorY - 12.0;
-        $this->setFillColor(0.0, 0.0, 0.0);
-        foreach ($customerBlock as $i => $text) {
-            $fitted = $this->fitClassicMemoText($text, 7.6, $i <= 1, ($contentWidth * 0.55) - 8.0);
-            $this->drawText($fitted, 7.6, $i <= 1, $x + 4.0, $ly);
-            $ly -= 12.0;
-        }
-        $ry = $this->cursorY - 12.0;
-        foreach ($metaBlock as $text) {
-            $fitted = $this->fitClassicMemoText($text, 7.6, true, ($contentWidth * 0.45) - 8.0);
-            $this->drawText($fitted, 7.6, true, $rightX + 4.0, $ry);
-            $ry -= 12.0;
-        }
-        $this->cursorY -= $blockHeight + 4.0;
-
-        $detailCols = [
-            ['label' => 'Sr.', 'width' => 0.05, 'align' => 'left'],
-            ['label' => 'LR No.', 'width' => 0.10, 'align' => 'left'],
-            ['label' => 'Date', 'width' => 0.09, 'align' => 'left'],
-            ['label' => 'Truck No.', 'width' => 0.11, 'align' => 'left'],
-            ['label' => 'From', 'width' => 0.09, 'align' => 'left'],
-            ['label' => 'To', 'width' => 0.09, 'align' => 'left'],
-            ['label' => 'Goods', 'width' => 0.14, 'align' => 'left'],
-            ['label' => 'Weight', 'width' => 0.08, 'align' => 'right'],
-            ['label' => 'Rate', 'width' => 0.08, 'align' => 'right'],
-            ['label' => 'Freight', 'width' => 0.09, 'align' => 'right'],
-            ['label' => 'Total', 'width' => 0.08, 'align' => 'right'],
-        ];
-        $this->drawClassicMemoTableHeader($detailCols, $x, $contentWidth, 16.0, 6.4);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => 'Sr.', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'LR No.', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Date', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Truck No.', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'From', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'To', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Goods', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Weight', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Rate', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Freight', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+            ['text' => 'Total', 'span' => 1, 'align' => 'center', 'bold' => true, 'size' => 6.6, 'fill' => true],
+        ], $cols, $x, $contentWidth, 14.0);
 
         $detailRows = is_array($bill['detail_rows'] ?? null) ? $bill['detail_rows'] : [];
         if ($detailRows === []) {
-            $this->drawClassicMemoTableRow(array_fill(0, 11, '—'), $detailCols, $x, $contentWidth, 12.0, 6.2, false);
-        } else {
-            foreach ($detailRows as $row) {
-                if (! is_array($row)) {
-                    continue;
-                }
-                $cells = [];
-                foreach ($detailCols as $idx => $_) {
-                    $cells[] = (string) ($row[$idx] ?? '');
-                }
-                $this->drawClassicMemoTableRow($cells, $detailCols, $x, $contentWidth, 12.0, 6.2, false);
+            $detailRows = [array_fill(0, 11, '—')];
+        }
+        foreach ($detailRows as $row) {
+            if (! is_array($row)) {
+                continue;
             }
+            $cells = [];
+            for ($i = 0; $i < 11; $i++) {
+                $align = $i >= 7 ? 'right' : ($i === 0 ? 'center' : 'left');
+                $cells[] = [
+                    'text' => (string) ($row[$i] ?? ''),
+                    'span' => 1,
+                    'align' => $align,
+                    'bold' => $i === 10,
+                    'size' => 6.4,
+                ];
+            }
+            $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, 12.0);
         }
 
         $totals = is_array($bill['totals'] ?? null) ? $bill['totals'] : [];
@@ -514,65 +494,392 @@ final class UnifiedPdfRenderer
             if (! is_array($total)) {
                 continue;
             }
-            $label = (string) ($total['label'] ?? '');
-            $value = (string) ($total['value'] ?? '');
             $bold = (bool) ($total['bold'] ?? false);
-            $this->ensureSpace(13.0);
-            $this->setStrokeColor(0.0, 0.0, 0.0);
-            $this->currentStream .= "0.35 w\n";
-            $this->currentStream .= sprintf("%.2F %.2F %.2F 13.00 re S\n", $x, $this->cursorY - 13.0, $contentWidth);
-            $this->setFillColor(0.0, 0.0, 0.0);
-            $this->drawRightAlignedText($label, 7.5, true, $x + ($contentWidth * 0.82), $this->cursorY - 9.5);
-            $this->drawRightAlignedText($value, 7.5, $bold, $x + $contentWidth - 4.0, $this->cursorY - 9.5);
-            $this->cursorY -= 13.0;
+            $this->drawClassicPartyBillGridRow([
+                ['text' => (string) ($total['label'] ?? ''), 'span' => 9, 'align' => 'right', 'bold' => true, 'size' => 7.4],
+                ['text' => (string) ($total['value'] ?? ''), 'span' => 2, 'align' => 'right', 'bold' => $bold, 'size' => 7.4],
+            ], $cols, $x, $contentWidth, 12.5);
         }
 
         $words = isset($bill['amount_in_words']) && is_string($bill['amount_in_words']) ? $bill['amount_in_words'] : null;
         if ($words !== null && $words !== '') {
-            $this->ensureSpace(14.0);
-            $this->setStrokeColor(0.0, 0.0, 0.0);
-            $this->currentStream .= sprintf("%.2F %.2F %.2F 14.00 re S\n", $x, $this->cursorY - 14.0, $contentWidth);
-            $this->setFillColor(0.0, 0.0, 0.0);
-            $this->drawText(
-                $this->fitClassicMemoText('Amount in Words: '.$words, 7.4, true, $contentWidth - 8.0),
-                7.4,
-                true,
-                $x + 4.0,
-                $this->cursorY - 10.0,
-            );
-            $this->cursorY -= 14.0;
+            $this->drawClassicPartyBillGridRow([
+                ['text' => 'Amount in Words: '.$words, 'span' => 11, 'align' => 'left', 'bold' => true, 'size' => 7.2],
+            ], $cols, $x, $contentWidth, 13.0);
         }
 
         $bankDetails = array_values(array_map('strval', is_array($bill['bank_details'] ?? null) ? $bill['bank_details'] : []));
         $rcmNote = (string) ($bill['rcm_note'] ?? '');
         $signatory = (string) ($bill['signatory'] ?? ('For '.(string) ($document['company']['name'] ?? 'Company')));
-        $footerHeight = max(52.0, (count($bankDetails) + ($rcmNote !== '' ? 2 : 0)) * 10.0 + 20.0);
-        $this->ensureSpace($footerHeight + 6.0);
-        $this->setStrokeColor(0.0, 0.0, 0.0);
-        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $footerHeight, $contentWidth, $footerHeight);
-        $this->setFillColor(0.0, 0.0, 0.0);
-        $fy = $this->cursorY - 12.0;
-        $this->drawText('Bank Details:', 7.6, true, $x + 4.0, $fy);
-        $fy -= 11.0;
-        foreach ($bankDetails as $bankLine) {
-            $this->drawText($this->fitClassicMemoText($bankLine, 7.0, false, ($contentWidth * 0.58) - 8.0), 7.0, false, $x + 4.0, $fy);
-            $fy -= 10.0;
+        $bankText = 'Bank Details:';
+        if ($bankDetails !== []) {
+            $bankText .= "\n".implode("\n", $bankDetails);
         }
         if ($rcmNote !== '') {
-            foreach ($this->regularFont->wrapText($rcmNote, 6.8, ($contentWidth * 0.58) - 8.0) as $noteLine) {
-                $this->drawText($noteLine, 6.8, false, $x + 4.0, $fy);
-                $fy -= 9.5;
-            }
+            $bankText .= "\n".$rcmNote;
         }
-        $this->drawRightAlignedText($signatory, 8.2, true, $x + $contentWidth - 8.0, $this->cursorY - 16.0);
-        $this->drawRightAlignedText('Authorised Signatory', 7.6, true, $x + $contentWidth - 8.0, $this->cursorY - $footerHeight + 10.0);
-        $this->cursorY -= $footerHeight + 4.0;
-
-        $this->setFillColor(0.45, 0.45, 0.45);
-        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $x + $contentWidth - 4.0, $this->cursorY - 4.0);
+        $footerHeight = max(42.0, (substr_count($bankText, "\n") + 1) * 10.0 + 14.0);
+        $this->drawClassicPartyBillGridRow([
+            ['text' => $bankText, 'span' => 6, 'align' => 'left', 'bold' => false, 'size' => 7.0, 'valign' => 'top'],
+            ['text' => $signatory, 'span' => 5, 'align' => 'right', 'bold' => true, 'size' => 8.0, 'valign' => 'top'],
+        ], $cols, $x, $contentWidth, $footerHeight);
 
         $this->pages[] = $this->currentStream;
         $this->currentStream = '';
+    }
+
+    /**
+     * Standard customer invoice / Party Bill — print-config Standard Blade box layout parity.
+     *
+     * Header / party / footer use equal 2-column boxes. Line items use their own closed table —
+     * not a continuous 11-column grid through the whole page.
+     *
+     * @param  array<string, mixed>  $document
+     * @param  array<string, mixed>  $section
+     */
+    private function renderStandardTransportationBillSection(array $document, array $section): void
+    {
+        $this->startNewPage();
+        $this->drawWatermark($document);
+
+        $bill = is_array($section['standard_party_bill'] ?? null) ? $section['standard_party_bill'] : [];
+        $contentWidth = $this->contentWidth();
+        $x = self::MARGIN_X;
+
+        $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
+        $companyAddress = (string) ($bill['company_address'] ?? '');
+        $phone = (string) ($bill['phone'] ?? '—');
+        $branchName = trim((string) ($bill['branch_name'] ?? ''));
+        $status = (string) ($bill['payment_status'] ?? ($document['status_badge'] ?? ''));
+
+        // Outer frame start marker — closed after content.
+        $frameTop = $this->cursorY;
+        $innerPad = 8.0;
+        $innerX = $x + $innerPad;
+        $innerW = $contentWidth - (2 * $innerPad);
+        $innerHalf = $innerW / 2.0;
+        $this->cursorY -= $innerPad;
+
+        // Title
+        $this->setFillColor(0.06, 0.09, 0.16);
+        $this->drawCenteredText('TRANSPORTATION BILL', 12.0, true, $innerX + ($innerW / 2.0), $this->cursorY - 12.0);
+        $this->cursorY -= 18.0;
+        $this->setStrokeColor(0.06, 0.09, 0.16);
+        $this->currentStream .= "1.0 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX, $this->cursorY, $innerX + $innerW, $this->cursorY);
+        $this->cursorY -= 8.0;
+
+        // Company | TAX INVOICE (no vertical grid from line table)
+        $companyLines = [mb_strtoupper($companyName)];
+        if ($companyAddress !== '') {
+            $companyLines[] = $companyAddress;
+        }
+        $contactLine = $branchName !== '' ? $branchName : '';
+        if ($phone !== '' && $phone !== '—') {
+            $contactLine = $contactLine !== '' ? $contactLine.' · Mob: '.$phone : 'Mob: '.$phone;
+        }
+        if ($contactLine !== '') {
+            $companyLines[] = $contactLine;
+        }
+        $headerH = max(34.0, (count($companyLines) * 11.0) + 8.0);
+        $this->ensureSpace($headerH + 4.0);
+        $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
+        $taxLines = ['TAX INVOICE'];
+        if ($status !== '') {
+            $taxLines[] = 'Status: '.$status;
+        }
+        $this->drawStandardBillTextBlock($taxLines, $innerX + $innerHalf + 4.0, $this->cursorY, $innerHalf - 4.0, $headerH, 9.5, true, 'right');
+        $this->cursorY -= $headerH;
+        $this->setStrokeColor(0.06, 0.09, 0.16);
+        $this->currentStream .= "1.0 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX, $this->cursorY, $innerX + $innerW, $this->cursorY);
+        $this->cursorY -= 8.0;
+
+        // Party | Bill meta — equal boxes
+        $customerName = (string) ($bill['customer_name'] ?? '—');
+        $customerAddress = (string) ($bill['customer_address'] ?? '—');
+        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
+        $partyLines = ['TO / BILLING PARTY', $customerName];
+        if ($customerAddress !== '' && $customerAddress !== '—') {
+            $partyLines[] = $customerAddress;
+        }
+        if ($customerGstin !== '' && $customerGstin !== '—') {
+            $partyLines[] = 'GSTIN: '.$customerGstin;
+        }
+        $metaPairs = [
+            ['Bill No.', (string) ($bill['bill_no'] ?? '—')],
+            ['Bill Date', (string) ($bill['bill_date'] ?? '—')],
+            ['Supplier GSTIN', (string) ($bill['company_gstin'] ?? '—')],
+            ['PAN No.', (string) ($bill['company_pan'] ?? '—')],
+            ['SAC / RCM', (string) ($bill['sac_code'] ?? '996511').' · Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
+        ];
+        $partyH = max(58.0, (count($partyLines) * 11.0) + 14.0, (count($metaPairs) * 11.5) + 8.0);
+        $this->ensureSpace($partyH + 8.0);
+        $partyTop = $this->cursorY;
+        $this->setStrokeColor(0.20, 0.25, 0.33);
+        $this->currentStream .= "0.8 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $innerX, $partyTop - $partyH, $innerW, $partyH);
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX + $innerHalf, $partyTop, $innerX + $innerHalf, $partyTop - $partyH);
+        $this->drawStandardBillTextBlock($partyLines, $innerX + 6.0, $partyTop - 2.0, $innerHalf - 12.0, $partyH - 4.0, 8.0, false, 'left');
+        $metaY = $partyTop - 2.0;
+        foreach ($metaPairs as $idx => [$label, $value]) {
+            $rowTop = $metaY - ($idx * 11.5);
+            if ($idx < count($metaPairs) - 1) {
+                $this->setStrokeColor(0.80, 0.84, 0.88);
+                $this->currentStream .= "0.5 w\n";
+                $this->currentStream .= sprintf(
+                    "%.2F %.2F m %.2F %.2F l S\n",
+                    $innerX + $innerHalf,
+                    $rowTop - 11.5,
+                    $innerX + $innerW,
+                    $rowTop - 11.5,
+                );
+            }
+            $this->setStrokeColor(0.80, 0.84, 0.88);
+            $this->currentStream .= "0.5 w\n";
+            $this->currentStream .= sprintf(
+                "%.2F %.2F m %.2F %.2F l S\n",
+                $innerX + $innerHalf + ($innerHalf * 0.42),
+                $rowTop,
+                $innerX + $innerHalf + ($innerHalf * 0.42),
+                $rowTop - 11.5,
+            );
+            $this->setFillColor(0.06, 0.09, 0.16);
+            $this->drawText($label, 7.5, true, $innerX + $innerHalf + 6.0, $rowTop - 8.5);
+            $this->drawText($value, 7.5, true, $innerX + $innerHalf + ($innerHalf * 0.42) + 4.0, $rowTop - 8.5);
+        }
+        $this->cursorY = $partyTop - $partyH - 8.0;
+
+        // Line items — closed table box only (preview parity)
+        /** @var list<float> $lineCols */
+        $lineCols = [0.04, 0.12, 0.09, 0.10, 0.11, 0.09, 0.08, 0.09, 0.08, 0.08, 0.12];
+        $headers = ['Sr.', 'GR / Memo No.', 'Date', 'Truck No.', 'Destination', 'Party Inv.', 'Wt / Pkgs', 'Freight', 'Charges', 'Shrt/Dmg', 'Amount (₹)'];
+        $headerCells = [];
+        foreach ($headers as $i => $label) {
+            $headerCells[] = [
+                'text' => $label,
+                'span' => 1,
+                'align' => $i >= 6 ? 'right' : ($i === 0 ? 'center' : 'left'),
+                'bold' => true,
+                'size' => 6.6,
+                'fill' => true,
+            ];
+        }
+        $this->drawClassicPartyBillGridRow($headerCells, $lineCols, $innerX, $innerW, 14.0);
+
+        $detailRows = is_array($bill['detail_rows'] ?? null) ? $bill['detail_rows'] : [];
+        if ($detailRows === []) {
+            $detailRows = [array_fill(0, 11, '—')];
+        }
+        foreach ($detailRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $cells = [];
+            for ($i = 0; $i < 11; $i++) {
+                $cells[] = [
+                    'text' => (string) ($row[$i] ?? ''),
+                    'span' => 1,
+                    'align' => $i >= 6 ? 'right' : ($i === 0 ? 'center' : 'left'),
+                    'bold' => $i === 10,
+                    'size' => 6.6,
+                ];
+            }
+            $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, 13.0);
+        }
+        $this->cursorY -= 8.0;
+
+        // Bank | Totals — equal boxes aligned with party section
+        $bankDetails = array_values(array_map('strval', is_array($bill['bank_details'] ?? null) ? $bill['bank_details'] : []));
+        $words = isset($bill['amount_in_words']) && is_string($bill['amount_in_words']) ? $bill['amount_in_words'] : null;
+        $declaration = (string) ($bill['declaration'] ?? '');
+        $bankLines = ['BANK DETAILS'];
+        foreach ($bankDetails as $line) {
+            if (trim($line) !== '') {
+                $bankLines[] = $line;
+            }
+        }
+        if ($words !== null && $words !== '') {
+            $bankLines[] = 'Amount in Words: '.$words;
+        }
+        if ($declaration !== '') {
+            $bankLines[] = $declaration;
+        }
+
+        $totals = is_array($bill['totals'] ?? null) ? $bill['totals'] : [];
+        $footerH = max(72.0, (count($bankLines) * 10.5) + 16.0, (count($totals) * 13.0) + 8.0);
+        $this->ensureSpace($footerH + 40.0);
+        $footTop = $this->cursorY;
+        $this->setStrokeColor(0.20, 0.25, 0.33);
+        $this->currentStream .= "0.8 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $innerX, $footTop - $footerH, $innerW, $footerH);
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX + $innerHalf, $footTop, $innerX + $innerHalf, $footTop - $footerH);
+        $this->drawStandardBillTextBlock($bankLines, $innerX + 6.0, $footTop - 2.0, $innerHalf - 12.0, $footerH - 4.0, 7.4, false, 'left');
+
+        $totalY = $footTop;
+        foreach ($totals as $idx => $total) {
+            if (! is_array($total)) {
+                continue;
+            }
+            $rowH = 13.0;
+            $rowTop = $totalY - ($idx * $rowH);
+            $bold = (bool) ($total['bold'] ?? false);
+            if ($idx < count($totals) - 1) {
+                $this->setStrokeColor(0.80, 0.84, 0.88);
+                $this->currentStream .= "0.5 w\n";
+                $this->currentStream .= sprintf(
+                    "%.2F %.2F m %.2F %.2F l S\n",
+                    $innerX + $innerHalf,
+                    $rowTop - $rowH,
+                    $innerX + $innerW,
+                    $rowTop - $rowH,
+                );
+            }
+            $this->setFillColor(0.06, 0.09, 0.16);
+            $this->drawText((string) ($total['label'] ?? ''), 8.0, $bold, $innerX + $innerHalf + 6.0, $rowTop - 9.0);
+            $this->drawRightAlignedText((string) ($total['value'] ?? ''), 8.0, $bold, $innerX + $innerW - 6.0, $rowTop - 9.0);
+        }
+        $this->cursorY = $footTop - $footerH - 18.0;
+
+        $signatory = (string) ($bill['signatory'] ?? ('For '.$companyName.' · Authorised Signatory'));
+        $this->setStrokeColor(0.20, 0.25, 0.33);
+        $this->currentStream .= "0.7 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX, $this->cursorY + 10.0, $innerX + $innerW, $this->cursorY + 10.0);
+        $this->setFillColor(0.06, 0.09, 0.16);
+        $this->drawRightAlignedText($signatory, 8.5, true, $innerX + $innerW, $this->cursorY);
+        $this->cursorY -= 14.0;
+        $this->setFillColor(0.39, 0.45, 0.55);
+        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $innerX + $innerW, $this->cursorY);
+        $this->cursorY -= ($innerPad + 4.0);
+
+        // Outer + inner frame around whole bill (Blade double-border)
+        $frameBottom = $this->cursorY;
+        $frameH = $frameTop - $frameBottom;
+        $this->setStrokeColor(0.20, 0.25, 0.33);
+        $this->currentStream .= "0.8 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $frameBottom, $contentWidth, $frameH);
+        $this->setStrokeColor(0.06, 0.09, 0.16);
+        $this->currentStream .= "1.4 w\n";
+        $this->currentStream .= sprintf(
+            "%.2F %.2F %.2F %.2F re S\n",
+            $x + 3.0,
+            $frameBottom + 3.0,
+            $contentWidth - 6.0,
+            $frameH - 6.0,
+        );
+
+        $this->pages[] = $this->currentStream;
+        $this->currentStream = '';
+    }
+
+    /**
+     * @param  list<string>  $lines
+     */
+    private function drawStandardBillTextBlock(
+        array $lines,
+        float $x,
+        float $topY,
+        float $width,
+        float $height,
+        float $fontSize,
+        bool $firstBold,
+        string $align,
+    ): void {
+        $lineGap = max($fontSize + 2.0, 10.0);
+        $y = $topY - ($fontSize + 4.0);
+        foreach ($lines as $idx => $line) {
+            $bold = $firstBold && $idx === 0;
+            if ($idx === 0 && str_starts_with($line, 'TO /')) {
+                $this->setFillColor(0.28, 0.33, 0.41);
+                $fitted = $this->fitClassicMemoText($line, $fontSize - 0.8, true, $width);
+                $this->drawText($fitted, $fontSize - 0.8, true, $x, $y);
+            } elseif ($idx === 0 && $line === 'BANK DETAILS') {
+                $this->setFillColor(0.06, 0.09, 0.16);
+                $this->drawText($line, $fontSize, true, $x, $y);
+            } else {
+                $this->setFillColor(0.06, 0.09, 0.16);
+                $fitted = $this->fitClassicMemoText($line, $fontSize, $bold || ($idx === 1 && $firstBold === false && isset($lines[0]) && str_starts_with((string) $lines[0], 'TO /')), $width);
+                $useBold = $bold || ($idx === 1 && isset($lines[0]) && str_starts_with((string) $lines[0], 'TO /'));
+                if ($align === 'right') {
+                    $this->drawRightAlignedText($fitted, $fontSize, $useBold, $x + $width, $y);
+                } else {
+                    $this->drawText($fitted, $fontSize, $useBold, $x, $y);
+                }
+            }
+            $y -= $lineGap;
+            if ($y < $topY - $height + 2.0) {
+                break;
+            }
+        }
+    }
+
+    /**
+     * Draw one bordered row for Classic Transportation Bill (print-config parity).
+     *
+     * @param  list<array{text: string, span: int, align?: string, bold?: bool, size?: float, fill?: bool, valign?: string}>  $cells
+     * @param  list<float>  $colFractions
+     */
+    private function drawClassicPartyBillGridRow(
+        array $cells,
+        array $colFractions,
+        float $x,
+        float $contentWidth,
+        float $height,
+    ): void {
+        $this->ensureSpace($height + 1.0);
+        $cx = $x;
+        $colIndex = 0;
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.6 w\n";
+
+        foreach ($cells as $cell) {
+            $span = max(1, (int) ($cell['span'] ?? 1));
+            $width = 0.0;
+            for ($i = 0; $i < $span && ($colIndex + $i) < count($colFractions); $i++) {
+                $width += $contentWidth * (float) $colFractions[$colIndex + $i];
+            }
+            $colIndex += $span;
+
+            if (! empty($cell['fill'])) {
+                $this->setFillColor(0.95, 0.95, 0.95);
+                $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re f\n", $cx, $this->cursorY - $height, $width, $height);
+            }
+
+            $this->setStrokeColor(0.0, 0.0, 0.0);
+            $this->currentStream .= "0.6 w\n";
+            $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $cx, $this->cursorY - $height, $width, $height);
+
+            $fontSize = (float) ($cell['size'] ?? 7.5);
+            $bold = (bool) ($cell['bold'] ?? false);
+            $align = (string) ($cell['align'] ?? 'left');
+            $valign = (string) ($cell['valign'] ?? 'middle');
+            $raw = (string) ($cell['text'] ?? '');
+            $lines = preg_split("/\n/u", $raw) ?: [$raw];
+            $lineGap = max($fontSize + 1.5, 9.0);
+            $blockH = max(1, count($lines)) * $lineGap;
+            if ($valign === 'top') {
+                $textY = $this->cursorY - ($fontSize + 3.0);
+            } else {
+                $textY = $this->cursorY - (($height - $blockH) / 2.0) - $fontSize + 1.0;
+            }
+
+            $this->setFillColor(0.0, 0.0, 0.0);
+            foreach ($lines as $lineIdx => $line) {
+                $fitted = $this->fitClassicMemoText(trim((string) $line), $fontSize, $bold, $width - 5.0);
+                $y = $textY - ($lineIdx * $lineGap);
+                if ($align === 'center') {
+                    $this->drawCenteredText($fitted, $fontSize, $bold, $cx + ($width / 2.0), $y);
+                } elseif ($align === 'right') {
+                    $this->drawRightAlignedText($fitted, $fontSize, $bold, $cx + $width - 2.5, $y);
+                } else {
+                    $this->drawText($fitted, $fontSize, $bold, $cx + 2.5, $y);
+                }
+            }
+
+            $cx += $width;
+        }
+
+        $this->cursorY -= $height;
     }
 
     private function drawClassicMemoRule(float $x, float $contentWidth): void
@@ -1651,10 +1958,17 @@ final class UnifiedPdfRenderer
                 'solidHeader' => false,
                 'compact' => true,
             ],
+            'standard' => [
+                'primary' => [0.10, 0.12, 0.16],
+                'soft' => [0.97, 0.98, 0.99],
+                'border' => [0.20, 0.25, 0.33],
+                'solidHeader' => false,
+                'compact' => false,
+            ],
             default => [
-                'primary' => [0.14, 0.42, 0.31],
-                'soft' => [0.94, 0.97, 0.95],
-                'border' => [0.76, 0.82, 0.79],
+                'primary' => [0.10, 0.12, 0.16],
+                'soft' => [0.97, 0.98, 0.99],
+                'border' => [0.20, 0.25, 0.33],
                 'solidHeader' => false,
                 'compact' => false,
             ],

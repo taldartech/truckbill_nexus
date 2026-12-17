@@ -937,6 +937,7 @@ final class DocumentPrintDataProvider
                 'lines.lorryReceipt.toStation',
                 'lines.lorryReceipt.goodsRows.goodsType',
                 'billingCustomer',
+                'payments',
             ])
             ->find($subjectId);
 
@@ -1065,70 +1066,101 @@ final class DocumentPrintDataProvider
             );
         }
 
-        $rows = [];
-        foreach ($invoice->lines as $idx => $line) {
+        // Standard customer invoice / Party Bill PDF — match print-config Standard TRANSPORTATION BILL.
+        $customer = $invoice->billingCustomer;
+        $isRcm = (($snapshot['tax_liability'] ?? 'rcm') === 'rcm');
+        $bankLines = $this->defaultCompanyBankLines($company);
+        $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
+        $customerAddress = implode(', ', array_filter([
+            filled($customer?->address ?? null) ? (string) $customer->address : null,
+            filled($customer?->city ?? null) ? (string) $customer->city : null,
+        ]));
+
+        $detailRows = [];
+        foreach ($invoice->lines->values() as $idx => $line) {
             $lr = $line->lorryReceipt;
-            $route = $lr !== null
-                ? ($lr->fromStation->name ?? $lr->from_text ?? '').' → '.($lr->toStation->name ?? $lr->to_text ?? '')
-                : '';
-            $rows[] = [
+            $chargedKg = '0.000';
+            $packageCount = '0.000';
+            if ($lr !== null) {
+                $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
+                $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
+            }
+            if (bccomp($chargedKg, '0', 3) === 1) {
+                $wtPkgs = DisplayNumberFormatter::kgAsMt($chargedKg);
+            } elseif (bccomp($packageCount, '0', 3) === 1) {
+                $wtPkgs = DisplayNumberFormatter::quantity($packageCount).' Pkgs';
+            } else {
+                $wtPkgs = '—';
+            }
+
+            $detailRows[] = [
                 (string) ($idx + 1),
-                (string) ($lr->lr_number ?? '—'),
+                (string) ($lr?->lr_number ?? $line->description ?? '—'),
                 $lr?->lr_date?->format('d-m-Y') ?? '—',
-                trim((string) ($line->description ?? $route)),
-                (string) ($lr->vehicle->registration_number ?? '—'),
-                $maySeeFreight ? $this->inr($line->line_total) : 'Restricted',
+                (string) ($lr?->vehicle?->registration_number ?? '—'),
+                $this->shortPlaceLabel((string) ($lr?->toStation?->name ?? $lr?->to_text ?? '—')),
+                (string) ($lr?->client_invoice_number ?? '—'),
+                $maySeeFreight ? $wtPkgs : '—',
+                $maySeeFreight ? $this->inr($line->freight_amount ?? $line->line_total) : '—',
+                $maySeeFreight ? $this->inr($line->charges_amount ?? 0) : '—',
+                $maySeeFreight ? $this->inr($line->shortage_damage_amount ?? 0) : '—',
+                $maySeeFreight ? $this->inr($line->line_total) : '—',
             ];
         }
 
-        $summaryRows = $this->taxInvoiceSummaryRows($maySeeFreight, $invoice->taxable_total, $invoice->gst_amount, $snapshot, $invoice->invoice_total, $invoice->amount_received, $invoice->balance_due);
-        $bankLines = $this->defaultCompanyBankLines($company);
+        $tdsTotal = DecimalMoney::sum(
+            $invoice->payments->pluck('tds_amount'),
+            2,
+        );
+        $totals = $maySeeFreight
+            ? [
+                ['label' => 'Taxable Value', 'value' => $this->inr($invoice->taxable_total)],
+                ['label' => 'Total GST', 'value' => $this->inr($invoice->gst_amount)],
+                ['label' => 'Grand Total', 'value' => $this->inr($invoice->invoice_total), 'bold' => true],
+                ['label' => 'Received / Customer TDS', 'value' => $this->inr($invoice->amount_received).' / '.$this->inr($tdsTotal)],
+                ['label' => 'Balance Due', 'value' => $this->inr($invoice->balance_due), 'bold' => true],
+            ]
+            : [
+                ['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true],
+            ];
 
         return $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
             freightVisible: $maySeeFreight,
             template: $template,
-            title: 'TAX INVOICE',
+            title: 'TRANSPORTATION BILL',
             documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
             documentDate: $invoice->invoice_date?->format('d-m-Y') ?? '',
             statusBadge: strtoupper((string) $invoice->payment_status->value),
             watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
             gstinOverride: $snapshotSupplierGstin,
             pages: [[
-                'header_banner' => $banner,
-                'meta_pairs' => [
-                    ['label' => 'Due Date', 'value' => $invoice->due_date?->format('d-m-Y') ?? '—'],
-                    ['label' => 'SAC Code', 'value' => (string) ($snapshot['sac_code'] ?? '996511')],
-                    ['label' => 'GST Regime', 'value' => (string) ($snapshot['regime'] ?? 'GTA')],
-                    ['label' => 'Status', 'value' => strtoupper((string) $invoice->status->value)],
+                'layout_style' => 'standard_transportation_bill',
+                'standard_party_bill' => [
+                    'company_name' => $snapshotSupplierName ?? (string) $company->name,
+                    'company_address' => $snapshotSupplierAddress ?? trim(($company->registered_address ?? '').(filled($company->city) ? ', '.$company->city : '')),
+                    'phone' => $phone !== '' ? $phone : '—',
+                    'branch_name' => (string) ($branch->name ?? ''),
+                    'customer_name' => (string) ($customer?->name ?? '—'),
+                    'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
+                    'customer_gstin' => (string) ($customer?->gstin ?? '—'),
+                    'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
+                    'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
+                    'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
+                    'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?? '—',
+                    'reverse_charge' => $isRcm ? 'Yes' : 'No',
+                    'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
+                    'payment_status' => strtoupper((string) $invoice->payment_status->value),
+                    'detail_rows' => $detailRows,
+                    'totals' => $totals,
+                    'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
+                    'bank_details' => $bankLines,
+                    'declaration' => $isRcm
+                        ? 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST payable under Reverse Charge Mechanism by recipient.'
+                        : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.',
+                    'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name).' · Authorised Signatory',
                 ],
-                'party_boxes' => [[
-                    'heading' => 'Billed To (Customer)',
-                    'lines' => [
-                        (string) ($invoice->billingCustomer->name ?? '—'),
-                        (string) ($invoice->billingCustomer->address ?? ''),
-                        $invoice->billingCustomer?->gstin ? 'GSTIN: '.$invoice->billingCustomer->gstin : '',
-                    ],
-                ]],
-                'tables' => [[
-                    'heading' => 'Freight Invoice Line Items',
-                    'columns' => [
-                        ['label' => '#', 'width' => 5, 'align' => 'left'],
-                        ['label' => 'LR No', 'width' => 15, 'align' => 'left'],
-                        ['label' => 'Date', 'width' => 13, 'align' => 'left'],
-                        ['label' => 'Particulars / Route', 'width' => 35, 'align' => 'left'],
-                        ['label' => 'Vehicle', 'width' => 14, 'align' => 'left'],
-                        ['label' => 'Amount', 'width' => 18, 'align' => 'right'],
-                    ],
-                    'rows' => $rows,
-                ]],
-                'summary_rows' => $summaryRows,
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
-                'bank_details' => $bankLines,
-                'notes' => $this->cleanLines($invoice->remark),
-                'footer_left' => 'Subject to local jurisdiction.',
-                'footer_right' => 'For '.($snapshotSupplierName ?? (string) $company->name),
             ]],
             companyNameOverride: $snapshotSupplierName,
             companyPanOverride: $snapshotSupplierPan,

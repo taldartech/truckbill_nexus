@@ -284,6 +284,7 @@ final class BrokerOperationalReportService
                     'vouchers',
                     'bookBalanceEntries',
                     'customAmounts',
+                    'goodsLines',
                 ]),
             ])
             ->orderByDesc('lr_date')
@@ -373,10 +374,16 @@ final class BrokerOperationalReportService
             )->sum('amount'));
 
             $loadingWt = (float) $chargedMt;
-            $unloadingWt = (float) ($receipt->unloading_weight_mt ?? $loadingWt);
+            $latestUnloadKg = $hire !== null ? $this->calculations->latestUnloadingWeight($hire) : null;
+            $unloadingWt = $latestUnloadKg !== null
+                ? (float) bcdiv($latestUnloadKg, '1000', 6)
+                : (float) ($receipt->unloading_weight_mt ?? $loadingWt);
             $bags = (int) $receipt->goodsRows->sum(fn ($row): float => (float) ($row->package_count ?? 0));
             $frRate = (float) ($receipt->goodsRows->first()?->freight_rate ?? ($loadingWt > 0 ? (float) $customerFreight / $loadingWt : 0));
-            $trRate = $loadingWt > 0 && $trFreight !== null ? (float) $trFreight / $loadingWt : 0.0;
+            $hireLine = $hire?->goodsLines?->first();
+            $trRate = $hireLine !== null && is_numeric($hireLine->rate)
+                ? (float) $hireLine->rate
+                : ($loadingWt > 0 && $trFreight !== null ? (float) $trFreight / $loadingWt : 0.0);
             // Legacy Diff = customer freight rate − transporter freight rate.
             $rateDiff = number_format($frRate - $trRate, 2, '.', '');
             $firstEway = $receipt->ewayBills->first();
@@ -390,17 +397,36 @@ final class BrokerOperationalReportService
                     fn ($r): bool => ($r->role instanceof PartyRoleType ? $r->role->value : (string) $r->role) === PartyRoleType::TruckOwner->value,
                 );
 
+            $grNumber = filled($receipt->external_gr_number)
+                ? (string) $receipt->external_gr_number
+                : (string) ($receipt->lr_number ?? '—');
+            $partyInvoiceNo = filled($receipt->client_invoice_number)
+                ? (string) $receipt->client_invoice_number
+                : '—';
+            $billNo = $invoicesByLr[(string) $receipt->id] ?? 'Unbilled';
+            $state = filled($receipt->toStation?->state)
+                ? (string) $receipt->toStation->state
+                : (filled($receipt->consignee?->state)
+                    ? (string) $receipt->consignee->state
+                    : (filled($receipt->billingCustomer?->state)
+                        ? (string) $receipt->billingCustomer->state
+                        : '—'));
+            $disttRaw = filled($receipt->toStation?->city)
+                ? (string) $receipt->toStation->city
+                : (string) ($receipt->to_text ?? $receipt->toStation?->name ?? '—');
+            $distt = $this->districtOnlyLabel($disttRaw, $state);
+
             $rows[] = [
                 'id' => $receipt->id,
                 'sr_no' => (string) $sr,
                 'lr_date' => $receipt->lr_date?->format('d-m-Y') ?? '—',
                 'lr_number' => $receipt->lr_number,
-                'gr_number' => $hire->hire_number ?? $receipt->external_gr_number ?? '—',
-                'hire_number' => $hire->hire_number ?? '—',
+                'gr_number' => $grNumber,
+                'hire_number' => $hire?->hire_number ?? '—',
                 'vehicle_registration' => $receipt->vehicle->registration_number ?? '—',
                 'customer_name' => $receipt->billingCustomer->name ?? '—',
                 'destination' => $receipt->to_text ?? $receipt->toStation?->name ?? '—',
-                'party_invoice_no' => $receipt->client_invoice_number ?? $receipt->invoice_number ?? '—',
+                'party_invoice_no' => $partyInvoiceNo,
                 'loading_weight' => number_format($loadingWt, 3, '.', ''),
                 'charged_weight_mt' => number_format($loadingWt, 3, '.', ''),
                 'unloading_weight' => number_format($unloadingWt, 3, '.', ''),
@@ -408,31 +434,31 @@ final class BrokerOperationalReportService
                 'fr_rate' => $this->presentMoney(number_format($frRate, 2, '.', ''), $maySeeFreight),
                 'customer_freight' => $this->presentMoney($customerFreight, $maySeeFreight),
                 'unloading_st' => $receipt->toStation?->name ?? $receipt->to_text ?? '—',
-                'distt' => $receipt->toStation?->city ?? $receipt->to_text ?? '—',
-                'state' => $receipt->toStation?->state ?? '—',
+                'distt' => $distt,
+                'state' => $state,
                 'consignor_name' => $receipt->consignor->name ?? '—',
                 'consignee_name' => $receipt->consignee->name ?? '—',
                 'gst_number' => $receipt->billingCustomer?->gstin ?? $receipt->consignor?->gstin ?? '—',
                 'tr_rate' => $this->presentMoney(number_format($trRate, 2, '.', ''), $maySeeFreight),
                 'tr_freight' => $this->presentMoney($trFreight, $maySeeFreight),
                 'tds_amount' => $this->presentMoney($tdsAmount, $maySeeFreight),
-                'cash_advance' => $this->presentMoney($paymentSummary['cash'], $maySeeFreight),
-                'bank_paid' => $this->presentMoney($paymentSummary['bank'], $maySeeFreight),
-                'adjust_in_advance' => $this->presentMoney($paymentSummary['advance'], $maySeeFreight),
-                'diesel_paid' => $this->presentMoney($paymentSummary['fuel'], $maySeeFreight),
-                'total_paid' => $this->presentMoney($paymentSummary['total_paid'], $maySeeFreight),
+                'cash_advance' => $this->presentMoney($paymentSummary['cash'], $maySeeFreight) ?? '0.00',
+                'bank_paid' => $this->presentMoney($paymentSummary['bank'], $maySeeFreight) ?? '0.00',
+                'adjust_in_advance' => $this->presentMoney($paymentSummary['advance'], $maySeeFreight) ?? '0.00',
+                'diesel_paid' => $this->presentMoney($paymentSummary['fuel'], $maySeeFreight) ?? '0.00',
+                'total_paid' => $this->presentMoney($paymentSummary['total_paid'], $maySeeFreight) ?? '0.00',
                 'damage_amount' => $this->presentMoney($damageAmt, $maySeeFreight),
                 'shortage_amount' => $this->presentMoney($shortAmt, $maySeeFreight),
                 'detention' => $this->presentMoney($detentionAmt, $maySeeFreight),
                 'deviation' => $this->presentMoney($deviationAmt, $maySeeFreight),
                 'misc' => $this->presentMoney($miscAmt, $maySeeFreight),
                 'custom_amounts' => $this->presentMoney($customTotal, $maySeeFreight),
-                'balance' => $this->presentMoney($paymentSummary['balance'], $maySeeFreight),
+                'balance' => $this->presentMoney($paymentSummary['balance'], $maySeeFreight) ?? '0.00',
                 'negative_adjusted' => $this->presentMoney($negativeAdjusted, $maySeeFreight),
                 'diff' => $this->presentMoney($rateDiff, $maySeeFreight),
                 'profit_loss' => $this->presentMoney($profitLoss, $maySeeFreight),
                 'memo_number' => $receipt->delivery->memo_number ?? 'Pending',
-                'invoice_number' => $invoicesByLr[$receipt->id] ?? 'Unbilled',
+                'invoice_number' => $billNo,
                 'driver_no' => $receipt->driver?->name
                     ?? $receipt->driver?->contact_number
                     ?? '—',
@@ -484,7 +510,7 @@ final class BrokerOperationalReportService
             ['key' => 'sr_no', 'label' => 'Sr No', 'format' => 'text', 'align' => 'left'],
             ['key' => 'lr_date', 'label' => 'GR Date', 'format' => 'text', 'align' => 'left'],
             ['key' => 'lr_number', 'label' => 'LR No', 'format' => 'text', 'align' => 'left', 'link_key' => 'lr_number'],
-            ['key' => 'gr_number', 'label' => 'GR No', 'format' => 'text', 'align' => 'left', 'link_key' => 'hire_number'],
+            ['key' => 'gr_number', 'label' => 'GR No', 'format' => 'text', 'align' => 'left', 'link_key' => 'lr_number'],
             ['key' => 'vehicle_registration', 'label' => 'Truck No', 'format' => 'text', 'align' => 'left'],
             ['key' => 'customer_name', 'label' => 'Customer', 'format' => 'text', 'align' => 'left'],
             ['key' => 'destination', 'label' => 'Destination', 'format' => 'text', 'align' => 'left'],
@@ -1386,8 +1412,20 @@ final class BrokerOperationalReportService
         $map = [];
         foreach ($lines as $line) {
             if ($line->lorry_receipt_id !== null && $line->brokerInvoice !== null) {
-                $map[$line->lorry_receipt_id] = $line->brokerInvoice->manual_invoice_number
-                    ?: $line->brokerInvoice->invoice_number;
+                $systemNo = (string) ($line->brokerInvoice->invoice_number ?? '');
+                $manualNo = filled($line->brokerInvoice->manual_invoice_number)
+                    ? (string) $line->brokerInvoice->manual_invoice_number
+                    : '';
+                if ($systemNo !== '' && $manualNo !== '') {
+                    $label = $systemNo.' ('.$manualNo.')';
+                } elseif ($manualNo !== '') {
+                    $label = $manualNo;
+                } elseif ($systemNo !== '') {
+                    $label = $systemNo;
+                } else {
+                    $label = (string) $line->brokerInvoice->id;
+                }
+                $map[(string) $line->lorry_receipt_id] = $label;
             }
         }
 
@@ -1436,6 +1474,38 @@ final class BrokerOperationalReportService
     {
         /** @var numeric-string */
         return number_format(is_numeric($value) ? (float) $value : 0.0, 2, '.', '');
+    }
+
+    /**
+     * Distt column: district/city only — strip trailing ", State" when State is shown separately.
+     */
+    private function districtOnlyLabel(string $value, string $state): string
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '—') {
+            return '—';
+        }
+
+        if ($state !== '' && $state !== '—') {
+            $suffix = ', '.$state;
+            if (str_ends_with($value, $suffix)) {
+                $stripped = trim(substr($value, 0, -strlen($suffix)));
+
+                return $stripped !== '' ? $stripped : '—';
+            }
+
+            if (str_contains($value, ',')) {
+                $parts = array_map(static fn (string $part): string => trim($part), explode(',', $value));
+                $last = (string) array_pop($parts);
+                if (strcasecmp($last, $state) === 0) {
+                    $stripped = trim(implode(', ', $parts));
+
+                    return $stripped !== '' ? $stripped : '—';
+                }
+            }
+        }
+
+        return $value;
     }
 
     private function csvCell(mixed $value, string $format): string

@@ -475,10 +475,6 @@ export default function BrokerReportsIndex({
                                 <div className="broker-filter-field">
                                     <Label htmlFor="from_date">
                                         Start Date
-                                        <span className="text-destructive">
-                                            {' '}
-                                            *
-                                        </span>
                                     </Label>
                                     <Input
                                         id="from_date"
@@ -490,13 +486,7 @@ export default function BrokerReportsIndex({
                                     />
                                 </div>
                                 <div className="broker-filter-field">
-                                    <Label htmlFor="to_date">
-                                        End Date
-                                        <span className="text-destructive">
-                                            {' '}
-                                            *
-                                        </span>
-                                    </Label>
+                                    <Label htmlFor="to_date">End Date</Label>
                                     <Input
                                         id="to_date"
                                         name="to_date"
@@ -721,10 +711,10 @@ export default function BrokerReportsIndex({
                                                 <option value="">
                                                     All Status
                                                 </option>
-                                                <option value="created">
+                                                <option value="pending">
                                                     Pending
                                                 </option>
-                                                <option value="in_transit">
+                                                <option value="in_progress">
                                                     In Progress
                                                 </option>
                                                 <option value="delivered">

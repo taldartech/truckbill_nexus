@@ -155,8 +155,9 @@ test('party bill PDF download uses company customer invoice print configuration'
         expect($document['title'] ?? null)->toBe('TRANSPORTATION BILL');
         expect($document['pages'][0]['layout_style'] ?? null)->toBe('broker_classic_party_bill');
     } else {
-        expect($document['title'] ?? null)->toBe('TAX INVOICE');
-        expect($document['pages'][0]['layout_style'] ?? null)->toBeNull();
+        expect($document['title'] ?? null)->toBe('TRANSPORTATION BILL');
+        expect($document['pages'][0]['layout_style'] ?? null)->toBe('standard_transportation_bill');
+        expect($document['pages'][0]['standard_party_bill']['detail_rows'] ?? null)->not->toBeEmpty();
     }
 })->with([
     'standard',

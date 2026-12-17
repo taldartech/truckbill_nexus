@@ -105,9 +105,15 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
             ->where('report.rows.0.loading_weight', '12.345')
             ->where('report.rows.0.charged_weight_mt', '12.345')
             ->where('report.rows.0.customer_freight', '15000.00')
-            ->where('report.rows.0.gr_number', $hire->hire_number)
+            ->where(
+                'report.rows.0.gr_number',
+                filled($lr->external_gr_number) ? $lr->external_gr_number : $lr->lr_number,
+            )
+            ->where('report.rows.0.diesel_paid', '1000.00')
+            ->where('report.rows.0.total_paid', '1000.00')
             ->where('report.rows.0.profit_loss', '4750.00')
-            ->has('report.rows.0.diff'));
+            ->has('report.rows.0.diff')
+            ->has('report.rows.0.balance'));
 
     $this->get(route('branch.broker.reports.index', ['report' => 'transporter']))
         ->assertOk()
