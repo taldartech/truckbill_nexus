@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17  
 **Transport under test:** Mock for Pest (`APP_ENV=testing`); local browser against live app (`APP_ENV` local → staging label)  
-**Code baseline:** `46361349` … `2adbc4c7` (+ docs commit)
+**Code baseline:** `46361349` … `2adbc4c7` (docs 2727af06)
 
 ## Automated results
 
