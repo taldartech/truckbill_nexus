@@ -462,7 +462,7 @@ final class TripExpenseService
         if ($isDiesel) {
             $litres = $this->requirePositive($payload['diesel_litres'] ?? null, 'diesel_litres', 3);
             $rate = $this->requirePositive($payload['diesel_rate_per_litre'] ?? null, 'diesel_rate_per_litre', 4);
-            $odometer = $this->requireNonNegative($payload['diesel_odometer'] ?? null, 'diesel_odometer', 1);
+            $odometer = $this->optionalNonNegative($payload['diesel_odometer'] ?? null, 'diesel_odometer', 1);
             $amount = $this->money(bcmul($litres, $rate, 6));
 
             $plannedQty = $this->optionalNonNegative($payload['planned_diesel_quantity'] ?? null, 'planned_diesel_quantity', 3);
@@ -575,16 +575,16 @@ final class TripExpenseService
             ?? ProtectedExpenseCategory::fromDisplayName((string) $category->name);
 
         if ($protected === ProtectedExpenseCategory::Fuel) {
-            return true;
+            return $requested;
         }
 
-        if ($protected === ProtectedExpenseCategory::Rto && $requested) {
+        if ($requested) {
             throw ValidationException::withMessages([
-                'is_diesel' => 'RTO expenses cannot be recorded as diesel.',
+                'is_diesel' => 'Consider as Diesel Expense is only available for the Fuel category.',
             ]);
         }
 
-        return $protected === ProtectedExpenseCategory::Rto ? false : $requested;
+        return false;
     }
 
     private function assertCanEdit(Trip $trip, User $actor): void

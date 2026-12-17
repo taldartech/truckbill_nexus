@@ -1400,7 +1400,9 @@ class LorryReceiptController extends Controller
                 'kind' => 'manage_expenses',
                 'label' => 'Manage Expenses',
                 'url' => route('branch.trips.expenses', [$trip], absolute: false),
-                'expenses_url' => route('branch.trips.expenses', [$trip], absolute: false),
+                'expenses_url' => $lr->status !== LrStatus::Delivered && $activeInvoice === null
+                    ? route('branch.trips.expenses', [$trip], absolute: false)
+                    : null,
                 'change_status_url' => $nextStatus !== null
                     && $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_LR)
                     ? route('branch.lorry-receipts.change-status', [$lr], absolute: false)
