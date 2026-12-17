@@ -88,7 +88,11 @@ type Props = {
             company: { name: string; address: string; phone: string };
             customer: { name: string; address: string } | null;
             date: string;
-            summary_rows: Array<{ lane: string; weight: number; amount: number }>;
+            summary_rows: Array<{
+                lane: string;
+                weight: number;
+                amount: number;
+            }>;
             rows: Array<{
                 truck_no: string;
                 from_place: string;
@@ -384,7 +388,7 @@ export default function BrokerReportsIndex({
                             (report.report !== 'memo_copy' ||
                                 Boolean(
                                     filters.memo_number ||
-                                        report.memo_copy?.selected_memo,
+                                    report.memo_copy?.selected_memo,
                                 )) ? (
                                 <Button
                                     asChild
@@ -418,8 +422,9 @@ export default function BrokerReportsIndex({
                                     (data.get('to_date') as string) ||
                                     undefined,
                                 balance_as_on_date:
-                                    (data.get('balance_as_on_date') as string) ||
-                                    undefined,
+                                    (data.get(
+                                        'balance_as_on_date',
+                                    ) as string) || undefined,
                                 party_id:
                                     (data.get('party_id') as string) ||
                                     undefined,
@@ -592,26 +597,25 @@ export default function BrokerReportsIndex({
                                                 ) as HTMLSelectElement | null;
                                             if (!lrSelect) return;
                                             const cid = e.target.value;
-                                            Array.from(lrSelect.options).forEach(
-                                                (opt) => {
-                                                    if (!opt.value) return;
-                                                    const optCid =
-                                                        opt.getAttribute(
-                                                            'data-customer-id',
-                                                        ) ?? '';
-                                                    opt.hidden =
-                                                        Boolean(cid) &&
-                                                        optCid !== cid;
-                                                },
-                                            );
+                                            Array.from(
+                                                lrSelect.options,
+                                            ).forEach((opt) => {
+                                                if (!opt.value) return;
+                                                const optCid =
+                                                    opt.getAttribute(
+                                                        'data-customer-id',
+                                                    ) ?? '';
+                                                opt.hidden =
+                                                    Boolean(cid) &&
+                                                    optCid !== cid;
+                                            });
                                             lrSelect.value = '';
                                         }}
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
                                         <option value="">All Customers</option>
                                         {(
-                                            options.customers ??
-                                            options.parties
+                                            options.customers ?? options.parties
                                         ).map((party) => (
                                             <option
                                                 key={party.id}
@@ -926,16 +930,16 @@ export default function BrokerReportsIndex({
                                     </select>
                                 </div>
                                 <div className="broker-filter-field">
-                                    <Label htmlFor="vehicle_id">
-                                        Truck No
-                                    </Label>
+                                    <Label htmlFor="vehicle_id">Truck No</Label>
                                     <select
                                         id="vehicle_id"
                                         name="vehicle_id"
                                         defaultValue={filters.vehicle_id ?? ''}
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
-                                        <option value="">Select Truck No</option>
+                                        <option value="">
+                                            Select Truck No
+                                        </option>
                                         {(options.vehicles ?? []).map((v) => (
                                             <option key={v.id} value={v.id}>
                                                 {v.registration_number}
@@ -1082,8 +1086,8 @@ export default function BrokerReportsIndex({
                                         <option value="">
                                             Select LR Number...
                                         </option>
-                                        {(report.lr_copy?.lr_options ?? [])
-                                            .map((opt) => (
+                                        {(report.lr_copy?.lr_options ?? []).map(
+                                            (opt) => (
                                                 <option
                                                     key={opt.id}
                                                     value={opt.id}
@@ -1101,7 +1105,8 @@ export default function BrokerReportsIndex({
                                                     {opt.lr_number} (
                                                     {opt.lr_date})
                                                 </option>
-                                            ))}
+                                            ),
+                                        )}
                                     </select>
                                 </div>
                                 <div className="broker-filter-field flex items-end pb-1">
@@ -1138,9 +1143,26 @@ export default function BrokerReportsIndex({
                                         id="party_id"
                                         name="party_id"
                                         defaultValue={filters.party_id}
+                                        onChange={(e) => {
+                                            const partyId = e.target.value;
+                                            router.get(
+                                                urls.index,
+                                                {
+                                                    report: 'party_bill',
+                                                    party_id:
+                                                        partyId || undefined,
+                                                },
+                                                {
+                                                    preserveScroll: true,
+                                                    replace: true,
+                                                },
+                                            );
+                                        }}
                                         className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
                                     >
-                                        <option value="">Select party...</option>
+                                        <option value="">
+                                            Select party...
+                                        </option>
                                         {options.parties.map((party) => (
                                             <option
                                                 key={party.id}
@@ -1162,27 +1184,30 @@ export default function BrokerReportsIndex({
                                     <select
                                         id="invoice_id"
                                         name="invoice_id"
+                                        key={`invoice-${filters.party_id ?? 'none'}-${report.party_bill?.selected_invoice_id ?? filters.invoice_id ?? ''}`}
                                         defaultValue={
                                             report.party_bill
                                                 ?.selected_invoice_id ??
                                             filters.invoice_id ??
                                             ''
                                         }
-                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs"
+                                        disabled={!filters.party_id}
+                                        className="broker-filter-control h-8 rounded-md border border-input bg-white px-2 text-xs disabled:cursor-not-allowed disabled:opacity-60"
                                     >
                                         <option value="">
                                             {filters.party_id
-                                                ? 'Select invoice...'
+                                                ? (report.party_bill
+                                                      ?.invoice_options
+                                                      ?.length ?? 0) > 0
+                                                    ? 'Select invoice...'
+                                                    : 'No invoices for this party'
                                                 : 'Select party first...'}
                                         </option>
                                         {(
                                             report.party_bill
                                                 ?.invoice_options ?? []
                                         ).map((inv) => (
-                                            <option
-                                                key={inv.id}
-                                                value={inv.id}
-                                            >
+                                            <option key={inv.id} value={inv.id}>
                                                 {inv.invoice_number} (
                                                 {inv.customer_name})
                                             </option>
@@ -1281,31 +1306,31 @@ export default function BrokerReportsIndex({
                     report.generated !== false ? (
                         <div className="grid gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5">
                             {report.summary.map((metric) => (
-                            <div
-                                key={metric.label}
-                                className="rounded-lg border border-slate-200 bg-white px-3 py-2"
-                            >
-                                <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">
-                                    {metric.label}
-                                </p>
-                                <p
-                                    className={cn(
-                                        'mt-0.5 text-sm font-semibold tabular-nums',
-                                        metric.tone === 'positive' &&
-                                            'text-emerald-700',
-                                        metric.tone === 'negative' &&
-                                            'text-rose-700',
-                                        metric.tone === 'info' &&
-                                            'text-sky-700',
-                                        metric.tone === 'neutral' &&
-                                            'text-slate-900',
-                                    )}
+                                <div
+                                    key={metric.label}
+                                    className="rounded-lg border border-slate-200 bg-white px-3 py-2"
                                 >
-                                    {formatSummaryValue(metric)}
-                                </p>
-                            </div>
-                        ))}
-                    </div>
+                                    <p className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">
+                                        {metric.label}
+                                    </p>
+                                    <p
+                                        className={cn(
+                                            'mt-0.5 text-sm font-semibold tabular-nums',
+                                            metric.tone === 'positive' &&
+                                                'text-emerald-700',
+                                            metric.tone === 'negative' &&
+                                                'text-rose-700',
+                                            metric.tone === 'info' &&
+                                                'text-sky-700',
+                                            metric.tone === 'neutral' &&
+                                                'text-slate-900',
+                                        )}
+                                    >
+                                        {formatSummaryValue(metric)}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
                     ) : null}
 
                     {report.report === 'lr_copy' &&
@@ -1756,85 +1781,110 @@ export default function BrokerReportsIndex({
                                             <p className="font-semibold text-slate-700">
                                                 To,
                                             </p>
-                                    <p className="font-semibold text-slate-900">
-                                        {report.party_bill.meta.customer_name}
-                                    </p>
-                                    {report.party_bill.meta.customer_address ? (
-                                        <p className="text-slate-600">
-                                            {
-                                                report.party_bill.meta
-                                                    .customer_address
-                                            }
-                                        </p>
-                                    ) : null}
-                                    <p>
-                                        GSTIN:{' '}
-                                        {report.party_bill.meta.customer_gstin}
-                                    </p>
-                                    <p>
-                                        PAN No.:{' '}
-                                        {report.party_bill.meta.customer_pan}
-                                    </p>
-                                    <p>
-                                        State:{' '}
-                                        {report.party_bill.meta.customer_state}
-                                    </p>
+                                            <p className="font-semibold text-slate-900">
+                                                {
+                                                    report.party_bill.meta
+                                                        .customer_name
+                                                }
+                                            </p>
+                                            {report.party_bill.meta
+                                                .customer_address ? (
+                                                <p className="text-slate-600">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .customer_address
+                                                    }
+                                                </p>
+                                            ) : null}
+                                            <p>
+                                                GSTIN:{' '}
+                                                {
+                                                    report.party_bill.meta
+                                                        .customer_gstin
+                                                }
+                                            </p>
+                                            <p>
+                                                PAN No.:{' '}
+                                                {
+                                                    report.party_bill.meta
+                                                        .customer_pan
+                                                }
+                                            </p>
+                                            <p>
+                                                State:{' '}
+                                                {
+                                                    report.party_bill.meta
+                                                        .customer_state
+                                                }
+                                            </p>
                                         </td>
                                         <td className="w-1/2 p-1 align-top sm:text-right">
-                                    <p>
-                                        <span className="text-slate-500">
-                                            PAN No.:{' '}
-                                        </span>
-                                        <span className="font-medium">
-                                            {report.party_bill.meta.company_pan}
-                                        </span>
-                                    </p>
-                                    <p>
-                                        <span className="text-slate-500">
-                                            Bill No.:{' '}
-                                        </span>
-                                        <span className="font-semibold">
-                                            {report.party_bill.meta.bill_no}
-                                        </span>
-                                    </p>
-                                    <p>
-                                        <span className="text-slate-500">
-                                            Bill Date:{' '}
-                                        </span>
-                                        <span className="font-medium">
-                                            {report.party_bill.meta.bill_date}
-                                        </span>
-                                    </p>
-                                    <p>
-                                        <span className="text-slate-500">
-                                            GSTIN:{' '}
-                                        </span>
-                                        <span className="font-medium">
-                                            {
-                                                report.party_bill.meta
-                                                    .company_gstin
-                                            }
-                                        </span>
-                                    </p>
-                                    <p>
-                                        <span className="text-slate-500">
-                                            Reverse Charge:{' '}
-                                        </span>
-                                        <span className="font-medium">
-                                            {
-                                                report.party_bill.meta
-                                                    .reverse_charge
-                                            }
-                                        </span>
-                                    </p>
-                                    <p>
-                                        <span className="text-slate-500">
-                                            SAC Code:{' '}
-                                        </span>
-                                        <span className="font-medium">
-                                            {report.party_bill.meta.sac_code}
-                                        </span>
-                                    </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    PAN No.:{' '}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .company_pan
+                                                    }
+                                                </span>
+                                            </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    Bill No.:{' '}
+                                                </span>
+                                                <span className="font-semibold">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .bill_no
+                                                    }
+                                                </span>
+                                            </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    Bill Date:{' '}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .bill_date
+                                                    }
+                                                </span>
+                                            </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    GSTIN:{' '}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .company_gstin
+                                                    }
+                                                </span>
+                                            </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    Reverse Charge:{' '}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .reverse_charge
+                                                    }
+                                                </span>
+                                            </p>
+                                            <p>
+                                                <span className="text-slate-500">
+                                                    SAC Code:{' '}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {
+                                                        report.party_bill.meta
+                                                            .sac_code
+                                                    }
+                                                </span>
+                                            </p>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1950,8 +2000,9 @@ export default function BrokerReportsIndex({
                     {report.report === 'party_bill' &&
                     !report.party_bill?.meta ? (
                         <div className="m-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                            Please select Party and Invoice Number, then Apply
-                            to generate the Party Bill.
+                            {filters.party_id
+                                ? 'Select an Invoice Number, then Apply to generate the Party Bill.'
+                                : 'Select a Party to load its invoices, then choose Invoice Number and Apply.'}
                         </div>
                     ) : null}
 
@@ -1961,87 +2012,97 @@ export default function BrokerReportsIndex({
                     report.generated !== false ? (
                         <div className="overflow-x-auto">
                             <table className="min-w-full divide-y divide-slate-200 text-xs">
-                            <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
-                                <tr>
-                                    {report.columns.map((column) => (
-                                        <th
-                                            key={column.key}
-                                            className={cn(
-                                                'px-3 py-2.5 whitespace-nowrap',
-                                                column.align === 'right' &&
-                                                    'text-right',
-                                            )}
-                                        >
-                                            {column.label}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
-                                {report.rows.length === 0 ? (
+                                <thead className="bg-slate-50 text-left text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
                                     <tr>
-                                        <td
-                                            colSpan={report.columns.length}
-                                            className="px-4 py-8 text-center text-sm text-slate-500"
-                                        >
-                                            No records found for the selected
-                                            criteria.
-                                        </td>
+                                        {report.columns.map((column) => (
+                                            <th
+                                                key={column.key}
+                                                className={cn(
+                                                    'px-3 py-2.5 whitespace-nowrap',
+                                                    column.align === 'right' &&
+                                                        'text-right',
+                                                )}
+                                            >
+                                                {column.label}
+                                            </th>
+                                        ))}
                                     </tr>
-                                ) : (
-                                    report.rows.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="hover:bg-slate-50/80"
-                                        >
-                                            {report.columns.map((column) => {
-                                                const rawValue =
-                                                    row[column.key];
-                                                const text = formatCellValue(
-                                                    rawValue,
-                                                    column.format,
-                                                );
-                                                const href = column.link_key
-                                                    ? row._links?.[
-                                                          column.link_key
-                                                      ]
-                                                    : undefined;
-
-                                                return (
-                                                    <td
-                                                        key={column.key}
-                                                        className={cn(
-                                                            'px-3 py-2 whitespace-nowrap',
-                                                            column.align ===
-                                                                'right' &&
-                                                                'text-right tabular-nums',
-                                                        )}
-                                                    >
-                                                        {column.format ===
-                                                        'badge' ? (
-                                                            <WorkspaceStatusBadge
-                                                                status={text}
-                                                            />
-                                                        ) : href &&
-                                                          text !== '—' ? (
-                                                            <Link
-                                                                href={href}
-                                                                className="font-medium text-emerald-700 hover:underline"
-                                                            >
-                                                                {text}
-                                                            </Link>
-                                                        ) : (
-                                                            text
-                                                        )}
-                                                    </td>
-                                                );
-                                            })}
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 bg-white">
+                                    {report.rows.length === 0 ? (
+                                        <tr>
+                                            <td
+                                                colSpan={report.columns.length}
+                                                className="px-4 py-8 text-center text-sm text-slate-500"
+                                            >
+                                                No records found for the
+                                                selected criteria.
+                                            </td>
                                         </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                                    ) : (
+                                        report.rows.map((row) => (
+                                            <tr
+                                                key={row.id}
+                                                className="hover:bg-slate-50/80"
+                                            >
+                                                {report.columns.map(
+                                                    (column) => {
+                                                        const rawValue =
+                                                            row[column.key];
+                                                        const text =
+                                                            formatCellValue(
+                                                                rawValue,
+                                                                column.format,
+                                                            );
+                                                        const href =
+                                                            column.link_key
+                                                                ? row._links?.[
+                                                                      column
+                                                                          .link_key
+                                                                  ]
+                                                                : undefined;
+
+                                                        return (
+                                                            <td
+                                                                key={column.key}
+                                                                className={cn(
+                                                                    'px-3 py-2 whitespace-nowrap',
+                                                                    column.align ===
+                                                                        'right' &&
+                                                                        'text-right tabular-nums',
+                                                                )}
+                                                            >
+                                                                {column.format ===
+                                                                'badge' ? (
+                                                                    <WorkspaceStatusBadge
+                                                                        status={
+                                                                            text
+                                                                        }
+                                                                    />
+                                                                ) : href &&
+                                                                  text !==
+                                                                      '—' ? (
+                                                                    <Link
+                                                                        href={
+                                                                            href
+                                                                        }
+                                                                        className="font-medium text-emerald-700 hover:underline"
+                                                                    >
+                                                                        {text}
+                                                                    </Link>
+                                                                ) : (
+                                                                    text
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    },
+                                                )}
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
                     ) : null}
                 </AppIndexListCard>
             </AppIndexPage>
