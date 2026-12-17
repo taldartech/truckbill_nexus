@@ -218,19 +218,31 @@ final class UnifiedPdfRenderer
             $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM,
         );
 
-        $this->setFillColor(0.0, 0.0, 0.0);
-        $this->drawCenteredText($companyName, 13.0, true, $centerX, $this->cursorY - 14.0);
-        $this->cursorY -= 18.0;
+        $headerLines = [];
+        $headerLines[] = ['text' => $companyName, 'size' => 13.0, 'bold' => true, 'gap' => 16.0];
         if ($companyAddress !== '') {
             foreach ($this->regularFont->wrapText($companyAddress, 9.0, $contentWidth - 16.0) as $line) {
-                $this->drawCenteredText($line, 9.0, true, $centerX, $this->cursorY - 2.0);
-                $this->cursorY -= 11.0;
+                $headerLines[] = ['text' => $line, 'size' => 9.0, 'bold' => true, 'gap' => 12.0];
             }
         }
-        $this->drawCenteredText('Phone No '.$phone, 9.0, true, $centerX, $this->cursorY - 2.0);
-        $this->cursorY -= 14.0;
+        $headerLines[] = ['text' => 'Phone No '.($phone !== '' ? $phone : '—'), 'size' => 9.0, 'bold' => true, 'gap' => 14.0];
 
-        $this->drawClassicMemoRule($x, $contentWidth);
+        $headerHeight = 10.0;
+        foreach ($headerLines as $line) {
+            $headerHeight += (float) $line['gap'];
+        }
+        $this->ensureSpace($headerHeight + 4.0);
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.5 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $headerHeight, $contentWidth, $headerHeight);
+
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $lineY = $this->cursorY - 14.0;
+        foreach ($headerLines as $line) {
+            $this->drawCenteredText((string) $line['text'], (float) $line['size'], (bool) $line['bold'], $centerX, $lineY);
+            $lineY -= (float) $line['gap'];
+        }
+        $this->cursorY -= $headerHeight;
 
         $memoNo = (string) ($memo['memo_number'] ?? ($document['document_number'] ?? '—'));
         $customerLine = (string) ($memo['customer_line'] ?? '—');

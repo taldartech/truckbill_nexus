@@ -807,7 +807,7 @@ final class DocumentPrintDataProvider
             ? $customerName.', '.$customerCity
             : $customerName;
         $memoDate = ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '';
-        $phone = (string) ($branch->contact_number ?? $company->mobile ?? '—');
+        $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
         if ($phone === '') {
             $phone = '—';
         }
