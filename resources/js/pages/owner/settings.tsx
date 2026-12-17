@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MobileNumberInput } from '@/components/ui/mobile-number-input';
+import { GstinLookup } from '@/components/gst/gstin-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
@@ -102,6 +103,13 @@ export default function OwnerSettings({
     const [cityId, setCityId] = useState(company.city_id ?? '');
     const [stateName, setStateName] = useState(company.state ?? '');
     const [cityName, setCityName] = useState(company.city ?? '');
+    const [companyName, setCompanyName] = useState(company.name);
+    const [pan, setPan] = useState(company.pan ?? '');
+    const [registeredAddress, setRegisteredAddress] = useState(
+        company.registered_address ?? '',
+    );
+    const [pin, setPin] = useState(company.pin ?? '');
+    const [gstin, setGstin] = useState(company.gstin ?? '');
     const needsGstin = gstType !== 'unregistered';
 
     return (
@@ -148,7 +156,8 @@ export default function OwnerSettings({
                                                 id="name"
                                                 label="Company name"
                                                 name="name"
-                                                defaultValue={company.name}
+                                                value={companyName}
+                                                onChange={setCompanyName}
                                                 error={errors.name}
                                                 required
                                             />
@@ -156,7 +165,8 @@ export default function OwnerSettings({
                                                 id="pan"
                                                 label="PAN"
                                                 name="pan"
-                                                defaultValue={company.pan ?? ''}
+                                                value={pan}
+                                                onChange={setPan}
                                                 error={errors.pan}
                                                 required
                                                 maxLength={10}
@@ -165,7 +175,8 @@ export default function OwnerSettings({
                                                 id="pin"
                                                 label="PIN"
                                                 name="pin"
-                                                defaultValue={company.pin ?? ''}
+                                                value={pin}
+                                                onChange={setPin}
                                                 error={errors.pin}
                                                 required
                                                 maxLength={6}
@@ -182,9 +193,11 @@ export default function OwnerSettings({
                                                     name="registered_address"
                                                     required
                                                     rows={3}
-                                                    defaultValue={
-                                                        company.registered_address ??
-                                                        ''
+                                                    value={registeredAddress}
+                                                    onChange={(event) =>
+                                                        setRegisteredAddress(
+                                                            event.target.value,
+                                                        )
                                                     }
                                                     className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs"
                                                 />
@@ -338,17 +351,105 @@ export default function OwnerSettings({
                                                     />
                                                 ) : null}
                                                 {needsGstin ? (
-                                                    <Field
-                                                        id="gstin"
-                                                        label="GSTIN"
-                                                        name="gstin"
-                                                        defaultValue={
-                                                            company.gstin ?? ''
+                                                    <GstinLookup
+                                                        gstin={gstin}
+                                                        companyId={company.id}
+                                                        profile="company"
+                                                        allowRegistrationType={
+                                                            !gstSchemeLocked
                                                         }
-                                                        error={errors.gstin}
-                                                        required
-                                                        maxLength={15}
-                                                    />
+                                                        current={{
+                                                            name: companyName,
+                                                            pan,
+                                                            gstin,
+                                                            address:
+                                                                registeredAddress,
+                                                            stateName,
+                                                            cityName,
+                                                            pincode: pin,
+                                                            gstRegistrationType:
+                                                                gstType,
+                                                        }}
+                                                        onApply={(applied) => {
+                                                            if (applied.name) {
+                                                                setCompanyName(
+                                                                    applied.name,
+                                                                );
+                                                            }
+                                                            if (applied.pan) {
+                                                                setPan(
+                                                                    applied.pan,
+                                                                );
+                                                            }
+                                                            if (applied.gstin) {
+                                                                setGstin(
+                                                                    applied.gstin,
+                                                                );
+                                                            }
+                                                            if (
+                                                                applied.address
+                                                            ) {
+                                                                setRegisteredAddress(
+                                                                    applied.address,
+                                                                );
+                                                            }
+                                                            if (
+                                                                applied.pincode
+                                                            ) {
+                                                                setPin(
+                                                                    applied.pincode,
+                                                                );
+                                                            }
+                                                            if (
+                                                                applied.gstRegistrationType &&
+                                                                !gstSchemeLocked
+                                                            ) {
+                                                                setGstType(
+                                                                    applied.gstRegistrationType,
+                                                                );
+                                                            }
+                                                            if (
+                                                                applied.stateId
+                                                            ) {
+                                                                setStateId(
+                                                                    applied.stateId,
+                                                                );
+                                                                setStateName(
+                                                                    applied.stateName ??
+                                                                        '',
+                                                                );
+                                                                setCityId(
+                                                                    applied.cityId ??
+                                                                        '',
+                                                                );
+                                                                setCityName(
+                                                                    applied.cityName ??
+                                                                        '',
+                                                                );
+                                                            } else if (
+                                                                applied.cityId
+                                                            ) {
+                                                                setCityId(
+                                                                    applied.cityId,
+                                                                );
+                                                                setCityName(
+                                                                    applied.cityName ??
+                                                                        '',
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Field
+                                                            id="gstin"
+                                                            label="GSTIN"
+                                                            name="gstin"
+                                                            value={gstin}
+                                                            onChange={setGstin}
+                                                            error={errors.gstin}
+                                                            required
+                                                            maxLength={15}
+                                                        />
+                                                    </GstinLookup>
                                                 ) : null}
                                                 {needsGstin ? (
                                                     <div className="space-y-2">
@@ -588,6 +689,8 @@ function Field({
     type = 'text',
     required = false,
     defaultValue,
+    value,
+    onChange,
     maxLength,
 }: {
     id: string;
@@ -597,6 +700,8 @@ function Field({
     type?: string;
     required?: boolean;
     defaultValue?: string;
+    value?: string;
+    onChange?: (value: string) => void;
     maxLength?: number;
 }) {
     return (
@@ -609,7 +714,13 @@ function Field({
                 name={name}
                 type={type}
                 required={required}
-                defaultValue={defaultValue}
+                defaultValue={value === undefined ? defaultValue : undefined}
+                value={value}
+                onChange={
+                    onChange
+                        ? (event) => onChange(event.target.value)
+                        : undefined
+                }
                 maxLength={maxLength}
             />
             <InputError message={error} />

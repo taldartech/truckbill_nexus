@@ -13,6 +13,7 @@ import {
     OwnerBranchEditConfirmationDialog,
 } from '@/components/owner/owner-branch-confirmation-dialogs';
 import type { OwnerBranchMemberAccess } from '@/components/owner/owner-branch-confirmation-dialogs';
+import { GstinLookup } from '@/components/gst/gstin-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
@@ -836,17 +837,41 @@ export default function OwnerBranchesShow({
                                                 <Label htmlFor="gstin">
                                                     GST number
                                                 </Label>
-                                                <Input
-                                                    id="gstin"
-                                                    name="gstin"
-                                                    value={gstin}
-                                                    onChange={(event) =>
-                                                        setGstin(
-                                                            event.target.value.toUpperCase(),
-                                                        )
-                                                    }
-                                                    maxLength={15}
-                                                />
+                                                <GstinLookup
+                                                    gstin={gstin}
+                                                    companyId={company.id}
+                                                    profile="branch"
+                                                    current={{
+                                                        gstin,
+                                                        gstRegistrationType,
+                                                    }}
+                                                    onApply={(applied) => {
+                                                        if (applied.gstin) {
+                                                            setGstin(
+                                                                applied.gstin,
+                                                            );
+                                                        }
+                                                        if (
+                                                            applied.gstRegistrationType
+                                                        ) {
+                                                            setGstRegistrationType(
+                                                                applied.gstRegistrationType,
+                                                            );
+                                                        }
+                                                    }}
+                                                >
+                                                    <Input
+                                                        id="gstin"
+                                                        name="gstin"
+                                                        value={gstin}
+                                                        onChange={(event) =>
+                                                            setGstin(
+                                                                event.target.value.toUpperCase(),
+                                                            )
+                                                        }
+                                                        maxLength={15}
+                                                    />
+                                                </GstinLookup>
                                             </div>
                                             <div className="space-y-2">
                                                 <Label htmlFor="gst_rate_id">
