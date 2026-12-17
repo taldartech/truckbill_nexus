@@ -51,6 +51,15 @@ final class UlipHttpClient
                 $e,
             );
         } catch (\Throwable $e) {
+            $lower = Str::lower($e->getMessage());
+            if ($this->isProxyConnectionFailure($lower) || str_contains($lower, 'proxy')) {
+                throw new UlipTransportException(
+                    UlipTransportException::CLASSIFICATION_PROXY,
+                    UlipTransportException::PROXY_UNAVAILABLE_MESSAGE,
+                    $e,
+                );
+            }
+
             throw new UlipTransportException(
                 UlipTransportException::CLASSIFICATION_CONNECTION,
                 'ULIP transport failed.',
@@ -110,23 +119,12 @@ final class UlipHttpClient
             return $options;
         }
 
-        $parts = parse_url($proxyUrl);
-        $scheme = strtolower((string) ($parts['scheme'] ?? 'socks5h'));
-        $proxyType = $scheme === 'socks5'
-            ? CURLPROXY_SOCKS5
-            : (defined('CURLPROXY_SOCKS5_HOSTNAME') ? CURLPROXY_SOCKS5_HOSTNAME : 7);
-
+        // Use Guzzle's proxy option only — CURLOPT_PROXY in "curl" conflicts with Guzzle.
+        // socks5h:// forces remote DNS resolution through the SSH tunnel.
         $options['proxy'] = [
             'http' => $proxyUrl,
             'https' => $proxyUrl,
             'no' => [],
-        ];
-
-        $options['curl'] = [
-            CURLOPT_PROXY => $proxyUrl,
-            CURLOPT_PROXYTYPE => $proxyType,
-            CURLOPT_HTTPPROXYTUNNEL => false,
-            CURLOPT_NOPROXY => '',
         ];
 
         return $options;

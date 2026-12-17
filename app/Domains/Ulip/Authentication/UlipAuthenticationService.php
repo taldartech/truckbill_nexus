@@ -148,10 +148,16 @@ final class UlipAuthenticationService
      */
     private function extractToken(array $json, string $body): ?string
     {
+        $response = is_array($json['response'] ?? null) ? $json['response'] : null;
+        $data = is_array($json['data'] ?? null) ? $json['data'] : null;
+
         $candidates = [
             $json['token'] ?? null,
             $json['accessToken'] ?? null,
-            is_array($json['data'] ?? null) ? ($json['data']['token'] ?? null) : null,
+            $data['token'] ?? null,
+            // Live ULIP login places the JWT in response.id
+            $response['id'] ?? null,
+            $response['token'] ?? null,
         ];
 
         foreach ($candidates as $candidate) {

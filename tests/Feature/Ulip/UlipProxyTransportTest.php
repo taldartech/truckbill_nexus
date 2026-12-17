@@ -67,7 +67,7 @@ test('proxy options apply to authentication and business ULIP requests', functio
     expect($client->resolvedProxyUrl())->toBe('socks5h://127.0.0.1:1080')
         ->and($options['proxy']['https'])->toBe('socks5h://127.0.0.1:1080')
         ->and($options['proxy']['http'])->toBe('socks5h://127.0.0.1:1080')
-        ->and($options['curl'][CURLOPT_PROXY])->toBe('socks5h://127.0.0.1:1080')
+        ->and($options)->not->toHaveKey('curl')
         ->and($options['verify'])->toBeTrue();
 
     Http::fake([
