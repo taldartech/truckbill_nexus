@@ -235,30 +235,30 @@ final class UnifiedPdfRenderer
         $memoNo = (string) ($memo['memo_number'] ?? ($document['document_number'] ?? '—'));
         $customerLine = (string) ($memo['customer_line'] ?? '—');
         $date = (string) ($memo['date'] ?? ($document['document_date'] ?? ''));
-        $identityHeight = 16.0;
-        $this->ensureSpace($identityHeight + 4.0);
-        $this->setFillColor(0.0, 0.0, 0.0);
-        $this->drawText('Memo No.: '.$memoNo, 8.2, true, $x + 4.0, $this->cursorY - 11.0);
-        $custWrapped = $this->regularFont->wrapText($customerLine, 8.0, $contentWidth * 0.52);
-        $this->drawText($custWrapped[0] ?? $customerLine, 8.0, true, $x + ($contentWidth * 0.28), $this->cursorY - 11.0);
-        $this->drawRightAlignedText('Dt: '.$date, 8.2, true, $x + $contentWidth - 4.0, $this->cursorY - 11.0);
-        $this->cursorY -= $identityHeight;
-        $this->drawClassicMemoRule($x, $contentWidth);
+        $identityCols = [
+            ['label' => '', 'width' => 0.28, 'align' => 'left'],
+            ['label' => '', 'width' => 0.50, 'align' => 'left'],
+            ['label' => '', 'width' => 0.22, 'align' => 'right'],
+        ];
+        $this->drawClassicMemoTableRow([
+            'Memo No.: '.$memoNo,
+            $customerLine,
+            'Dt: '.$date,
+        ], $identityCols, $x, $contentWidth, 16.0, 7.4, true);
 
         $this->ensureSpace(16.0);
         $this->drawCenteredText('Summary', 9.0, true, $centerX, $this->cursorY - 11.0);
         $this->cursorY -= 15.0;
-        $this->drawClassicMemoRule($x, $contentWidth);
 
         $summaryCols = [
             ['label' => 'Charge Type', 'width' => 0.50, 'align' => 'left'],
             ['label' => 'QTY (MT)', 'width' => 0.20, 'align' => 'right'],
             ['label' => 'Amount', 'width' => 0.30, 'align' => 'right'],
         ];
-        $this->drawClassicMemoTableHeader($summaryCols, $x, $contentWidth, 14.0);
+        $this->drawClassicMemoTableHeader($summaryCols, $x, $contentWidth, 14.0, 7.2);
         $chargeRows = is_array($memo['charge_summary'] ?? null) ? $memo['charge_summary'] : [];
         if ($chargeRows === []) {
-            $this->drawClassicMemoTableRow(['—', '0.00', '0.00'], $summaryCols, $x, $contentWidth, 13.0);
+            $this->drawClassicMemoTableRow(['—', '0.00', '0.00'], $summaryCols, $x, $contentWidth, 13.0, 7.0, true);
         } else {
             foreach ($chargeRows as $charge) {
                 if (! is_array($charge)) {
@@ -268,35 +268,34 @@ final class UnifiedPdfRenderer
                     (string) ($charge['charge_type'] ?? '—'),
                     (string) ($charge['qty_mt'] ?? '0.00'),
                     (string) ($charge['amount'] ?? '0.00'),
-                ], $summaryCols, $x, $contentWidth, 13.0);
+                ], $summaryCols, $x, $contentWidth, 13.0, 7.0, true);
             }
         }
 
-        $this->cursorY -= 6.0;
-        $this->drawClassicMemoRule($x, $contentWidth);
+        $this->cursorY -= 4.0;
 
-        $detailLabels = is_array($memo['detail_columns'] ?? null) ? $memo['detail_columns'] : [];
-        if ($detailLabels === []) {
-            $detailLabels = [
-                'Truck No', 'From Place', 'To Place', 'Consignment No', 'Date', 'Lane',
-                'Loading QTY(MT)', 'Unloading QTY(MT)', 'Rate', 'Damage', 'Shortage', 'Amt.', 'S.Tax', 'S.B.Cess',
-            ];
-        }
-        $detailWidths = [0.08, 0.08, 0.08, 0.09, 0.07, 0.07, 0.08, 0.08, 0.07, 0.06, 0.06, 0.07, 0.05, 0.06];
-        $detailCols = [];
-        foreach ($detailLabels as $idx => $label) {
-            $detailCols[] = [
-                'label' => (string) $label,
-                'width' => $detailWidths[$idx] ?? 0.07,
-                'align' => $idx >= 6 ? 'right' : 'left',
-            ];
-        }
-        $this->drawClassicMemoTableHeader($detailCols, $x, $contentWidth, 18.0, 6.4);
+        $detailCols = [
+            ['label' => "Truck\nNo", 'width' => 0.09, 'align' => 'left'],
+            ['label' => "From\nPlace", 'width' => 0.09, 'align' => 'left'],
+            ['label' => "To\nPlace", 'width' => 0.09, 'align' => 'left'],
+            ['label' => "Consign.\nNo", 'width' => 0.08, 'align' => 'left'],
+            ['label' => 'Date', 'width' => 0.08, 'align' => 'left'],
+            ['label' => 'Lane', 'width' => 0.08, 'align' => 'left'],
+            ['label' => "Load\nMT", 'width' => 0.07, 'align' => 'right'],
+            ['label' => "Unload\nMT", 'width' => 0.07, 'align' => 'right'],
+            ['label' => 'Rate', 'width' => 0.07, 'align' => 'right'],
+            ['label' => 'Damage', 'width' => 0.06, 'align' => 'right'],
+            ['label' => 'Shortage', 'width' => 0.07, 'align' => 'right'],
+            ['label' => 'Amt.', 'width' => 0.07, 'align' => 'right'],
+            ['label' => 'S.Tax', 'width' => 0.04, 'align' => 'right'],
+            ['label' => "S.B.\nCess", 'width' => 0.04, 'align' => 'right'],
+        ];
+        $this->drawClassicMemoTableHeader($detailCols, $x, $contentWidth, 22.0, 6.0);
 
         $detailRows = is_array($memo['detail_rows'] ?? null) ? $memo['detail_rows'] : [];
         if ($detailRows === []) {
             $empty = array_fill(0, count($detailCols), '—');
-            $this->drawClassicMemoTableRow($empty, $detailCols, $x, $contentWidth, 12.0, 6.2);
+            $this->drawClassicMemoTableRow($empty, $detailCols, $x, $contentWidth, 13.0, 6.0, true);
         } else {
             foreach ($detailRows as $row) {
                 if (! is_array($row)) {
@@ -306,7 +305,7 @@ final class UnifiedPdfRenderer
                 foreach ($detailCols as $idx => $_) {
                     $cells[] = (string) ($row[$idx] ?? '');
                 }
-                $this->drawClassicMemoTableRow($cells, $detailCols, $x, $contentWidth, 12.0, 6.2);
+                $this->drawClassicMemoTableRow($cells, $detailCols, $x, $contentWidth, 13.0, 6.0, true);
             }
         }
 
@@ -391,11 +390,18 @@ final class UnifiedPdfRenderer
         foreach ($columns as $col) {
             $w = $contentWidth * (float) $col['width'];
             $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $cx + $w, $this->cursorY, $cx + $w, $this->cursorY - $height);
-            $label = (string) $col['label'];
-            if (($col['align'] ?? 'left') === 'right') {
-                $this->drawRightAlignedText($label, $fontSize, true, $cx + $w - 2.0, $this->cursorY - ($height * 0.65));
-            } else {
-                $this->drawText($label, $fontSize, true, $cx + 2.0, $this->cursorY - ($height * 0.65));
+            $labelLines = preg_split("/\n/u", (string) $col['label']) ?: [(string) $col['label']];
+            $lineCount = max(1, count($labelLines));
+            $lineGap = min(8.0, ($height - 4.0) / $lineCount);
+            $startY = $this->cursorY - (($height - (($lineCount - 1) * $lineGap)) / 2.0) - 1.5;
+            foreach ($labelLines as $lineIdx => $labelLine) {
+                $fitted = $this->fitClassicMemoText(trim((string) $labelLine), $fontSize, true, $w - 3.0);
+                $textY = $startY - ($lineIdx * $lineGap);
+                if (($col['align'] ?? 'left') === 'right') {
+                    $this->drawRightAlignedText($fitted, $fontSize, true, $cx + $w - 1.5, $textY);
+                } else {
+                    $this->drawText($fitted, $fontSize, true, $cx + 1.5, $textY);
+                }
             }
             $cx += $w;
         }
@@ -406,8 +412,15 @@ final class UnifiedPdfRenderer
      * @param  list<string>  $cells
      * @param  list<array{label: string, width: float, align: string}>  $columns
      */
-    private function drawClassicMemoTableRow(array $cells, array $columns, float $x, float $contentWidth, float $height, float $fontSize = 6.8): void
-    {
+    private function drawClassicMemoTableRow(
+        array $cells,
+        array $columns,
+        float $x,
+        float $contentWidth,
+        float $height,
+        float $fontSize = 6.8,
+        bool $bold = false,
+    ): void {
         $this->ensureSpace($height + 2.0);
         $this->setStrokeColor(0.0, 0.0, 0.0);
         $this->currentStream .= "0.35 w\n";
@@ -418,18 +431,51 @@ final class UnifiedPdfRenderer
         foreach ($columns as $idx => $col) {
             $w = $contentWidth * (float) $col['width'];
             $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $cx + $w, $this->cursorY, $cx + $w, $this->cursorY - $height);
-            $text = (string) ($cells[$idx] ?? '');
-            if (mb_strlen($text) > 28) {
-                $text = mb_substr($text, 0, 27).'…';
-            }
+            $text = $this->fitClassicMemoText((string) ($cells[$idx] ?? ''), $fontSize, $bold, $w - 3.0);
+            $textY = $this->cursorY - ($height * 0.68);
             if (($col['align'] ?? 'left') === 'right') {
-                $this->drawRightAlignedText($text, $fontSize, false, $cx + $w - 2.0, $this->cursorY - ($height * 0.68));
+                $this->drawRightAlignedText($text, $fontSize, $bold, $cx + $w - 1.5, $textY);
             } else {
-                $this->drawText($text, $fontSize, false, $cx + 2.0, $this->cursorY - ($height * 0.68));
+                $this->drawText($text, $fontSize, $bold, $cx + 1.5, $textY);
             }
             $cx += $w;
         }
         $this->cursorY -= $height;
+    }
+
+    private function fitClassicMemoText(string $text, float $fontSize, bool $bold, float $maxWidth): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+        if ($text === '' || $maxWidth <= 2.0) {
+            return '';
+        }
+
+        $font = $bold ? $this->boldFont : $this->regularFont;
+        if ($font->measureWidth($text, $fontSize) <= $maxWidth) {
+            return $text;
+        }
+
+        $ellipsis = '…';
+        $ellipsisWidth = $font->measureWidth($ellipsis, $fontSize);
+        if ($ellipsisWidth >= $maxWidth) {
+            return '';
+        }
+
+        $low = 0;
+        $high = mb_strlen($text);
+        $best = '';
+        while ($low <= $high) {
+            $mid = intdiv($low + $high, 2);
+            $candidate = mb_substr($text, 0, $mid).$ellipsis;
+            if ($font->measureWidth($candidate, $fontSize) <= $maxWidth) {
+                $best = $candidate;
+                $low = $mid + 1;
+            } else {
+                $high = $mid - 1;
+            }
+        }
+
+        return $best !== '' ? $best : $ellipsis;
     }
 
     private function startNewPage(): void

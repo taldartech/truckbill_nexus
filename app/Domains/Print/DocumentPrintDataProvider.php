@@ -705,21 +705,34 @@ final class DocumentPrintDataProvider
             $rowFreight = $this->moneyStr($siblingLr->freight_total ?? 0);
             $customerFreight = DecimalMath::add($customerFreight, $rowFreight, 2);
 
-            $loadingMt = DisplayNumberFormatter::kgAsMt($siblingLr->goodsRows->sum('charged_weight') ?? 0);
-            $unloadingMt = $siblingLr->unloading_weight_mt !== null
-                ? DisplayNumberFormatter::quantity($siblingLr->unloading_weight_mt)
-                : $loadingMt;
+            $loadingKg = (float) ($siblingLr->goodsRows->sum('charged_weight') ?? 0);
+            $loadingMtValue = $loadingKg / 1000;
+            $unloadingMtValue = $siblingLr->unloading_weight_mt !== null
+                ? (float) $siblingLr->unloading_weight_mt
+                : $loadingMtValue;
+            $loadingMt = $isBrokerClassic
+                ? number_format($loadingMtValue, 3, '.', '')
+                : DisplayNumberFormatter::kgAsMt($loadingKg);
+            $unloadingMt = $isBrokerClassic
+                ? number_format($unloadingMtValue, 3, '.', '')
+                : DisplayNumberFormatter::quantity($unloadingMtValue);
 
-            $fromPlace = (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—');
-            $toPlace = (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—');
+            $fromPlaceRaw = (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—');
+            $toPlaceRaw = (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—');
+            $fromPlace = $isBrokerClassic ? $this->shortPlaceLabel($fromPlaceRaw) : $fromPlaceRaw;
+            $toPlace = $isBrokerClassic ? $this->shortPlaceLabel($toPlaceRaw) : $toPlaceRaw;
             $lane = trim($fromPlace.'-'.$toPlace, '-');
             if ($lane === '' || $lane === '—-—') {
                 $lane = 'Road';
             }
 
             $rateValue = $siblingLr->goodsRows->first()?->freight_rate ?? 0;
+            $truckNo = (string) ($siblingHire?->vehicle?->registration_number ?? $siblingLr->vehicle?->registration_number ?? '—');
+            if ($isBrokerClassic) {
+                $truckNo = $this->shortPlaceLabel($truckNo);
+            }
             $row = [
-                (string) ($siblingHire?->vehicle?->registration_number ?? $siblingLr->vehicle?->registration_number ?? '—'),
+                $truckNo,
                 $fromPlace,
                 $toPlace,
                 (string) ($siblingLr->lr_number ?? '—'),
@@ -747,7 +760,7 @@ final class DocumentPrintDataProvider
             if (! isset($chargeSummary[$chargeKey])) {
                 $chargeSummary[$chargeKey] = ['charge_type' => $chargeKey, 'qty_mt' => 0.0, 'amount' => '0.00'];
             }
-            $chargeSummary[$chargeKey]['qty_mt'] += (float) str_replace(',', '', (string) $loadingMt);
+            $chargeSummary[$chargeKey]['qty_mt'] += $loadingMtValue;
             if ($maySeeFreight) {
                 $chargeSummary[$chargeKey]['amount'] = DecimalMath::add($chargeSummary[$chargeKey]['amount'], $rowFreight, 2);
             }
@@ -786,11 +799,18 @@ final class DocumentPrintDataProvider
         $declaration = 'We hereby declare that we have not availed GST credit paid on input or capital goods used for providing services under GST rules 2017. GST service file under RCM & GST liabilities is of service recipient.';
         $notes = $this->cleanLines($delivery->remarks, $declaration);
 
-        $customerLine = trim((string) ($lr->billingCustomer?->name ?? '—').(
-            filled($lr->billingCustomer?->address ?? null) ? ', '.$lr->billingCustomer->address : ''
-        ));
+        $customerName = (string) ($lr->billingCustomer?->name ?? '—');
+        $customerCity = filled($lr->billingCustomer?->city ?? null)
+            ? (string) $lr->billingCustomer->city
+            : $this->shortPlaceLabel((string) ($lr->billingCustomer?->address ?? ''));
+        $customerLine = $customerCity !== '' && $customerCity !== '—'
+            ? $customerName.', '.$customerCity
+            : $customerName;
         $memoDate = ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '';
         $phone = (string) ($branch->contact_number ?? $company->mobile ?? '—');
+        if ($phone === '') {
+            $phone = '—';
+        }
 
         $page = $isBrokerClassic
             ? [
@@ -2066,6 +2086,23 @@ final class DocumentPrintDataProvider
     private function moneyPlain(mixed $value): string
     {
         return number_format((float) $this->moneyStr($value), 2, '.', ',');
+    }
+
+    private function shortPlaceLabel(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '—';
+        }
+
+        foreach ([',', '·', '|', ' - ', ' / '] as $separator) {
+            if (str_contains($value, $separator)) {
+                $value = trim(explode($separator, $value, 2)[0]);
+                break;
+            }
+        }
+
+        return $value !== '' ? $value : '—';
     }
 
     /**
