@@ -2059,6 +2059,8 @@ function GoodsRowFields({
             required?: boolean;
             source: BiltyGoodsFieldSource;
             labelAction?: React.ReactNode;
+            decimals?: number;
+            integer?: boolean;
         },
     ) => (
         <div className="space-y-1">
@@ -2084,7 +2086,8 @@ function GoodsRowFields({
             )}
             <NumericInput
                 id={`${idPrefix}_${field}`}
-                decimals={2}
+                decimals={options.decimals ?? 2}
+                integer={options.integer}
                 min={Number(options.min ?? 0)}
                 required={options.required}
                 className="h-9 text-end tabular-nums"
@@ -2145,10 +2148,12 @@ function GoodsRowFields({
                     min: '1',
                     required: isUnitsRequired(row),
                     source: 'package_count',
+                    integer: true,
                 })}
                 {numberField('weight_per_unit', 'Wt./Unit (MT)', {
                     step: '0.001',
                     source: 'weight_per_unit',
+                    decimals: 3,
                 })}
             </div>
             <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -2156,11 +2161,13 @@ function GoodsRowFields({
                     step: '0.001',
                     required: true,
                     source: 'actual_weight',
+                    decimals: 3,
                 })}
                 {numberField('charged_weight', 'Charged Weight (MT)', {
                     step: '0.001',
                     required: true,
                     source: 'charged_weight',
+                    decimals: 3,
                     labelAction:
                         row.charged_weight !== row.actual_weight &&
                         row.actual_weight !== '' ? (
@@ -2176,6 +2183,7 @@ function GoodsRowFields({
                 {numberField('goods_value', 'Goods Value', {
                     step: '0.01',
                     source: 'other',
+                    decimals: 2,
                 })}
                 <div className="space-y-1">
                     <Label
@@ -2216,6 +2224,7 @@ function GoodsRowFields({
                     min: '0.01',
                     required: true,
                     source: 'other',
+                    decimals: 2,
                 })}
                 <div className="space-y-1">
                     <span className="text-xs font-medium">Freight</span>

@@ -1,4 +1,5 @@
 import InputError from '@/components/input-error';
+import { NumericInput } from '@/components/numeric-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -81,12 +82,13 @@ export function FreightAdjustmentEntry({ storeUrl, typeOptions }: Props) {
                         <Label htmlFor="adjustment_new_weight" required>
                             Unloading weight (kg)
                         </Label>
-                        <Input
+                        <NumericInput
                             id="adjustment_new_weight"
-                            inputMode="decimal"
+                            decimals={3}
+                            min={0}
                             value={form.data.new_weight}
-                            onChange={(event) =>
-                                form.setData('new_weight', event.target.value)
+                            onChange={(value) =>
+                                form.setData('new_weight', value)
                             }
                         />
                         <InputError message={form.errors.new_weight} />
