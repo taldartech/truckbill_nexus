@@ -4,6 +4,7 @@ import {
     AppFormGrid,
     AppFormSection,
 } from '@/components/app-form-page';
+import { GstinLookup } from '@/components/gst/gstin-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import InputError from '@/components/input-error';
 import { partyRoleDisplayLabel } from '@/components/masters/party-master/party-role-labels';
@@ -471,21 +472,68 @@ export function PartyMasterFormFields({
                     <InputError message={errors.pan} />
                 </div>
             ) : null}
-            <div className="space-y-2">
-                <Label htmlFor={`${idPrefix}gstin`}>GSTIN</Label>
-                <Input
-                    id={`${idPrefix}gstin`}
-                    name={nativeForm ? 'gstin' : undefined}
-                    value={basic.gstin}
-                    onChange={(event) =>
-                        onBasicChange({
-                            gstin: event.target.value.toUpperCase(),
-                        })
+            <GstinLookup
+                gstin={basic.gstin}
+                profile="party"
+                current={{
+                    name: basic.name,
+                    pan: basic.pan,
+                    gstin: basic.gstin,
+                    address: basic.address,
+                    stateName: state,
+                    cityName: city,
+                    gstApplicable:
+                        basic.is_gst_applicable === '1'
+                            ? true
+                            : basic.is_gst_applicable === '0'
+                              ? false
+                              : (partyGstApplicable ?? null),
+                }}
+                onApply={(applied) => {
+                    onBasicChange({
+                        ...(applied.name ? { name: applied.name } : {}),
+                        ...(applied.pan ? { pan: applied.pan } : {}),
+                        ...(applied.gstin ? { gstin: applied.gstin } : {}),
+                        ...(applied.address
+                            ? { address: applied.address }
+                            : {}),
+                        ...(applied.gstApplicable
+                            ? { is_gst_applicable: '1' as const }
+                            : {}),
+                    });
+                    if (applied.pan) {
+                        setPan(applied.pan);
                     }
-                    className="uppercase"
-                />
-                <InputError message={errors.gstin} />
-            </div>
+                    if (applied.stateId || applied.cityId) {
+                        onGeographyChange({
+                            state_id: applied.stateId ?? stateId,
+                            city_id:
+                                applied.cityId ??
+                                (applied.stateId ? '' : cityId),
+                            state: applied.stateName ?? state,
+                            city:
+                                applied.cityName ??
+                                (applied.stateId ? '' : city),
+                        });
+                    }
+                }}
+            >
+                <div className="space-y-2">
+                    <Label htmlFor={`${idPrefix}gstin`}>GSTIN</Label>
+                    <Input
+                        id={`${idPrefix}gstin`}
+                        name={nativeForm ? 'gstin' : undefined}
+                        value={basic.gstin}
+                        onChange={(event) =>
+                            onBasicChange({
+                                gstin: event.target.value.toUpperCase(),
+                            })
+                        }
+                        className="uppercase"
+                    />
+                    <InputError message={errors.gstin} />
+                </div>
+            </GstinLookup>
             <div className="space-y-2">
                 <Label htmlFor={`${idPrefix}is_gst_applicable`}>
                     GST applicable
