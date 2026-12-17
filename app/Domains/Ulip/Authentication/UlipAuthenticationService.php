@@ -77,17 +77,24 @@ final class UlipAuthenticationService
                 ],
             );
         } catch (UlipTransportException $e) {
+            $authMessage = $e->isProxyFailure()
+                ? $e->getMessage()
+                : 'ULIP login transport failed.';
+
             $this->auditService->recordAuthenticationAttempt(
                 environment: $environment,
                 httpStatus: null,
                 durationMs: (int) round((microtime(true) - $started) * 1000),
                 resultStatus: UlipResultStatus::AuthenticationFailed,
-                message: 'ULIP login transport failed.',
+                message: $authMessage,
                 errorClassification: $e->classification,
                 wasDispatched: $e->isUncertainOutcome(),
             );
 
-            throw new UlipAuthenticationException('ULIP authentication transport failed.', $e);
+            throw new UlipAuthenticationException(
+                $e->isProxyFailure() ? $e->getMessage() : 'ULIP authentication transport failed.',
+                $e,
+            );
         } catch (Throwable $e) {
             $this->auditService->recordAuthenticationAttempt(
                 environment: $environment,

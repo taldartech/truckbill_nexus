@@ -280,13 +280,29 @@ final class UlipGateway
         $finalDispatchState = UlipDispatchState::NotDispatched;
         $wasDispatched = false;
 
-        if ($e instanceof UlipAuthenticationException) {
+        $resultMessage = 'ULIP execution failed.';
+
+        if ($e instanceof UlipTransportException && $e->isProxyFailure()) {
+            // Proxy never reached ULIP — confirmed undispatched even if initiation was marked.
+            $status = UlipResultStatus::ProviderFailed;
+            $errorClassification = UlipTransportException::CLASSIFICATION_PROXY;
+            $finalDispatchState = UlipDispatchState::NotDispatched;
+            $wasDispatched = false;
+            $resultMessage = $e->getMessage();
+        } elseif ($e instanceof UlipAuthenticationException) {
             $status = UlipResultStatus::AuthenticationFailed;
             $errorClassification = 'authentication_failed';
             $finalDispatchState = $dispatchInitiated
                 ? UlipDispatchState::Completed
                 : UlipDispatchState::NotDispatched;
             $wasDispatched = $dispatchInitiated;
+            $previous = $e->getPrevious();
+            if ($previous instanceof UlipTransportException && $previous->isProxyFailure()) {
+                $errorClassification = UlipTransportException::CLASSIFICATION_PROXY;
+                $finalDispatchState = UlipDispatchState::NotDispatched;
+                $wasDispatched = false;
+                $resultMessage = $previous->getMessage();
+            }
         } elseif ($e instanceof UlipTransportException && $dispatchInitiated && $e->isUncertainOutcome()) {
             $status = UlipResultStatus::Uncertain;
             $errorClassification = $e->classification;
@@ -313,7 +329,7 @@ final class UlipGateway
             $status,
             $httpStatus,
             $durationMs,
-            'ULIP execution failed.',
+            $resultMessage,
             errorClassification: $errorClassification,
             wasDispatched: $wasDispatched,
             dispatchState: $finalDispatchState,
@@ -325,7 +341,7 @@ final class UlipGateway
             data: null,
             executionId: $attempt->execution_id,
             attemptId: $attempt->attempt_id,
-            message: 'ULIP execution failed.',
+            message: $resultMessage,
             wasDispatched: $wasDispatched,
         );
     }
