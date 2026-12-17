@@ -144,15 +144,56 @@ export function formatPackageCount(
 }
 
 /**
+ * Keep an in-progress decimal draft while typing.
+ * Accepts "," as a decimal separator. Does not round or pad — use
+ * `normalizeEditableDecimal` on blur / hydrate.
+ */
+export function sanitizeDecimalDraft(raw: string): string {
+    const negative = raw.trimStart().startsWith('-');
+    const unsigned = raw.replace(/-/g, '').replace(/,/g, '.');
+    const cleaned = unsigned.replace(/[^\d.]/g, '');
+    const dot = cleaned.indexOf('.');
+    const body =
+        dot === -1
+            ? cleaned.replace(/\D/g, '')
+            : `${cleaned.slice(0, dot).replace(/\D/g, '')}.${cleaned
+                  .slice(dot + 1)
+                  .replace(/\D/g, '')}`;
+
+    if (!negative) {
+        return body;
+    }
+
+    return body === '' ? '-' : `-${body}`;
+}
+
+/**
  * Normalize numeric string for editable input hydration (§10 Global Numeric Precision):
  * - Amounts / Rates / Percentages: max 2 decimals (never raw .0000 strings)
  * - Weights / Wt per Unit: max 3 decimals
+ *
+ * Do not call this on every keystroke — it strips trailing "." drafts.
+ * Use `sanitizeDecimalDraft` while typing and normalize on blur.
  */
 export function normalizeEditableDecimal(
     value: string | number | null | undefined,
     maxScale = 2,
 ): string {
-    const n = parseNumeric(value);
+    if (typeof value === 'string') {
+        const trimmed = value.trim().replace(/,/g, '.');
+        if (
+            trimmed === '' ||
+            trimmed === '-' ||
+            trimmed === '.' ||
+            trimmed === '-.'
+        ) {
+            return '';
+        }
+    }
+
+    const n = parseNumeric(
+        typeof value === 'string' ? value.trim().replace(/,/g, '.') : value,
+    );
     if (n === null) {
         return '';
     }

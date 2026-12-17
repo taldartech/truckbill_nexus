@@ -11,6 +11,7 @@ import { formatDisplayDate } from '@/lib/dates';
 import {
     normalizeEditableDecimal,
     parseNumeric,
+    sanitizeDecimalDraft,
 } from '@/lib/operational-weight';
 import {
     LEGACY_PLANNING_LIMITS,
@@ -39,15 +40,23 @@ type Props = {
 };
 
 function clampNumericInput(raw: string, max: number, decimals: number): string {
-    const cleaned = normalizeEditableDecimal(raw, decimals);
-    if (cleaned === '') {
-        return '';
+    const draft = sanitizeDecimalDraft(raw);
+    if (
+        draft === '' ||
+        draft === '-' ||
+        draft === '.' ||
+        draft === '-.' ||
+        draft.endsWith('.')
+    ) {
+        return draft;
     }
-    const n = parseNumeric(cleaned);
+
+    const n = parseNumeric(draft);
     if (n !== null && n > max) {
         return max.toFixed(decimals);
     }
-    return cleaned;
+
+    return draft;
 }
 
 export function OwnFleetStep1MetricsBar({
@@ -276,6 +285,12 @@ export function OwnFleetStep1MetricsBar({
                             onChange={(e) =>
                                 syncDerived({
                                     planned_starting_odometer:
+                                        sanitizeDecimalDraft(e.target.value),
+                                })
+                            }
+                            onBlur={(e) =>
+                                syncDerived({
+                                    planned_starting_odometer:
                                         normalizeEditableDecimal(
                                             e.target.value,
                                             1,
@@ -339,6 +354,17 @@ export function OwnFleetStep1MetricsBar({
                             onChange={(e) => {
                                 const cleaned = clampNumericInput(
                                     e.target.value,
+                                    LEGACY_PLANNING_LIMITS.maxDieselLiters,
+                                    2,
+                                );
+                                syncDerived({
+                                    planned_diesel_liters: cleaned,
+                                    planned_diesel_manually_set: cleaned !== '',
+                                });
+                            }}
+                            onBlur={(e) => {
+                                const cleaned = clampNumericInput(
+                                    normalizeEditableDecimal(e.target.value, 2),
                                     LEGACY_PLANNING_LIMITS.maxDieselLiters,
                                     2,
                                 );
@@ -415,6 +441,18 @@ export function OwnFleetStep1MetricsBar({
                                     ),
                                 })
                             }
+                            onBlur={(e) =>
+                                syncDerived({
+                                    diesel_rate_per_liter: clampNumericInput(
+                                        normalizeEditableDecimal(
+                                            e.target.value,
+                                            2,
+                                        ),
+                                        LEGACY_PLANNING_LIMITS.maxDieselRate,
+                                        2,
+                                    ),
+                                })
+                            }
                             className={cn(
                                 'trf-input trf-input--metric',
                                 errors.diesel_rate_per_liter &&
@@ -478,6 +516,19 @@ export function OwnFleetStep1MetricsBar({
                                     planned_mileage_km_per_liter:
                                         clampNumericInput(
                                             e.target.value,
+                                            LEGACY_PLANNING_LIMITS.maxMileage,
+                                            2,
+                                        ),
+                                })
+                            }
+                            onBlur={(e) =>
+                                syncDerived({
+                                    planned_mileage_km_per_liter:
+                                        clampNumericInput(
+                                            normalizeEditableDecimal(
+                                                e.target.value,
+                                                2,
+                                            ),
                                             LEGACY_PLANNING_LIMITS.maxMileage,
                                             2,
                                         ),

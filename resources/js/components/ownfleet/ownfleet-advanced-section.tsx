@@ -2,7 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
-import { normalizeEditableDecimal } from '@/lib/operational-weight';
+import {
+    normalizeEditableDecimal,
+    sanitizeDecimalDraft,
+} from '@/lib/operational-weight';
 import type { OwnFleetTripPlanningState } from '@/lib/ownfleet-trip';
 import { cn } from '@/lib/utils';
 
@@ -102,6 +105,13 @@ export function OwnFleetAdvancedSection({
                             placeholder="0"
                             value={planning.ending_odometer}
                             onChange={(e) =>
+                                onChangePlanning({
+                                    ending_odometer: sanitizeDecimalDraft(
+                                        e.target.value,
+                                    ),
+                                })
+                            }
+                            onBlur={(e) =>
                                 onChangePlanning({
                                     ending_odometer: normalizeEditableDecimal(
                                         e.target.value,

@@ -22,6 +22,7 @@ import {
     mtToKg,
     normalizeEditableDecimal,
     parseNumeric,
+    sanitizeDecimalDraft,
 } from '@/lib/operational-weight';
 import {
     computeMultiPointBalance,
@@ -128,9 +129,7 @@ export function OwnFleetMultiPointSection({
             placeholder="Search and select station..."
             emptyMessage="No stations available."
             error={error}
-            addAction={
-                onAdd ? { label: 'Add', onClick: onAdd } : undefined
-            }
+            addAction={onAdd ? { label: 'Add', onClick: onAdd } : undefined}
         />
     );
 
@@ -625,6 +624,13 @@ export function OwnFleetMultiPointSection({
                                         value={pickup.weight}
                                         onChange={(e) =>
                                             updatePickup(pIdx, {
+                                                weight: sanitizeDecimalDraft(
+                                                    e.target.value,
+                                                ),
+                                            })
+                                        }
+                                        onBlur={(e) =>
+                                            updatePickup(pIdx, {
                                                 weight: normalizeEditableDecimal(
                                                     e.target.value,
                                                     3,
@@ -941,6 +947,24 @@ export function OwnFleetMultiPointSection({
                                                         }
                                                         onChange={(e) => {
                                                             const wt =
+                                                                sanitizeDecimalDraft(
+                                                                    e.target
+                                                                        .value,
+                                                                );
+                                                            updateAllocation(
+                                                                dIdx,
+                                                                aIdx,
+                                                                {
+                                                                    actual_weight:
+                                                                        wt,
+                                                                    charged_weight:
+                                                                        wt,
+                                                                },
+                                                                'match_actual',
+                                                            );
+                                                        }}
+                                                        onBlur={(e) => {
+                                                            const wt =
                                                                 normalizeEditableDecimal(
                                                                     e.target
                                                                         .value,
@@ -987,6 +1011,25 @@ export function OwnFleetMultiPointSection({
                                                                 : ''
                                                         }
                                                         onChange={(e) => {
+                                                            const r =
+                                                                sanitizeDecimalDraft(
+                                                                    e.target
+                                                                        .value,
+                                                                );
+                                                            updateAllocation(
+                                                                dIdx,
+                                                                aIdx,
+                                                                {
+                                                                    freight_rate_type:
+                                                                        'per_charged_weight',
+                                                                    freight_rate:
+                                                                        r ||
+                                                                        '0',
+                                                                },
+                                                                'other',
+                                                            );
+                                                        }}
+                                                        onBlur={(e) => {
                                                             const r =
                                                                 normalizeEditableDecimal(
                                                                     e.target
@@ -1050,6 +1093,24 @@ export function OwnFleetMultiPointSection({
                                                             }
                                                             onChange={(e) => {
                                                                 const f =
+                                                                    sanitizeDecimalDraft(
+                                                                        e.target
+                                                                            .value,
+                                                                    );
+                                                                updateAllocation(
+                                                                    dIdx,
+                                                                    aIdx,
+                                                                    {
+                                                                        freight_rate_type:
+                                                                            'fixed_amount',
+                                                                        freight_rate:
+                                                                            f ||
+                                                                            '0',
+                                                                    },
+                                                                );
+                                                            }}
+                                                            onBlur={(e) => {
+                                                                const f =
                                                                     normalizeEditableDecimal(
                                                                         e.target
                                                                             .value,
@@ -1107,6 +1168,20 @@ export function OwnFleetMultiPointSection({
                                                         name={`multi_point_drops[${dIdx}][allocations][${aIdx}][distance]`}
                                                         value={alloc.distance}
                                                         onChange={(e) =>
+                                                            updateAllocation(
+                                                                dIdx,
+                                                                aIdx,
+                                                                {
+                                                                    distance:
+                                                                        sanitizeDecimalDraft(
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        ),
+                                                                },
+                                                            )
+                                                        }
+                                                        onBlur={(e) =>
                                                             updateAllocation(
                                                                 dIdx,
                                                                 aIdx,
@@ -1219,6 +1294,20 @@ export function OwnFleetMultiPointSection({
                                                                 alloc.goods_value
                                                             }
                                                             onChange={(e) =>
+                                                                updateAllocation(
+                                                                    dIdx,
+                                                                    aIdx,
+                                                                    {
+                                                                        goods_value:
+                                                                            sanitizeDecimalDraft(
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            ),
+                                                                    },
+                                                                )
+                                                            }
+                                                            onBlur={(e) =>
                                                                 updateAllocation(
                                                                     dIdx,
                                                                     aIdx,

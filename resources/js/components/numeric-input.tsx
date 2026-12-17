@@ -66,7 +66,8 @@ function digitsOnly(value: string): string {
  */
 function sanitizeDraft(raw: string, integer: boolean): string {
     const negative = raw.trimStart().startsWith('-');
-    const unsigned = raw.replace(/-/g, '');
+    // Accept locale decimal commas (e.g. "12,5") as "." before stripping.
+    const unsigned = raw.replace(/-/g, '').replace(/,/g, '.');
 
     if (integer) {
         const digits = digitsOnly(unsigned);

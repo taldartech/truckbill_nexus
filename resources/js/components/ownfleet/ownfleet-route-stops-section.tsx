@@ -24,6 +24,7 @@ import {
     mtToKg,
     normalizeEditableDecimal,
     parseNumeric,
+    sanitizeDecimalDraft,
 } from '@/lib/operational-weight';
 import {
     classifyLegLoad,
@@ -772,6 +773,14 @@ export function OwnFleetRouteStopsSection({
                                         onChange={(e) =>
                                             updateLeg(index, {
                                                 goods_value:
+                                                    sanitizeDecimalDraft(
+                                                        e.target.value,
+                                                    ),
+                                            })
+                                        }
+                                        onBlur={(e) =>
+                                            updateLeg(index, {
+                                                goods_value:
                                                     normalizeEditableDecimal(
                                                         e.target.value,
                                                         2,
@@ -837,6 +846,24 @@ export function OwnFleetRouteStopsSection({
                                     disabled={leg.is_empty_leg}
                                     value={leg.actual_weight}
                                     onChange={(e) => {
+                                        const wt = sanitizeDecimalDraft(
+                                            e.target.value,
+                                        );
+                                        const updated = syncRoundTripLegGoods(
+                                            leg,
+                                            {
+                                                actual_weight: wt,
+                                                charged_weight: wt,
+                                            },
+                                            'match_actual',
+                                        );
+                                        onChangeLegs(
+                                            legs.map((l, idx) =>
+                                                idx === index ? updated : l,
+                                            ),
+                                        );
+                                    }}
+                                    onBlur={(e) => {
                                         const wt = normalizeEditableDecimal(
                                             e.target.value,
                                             3,
@@ -894,6 +921,14 @@ export function OwnFleetRouteStopsSection({
                                             : ''
                                     }
                                     onChange={(e) => {
+                                        const r = sanitizeDecimalDraft(
+                                            e.target.value,
+                                        );
+                                        updateLeg(index, {
+                                            freight_rate: r || '0',
+                                        });
+                                    }}
+                                    onBlur={(e) => {
                                         const r = normalizeEditableDecimal(
                                             e.target.value,
                                             2,
@@ -1007,6 +1042,16 @@ export function OwnFleetRouteStopsSection({
                                         }
                                         onChange={(e) => {
                                             if (!useRate) {
+                                                const f = sanitizeDecimalDraft(
+                                                    e.target.value,
+                                                );
+                                                updateLeg(index, {
+                                                    freight_rate: f || '0',
+                                                });
+                                            }
+                                        }}
+                                        onBlur={(e) => {
+                                            if (!useRate) {
                                                 const f =
                                                     normalizeEditableDecimal(
                                                         e.target.value,
@@ -1079,6 +1124,14 @@ export function OwnFleetRouteStopsSection({
                                     onChange={(e) =>
                                         updateLeg(index, {
                                             expected_mileage_km_per_liter:
+                                                sanitizeDecimalDraft(
+                                                    e.target.value,
+                                                ),
+                                        })
+                                    }
+                                    onBlur={(e) =>
+                                        updateLeg(index, {
+                                            expected_mileage_km_per_liter:
                                                 normalizeEditableDecimal(
                                                     e.target.value,
                                                     2,
@@ -1098,6 +1151,13 @@ export function OwnFleetRouteStopsSection({
                                     name={`route_legs[${index}][distance_km]`}
                                     value={leg.distance_km}
                                     onChange={(e) =>
+                                        updateLeg(index, {
+                                            distance_km: sanitizeDecimalDraft(
+                                                e.target.value,
+                                            ),
+                                        })
+                                    }
+                                    onBlur={(e) =>
                                         updateLeg(index, {
                                             distance_km:
                                                 normalizeEditableDecimal(
