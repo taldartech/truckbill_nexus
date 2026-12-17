@@ -43,6 +43,7 @@ use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Formatting\IndianAmountInWords;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Presentation\PostalAddressFormatter;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -1691,12 +1692,12 @@ final class DocumentPrintDataProvider
         ?string $companyAddressOverride = null,
         bool $freightVisible = true,
     ): array {
-        $addressParts = array_filter([
+        $companyAddress = $companyAddressOverride ?? PostalAddressFormatter::line(
             $company->registered_address,
             $company->city,
             $company->state,
             $company->pin,
-        ]);
+        );
 
         return [
             'document_type' => $template['document_type'],
@@ -1714,7 +1715,7 @@ final class DocumentPrintDataProvider
             'watermark' => $watermark,
             'company' => [
                 'name' => $companyNameOverride ?? (string) $company->name,
-                'address' => $companyAddressOverride ?? implode(', ', $addressParts),
+                'address' => $companyAddress,
                 'city' => (string) ($company->city ?? ''),
                 'state' => (string) ($company->state ?? ''),
                 'pin' => (string) ($company->pin ?? ''),

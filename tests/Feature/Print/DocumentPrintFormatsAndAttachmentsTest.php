@@ -575,7 +575,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
         branch: null,
         attributes: [
             'name' => 'OwnFleet Consignor Works',
-            'address' => 'Plot 12, MIDC Chakan, Pune',
+            'address' => 'Plot 12, MIDC Chakan',
             'contact_number' => '9811100001',
             'state' => 'MH',
             'city' => 'Pune',
@@ -645,9 +645,13 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
             ->where('printTemplate.template_key', 'ownfleet_bilty')
             ->where('printTemplate.layout_variant', 'ownfleet_bilty')
             ->where('lorryReceipt.consignor_name', 'OwnFleet Consignor Works')
-            ->where('lorryReceipt.consignor_address', 'Plot 12, MIDC Chakan, Pune')
+            ->where('lorryReceipt.consignor_address', 'Plot 12, MIDC Chakan')
+            ->where('lorryReceipt.consignor_city', 'Pune')
+            ->where('lorryReceipt.consignor_state', 'MH')
             ->where('lorryReceipt.consignee_name', 'OwnFleet Consignee Depot')
             ->where('lorryReceipt.consignee_address', 'Warehouse 4, Bhiwandi, Thane')
+            ->where('lorryReceipt.consignee_city', 'Thane')
+            ->where('lorryReceipt.consignee_state', 'MH')
             ->where('lorryReceipt.client_invoice_number', 'INV-OF-PRINT-001')
             ->where('lorryReceipt.billing_customer_gstin', '27AABCB9999C1Z1')
             ->where('lorryReceipt.consignor_gstin', '27AAACN1234A1Z5'));
@@ -691,9 +695,10 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
     );
     expect($templateHtml)->toBeString()
         ->and($templateHtml)->toContain('OwnFleet Consignor Works')
-        ->and($templateHtml)->toContain('Plot 12, MIDC Chakan, Pune')
+        ->and($templateHtml)->toContain('Plot 12, MIDC Chakan, Pune, MH')
         ->and($templateHtml)->toContain('OwnFleet Consignee Depot')
-        ->and($templateHtml)->toContain('Warehouse 4, Bhiwandi, Thane')
+        ->and($templateHtml)->toContain('Warehouse 4, Bhiwandi, Thane, MH')
+        ->and($templateHtml)->not->toContain('Plot 12, MIDC Chakan, Pune, Pune')
         ->and($templateHtml)->toContain('CONSIGNOR (FROM)')
         ->and($templateHtml)->toContain('CONSIGNEE (TO)')
         ->and($templateHtml)->toContain('of-outer')
@@ -710,5 +715,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
     expect($ownFleetData)->toBeArray()
         ->and($ownFleetData['client_invoice_number'])->toBe('INV-OF-PRINT-001')
         ->and($ownFleetData['gst_number'])->toBe('27AABCB9999C1Z1')
-        ->and($ownFleetData['consignor_gstin'])->toBe('27AAACN1234A1Z5');
+        ->and($ownFleetData['consignor_gstin'])->toBe('27AAACN1234A1Z5')
+        ->and($ownFleetData['consignor_address'])->toBe('Plot 12, MIDC Chakan, Pune, MH')
+        ->and($ownFleetData['consignee_address'])->toBe('Warehouse 4, Bhiwandi, Thane, MH');
 });

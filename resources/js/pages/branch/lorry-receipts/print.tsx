@@ -15,6 +15,7 @@ import {
     formatKgAsMt,
     formatPercent,
 } from '@/lib/display-format';
+import { formatPostalAddressLine } from '@/lib/postal-address';
 
 type PrintCopy = {
     key: string;
@@ -46,10 +47,14 @@ type LorryReceipt = {
     to_station_name: string | null;
     consignor_name: string | null;
     consignor_address?: string | null;
+    consignor_city?: string | null;
+    consignor_state?: string | null;
     consignor_gstin?: string | null;
     consignor_contact_number?: string | null;
     consignee_name: string | null;
     consignee_address?: string | null;
+    consignee_city?: string | null;
+    consignee_state?: string | null;
     consignee_gstin?: string | null;
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
@@ -126,6 +131,9 @@ type Props = {
         gstin?: string | null;
         pan?: string | null;
         registered_address?: string | null;
+        city?: string | null;
+        state?: string | null;
+        pin?: string | null;
         mobile?: string | null;
         logo_url?: string | null;
         signature_url?: string | null;
@@ -170,12 +178,25 @@ function companyAddressLine(
     branch: Props['branch'],
 ): string {
     const contact = branch.contact_number || company.mobile;
-    const base = branch.address || company.registered_address || '';
+    const base = formatPostalAddressLine(
+        branch.address || company.registered_address || '',
+        company.city,
+        company.state,
+        company.pin,
+    );
     if (base && contact) {
         return `${base}, Ph. ${contact}`;
     }
 
     return base || (contact ? `Ph. ${contact}` : '—');
+}
+
+function partyPostalAddress(party: {
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+}): string {
+    return formatPostalAddressLine(party.address, party.city, party.state);
 }
 
 function sumGoodsPackages(goods: LorryReceipt['goods']): string {
@@ -813,6 +834,32 @@ function SingleLorryReceiptPrint({
                     ? activeCopies.map((copy, copyIndex) => {
                           const showAmount = copy.show_amount && showFreight;
                           const ewb = lorryReceipt.eway_bills[0];
+                          const consignorAddressLine = partyPostalAddress({
+                              address: lorryReceipt.consignor_address,
+                              city: lorryReceipt.consignor_city,
+                              state: lorryReceipt.consignor_state,
+                          });
+                          const consigneeAddressLine = partyPostalAddress({
+                              address: lorryReceipt.consignee_address,
+                              city: lorryReceipt.consignee_city,
+                              state: lorryReceipt.consignee_state,
+                          });
+                          const companyHeaderAddress = (() => {
+                              const line = formatPostalAddressLine(
+                                  branch.address ??
+                                      company.registered_address,
+                                  company.city,
+                                  company.state,
+                                  company.pin,
+                              );
+                              const phone =
+                                  branch.contact_number || company.mobile;
+                              if (line && phone) {
+                                  return `${line}, Ph. ${phone}`;
+                              }
+
+                              return line || (phone ? `Ph. ${phone}` : '');
+                          })();
                           const totalPkgs = lorryReceipt.goods.reduce(
                               (sum, g) => sum + Number(g.package_count ?? 0),
                               0,
@@ -852,13 +899,7 @@ function SingleLorryReceiptPrint({
                                                   </p>
                                               </div>
                                               <p className="text-[8.5px] leading-[1.35]">
-                                                  {branch.address ??
-                                                      company.registered_address ??
-                                                      ''}
-                                                  {branch.contact_number ||
-                                                  company.mobile
-                                                      ? `, Ph. ${branch.contact_number || company.mobile}`
-                                                      : ''}
+                                                  {companyHeaderAddress}
                                               </p>
                                               <p className="text-[8.5px] leading-[1.35]">
                                                   GST:{' '}
@@ -901,10 +942,10 @@ function SingleLorryReceiptPrint({
                                                   <td className="border border-black p-2.5 align-top font-semibold">
                                                       {lorryReceipt.consignor_name ??
                                                           '—'}
-                                                      {lorryReceipt.consignor_address ? (
+                                                      {consignorAddressLine ? (
                                                           <div className="mt-0.5 text-[9.5px] leading-snug font-semibold">
                                                               {
-                                                                  lorryReceipt.consignor_address
+                                                                  consignorAddressLine
                                                               }
                                                           </div>
                                                       ) : null}
@@ -920,10 +961,10 @@ function SingleLorryReceiptPrint({
                                                   <td className="border border-black p-2.5 align-top font-semibold">
                                                       {lorryReceipt.consignee_name ??
                                                           '—'}
-                                                      {lorryReceipt.consignee_address ? (
+                                                      {consigneeAddressLine ? (
                                                           <div className="mt-0.5 text-[9.5px] leading-snug font-semibold">
                                                               {
-                                                                  lorryReceipt.consignee_address
+                                                                  consigneeAddressLine
                                                               }
                                                           </div>
                                                       ) : null}

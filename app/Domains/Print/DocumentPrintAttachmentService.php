@@ -22,6 +22,7 @@ use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Money\DecimalMoney;
+use App\Support\Presentation\PostalAddressFormatter;
 
 /**
  * Unified authoritative document attachment & PDF generation facade shared across
@@ -351,7 +352,12 @@ final class DocumentPrintAttachmentService
                 'gstin' => (string) ($company['gstin'] ?? ''),
                 'pan' => (string) ($company['pan'] ?? ''),
                 'address' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->address)
-                    ? (string) $branch->address
+                    ? PostalAddressFormatter::line(
+                        (string) $branch->address,
+                        (string) ($company['city'] ?? $companyCity),
+                        (string) ($company['state'] ?? ''),
+                        (string) ($company['pin'] ?? ''),
+                    )
                     : (string) ($company['address'] ?? ''),
                 'city' => $companyCity,
                 'mobile' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
@@ -413,10 +419,18 @@ final class DocumentPrintAttachmentService
             'lr_date' => $lr->lr_date?->toDateString() ?? '',
             'client_invoice_number' => (string) ($lr->client_invoice_number ?? ''),
             'consignor_name' => (string) ($lr->consignor->name ?? '—'),
-            'consignor_address' => (string) ($lr->consignor->address ?? ''),
+            'consignor_address' => PostalAddressFormatter::line(
+                $lr->consignor->address ?? null,
+                $lr->consignor->city ?? null,
+                $lr->consignor->state ?? null,
+            ),
             'consignor_gstin' => (string) ($lr->consignor->gstin ?? ''),
             'consignee_name' => (string) ($lr->consignee->name ?? '—'),
-            'consignee_address' => (string) ($lr->consignee->address ?? ''),
+            'consignee_address' => PostalAddressFormatter::line(
+                $lr->consignee->address ?? null,
+                $lr->consignee->city ?? null,
+                $lr->consignee->state ?? null,
+            ),
             'consignee_gstin' => (string) ($lr->consignee->gstin ?? ''),
             'vehicle_no' => (string) ($lr->vehicle->registration_number ?? '—'),
             'load_type' => $lr->freight_payment_term?->label() ?? 'Full Truck Load',
