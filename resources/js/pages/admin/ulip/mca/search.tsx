@@ -50,6 +50,18 @@ type Props = {
     director_result?: McaResult | null;
 };
 
+function hasCompanyFields(
+    company?: Record<string, string | null | undefined> | null,
+): boolean {
+    if (!company) {
+        return false;
+    }
+
+    return Object.values(company).some(
+        (value) => value != null && String(value).trim() !== '',
+    );
+}
+
 function ResultPanel({
     title,
     result,
@@ -76,16 +88,21 @@ function ResultPanel({
                 <p className="text-sm text-muted-foreground">
                     No MCA data returned for this identifier.
                 </p>
-            ) : result.data?.company ? (
+            ) : hasCompanyFields(result.data?.company) ? (
                 <dl className="grid gap-1 text-sm sm:grid-cols-2">
-                    {Object.entries(result.data.company).map(([key, value]) => (
-                        <div key={key}>
-                            <dt className="text-muted-foreground">{key}</dt>
-                            <dd>{value ?? '—'}</dd>
-                        </div>
-                    ))}
+                    {Object.entries(result.data!.company!).map(
+                        ([key, value]) =>
+                            value != null && value !== '' ? (
+                                <div key={key}>
+                                    <dt className="text-muted-foreground">
+                                        {key}
+                                    </dt>
+                                    <dd>{value}</dd>
+                                </div>
+                            ) : null,
+                    )}
                 </dl>
-            ) : result.data?.directors ? (
+            ) : result.data?.directors && result.data.directors.length > 0 ? (
                 <ul className="space-y-2 text-sm">
                     {result.data.directors.map((d, index) => (
                         <li
@@ -99,7 +116,8 @@ function ResultPanel({
                         </li>
                     ))}
                 </ul>
-            ) : result.data?.director ? (
+            ) : result.data?.director?.din ||
+              result.data?.director?.first_name ? (
                 <p className="text-sm">
                     {result.data.director.first_name}{' '}
                     {result.data.director.last_name} —{' '}
@@ -107,7 +125,8 @@ function ResultPanel({
                 </p>
             ) : (
                 <p className="text-sm text-muted-foreground">
-                    {result.message}
+                    {result.message ??
+                        'No displayable MCA fields were returned.'}
                 </p>
             )}
         </section>

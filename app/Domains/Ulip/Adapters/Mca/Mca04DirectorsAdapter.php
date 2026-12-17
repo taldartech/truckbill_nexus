@@ -49,6 +49,16 @@ final class Mca04DirectorsAdapter implements UlipApiAdapter
             );
         }
 
+        $failure = McaResponseSupport::providerFailure($raw);
+        if ($failure !== null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $failure['message'],
+                errorClassification: $failure['classification'],
+            );
+        }
+
         if (McaResponseSupport::isNoDataEnvelope($raw)) {
             return new UlipAdapterResult(
                 status: UlipResultStatus::NoData,
@@ -61,12 +71,23 @@ final class Mca04DirectorsAdapter implements UlipApiAdapter
         $seen = [];
         foreach (McaResponseSupport::dataRows($raw) as $row) {
             $filtered = McaResponseSupport::filterFields($row, $this->permittedResponseFields());
+            if ($filtered === []) {
+                continue;
+            }
             $signature = json_encode($filtered);
             if ($signature === false || isset($seen[$signature])) {
                 continue;
             }
             $seen[$signature] = true;
             $deduped[] = $filtered;
+        }
+
+        if ($deduped === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: ['directors' => []],
+                message: 'No directors returned.',
+            );
         }
 
         return new UlipAdapterResult(

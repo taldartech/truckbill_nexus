@@ -49,6 +49,16 @@ final class Mca05DirectorAdapter implements UlipApiAdapter
             );
         }
 
+        $failure = McaResponseSupport::providerFailure($raw);
+        if ($failure !== null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $failure['message'],
+                errorClassification: $failure['classification'],
+            );
+        }
+
         if (McaResponseSupport::isNoDataEnvelope($raw)) {
             return new UlipAdapterResult(
                 status: UlipResultStatus::NoData,
@@ -61,9 +71,17 @@ final class Mca05DirectorAdapter implements UlipApiAdapter
         $row = $rows[0] ?? [];
         $director = McaResponseSupport::filterFields($row, $this->permittedResponseFields());
 
+        if ($director === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: ['director' => null],
+                message: 'No director data returned.',
+            );
+        }
+
         return new UlipAdapterResult(
             status: UlipResultStatus::Success,
-            data: ['director' => $director === [] ? null : $director],
+            data: ['director' => $director],
         );
     }
 

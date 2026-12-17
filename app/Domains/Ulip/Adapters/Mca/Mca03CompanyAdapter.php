@@ -49,6 +49,16 @@ final class Mca03CompanyAdapter implements UlipApiAdapter
             );
         }
 
+        $failure = McaResponseSupport::providerFailure($raw);
+        if ($failure !== null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $failure['message'],
+                errorClassification: $failure['classification'],
+            );
+        }
+
         if (McaResponseSupport::isNoDataEnvelope($raw)) {
             return new UlipAdapterResult(
                 status: UlipResultStatus::NoData,
@@ -65,6 +75,14 @@ final class Mca03CompanyAdapter implements UlipApiAdapter
             } else {
                 $company = McaResponseSupport::filterFields($row, $this->permittedResponseFields());
             }
+        }
+
+        if ($company === null || $company === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: ['company' => null, 'balance_sheets' => $balanceSheets],
+                message: 'No company data returned.',
+            );
         }
 
         return new UlipAdapterResult(
