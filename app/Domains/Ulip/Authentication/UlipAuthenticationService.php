@@ -49,8 +49,14 @@ final class UlipAuthenticationService
         $username = trim((string) config('ulip.username', ''));
         $password = (string) config('ulip.password', '');
 
-        if ($username === '' || $password === '') {
+        // Mock/testing transport never contacts ULIP; credentials are optional there only.
+        if ($environment !== UlipEnvironment::Mock && ($username === '' || $password === '')) {
             throw new UlipAuthenticationException('ULIP credentials are not configured.');
+        }
+
+        if ($environment === UlipEnvironment::Mock) {
+            $username = $username !== '' ? $username : 'mock-user';
+            $password = $password !== '' ? $password : 'mock-password';
         }
 
         $loginUrl = config('ulip.login_url');

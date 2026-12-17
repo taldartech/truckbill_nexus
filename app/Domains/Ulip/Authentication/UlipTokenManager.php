@@ -53,6 +53,11 @@ final class UlipTokenManager
         }
     }
 
+    public function loginLockSeconds(): int
+    {
+        return self::LOCK_SECONDS;
+    }
+
     private function cacheKey(UlipEnvironment $environment): string
     {
         return 'ulip:'.$environment->value.':token';

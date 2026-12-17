@@ -27,16 +27,4 @@ enum UlipEnvironment: string
             default => self::Staging,
         };
     }
-
-    /**
-     * @deprecated Use fromApp() — retained briefly for call-site migration.
-     */
-    public static function fromConfig(?string $value): self
-    {
-        if ($value !== null && $value !== '') {
-            return self::tryFrom($value) ?? self::fromApp();
-        }
-
-        return self::fromApp();
-    }
 }

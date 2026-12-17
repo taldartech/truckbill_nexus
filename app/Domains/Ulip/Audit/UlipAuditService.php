@@ -41,7 +41,7 @@ final class UlipAuditService
                 'request_identifier_masked' => $requestIdentifierMasked,
                 'requested_at' => now(),
                 'was_dispatched' => false,
-                'dispatch_state' => UlipDispatchState::QuotaReserved->value,
+                'dispatch_state' => UlipDispatchState::Prepared->value,
                 'result_status' => UlipResultStatus::InternalError->value,
                 'retry_of_attempt_id' => $retryOfAttemptId,
             ]);

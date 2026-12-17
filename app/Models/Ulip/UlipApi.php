@@ -27,8 +27,6 @@ use Illuminate\Support\Carbon;
  * @property bool $is_enabled
  * @property string $data_retention_policy
  * @property string|null $approval_reference
- * @property int|null $default_daily_limit
- * @property int|null $default_monthly_limit
  * @property Carbon|null $last_successful_at
  */
 class UlipApi extends Model
@@ -53,8 +51,6 @@ class UlipApi extends Model
         'is_enabled',
         'data_retention_policy',
         'approval_reference',
-        'default_daily_limit',
-        'default_monthly_limit',
         'last_successful_at',
     ];
 
@@ -68,8 +64,6 @@ class UlipApi extends Model
             'approved_purposes' => 'array',
             'implementation_status' => UlipImplementationStatus::class,
             'is_enabled' => 'boolean',
-            'default_daily_limit' => 'integer',
-            'default_monthly_limit' => 'integer',
             'last_successful_at' => 'datetime',
         ];
     }
@@ -77,22 +71,6 @@ class UlipApi extends Model
     public function isImplemented(): bool
     {
         return $this->implementation_status === UlipImplementationStatus::Implemented;
-    }
-
-    /**
-     * @return HasMany<UlipApiPermission, $this>
-     */
-    public function permissions(): HasMany
-    {
-        return $this->hasMany(UlipApiPermission::class, 'ulip_api_id');
-    }
-
-    /**
-     * @return HasMany<UlipApiLimit, $this>
-     */
-    public function limits(): HasMany
-    {
-        return $this->hasMany(UlipApiLimit::class, 'ulip_api_id');
     }
 
     /**

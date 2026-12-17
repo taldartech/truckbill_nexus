@@ -15,6 +15,7 @@ enum UlipResultStatus: string
     case EnvironmentBlocked = 'environment_blocked';
     case AccessDenied = 'access_denied';
     case PurposeRejected = 'purpose_rejected';
+    /** @deprecated Historical value from quota-era attempts; no longer written. */
     case QuotaExceeded = 'quota_exceeded';
     case AuthenticationFailed = 'authentication_failed';
     case ProviderFailed = 'provider_failed';
@@ -27,15 +28,5 @@ enum UlipResultStatus: string
             self::Success, self::NoData, self::ProviderFailed, self::Uncertain => true,
             default => false,
         };
-    }
-
-    public function countsAsSuccessForUsage(): bool
-    {
-        return $this === self::Success;
-    }
-
-    public function countsAsNoDataForUsage(): bool
-    {
-        return $this === self::NoData;
     }
 }

@@ -55,8 +55,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'internal_staging_test',
                 'internal_admin_probe',
             ],
-            'default_daily_limit' => null,
-            'default_monthly_limit' => null,
         ];
 
         return [

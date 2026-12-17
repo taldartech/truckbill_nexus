@@ -10,6 +10,7 @@ namespace App\Domains\Ulip\Enums;
 enum UlipDispatchState: string
 {
     case Prepared = 'prepared';
+    /** @deprecated Historical value from quota-era attempts; no longer written. */
     case QuotaReserved = 'quota_reserved';
     case DispatchInitiated = 'dispatch_initiated';
     case DispatchConfirmed = 'dispatch_confirmed';
@@ -21,18 +22,6 @@ enum UlipDispatchState: string
     public function countsAsDispatchedAttempt(): bool
     {
         return match ($this) {
-            self::DispatchConfirmed,
-            self::ResponseReceived,
-            self::DispatchUncertain,
-            self::Completed => true,
-            default => false,
-        };
-    }
-
-    public function quotaMustBeRetained(): bool
-    {
-        return match ($this) {
-            self::DispatchInitiated,
             self::DispatchConfirmed,
             self::ResponseReceived,
             self::DispatchUncertain,
