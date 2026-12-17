@@ -687,6 +687,8 @@ final class DocumentPrintDataProvider
         $damageTotal = '0.00';
         $customerFreight = '0.00';
         $detailRows = [];
+        /** @var array<string, array{charge_type: string, qty_mt: float, amount: string}> $chargeSummary */
+        $chargeSummary = [];
         foreach ($siblingReceipts as $siblingLr) {
             $siblingHire = $siblingLr->lorryHire;
             $rowShortage = '0.00';
@@ -707,24 +709,48 @@ final class DocumentPrintDataProvider
             $unloadingMt = $siblingLr->unloading_weight_mt !== null
                 ? DisplayNumberFormatter::quantity($siblingLr->unloading_weight_mt)
                 : $loadingMt;
-            $rate = $maySeeFreight
-                ? $this->inr($siblingLr->goodsRows->first()?->freight_rate ?? 0)
-                : '—';
 
-            $detailRows[] = [
+            $fromPlace = (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—');
+            $toPlace = (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—');
+            $lane = trim($fromPlace.'-'.$toPlace, '-');
+            if ($lane === '' || $lane === '—-—') {
+                $lane = 'Road';
+            }
+
+            $rateValue = $siblingLr->goodsRows->first()?->freight_rate ?? 0;
+            $row = [
                 (string) ($siblingHire?->vehicle?->registration_number ?? $siblingLr->vehicle?->registration_number ?? '—'),
-                (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—'),
-                (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—'),
+                $fromPlace,
+                $toPlace,
                 (string) ($siblingLr->lr_number ?? '—'),
                 $siblingLr->lr_date?->format('d-m-Y') ?? '—',
-                'Road',
+                $lane,
                 $loadingMt,
                 $unloadingMt,
-                $rate,
-                $maySeeFreight ? $this->inr($rowDamage) : '—',
-                $maySeeFreight ? $this->inr($rowShortage) : '—',
-                $maySeeFreight ? $this->inr($rowFreight) : '—',
             ];
+            if ($isBrokerClassic) {
+                $row[] = $maySeeFreight ? $this->moneyPlain($rateValue) : '—';
+                $row[] = $maySeeFreight ? $this->moneyPlain($rowDamage) : '—';
+                $row[] = $maySeeFreight ? $this->moneyPlain($rowShortage) : '—';
+                $row[] = $maySeeFreight ? $this->moneyPlain($rowFreight) : '—';
+                $row[] = $maySeeFreight ? '0.00' : '—';
+                $row[] = $maySeeFreight ? '0.00' : '—';
+            } else {
+                $row[] = $maySeeFreight ? $this->inr($rateValue) : '—';
+                $row[] = $maySeeFreight ? $this->inr($rowDamage) : '—';
+                $row[] = $maySeeFreight ? $this->inr($rowShortage) : '—';
+                $row[] = $maySeeFreight ? $this->inr($rowFreight) : '—';
+            }
+            $detailRows[] = $row;
+
+            $chargeKey = $lane;
+            if (! isset($chargeSummary[$chargeKey])) {
+                $chargeSummary[$chargeKey] = ['charge_type' => $chargeKey, 'qty_mt' => 0.0, 'amount' => '0.00'];
+            }
+            $chargeSummary[$chargeKey]['qty_mt'] += (float) str_replace(',', '', (string) $loadingMt);
+            if ($maySeeFreight) {
+                $chargeSummary[$chargeKey]['amount'] = DecimalMath::add($chargeSummary[$chargeKey]['amount'], $rowFreight, 2);
+            }
         }
 
         $deductions = DecimalMath::add($shortageTotal, $damageTotal, 2);
@@ -760,48 +786,47 @@ final class DocumentPrintDataProvider
         $declaration = 'We hereby declare that we have not availed GST credit paid on input or capital goods used for providing services under GST rules 2017. GST service file under RCM & GST liabilities is of service recipient.';
         $notes = $this->cleanLines($delivery->remarks, $declaration);
 
+        $customerLine = trim((string) ($lr->billingCustomer?->name ?? '—').(
+            filled($lr->billingCustomer?->address ?? null) ? ', '.$lr->billingCustomer->address : ''
+        ));
+        $memoDate = ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '';
+        $phone = (string) ($branch->contact_number ?? $company->mobile ?? '—');
+
         $page = $isBrokerClassic
             ? [
-                'header_banner' => null,
-                'meta_pairs' => [
-                    ['label' => 'Memo No.', 'value' => $memoNumber],
-                    ['label' => 'Customer', 'value' => (string) ($lr->billingCustomer->name ?? '—')],
-                    ['label' => 'Date', 'value' => ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? ''],
-                    ['label' => 'Phone', 'value' => (string) ($branch->contact_number ?? $company->mobile ?? '—')],
-                ],
-                'party_boxes' => [
-                    [
-                        'heading' => 'Billing Customer',
-                        'lines' => [
-                            (string) ($lr->billingCustomer->name ?? '—'),
-                            (string) ($lr->billingCustomer->address ?? ''),
-                            ($lr->billingCustomer->gstin ?? null) ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
-                        ],
+                'layout_style' => 'broker_classic_memo',
+                'classic_memo' => [
+                    'company_name' => (string) $company->name,
+                    'company_address' => trim(($branch->address ?? $company->registered_address ?? '').(filled($branch->city ?? $company->city ?? null) ? ', '.($branch->city ?? $company->city) : '')),
+                    'phone' => $phone,
+                    'memo_number' => $memoNumber,
+                    'customer_line' => $customerLine !== '' ? $customerLine : '—',
+                    'date' => $memoDate,
+                    'charge_summary' => array_values(array_map(static fn (array $row): array => [
+                        'charge_type' => $row['charge_type'],
+                        'qty_mt' => number_format((float) $row['qty_mt'], 2, '.', ''),
+                        'amount' => $maySeeFreight ? number_format((float) $row['amount'], 2, '.', ',') : '—',
+                    ], $chargeSummary)),
+                    'detail_columns' => [
+                        'Truck No', 'From Place', 'To Place', 'Consignment No', 'Date', 'Lane',
+                        'Loading QTY(MT)', 'Unloading QTY(MT)', 'Rate', 'Damage', 'Shortage', 'Amt.', 'S.Tax', 'S.B.Cess',
                     ],
-                ],
-                'tables' => [[
-                    'heading' => 'Memo Copy Consignments',
-                    'columns' => [
-                        ['label' => 'Truck No', 'width' => 10, 'align' => 'left'],
-                        ['label' => 'From', 'width' => 10, 'align' => 'left'],
-                        ['label' => 'To', 'width' => 10, 'align' => 'left'],
-                        ['label' => 'LR No', 'width' => 10, 'align' => 'left'],
-                        ['label' => 'Date', 'width' => 8, 'align' => 'left'],
-                        ['label' => 'Lane', 'width' => 6, 'align' => 'left'],
-                        ['label' => 'Load MT', 'width' => 8, 'align' => 'right'],
-                        ['label' => 'Unload MT', 'width' => 8, 'align' => 'right'],
-                        ['label' => 'Rate', 'width' => 7, 'align' => 'right'],
-                        ['label' => 'Damage', 'width' => 7, 'align' => 'right'],
-                        ['label' => 'Shortage', 'width' => 8, 'align' => 'right'],
-                        ['label' => 'Amt.', 'width' => 8, 'align' => 'right'],
+                    'detail_rows' => $detailRows,
+                    'totals' => $maySeeFreight ? [
+                        ['label' => 'Gross Total:', 'value' => $this->moneyPlain($customerFreight)],
+                        ['label' => 'Less :Shortage', 'value' => $this->moneyPlain($shortageTotal)],
+                        ['label' => 'Less: Damage', 'value' => $this->moneyPlain($damageTotal)],
+                        ['label' => 'Net Total', 'value' => $this->moneyPlain($netMemo), 'bold' => true],
+                        ['label' => 'Service Tax', 'value' => '0.00'],
+                        ['label' => 'Swachh Bharat cess', 'value' => '0.00'],
+                        ['label' => 'Total Value :', 'value' => $this->moneyPlain($netMemo), 'bold' => true],
+                    ] : [
+                        ['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true],
                     ],
-                    'rows' => $detailRows,
-                ]],
-                'summary_rows' => $summaryRows,
-                'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($netMemo) : null,
-                'notes' => $notes,
-                'footer_left' => 'DECLARATION · GTA RCM',
-                'footer_right' => 'For '.(string) $company->name,
+                    'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($netMemo) : null,
+                    'declaration' => $declaration,
+                    'signatory' => 'For '.(string) $company->name,
+                ],
             ]
             : [
                 'header_banner' => $isPod
@@ -2036,6 +2061,11 @@ final class DocumentPrintDataProvider
     private function inr(mixed $value): string
     {
         return DisplayNumberFormatter::amount($value);
+    }
+
+    private function moneyPlain(mixed $value): string
+    {
+        return number_format((float) $this->moneyStr($value), 2, '.', ',');
     }
 
     /**

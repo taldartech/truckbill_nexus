@@ -2,6 +2,7 @@
 
 use App\Domains\Broker\Adjustment\BrokerAdjustmentService;
 use App\Domains\Broker\Invoice\BrokerInvoiceService;
+use App\Domains\Print\DocumentPrintDataProvider;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
@@ -69,6 +70,35 @@ test('memo copy report PDF download uses company print configuration memo templa
     'standard',
     'pod',
 ]);
+
+test('broker classic memo PDF payload uses legacy classic memo layout style', function () {
+    $ctx = tripWorkspace([SubscriptionModule::Broker->value], ['lorry_hire_voucher']);
+    tripActivate($ctx['company'], $ctx['branch']);
+
+    $hire = brokerCreateLorryHire($ctx);
+    brokerDeliverLr($hire->lorryReceipt, $ctx, 'MEMO-CLASSIC-LAYOUT-01');
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::MemoPod->value,
+        'broker_classic',
+    );
+
+    $document = app(DocumentPrintDataProvider::class)->build(
+        $ctx['company'],
+        $ctx['branch'],
+        'memo_pod',
+        (string) $hire->id,
+        $ctx['member'],
+    );
+
+    expect($document['template_key'] ?? null)->toBe('broker_classic');
+    expect($document['pages'][0]['layout_style'] ?? null)->toBe('broker_classic_memo');
+    expect($document['pages'][0]['classic_memo']['detail_columns'] ?? [])->toContain('S.Tax');
+    expect($document['pages'][0]['classic_memo']['declaration'] ?? '')->toContain('GST');
+});
 
 test('party bill copy stays hidden until both party and invoice are selected', function () {
     $ctx = brokerWorkspace();

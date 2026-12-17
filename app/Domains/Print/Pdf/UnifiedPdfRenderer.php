@@ -134,6 +134,12 @@ final class UnifiedPdfRenderer
      */
     private function renderSection(array $document, array $section): void
     {
+        if (($section['layout_style'] ?? null) === 'broker_classic_memo') {
+            $this->renderBrokerClassicMemoSection($document, $section);
+
+            return;
+        }
+
         $this->startNewPage();
         $this->drawWatermark($document);
         $this->drawDocumentHeader($document, $section);
@@ -180,6 +186,250 @@ final class UnifiedPdfRenderer
 
         $this->pages[] = $this->currentStream;
         $this->currentStream = '';
+    }
+
+    /**
+     * Legacy-parity Broker Classic Memo / POD layout (matches Owner Print Config preview).
+     *
+     * @param  array<string, mixed>  $document
+     * @param  array<string, mixed>  $section
+     */
+    private function renderBrokerClassicMemoSection(array $document, array $section): void
+    {
+        $this->startNewPage();
+        $this->drawWatermark($document);
+
+        $memo = is_array($section['classic_memo'] ?? null) ? $section['classic_memo'] : [];
+        $contentWidth = $this->contentWidth();
+        $x = self::MARGIN_X;
+        $centerX = $x + ($contentWidth / 2.0);
+
+        $companyName = (string) ($memo['company_name'] ?? ($document['company']['name'] ?? 'Company'));
+        $companyAddress = (string) ($memo['company_address'] ?? '');
+        $phone = (string) ($memo['phone'] ?? '—');
+
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.8 w\n";
+        $this->currentStream .= sprintf(
+            "%.2F %.2F %.2F %.2F re S\n",
+            $x,
+            self::MARGIN_BOTTOM,
+            $contentWidth,
+            $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM,
+        );
+
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $this->drawCenteredText($companyName, 13.0, true, $centerX, $this->cursorY - 14.0);
+        $this->cursorY -= 18.0;
+        if ($companyAddress !== '') {
+            foreach ($this->regularFont->wrapText($companyAddress, 9.0, $contentWidth - 16.0) as $line) {
+                $this->drawCenteredText($line, 9.0, true, $centerX, $this->cursorY - 2.0);
+                $this->cursorY -= 11.0;
+            }
+        }
+        $this->drawCenteredText('Phone No '.$phone, 9.0, true, $centerX, $this->cursorY - 2.0);
+        $this->cursorY -= 14.0;
+
+        $this->drawClassicMemoRule($x, $contentWidth);
+
+        $memoNo = (string) ($memo['memo_number'] ?? ($document['document_number'] ?? '—'));
+        $customerLine = (string) ($memo['customer_line'] ?? '—');
+        $date = (string) ($memo['date'] ?? ($document['document_date'] ?? ''));
+        $identityHeight = 16.0;
+        $this->ensureSpace($identityHeight + 4.0);
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $this->drawText('Memo No.: '.$memoNo, 8.2, true, $x + 4.0, $this->cursorY - 11.0);
+        $custWrapped = $this->regularFont->wrapText($customerLine, 8.0, $contentWidth * 0.52);
+        $this->drawText($custWrapped[0] ?? $customerLine, 8.0, true, $x + ($contentWidth * 0.28), $this->cursorY - 11.0);
+        $this->drawRightAlignedText('Dt: '.$date, 8.2, true, $x + $contentWidth - 4.0, $this->cursorY - 11.0);
+        $this->cursorY -= $identityHeight;
+        $this->drawClassicMemoRule($x, $contentWidth);
+
+        $this->ensureSpace(16.0);
+        $this->drawCenteredText('Summary', 9.0, true, $centerX, $this->cursorY - 11.0);
+        $this->cursorY -= 15.0;
+        $this->drawClassicMemoRule($x, $contentWidth);
+
+        $summaryCols = [
+            ['label' => 'Charge Type', 'width' => 0.50, 'align' => 'left'],
+            ['label' => 'QTY (MT)', 'width' => 0.20, 'align' => 'right'],
+            ['label' => 'Amount', 'width' => 0.30, 'align' => 'right'],
+        ];
+        $this->drawClassicMemoTableHeader($summaryCols, $x, $contentWidth, 14.0);
+        $chargeRows = is_array($memo['charge_summary'] ?? null) ? $memo['charge_summary'] : [];
+        if ($chargeRows === []) {
+            $this->drawClassicMemoTableRow(['—', '0.00', '0.00'], $summaryCols, $x, $contentWidth, 13.0);
+        } else {
+            foreach ($chargeRows as $charge) {
+                if (! is_array($charge)) {
+                    continue;
+                }
+                $this->drawClassicMemoTableRow([
+                    (string) ($charge['charge_type'] ?? '—'),
+                    (string) ($charge['qty_mt'] ?? '0.00'),
+                    (string) ($charge['amount'] ?? '0.00'),
+                ], $summaryCols, $x, $contentWidth, 13.0);
+            }
+        }
+
+        $this->cursorY -= 6.0;
+        $this->drawClassicMemoRule($x, $contentWidth);
+
+        $detailLabels = is_array($memo['detail_columns'] ?? null) ? $memo['detail_columns'] : [];
+        if ($detailLabels === []) {
+            $detailLabels = [
+                'Truck No', 'From Place', 'To Place', 'Consignment No', 'Date', 'Lane',
+                'Loading QTY(MT)', 'Unloading QTY(MT)', 'Rate', 'Damage', 'Shortage', 'Amt.', 'S.Tax', 'S.B.Cess',
+            ];
+        }
+        $detailWidths = [0.08, 0.08, 0.08, 0.09, 0.07, 0.07, 0.08, 0.08, 0.07, 0.06, 0.06, 0.07, 0.05, 0.06];
+        $detailCols = [];
+        foreach ($detailLabels as $idx => $label) {
+            $detailCols[] = [
+                'label' => (string) $label,
+                'width' => $detailWidths[$idx] ?? 0.07,
+                'align' => $idx >= 6 ? 'right' : 'left',
+            ];
+        }
+        $this->drawClassicMemoTableHeader($detailCols, $x, $contentWidth, 18.0, 6.4);
+
+        $detailRows = is_array($memo['detail_rows'] ?? null) ? $memo['detail_rows'] : [];
+        if ($detailRows === []) {
+            $empty = array_fill(0, count($detailCols), '—');
+            $this->drawClassicMemoTableRow($empty, $detailCols, $x, $contentWidth, 12.0, 6.2);
+        } else {
+            foreach ($detailRows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $cells = [];
+                foreach ($detailCols as $idx => $_) {
+                    $cells[] = (string) ($row[$idx] ?? '');
+                }
+                $this->drawClassicMemoTableRow($cells, $detailCols, $x, $contentWidth, 12.0, 6.2);
+            }
+        }
+
+        $totals = is_array($memo['totals'] ?? null) ? $memo['totals'] : [];
+        foreach ($totals as $total) {
+            if (! is_array($total)) {
+                continue;
+            }
+            $label = (string) ($total['label'] ?? '');
+            $value = (string) ($total['value'] ?? '');
+            $bold = (bool) ($total['bold'] ?? false);
+            $this->ensureSpace(13.0);
+            $this->setStrokeColor(0.0, 0.0, 0.0);
+            $this->currentStream .= "0.4 w\n";
+            $this->currentStream .= sprintf("%.2F %.2F %.2F 13.00 re S\n", $x, $this->cursorY - 13.0, $contentWidth);
+            $this->setFillColor(0.0, 0.0, 0.0);
+            $this->drawRightAlignedText($label, 7.5, true, $x + ($contentWidth * 0.78), $this->cursorY - 9.5);
+            $this->drawRightAlignedText($value, 7.5, $bold, $x + $contentWidth - 4.0, $this->cursorY - 9.5);
+            $this->cursorY -= 13.0;
+        }
+
+        $words = isset($memo['amount_in_words']) && is_string($memo['amount_in_words']) ? $memo['amount_in_words'] : null;
+        if ($words !== null && $words !== '') {
+            $this->ensureSpace(14.0);
+            $this->setFillColor(0.0, 0.0, 0.0);
+            $this->drawText('In Words: '.$words, 7.5, true, $x + 4.0, $this->cursorY - 10.0);
+            $this->cursorY -= 14.0;
+            $this->drawClassicMemoRule($x, $contentWidth);
+        }
+
+        $declaration = (string) ($memo['declaration'] ?? '');
+        if ($declaration !== '') {
+            $this->ensureSpace(16.0);
+            $this->drawCenteredText('DECLARATION', 8.0, true, $centerX, $this->cursorY - 10.0);
+            $this->cursorY -= 14.0;
+            $this->drawClassicMemoRule($x, $contentWidth);
+            foreach ($this->regularFont->wrapText($declaration, 6.8, $contentWidth - 10.0) as $line) {
+                $this->ensureSpace(10.0);
+                $this->setFillColor(0.15, 0.15, 0.15);
+                $this->drawText($line, 6.8, false, $x + 4.0, $this->cursorY - 8.0);
+                $this->cursorY -= 10.0;
+            }
+            $this->drawClassicMemoRule($x, $contentWidth);
+        }
+
+        $signatory = (string) ($memo['signatory'] ?? ('For '.(string) ($document['company']['name'] ?? 'Company')));
+        $this->ensureSpace(48.0);
+        $this->setFillColor(0.0, 0.0, 0.0);
+        $this->drawRightAlignedText($signatory, 8.5, true, $x + $contentWidth - 8.0, $this->cursorY - 14.0);
+        $this->drawRightAlignedText('Authorised Signatory', 8.0, true, $x + $contentWidth - 8.0, $this->cursorY - 36.0);
+        $this->cursorY -= 44.0;
+
+        $this->setFillColor(0.45, 0.45, 0.45);
+        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $x + $contentWidth - 4.0, $this->cursorY - 4.0);
+
+        $this->pages[] = $this->currentStream;
+        $this->currentStream = '';
+    }
+
+    private function drawClassicMemoRule(float $x, float $contentWidth): void
+    {
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.5 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $x, $this->cursorY, $x + $contentWidth, $this->cursorY);
+        $this->cursorY -= 2.0;
+    }
+
+    /**
+     * @param  list<array{label: string, width: float, align: string}>  $columns
+     */
+    private function drawClassicMemoTableHeader(array $columns, float $x, float $contentWidth, float $height, float $fontSize = 7.2): void
+    {
+        $this->ensureSpace($height + 2.0);
+        $this->setFillColor(0.95, 0.95, 0.95);
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re f\n", $x, $this->cursorY - $height, $contentWidth, $height);
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.4 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $height, $contentWidth, $height);
+
+        $cx = $x;
+        $this->setFillColor(0.0, 0.0, 0.0);
+        foreach ($columns as $col) {
+            $w = $contentWidth * (float) $col['width'];
+            $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $cx + $w, $this->cursorY, $cx + $w, $this->cursorY - $height);
+            $label = (string) $col['label'];
+            if (($col['align'] ?? 'left') === 'right') {
+                $this->drawRightAlignedText($label, $fontSize, true, $cx + $w - 2.0, $this->cursorY - ($height * 0.65));
+            } else {
+                $this->drawText($label, $fontSize, true, $cx + 2.0, $this->cursorY - ($height * 0.65));
+            }
+            $cx += $w;
+        }
+        $this->cursorY -= $height;
+    }
+
+    /**
+     * @param  list<string>  $cells
+     * @param  list<array{label: string, width: float, align: string}>  $columns
+     */
+    private function drawClassicMemoTableRow(array $cells, array $columns, float $x, float $contentWidth, float $height, float $fontSize = 6.8): void
+    {
+        $this->ensureSpace($height + 2.0);
+        $this->setStrokeColor(0.0, 0.0, 0.0);
+        $this->currentStream .= "0.35 w\n";
+        $this->currentStream .= sprintf("%.2F %.2F %.2F %.2F re S\n", $x, $this->cursorY - $height, $contentWidth, $height);
+
+        $cx = $x;
+        $this->setFillColor(0.0, 0.0, 0.0);
+        foreach ($columns as $idx => $col) {
+            $w = $contentWidth * (float) $col['width'];
+            $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $cx + $w, $this->cursorY, $cx + $w, $this->cursorY - $height);
+            $text = (string) ($cells[$idx] ?? '');
+            if (mb_strlen($text) > 28) {
+                $text = mb_substr($text, 0, 27).'…';
+            }
+            if (($col['align'] ?? 'left') === 'right') {
+                $this->drawRightAlignedText($text, $fontSize, false, $cx + $w - 2.0, $this->cursorY - ($height * 0.68));
+            } else {
+                $this->drawText($text, $fontSize, false, $cx + 2.0, $this->cursorY - ($height * 0.68));
+            }
+            $cx += $w;
+        }
+        $this->cursorY -= $height;
     }
 
     private function startNewPage(): void
