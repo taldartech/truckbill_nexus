@@ -27,6 +27,12 @@ return [
     'password' => env('ULIP_PASSWORD'),
 
     /**
+     * Optional local SOCKS5 proxy for sandbox access via an SSH tunnel
+     * (example: socks5h://127.0.0.1:1080). Empty = direct connection.
+     */
+    'proxy_url' => env('ULIP_PROXY_URL'),
+
+    /**
      * Explicit production authorization gate (SOP). Credentials alone are insufficient.
      */
     'production_enabled' => (bool) env('ULIP_PRODUCTION_ENABLED', false),

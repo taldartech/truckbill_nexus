@@ -19,6 +19,11 @@ final class UlipTransportException extends RuntimeException
 
     public const CLASSIFICATION_TLS = 'tls';
 
+    /** Confirmed failure reaching the configured local SOCKS proxy (ULIP not contacted). */
+    public const CLASSIFICATION_PROXY = 'proxy';
+
+    public const PROXY_UNAVAILABLE_MESSAGE = 'Unable to connect to ULIP through the configured proxy. Please verify that the SSH tunnel is running.';
+
     public function __construct(
         public readonly string $classification,
         string $message,
@@ -34,5 +39,10 @@ final class UlipTransportException extends RuntimeException
             self::CLASSIFICATION_CONNECTION,
             self::CLASSIFICATION_TLS,
         ], true);
+    }
+
+    public function isProxyFailure(): bool
+    {
+        return $this->classification === self::CLASSIFICATION_PROXY;
     }
 }
