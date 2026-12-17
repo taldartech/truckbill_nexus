@@ -72,7 +72,7 @@ final class GstinLookupService
         if ($result->status !== UlipResultStatus::Success || ! is_array($result->data)) {
             return [
                 'status' => 'error',
-                'message' => 'GST lookup could not be completed.',
+                'message' => $this->safeFailureMessage($result->message),
             ];
         }
 
@@ -89,6 +89,16 @@ final class GstinLookupService
             'message' => null,
             'suggestion' => $this->suggestion($result->data, $normalized),
         ];
+    }
+
+    private function safeFailureMessage(?string $message): string
+    {
+        $message = trim((string) $message);
+        if ($message === '' || strlen($message) > 240 || str_contains($message, 'Exception')) {
+            return 'GST lookup could not be completed.';
+        }
+
+        return $message;
     }
 
     /**
