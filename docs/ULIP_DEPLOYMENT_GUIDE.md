@@ -8,11 +8,14 @@ ULIP_BASE_URL=https://www.ulipstaging.dpiit.gov.in
 # ULIP_LOGIN_URL=   # only if auth host differs from BASE_URL
 ULIP_USERNAME=...
 ULIP_PASSWORD=...
+# ULIP_PROXY_URL=socks5h://127.0.0.1:1080   # local SSH tunnel only; leave empty on the whitelisted host
 ULIP_PRODUCTION_ENABLED=false
 ULIP_MCA_CRM_PURPOSE_ENABLED=false
 ```
 
 `APP_ENV` selects the audit environment label (`staging` / `production` / `testing`→mock). Deployments must use separate credentials and approved endpoints — never runtime switching.
+
+`ULIP_PROXY_URL` is optional and intended for **authorized local sandbox development** when ULIP has allowlisted the AWS instance outbound IP. It applies only inside `UlipHttpClient` (auth + all adapters). Do not set it on production app servers that already egress from an approved IP. See `docs/ULIP_DEVELOPER_GUIDE.md`.
 
 ## Production checklist
 

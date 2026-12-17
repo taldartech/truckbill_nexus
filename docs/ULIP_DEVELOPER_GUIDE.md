@@ -26,4 +26,40 @@ A new provider API should require **adapter + registration + validation/mapping 
 php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip
 ```
 
+Automated tests bind `MockUlipTransport` and do **not** require an SSH tunnel.
+
+### Local sandbox via AWS SSH SOCKS proxy
+
+When ULIP has whitelisted the AWS instance outbound IP (not your laptop), tunnel through that host:
+
+```bash
+# Start local SOCKS5 (bind loopback only)
+ssh -i ~/.ssh/aws-key.pem -N -T \
+    -D 127.0.0.1:1080 \
+    -o ExitOnForwardFailure=yes \
+    -o ServerAliveInterval=30 \
+    -o ServerAliveCountMax=3 \
+    ubuntu@AWS_PUBLIC_IP
+
+# Verify egress IP matches the whitelisted address
+curl --noproxy "" \
+     --proxy socks5h://127.0.0.1:1080 \
+     https://checkip.amazonaws.com
+
+# Local .env (only ULIP uses this — not Razorpay/WhatsApp/etc.)
+ULIP_PROXY_URL=socks5h://127.0.0.1:1080
+
+php artisan config:clear
+```
+
+Stop the tunnel with Ctrl+C. Leave `ULIP_PROXY_URL` empty for direct connectivity (e.g. from the whitelisted host itself).
+
+**Common errors**
+
+| Symptom                                                   | Likely cause                                                      |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| “Unable to connect to ULIP through the configured proxy…” | SSH tunnel not running, wrong port, or tunnel died                |
+| Invalid / non-local `ULIP_PROXY_URL`                      | Must be `socks5`/`socks5h` on `127.0.0.1` only                    |
+| Auth / API errors after proxy works                       | Credentials, purpose gates, or ULIP provider response — not proxy |
+
 Staging/live verification requires real credentials and approved IP allowlisting — do not claim it from mock runs.

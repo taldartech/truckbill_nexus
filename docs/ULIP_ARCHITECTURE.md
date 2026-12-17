@@ -30,6 +30,7 @@ Also required for operational gates (not “technical knobs”):
 | `ULIP_PRODUCTION_ENABLED`      | Explicit production dispatch authorization (SOP)            |
 | `ULIP_MCA_CRM_PURPOSE_ENABLED` | Production CRM MCA actions                                  |
 | `ULIP_LOGIN_URL`               | Optional — only when auth host differs from `ULIP_BASE_URL` |
+| `ULIP_PROXY_URL`               | Optional local SOCKS5 (`socks5h://127.0.0.1:1080`) via SSH  |
 
 Staging vs production is derived from `APP_ENV` via `UlipEnvironment::fromApp()`. There is **no** runtime environment switch.
 
@@ -44,6 +45,7 @@ Manual ULIP environment selection, `ULIP_FORCE_MOCK`, configurable token lifetim
 - Automated tests bind `MockUlipTransport` when `APP_ENV=testing`.
 - Production never silently falls back to mock.
 - Missing credentials outside mock → clear unavailable / authentication-failed result.
+- Optional `ULIP_PROXY_URL` applies only inside `UlipHttpClient` (auth + all APIs); empty = direct. Proxy failures do not fall back to a direct path.
 
 ## Request lifecycle
 
