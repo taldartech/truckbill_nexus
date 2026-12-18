@@ -590,7 +590,7 @@ final class LorryReceiptService
                     'intended_payee_type' => $normalized['intended_payee_type'],
                     'intended_payee_party_id' => $normalized['intended_payee_party_id'],
                     'goods_value' => $normalized['goods_value'],
-                    'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $receipt->lr_number,
+                    'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lorryReceipt->lr_number,
                     'client_invoice_number' => $normalized['client_invoice_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
