@@ -40,7 +40,19 @@ type Props = {
     customer: FtlCustomer | null;
     customerOptions: PartyOption[];
     groups: FtlBiltyGroup[];
+    eligibleLegs?: Array<{
+        id: string;
+        lorry_receipt_id: string | null;
+        lr_number: string | null;
+        sequence_no: number;
+        from_station_name: string | null;
+        to_station_name: string | null;
+        freight_amount: string | null;
+        charged_weight: string;
+        goods_description: string | null;
+    }>;
     selectedLorryReceiptIds: string[];
+    selectedTripRouteLegIds?: string[];
     previous: FtlPreviousState | null;
     defaults: {
         invoice_date: string | null;
@@ -163,7 +175,9 @@ function InvoiceWorkspace({
     invoice,
     customer,
     groups,
+    eligibleLegs = [],
     selectedLorryReceiptIds,
+    selectedTripRouteLegIds = [],
     previous,
     defaults,
     permissions,
@@ -179,6 +193,9 @@ function InvoiceWorkspace({
     const weightDisplay = entryCopy === 'partload' ? 'kg' : 'mt';
     const [selected, setSelected] = useState<Set<string>>(
         () => new Set(selectedLorryReceiptIds),
+    );
+    const [selectedLegs, setSelectedLegs] = useState<Set<string>>(
+        () => new Set(selectedTripRouteLegIds),
     );
     const [details, setDetails] = useState<FtlInvoiceDetails>(() => ({
         invoice_date: defaults.invoice_date ?? '',
@@ -203,6 +220,7 @@ function InvoiceWorkspace({
     const visit = useConfirmationVisit();
 
     const selectedIds = useMemo(() => [...selected], [selected]);
+    const selectedLegIds = useMemo(() => [...selectedLegs], [selectedLegs]);
     const chargeRows = useMemo(
         () =>
             charges.filter(
@@ -226,6 +244,7 @@ function InvoiceWorkspace({
         url: urls.preview,
         customerId: customer.id,
         lorryReceiptIds: selectedIds,
+        tripRouteLegIds: selectedLegIds,
         invoiceId: invoice?.id ?? null,
         charges: chargeRows,
         deductions: deductionRows,
@@ -257,12 +276,13 @@ function InvoiceWorkspace({
     };
 
     const errors = { ...visit.errors, ...clientErrors };
-    const totalCount = groups.reduce(
-        (count, group) => count + group.bilties.length,
-        0,
-    );
+    const totalCount =
+        groups.reduce((count, group) => count + group.bilties.length, 0) +
+        eligibleLegs.length;
     const reviewReady =
-        selected.size > 0 && preview.totals !== null && !preview.loading;
+        (selected.size > 0 || selectedLegs.size > 0) &&
+        preview.totals !== null &&
+        !preview.loading;
 
     const review = () => {
         const missing: Record<string, string> = {};
@@ -283,6 +303,7 @@ function InvoiceWorkspace({
     const confirm = (editRemark?: string) => {
         const shared = {
             lorry_receipt_ids: selectedIds,
+            trip_route_leg_ids: selectedLegIds,
             invoice_date: details.invoice_date,
             due_date: details.due_date || null,
             remark: details.remark.trim() || null,
@@ -336,13 +357,89 @@ function InvoiceWorkspace({
                         weightDisplay={weightDisplay}
                     />
                 )}
+                {eligibleLegs.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Stop-wise / Leg-wise Bilties
+                        </p>
+                        {Object.values(
+                            eligibleLegs.reduce<
+                                Record<
+                                    string,
+                                    {
+                                        lrId: string;
+                                        lrNumber: string;
+                                        legs: typeof eligibleLegs;
+                                    }
+                                >
+                            >((acc, leg) => {
+                                const lrId = leg.lorry_receipt_id ?? leg.id;
+                                if (!acc[lrId]) {
+                                    acc[lrId] = {
+                                        lrId,
+                                        lrNumber: leg.lr_number ?? lrId,
+                                        legs: [],
+                                    };
+                                }
+                                acc[lrId].legs.push(leg);
+                                return acc;
+                            }, {}),
+                        ).map((group) => {
+                            const legIdsInGroup = group.legs.map((l) => l.id);
+                            const allSelected = legIdsInGroup.every((id) =>
+                                selectedLegs.has(id),
+                            );
+                            return (
+                                <label
+                                    key={group.lrId}
+                                    className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 hover:bg-muted/40"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={allSelected}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            setSelectedLegs((cur) => {
+                                                const next = new Set(cur);
+                                                legIdsInGroup.forEach((id) =>
+                                                    checked
+                                                        ? next.add(id)
+                                                        : next.delete(id),
+                                                );
+                                                return next;
+                                            });
+                                        }}
+                                    />
+                                    <div className="flex-1 text-sm">
+                                        <div className="font-semibold">
+                                            Bilty {group.lrNumber} ({group.legs.length}{' '}
+                                            {group.legs.length === 1 ? 'Stop' : 'Stops'})
+                                        </div>
+                                        <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                                            {group.legs.map((l) => (
+                                                <div key={l.id}>
+                                                    Stop {l.sequence_no}: {l.from_station_name ?? '—'} →{' '}
+                                                    {l.to_station_name ?? '—'}
+                                                    {canViewFreight && l.freight_amount !== null
+                                                        ? ` · ₹${l.freight_amount}`
+                                                        : ''}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </label>
+                            );
+                        })}
+                    </div>
+                )}
                 <InputError
                     message={errors.lorry_receipt_ids}
                     className="mt-2"
                 />
             </LrfSection>
 
-            {selected.size > 0 ? (
+            {selected.size > 0 || selectedLegs.size > 0 ? (
                 <>
                     <LrfSection
                         step={3}

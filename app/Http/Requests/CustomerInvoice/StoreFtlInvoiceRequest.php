@@ -41,8 +41,10 @@ class StoreFtlInvoiceRequest extends FormRequest
     {
         return [
             'billing_customer_party_id' => ['required', 'uuid'],
-            'lorry_receipt_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'lorry_receipt_ids' => ['required_without:trip_route_leg_ids', 'array', 'max:500'],
             'lorry_receipt_ids.*' => ['required', 'uuid', 'distinct'],
+            'trip_route_leg_ids' => ['required_without:lorry_receipt_ids', 'array', 'max:500'],
+            'trip_route_leg_ids.*' => ['required', 'uuid', 'distinct'],
             'invoice_date' => ['required', 'date_format:Y-m-d'],
             'due_date' => ['nullable', 'date_format:Y-m-d'],
             'invoice_number' => ['required', 'string', 'max:64'],
@@ -84,7 +86,8 @@ class StoreFtlInvoiceRequest extends FormRequest
     {
         return [
             'billing_customer_party_id' => $this->string('billing_customer_party_id')->toString(),
-            'lorry_receipt_ids' => array_values(array_map('strval', (array) $this->validated('lorry_receipt_ids'))),
+            'lorry_receipt_ids' => array_values(array_map('strval', (array) $this->validated('lorry_receipt_ids', []))),
+            'trip_route_leg_ids' => array_values(array_map('strval', (array) $this->validated('trip_route_leg_ids', []))),
             'invoice_date' => $this->string('invoice_date')->toString(),
             'due_date' => $this->filled('due_date') ? $this->string('due_date')->toString() : null,
             'invoice_number' => $this->string('invoice_number')->trim()->toString(),

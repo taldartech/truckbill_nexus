@@ -17,6 +17,7 @@ use App\Models\Branch;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryReceipt;
+use App\Models\TripRouteLeg;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -57,6 +58,103 @@ final class FtlInvoiceEligibility
             ->orderBy('lr_date')
             ->orderBy('lr_number')
             ->get();
+    }
+
+    /**
+     * @param  list<LrWorkflowContext>  $contexts
+     * @return Collection<int, TripRouteLeg>
+     */
+    public function eligibleLegs(
+        Company $company,
+        Branch $branch,
+        string $billingCustomerId,
+        array $contexts,
+        ?string $invoiceId = null,
+    ): Collection {
+        if (! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {
+            return new Collection();
+        }
+
+        return $this->legsQuery($company, $branch, $billingCustomerId, $invoiceId)
+            ->with([
+                'fromStation',
+                'toStation',
+                'goodsType',
+                'lorryReceipt.fromStation',
+                'lorryReceipt.toStation',
+                'lorryReceipt.vehicle',
+                'lorryReceipt.delivery',
+            ])
+            ->orderBy('lorry_receipt_id')
+            ->orderBy('sequence_no')
+            ->get();
+    }
+
+    /**
+     * @param  list<string>  $lorryReceiptIds
+     * @param  list<string>  $tripRouteLegIds
+     * @param  list<LrWorkflowContext>  $contexts
+     * @return array{receipts: Collection<int, LorryReceipt>, legs: Collection<int, TripRouteLeg>}
+     */
+    public function selectedItems(
+        Company $company,
+        Branch $branch,
+        string $billingCustomerId,
+        array $lorryReceiptIds,
+        array $tripRouteLegIds,
+        array $contexts,
+        ?string $invoiceId = null,
+        bool $lockForUpdate = false,
+    ): array {
+        $receiptIds = array_values(array_unique($lorryReceiptIds));
+        $legIds = array_values(array_unique($tripRouteLegIds));
+
+        $receipts = $receiptIds === []
+            ? new Collection()
+            : $this->selectedReceipts($company, $branch, $billingCustomerId, $receiptIds, $contexts, $invoiceId, $lockForUpdate);
+
+        if ($legIds === []) {
+            return ['receipts' => $receipts, 'legs' => new Collection()];
+        }
+
+        if (! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {
+            throw new FtlInvoiceConflictException('You do not have permission to invoice OwnFleet route legs.');
+        }
+
+        sort($legIds);
+        if ($lockForUpdate) {
+            TripRouteLeg::query()
+                ->where('company_id', $company->id)
+                ->whereIn('id', $legIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id']);
+        }
+
+        $legs = $this->legsQuery($company, $branch, $billingCustomerId, $invoiceId)
+            ->whereIn('id', $legIds)
+            ->with(['fromStation', 'toStation', 'goodsType', 'lorryReceipt.vehicle', 'lorryReceipt.delivery'])
+            ->orderBy('lorry_receipt_id')
+            ->orderBy('sequence_no')
+            ->get();
+
+        if ($legs->count() !== count($legIds)) {
+            throw new FtlInvoiceConflictException('One or more selected route legs are no longer eligible for this invoice.');
+        }
+
+        // Enforce all-or-nothing customer-wise leg selection per bilty.
+        $lrIds = $legs->pluck('lorry_receipt_id')->filter()->unique()->values()->all();
+        if ($lrIds !== []) {
+            $allEligibleCount = $this->legsQuery($company, $branch, $billingCustomerId, $invoiceId)
+                ->whereIn('lorry_receipt_id', $lrIds)
+                ->count();
+
+            if ($allEligibleCount !== $legs->count()) {
+                throw new FtlInvoiceConflictException('All eligible stops/legs for this customer on the selected bilty must be invoiced together.');
+            }
+        }
+
+        return ['receipts' => $receipts, 'legs' => $legs];
     }
 
     /**
@@ -138,6 +236,7 @@ final class FtlInvoiceEligibility
         return LorryReceipt::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
+            ->where('billing_scope', '!=', 'leg_wise')
             ->where(function (Builder $party) use ($billingCustomerId): void {
                 // Broker / OwnFleet: billing customer. Partload: TBB only, invoice party = consignor.
                 $party->where(function (Builder $brokerOwnFleet) use ($billingCustomerId): void {
@@ -234,6 +333,72 @@ final class FtlInvoiceEligibility
                                             });
                                         });
                                 });
+                            });
+                    });
+            });
+    }
+
+    /**
+     * @return Builder<TripRouteLeg>
+     */
+    private function legsQuery(
+        Company $company,
+        Branch $branch,
+        string $billingCustomerId,
+        ?string $invoiceId,
+    ): Builder {
+        $currentInvoiceLegIds = $invoiceId === null
+            ? []
+            : BrokerInvoiceLine::query()
+                ->where('company_id', $company->id)
+                ->where('broker_invoice_id', $invoiceId)
+                ->whereNull('deleted_at')
+                ->whereNotNull('trip_route_leg_id')
+                ->pluck('trip_route_leg_id')
+                ->all();
+
+        return TripRouteLeg::query()
+            ->where('company_id', $company->id)
+            ->where('is_empty_leg', false)
+            ->whereNull('deleted_at')
+            ->whereDoesntHave('brokerInvoiceLines', function (Builder $line) use ($invoiceId): void {
+                $line->whereNull('deleted_at')
+                    ->whereHas('brokerInvoice', function (Builder $invoice) use ($invoiceId): void {
+                        $invoice->whereNull('deleted_at')
+                            ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
+                            ->when($invoiceId !== null, fn (Builder $q) => $q->whereKeyNot($invoiceId));
+                    });
+            })
+            ->whereHas('lorryReceipt', function (Builder $lr) use ($branch, $billingCustomerId, $currentInvoiceLegIds, $invoiceId): void {
+                $lr->where('branch_id', $branch->id)
+                    ->where('workflow_context', LrWorkflowContext::OwnFleet->value)
+                    ->where('billing_scope', 'leg_wise')
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('delivered_at')
+                    ->where(function (Builder $status) use ($currentInvoiceLegIds): void {
+                        $status->where('status', LrStatus::Delivered->value);
+                        if ($currentInvoiceLegIds !== []) {
+                            $status->orWhere('status', LrStatus::Invoiced->value);
+                        }
+                    })
+                    ->whereDoesntHave('brokerInvoiceLines', function (Builder $line) use ($invoiceId): void {
+                        $line->whereNull('deleted_at')
+                            ->whereNull('trip_route_leg_id')
+                            ->whereHas('brokerInvoice', function (Builder $invoice) use ($invoiceId): void {
+                                $invoice->whereNull('deleted_at')
+                                    ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
+                                    ->when($invoiceId !== null, fn (Builder $q) => $q->whereKeyNot($invoiceId));
+                            });
+                    })
+                    ->whereHas('trip', function (Builder $trip): void {
+                        $trip->whereNull('deleted_at')
+                            ->where('status', TripStatus::Completed->value);
+                    })
+                    ->where(function (Builder $payer) use ($billingCustomerId): void {
+                        $payer->where('trip_route_legs.billing_customer_party_id', $billingCustomerId)
+                            ->orWhere(function (Builder $fallback) use ($billingCustomerId): void {
+                                $fallback->whereNull('trip_route_legs.billing_customer_party_id')
+                                    ->where('lorry_receipts.billing_customer_party_id', $billingCustomerId);
                             });
                     });
             });

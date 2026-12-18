@@ -853,10 +853,9 @@ export default function LorryReceiptShow({
                                     title="Round Trip Route Legs"
                                     count={linkedTrip.route_legs.length}
                                     headers={[
-                                        'Leg',
+                                        'Stop',
                                         'Route',
                                         'Billing Customer',
-                                        'Bilty No.',
                                         'Cargo / Status',
                                         'Weight (act. / chg.)',
                                         ...(mayViewFreight ? ['Freight'] : []),
@@ -886,15 +885,6 @@ export default function LorryReceiptShow({
                                             >
                                                 {leg.billing_customer_name ??
                                                     '—'}
-                                            </td>
-                                            <td className="px-2.5 py-2 whitespace-nowrap">
-                                                {leg.lr_number ?? '—'}
-                                                {leg.lorry_receipt_id ===
-                                                lorryReceipt.id ? (
-                                                    <span className="ml-1.5 text-xs text-slate-500">
-                                                        (current)
-                                                    </span>
-                                                ) : null}
                                             </td>
                                             <td className="px-2.5 py-2">
                                                 {leg.is_empty_leg
@@ -1027,16 +1017,29 @@ export default function LorryReceiptShow({
                                 ]}
                                 empty="No goods lines on this bilty."
                             >
-                                {lorryReceipt.goods.map((row) => (
+                                {lorryReceipt.goods.map((row, index) => (
                                     <tr
                                         key={row.id}
                                         className="border-t border-slate-100"
                                     >
                                         <td className="px-2.5 py-2 break-words">
-                                            {row.goods_label ||
-                                                row.goods_description ||
-                                                row.goods_type_name ||
-                                                '—'}
+                                            {[
+                                                lorryReceipt.workflow_context ===
+                                                'own_fleet'
+                                                    ? `Stop ${index + 1}`
+                                                    : `#${index + 1}`,
+                                                row.goods_type_name,
+                                                lorryReceipt.workflow_context ===
+                                                    'own_fleet' &&
+                                                row.goods_description &&
+                                                /^Leg \d+:/.test(
+                                                    row.goods_description,
+                                                )
+                                                    ? null
+                                                    : row.goods_description,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
                                         </td>
                                         <td className="px-2.5 py-2 whitespace-nowrap">
                                             {row.package_count ?? '—'}

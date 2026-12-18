@@ -110,21 +110,11 @@ final class OwnFleetBiltyTripOrchestrator
             ])->save();
 
             if ($roundTripLegs !== null) {
-                $bilties = $this->routes->syncRoundTripWithBilties(
-                    trip: $trip,
-                    company: $company,
-                    branch: $branch,
-                    actor: $actor,
-                    legs: $roundTripLegs,
-                    topPayload: $payload,
-                    existingLrs: [$lr],
-                    isNewManualNumber: true,
-                );
+                $this->routes->syncOneWayLegs($trip, $roundTripLegs, $lr);
 
                 return [
-                    'lorry_receipt' => $bilties[0]->fresh(['vehicle', 'driver', 'trip', 'linkedTrip']) ?? $bilties[0],
+                    'lorry_receipt' => $lr->fresh(['vehicle', 'driver', 'trip', 'linkedTrip']) ?? $lr,
                     'trip' => $trip->fresh(['routeLegs', 'pickups.station', 'drops.station']) ?? $trip,
-                    'lorry_receipts' => $bilties,
                 ];
             }
 
@@ -168,6 +158,22 @@ final class OwnFleetBiltyTripOrchestrator
             }
 
             $lockedTrip = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+
+            $hasActiveInvoice = \App\Models\BrokerInvoiceLine::query()
+                ->where('company_id', $lorryReceipt->company_id)
+                ->where('lorry_receipt_id', $lorryReceipt->id)
+                ->whereNull('deleted_at')
+                ->whereHas('brokerInvoice', function ($inv): void {
+                    $inv->whereNull('deleted_at')
+                        ->where('status', '!=', \App\Domains\Broker\Enums\BrokerInvoiceStatus::Cancelled->value);
+                })
+                ->exists();
+
+            if ($hasActiveInvoice) {
+                throw ValidationException::withMessages([
+                    'lorry_receipt' => 'This bilty has active customer invoice(s) and cannot be edited until those invoices are cancelled.',
+                ]);
+            }
 
             $targetTripType = filled($payload['trip_type'] ?? null)
                 ? trim((string) $payload['trip_type'])
@@ -285,7 +291,7 @@ final class OwnFleetBiltyTripOrchestrator
 
             $leadLr = $existingLrs->first() ?? $lorryReceipt;
 
-            if ($roundTripLegs !== null) {
+            if ($roundTripLegs !== null && $existingLrs->count() > 1) {
                 $this->routes->clearTripMovements($lockedTrip);
                 try {
                     $updatedTrip = $this->trips->updatePendingFromLorryReceipt(
@@ -349,6 +355,9 @@ final class OwnFleetBiltyTripOrchestrator
 
             if ($oneWayLegs !== null) {
                 $this->routes->syncOneWayLegs($updatedTrip, $oneWayLegs, $updatedLr);
+            } elseif ($roundTripLegs !== null) {
+                $this->routes->clearTripMovements($lockedTrip);
+                $this->routes->syncOneWayLegs($updatedTrip, $roundTripLegs, $updatedLr);
             }
 
             return [
