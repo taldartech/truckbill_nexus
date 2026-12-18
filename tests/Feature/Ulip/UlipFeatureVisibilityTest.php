@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Domains\Auth\WebSessionService;
+use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\Ulip\DTOs\UlipExecutionContext;
+use App\Domains\Ulip\Enums\UlipConsumerType;
+use App\Domains\Ulip\Enums\UlipImplementationStatus;
+use App\Domains\Ulip\Enums\UlipResultStatus;
+use App\Domains\Ulip\Gateway\UlipGateway;
+use App\Models\CustomerWebSession;
+use App\Models\Ulip\UlipApi;
+use App\Models\Ulip\UlipApiRequest;
+use App\Models\User;
+use Database\Seeders\RbacSeeder;
+use Database\Seeders\UlipApiCatalogueSeeder;
+use Illuminate\Support\Facades\Redis;
+
+beforeEach(function (): void {
+    Redis::flushdb();
+    (new RbacSeeder)->run();
+    (new UlipApiCatalogueSeeder)->run();
+});
+
+function ulipVisibilityAdmin(): User
+{
+    return User::factory()->internal()->superAdmin()->create();
+}
+
+function actAsUlipCustomer(User $user): void
+{
+    test()->flushSession();
+    CustomerWebSession::query()->where('user_id', $user->id)->delete();
+    test()->actingAs($user);
+    session()->forget(WebSessionService::SESSION_VERSION_KEY);
+}
+
+test('disabled ulip hides shared features and rejects admin and gst routes', function (): void {
+    config(['ulip.enabled' => false]);
+
+    $admin = ulipVisibilityAdmin();
+    $this->actingAs($admin)
+        ->get(route('admin.ulip.mca.index'))
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get(route('admin.ulip.catalogue'))
+        ->assertNotFound();
+
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('ulip.enabled', false)
+            ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.mca', false));
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Visibility Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertNotFound();
+
+    $result = app(UlipGateway::class)->execute(
+        new UlipExecutionContext(
+            user: $admin,
+            consumerType: UlipConsumerType::InternalAdmin,
+            purpose: 'internal_staging_test',
+            correlationId: 'disabled-module',
+        ),
+        'GST_01',
+        ['gstin' => '06AAXCS8821M1ZF'],
+    );
+
+    expect($result->status)->toBe(UlipResultStatus::ModuleDisabled)
+        ->and($result->wasDispatched)->toBeFalse()
+        ->and(UlipApiRequest::query()->where('api_code', 'GST_01')->where('was_dispatched', true)->count())->toBe(0);
+});
+
+test('enabled ulip shares only catalogue-enabled features', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->where('code', 'GST_01')->update([
+        'is_enabled' => false,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $admin = ulipVisibilityAdmin();
+    $this->actingAs($admin)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('ulip.enabled', true)
+            ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.mca', true));
+
+    $this->actingAs($admin)
+        ->get(route('admin.ulip.mca.index'))
+        ->assertOk();
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Gst Off Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertNotFound();
+
+    expect(app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_GSTIN_LOOKUP))->toBeFalse()
+        ->and(app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_MCA))->toBeTrue();
+});
+
+test('enabled gst feature allows gst lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->where('code', 'GST_01')->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Gst On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
