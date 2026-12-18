@@ -109,7 +109,7 @@ class PartloadInwardController extends Controller
                         'to_station_name' => $inward->toStation?->name,
                         'challan_date' => $inward->challan_date?->toDateString(),
                         'vehicle_registration' => $inward->vehicle?->registration_number,
-                        'driver_name' => $inward->driver->name ?? $inward->driver_name,
+                        'driver_name' => $inward->driver?->name ?: $inward->driver_name,
                         'total_packages' => (string) ($inward->total_packages ?? '0.000'),
                         'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
                         'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
@@ -450,7 +450,7 @@ class PartloadInwardController extends Controller
             'challan_date' => $inward->challan_date?->toDateString(),
             'vehicle_id' => $inward->vehicle_id,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $inward->driver->name ?? $inward->driver_name,
+            'driver_name' => $inward->driver?->name ?: $inward->driver_name,
             'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line))->values()->all(),
         ];
     }
@@ -473,7 +473,7 @@ class PartloadInwardController extends Controller
             'vehicle_id' => $inward->vehicle_id,
             'vehicle_registration' => $inward->vehicle?->registration_number,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $inward->driver->name ?? $inward->driver_name,
+            'driver_name' => $inward->driver?->name ?: $inward->driver_name,
             'remark' => $inward->remark,
             'manual' => true,
             'total_packages' => (string) ($inward->total_packages ?? '0.000'),

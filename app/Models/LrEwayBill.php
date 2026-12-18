@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 /**
  * @property Carbon|null $ewb_date
  * @property Carbon|null $valid_until
+ * @property-read LorryReceipt|null $lorryReceipt
  */
 class LrEwayBill extends Model
 {

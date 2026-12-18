@@ -614,7 +614,7 @@ class BrokerInvoiceController extends Controller
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         $isOwnFleet = $brokerInvoice->lines->contains(
-            fn ($line): bool => $line->lorryReceipt->workflow_context->value === 'own_fleet',
+            fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
         );
 
         return $this->renderPrintPage(
@@ -627,7 +627,7 @@ class BrokerInvoiceController extends Controller
                     'id' => $brokerInvoice->id,
                     'invoice_number' => $brokerInvoice->invoice_number,
                     'invoice_date' => $brokerInvoice->invoice_date?->format('d-m-Y'),
-                    'billing_customer_name' => $brokerInvoice->billingCustomer->name ?? null,
+                    'billing_customer_name' => $brokerInvoice->billingCustomer?->name,
                     'invoice_total' => $this->freightPresentation->presentAmount($brokerInvoice->invoice_total, $maySeeFreight),
                     'balance_due' => $this->freightPresentation->presentAmount($brokerInvoice->balance_due, $maySeeFreight),
                     'payment_status' => $brokerInvoice->payment_status->value,
@@ -726,7 +726,7 @@ class BrokerInvoiceController extends Controller
 
         $activeLines = $invoice->lines->whereNull('deleted_at');
         $partloadInvoiceOnly = $activeLines->isNotEmpty() && $activeLines->every(
-            static fn ($line): bool => $line->lorryReceipt->workflow_context === LrWorkflowContext::Partload,
+            static fn ($line): bool => $line->lorryReceipt?->workflow_context === LrWorkflowContext::Partload,
         );
 
         return [
@@ -746,8 +746,8 @@ class BrokerInvoiceController extends Controller
             'effective_due_date' => $invoice->effectiveDueDate()?->format('d-m-Y'),
             'effective_due_date_iso' => $invoice->effectiveDueDate()?->toDateString(),
             'billing_customer_party_id' => $invoice->billing_customer_party_id,
-            'billing_customer_name' => $invoice->billingCustomer->name ?? null,
-            'billing_customer' => [
+            'billing_customer_name' => $invoice->billingCustomer?->name,
+            'billing_customer' => $invoice->billingCustomer ? [
                 'name' => $invoice->billingCustomer->name,
                 'gstin' => $invoice->billingCustomer->gstin,
                 'pan' => $invoice->billingCustomer->pan,
@@ -755,7 +755,7 @@ class BrokerInvoiceController extends Controller
                 'city' => $invoice->billingCustomer->city,
                 'state' => $invoice->billingCustomer->state,
                 'contact_number' => $invoice->billingCustomer->contact_number,
-            ],
+            ] : null,
             'taxable_total' => $this->freightPresentation->presentAmount($invoice->taxable_total, $maySeeFreight),
             'additional_charges_total' => $this->freightPresentation->presentAmount($invoice->additional_charges_total ?? '0.00', $maySeeFreight),
             'invoice_deductions_total' => $this->freightPresentation->presentAmount($invoice->invoice_deductions_total ?? '0.00', $maySeeFreight),
@@ -800,23 +800,23 @@ class BrokerInvoiceController extends Controller
             'cancellation_remark' => $invoice->cancellation_remark,
             'lines' => $invoice->lines->map(function ($line) use ($maySeeFreight): array {
                 $lr = $line->lorryReceipt;
-                $firstGoods = $lr->goodsRows->first();
-                $chargedKg = $lr->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0));
-                $packagesTotal = $lr->goodsRows->sum(fn ($row): int => (int) ($row->package_count ?? 0));
+                $firstGoods = $lr?->goodsRows->first();
+                $chargedKg = $lr?->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0));
+                $packagesTotal = $lr?->goodsRows->sum(fn ($row): int => (int) ($row->package_count ?? 0));
 
                 return [
                     'id' => $line->id,
                     'lorry_receipt_id' => $line->lorry_receipt_id,
-                    'lr_number' => $lr->lr_number ?? $line->description,
-                    'lr_date' => $lr->lr_date?->format('d-m-Y'),
-                    'vehicle_registration' => $lr->vehicle->registration_number ?? null,
-                    'from_station_name' => $lr->fromStation->name ?? $lr->from_text,
-                    'to_station_name' => $lr->toStation->name ?? $lr->to_text,
-                    'destination' => $lr->toStation->name ?? $lr->to_text,
+                    'lr_number' => $lr?->lr_number ?: $line->description,
+                    'lr_date' => $lr?->lr_date?->format('d-m-Y'),
+                    'vehicle_registration' => $lr?->vehicle?->registration_number,
+                    'from_station_name' => $lr?->fromStation?->name ?: $lr?->from_text,
+                    'to_station_name' => $lr?->toStation?->name ?: $lr?->to_text,
+                    'destination' => $lr?->toStation?->name ?: $lr?->to_text,
                     'goods_label' => filled($firstGoods?->goods_description)
                         ? (string) $firstGoods->goods_description
                         : (string) (($firstGoods !== null ? $firstGoods->goodsType?->name : null) ?? ($line->description ?: 'Freight')),
-                    'client_invoice_number' => $lr->client_invoice_number,
+                    'client_invoice_number' => $lr?->client_invoice_number,
                     'lc_number' => $line->lc_number,
                     'lc_date' => $line->lc_date?->format('d-m-Y'),
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,

@@ -262,8 +262,8 @@ class PartloadLoadingReportController extends Controller
 
                 if ($lr === null) {
                     $validRowsCount++;
-                    $stationName = $inwardLine->toStation->name ?? 'Unassigned';
-                    $goodsName = $inwardLine->goodsType->name ?? '—';
+                    $stationName = $inwardLine->toStation?->name ?: 'Unassigned';
+                    $goodsName = $inwardLine->goodsType?->name ?: '—';
 
                     if (! isset($grouped[$stationName])) {
                         $grouped[$stationName] = [
@@ -284,7 +284,7 @@ class PartloadLoadingReportController extends Controller
                         'nugs' => round($nugs, 3),
                         'goods_name' => $goodsName,
                         'to_station_name' => $stationName,
-                        'consignee_name' => $inwardLine->consignee->name ?? '-',
+                        'consignee_name' => $inwardLine->consignee?->name ?: '-',
                         'weight' => round($weight, 3),
                     ];
 

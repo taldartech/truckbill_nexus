@@ -560,7 +560,7 @@ class PartloadChallanController extends Controller
 
         $firstGoodsRow = $lr->goodsRows->first();
         $goodsName = $firstGoodsRow !== null
-            ? ($firstGoodsRow->goodsType->name ?? $firstGoodsRow->goods_description ?? 'Goods')
+            ? ($firstGoodsRow->goodsType?->name ?: $firstGoodsRow->goods_description ?? 'Goods')
             : 'Goods';
 
         return [
@@ -569,7 +569,7 @@ class PartloadChallanController extends Controller
             'partload_inward_line_id' => null,
             'lr_number' => $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString(),
-            'billing_customer_name' => $lr->billingCustomer->name,
+            'billing_customer_name' => $lr->billingCustomer?->name,
             'consignee_name' => $lr->consignee?->name,
             'goods_name' => $goodsName,
             'from_station_name' => $lr->fromStation?->name,
@@ -616,7 +616,7 @@ class PartloadChallanController extends Controller
             default => null,
         };
 
-        $goodsName = $line->goodsType->name ?? 'Goods';
+        $goodsName = $line->goodsType?->name ?: 'Goods';
 
         return [
             'id' => 'inward:'.$line->id,
@@ -625,7 +625,7 @@ class PartloadChallanController extends Controller
             'lr_number' => $line->displayGrNumber(),
             'lr_date' => $this->optionalDateString($line->gr_date),
             'billing_customer_name' => null,
-            'consignee_name' => $line->consignee->name,
+            'consignee_name' => $line->consignee?->name,
             'goods_name' => $goodsName,
             'from_station_name' => $line->fromStation?->name,
             'to_station_id' => $line->to_station_id,
@@ -635,7 +635,7 @@ class PartloadChallanController extends Controller
             'is_transshipment' => true,
             'freight_total' => $this->freightPresentation->presentAmount($line->freight, $maySeeFreight),
             'freight_payment_term' => $term?->value,
-            'freight_payment_term_label' => $term?->label() ?? $line->basis_of_booking,
+            'freight_payment_term_label' => $term?->label() ?: $line->basis_of_booking,
             'cartage_amount' => $this->freightPresentation->presentAmount('0', $maySeeFreight),
             'gst_amount' => $this->freightPresentation->presentAmount('0', $maySeeFreight),
         ];
@@ -826,8 +826,8 @@ class PartloadChallanController extends Controller
                     'private_marka' => $line->lorryReceipt?->reference_by,
                     'item_name' => filled($itemNames) ? $itemNames : null,
                     'billing_customer_name' => $line->lorryReceipt?->billingCustomer?->name,
-                    'consignee_name' => ($line->lorryReceipt !== null ? $line->lorryReceipt->consignee->name : null)
-                        ?? ($line->inwardLine !== null ? $line->inwardLine->consignee->name : null),
+                    'consignee_name' => ($line->lorryReceipt !== null ? $line->lorryReceipt->consignee?->name : null)
+                        ?? ($line->inwardLine !== null ? $line->inwardLine->consignee?->name : null),
                     'to_station_id' => $line->to_station_id,
                     'to_station_name' => $line->toStation?->name,
                     'packages' => (string) $line->packages,

@@ -421,24 +421,24 @@ final class BrokerOperationalReportService
                 ? (string) $receipt->toStation->state
                 : (filled($receipt->consignee?->state)
                     ? (string) $receipt->consignee->state
-                    : (filled($receipt->billingCustomer->state)
+                    : (filled($receipt->billingCustomer?->state)
                         ? (string) $receipt->billingCustomer->state
                         : '—'));
             $disttRaw = filled($receipt->toStation?->city)
                 ? (string) $receipt->toStation->city
-                : (string) ($receipt->to_text ?? $receipt->toStation->name ?? '—');
+                : (string) ($receipt->to_text ?? $receipt->toStation?->name ?: '—');
             $distt = $this->districtOnlyLabel($disttRaw, $state);
 
             $rows[] = [
                 'id' => $receipt->id,
                 'sr_no' => (string) $sr,
-                'lr_date' => $receipt->lr_date?->format('d-m-Y') ?? '—',
+                'lr_date' => $receipt->lr_date?->format('d-m-Y') ?: '—',
                 'lr_number' => $receipt->lr_number,
                 'gr_number' => $grNumber,
-                'hire_number' => $hire->hire_number ?? '—',
+                'hire_number' => $hire?->hire_number ?: '—',
                 'vehicle_registration' => $receipt->vehicle->registration_number ?? '—',
                 'customer_name' => $receipt->billingCustomer->name ?? '—',
-                'destination' => $receipt->to_text ?? $receipt->toStation->name ?? '—',
+                'destination' => $receipt->to_text ?? $receipt->toStation?->name ?: '—',
                 'party_invoice_no' => $partyInvoiceNo,
                 'loading_weight' => number_format($loadingWt, 3, '.', ''),
                 'charged_weight_mt' => number_format($loadingWt, 3, '.', ''),
@@ -446,12 +446,12 @@ final class BrokerOperationalReportService
                 'bags' => (string) $bags,
                 'fr_rate' => $this->presentMoney(number_format($frRate, 2, '.', ''), $maySeeFreight),
                 'customer_freight' => $this->presentMoney($customerFreight, $maySeeFreight),
-                'unloading_st' => $receipt->toStation->name ?? $receipt->to_text ?? '—',
+                'unloading_st' => $receipt->toStation?->name ?: $receipt->to_text ?? '—',
                 'distt' => $distt,
                 'state' => $state,
                 'consignor_name' => $receipt->consignor->name ?? '—',
                 'consignee_name' => $receipt->consignee->name ?? '—',
-                'gst_number' => $receipt->billingCustomer->gstin ?? $receipt->consignor->gstin ?? '—',
+                'gst_number' => $receipt->billingCustomer?->gstin ?: $receipt->consignor?->gstin ?: '—',
                 'tr_rate' => $this->presentMoney(number_format($trRate, 2, '.', ''), $maySeeFreight),
                 'tr_freight' => $this->presentMoney($trFreight, $maySeeFreight),
                 'tds_amount' => $this->presentMoney($tdsAmount, $maySeeFreight),
@@ -472,19 +472,19 @@ final class BrokerOperationalReportService
                 'profit_loss' => $this->presentMoney($profitLoss, $maySeeFreight),
                 'memo_number' => $receipt->delivery->memo_number ?? 'Pending',
                 'invoice_number' => $billNo,
-                'driver_no' => $receipt->driver->name
-                    ?? $receipt->driver->contact_number
-                    ?? '—',
-                'transport_name' => $hire->transporter->name ?? '—',
-                'reference_by' => $receipt->referenceByParty->name ?? $receipt->reference_by ?? '—',
+                'driver_no' => $receipt->driver?->name
+                    ?: $receipt->driver?->contact_number
+                    ?: '—',
+                'transport_name' => $hire?->transporter?->name ?: '—',
+                'reference_by' => $receipt->referenceByParty?->name ?: $receipt->reference_by ?? '—',
                 'payment_made_to' => $hire?->transporter !== null
                     ? ($isTruckOwner ? 'owner' : 'agency')
                     : '—',
                 'tds_deducted' => ((float) ($tdsAmount ?? 0)) > 0 ? 'Yes' : 'No',
                 'eway_bill_no' => filled($firstEway?->ewb_number) ? (string) $firstEway->ewb_number : '—',
-                'eway_expiry' => $firstEway->valid_until?->format('d-m-Y') ?? '—',
+                'eway_expiry' => $firstEway?->valid_until?->format('d-m-Y') ?: '—',
                 'remarks' => $remarks !== '' ? $remarks : '—',
-                'pan_no' => $hire->transporter->pan ?? '—',
+                'pan_no' => $hire?->transporter?->pan ?: '—',
                 '_links' => array_filter([
                     'lr_number' => route('branch.lorry-receipts.show', [$receipt], absolute: false),
                     'hire_number' => $hire !== null ? route('branch.broker.lorry-hires.show', [$hire], absolute: false) : null,
@@ -645,17 +645,17 @@ final class BrokerOperationalReportService
 
             $rows[] = [
                 'id' => $hire->id,
-                'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
-                'lr_number' => $lr->lr_number ?? '—',
-                'gr_number' => filled($lr?->external_gr_number) ? $lr->external_gr_number : ($lr->lr_number ?? '—'),
+                'lr_date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
+                'lr_number' => $lr?->lr_number ?: '—',
+                'gr_number' => filled($lr?->external_gr_number) ? $lr->external_gr_number : ($lr?->lr_number ?: '—'),
                 'hire_number' => $hire->hire_number,
-                'vehicle_registration' => $hire->vehicle->registration_number ?? '—',
-                'destination' => $lr->to_text ?? '—',
+                'vehicle_registration' => $hire->vehicle?->registration_number ?: '—',
+                'destination' => $lr?->to_text ?: '—',
                 'loading_weight' => number_format($loadingWeight, 3, '.', ''),
                 'unloading_weight' => number_format($unloadingWeight, 3, '.', ''),
                 'bags' => (string) $bags,
-                'consignor_name' => $lr->consignor->name ?? '—',
-                'consignee_name' => $lr->consignee->name ?? '—',
+                'consignor_name' => $lr?->consignor?->name ?: '—',
+                'consignee_name' => $lr?->consignee?->name ?: '—',
                 'tr_rate' => $this->presentMoney($trRate, $maySeeFreight),
                 'freight_total' => $this->presentMoney($summary['freight_total'], $maySeeFreight),
                 'tds_amount' => $this->presentMoney($summary['tds_amount'], $maySeeFreight),
@@ -803,7 +803,7 @@ final class BrokerOperationalReportService
 
             $rows[] = [
                 'id' => $receipt->id,
-                'lr_date' => $receipt->lr_date?->format('d-m-Y') ?? '—',
+                'lr_date' => $receipt->lr_date?->format('d-m-Y') ?: '—',
                 'consignment_no' => $receipt->lr_number,
                 'truck_no' => $receipt->vehicle->registration_number ?? '—',
                 'customer_name' => $receipt->billingCustomer->name ?? '—',
@@ -905,11 +905,11 @@ final class BrokerOperationalReportService
             $freight = $this->money($receipt->freight_total);
             $unbilledTotal = bcadd($unbilledTotal, $freight, 2);
             $chargedKg = (float) $receipt->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0));
-            $rate = (float) ($receipt->goodsRows->first()->freight_rate ?? 0);
+            $rate = (float) (($g = $receipt->goodsRows->first()) !== null ? $g->freight_rate : 0);
 
             $rows[] = [
                 'id' => 'lr-'.$receipt->id,
-                'record_date' => $receipt->lr_date?->format('d-m-Y') ?? '—',
+                'record_date' => $receipt->lr_date?->format('d-m-Y') ?: '—',
                 'consignment_no' => $receipt->lr_number,
                 'memo_no' => $receipt->delivery->memo_number ?? '—',
                 'truck_no' => $receipt->vehicle->registration_number ?? '—',
@@ -919,8 +919,8 @@ final class BrokerOperationalReportService
                 'lane' => 'Road',
                 'qty_mt' => number_format($chargedKg, 3, '.', ''),
                 'rate' => $this->presentMoney($this->money($rate), $maySeeFreight),
-                'damage' => $this->presentMoney($this->money((float) ($receipt->lorryHire->adjustments->where('type', 'damage')->sum('amount') ?? 0)), $maySeeFreight),
-                'shortage' => $this->presentMoney($this->money((float) ($receipt->lorryHire->adjustments->where('type', 'shortage')->sum('amount') ?? 0)), $maySeeFreight),
+                'damage' => $this->presentMoney($this->money((float) ($receipt->lorryHire?->adjustments?->where('type', 'damage')->sum('amount') ?? 0)), $maySeeFreight),
+                'shortage' => $this->presentMoney($this->money((float) ($receipt->lorryHire?->adjustments?->where('type', 'shortage')->sum('amount') ?? 0)), $maySeeFreight),
                 'amount' => $this->presentMoney($freight, $maySeeFreight),
                 '_links' => [
                     'consignment_no' => route('branch.lorry-receipts.show', [$receipt], absolute: false),
@@ -1022,13 +1022,13 @@ final class BrokerOperationalReportService
             $rows[] = [
                 'id' => $voucher->id,
                 'voucher_number' => $voucher->voucher_number,
-                'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?? '—',
+                'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?: '—',
                 'transporter_name' => $voucher->transporter->name ?? '—',
-                'vehicle_registration' => $voucher->vehicle->registration_number ?? $hire->vehicle->registration_number ?? '—',
-                'lr_number' => $lr->lr_number ?? '—',
-                'hire_number' => $hire->hire_number ?? '—',
+                'vehicle_registration' => $voucher->vehicle->registration_number ?? $hire?->vehicle?->registration_number ?: '—',
+                'lr_number' => $lr?->lr_number ?: '—',
+                'hire_number' => $hire?->hire_number ?: '—',
                 'payment_type' => $voucher->payment_type->label(),
-                'payment_mode' => $voucher->payment_mode !== null ? $voucher->payment_mode->label() : '—',
+                'payment_mode' => $voucher->payment_mode?->label() ?: '—',
                 'account_label' => $accountLabel,
                 'status_label' => $voucher->status->label(),
                 'amount' => $this->presentMoney($amount, $maySeeFreight),
@@ -1116,10 +1116,10 @@ final class BrokerOperationalReportService
             $rows[] = [
                 'id' => $hire->id,
                 'sr_no' => (string) $sr,
-                'lr_date' => $hire->lorryReceipt->lr_date?->format('d-m-Y') ?? '—',
+                'lr_date' => $hire->lorryReceipt?->lr_date?->format('d-m-Y') ?: '—',
                 'lr_number' => $hire->lorryReceipt->lr_number ?? '—',
-                'truck_no' => $hire->vehicle->registration_number ?? '—',
-                'destination' => $hire->lorryReceipt->to_text ?? '—',
+                'truck_no' => $hire->vehicle?->registration_number ?: '—',
+                'destination' => $hire->lorryReceipt?->to_text ?: '—',
                 'freight_basis' => $this->presentMoney($basis, $maySeeFreight),
                 'tds_amount' => $this->presentMoney($summary['tds_amount'], $maySeeFreight),
                 'tds_percent' => number_format((float) $hire->tds_percent, 2, '.', ''),
@@ -1231,22 +1231,22 @@ final class BrokerOperationalReportService
             $totalCredits = bcadd($totalCredits, bcadd($detention, $deviation, 2), 2);
 
             $lr = $hire->lorryReceipt;
-            $lrAmount = (float) ($lr->freight_total ?? 0);
-            $lrRate = (float) ($lr->goodsRows->first()->freight_rate ?? ((float) $loadingMt > 0 ? $lrAmount / (float) $loadingMt : 0));
+            $lrAmount = (float) ($lr !== null ? ($lr->freight_total ?? 0) : 0);
+            $lrRate = (float) ($lr?->goodsRows?->first()?->freight_rate ?: ((float) $loadingMt > 0 ? $lrAmount / (float) $loadingMt : 0));
 
             $rows[] = [
                 'id' => $hire->id,
                 'sr_no' => (string) $sr,
-                'lr_number' => $lr->lr_number ?? '—',
-                'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
-                'vehicle_registration' => $hire->vehicle->registration_number ?? $lr->vehicle->registration_number ?? '—',
+                'lr_number' => $lr?->lr_number ?: '—',
+                'lr_date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
+                'vehicle_registration' => $hire->vehicle?->registration_number ?: $lr?->vehicle?->registration_number ?: '—',
                 'loading_weight_mt' => $loadingMt,
                 'unloading_weight_mt' => $unloadingWeight ?: $loadingMt,
                 'lr_rate' => $this->presentMoney((string) $lrRate, $maySeeFreight),
                 'lr_amount' => $this->presentMoney((string) $lrAmount, $maySeeFreight),
-                'consignor_name' => $lr->consignor->name ?? '—',
-                'consignee_name' => $lr->consignee->name ?? '—',
-                'destination' => $lr->to_text ?? '—',
+                'consignor_name' => $lr?->consignor?->name ?: '—',
+                'consignee_name' => $lr?->consignee?->name ?: '—',
+                'destination' => $lr?->to_text ?: '—',
                 'shortage' => $this->presentMoney($shortage, $maySeeFreight),
                 'damage' => $this->presentMoney($damage, $maySeeFreight),
                 '_links' => array_filter([
@@ -1316,14 +1316,14 @@ final class BrokerOperationalReportService
         return $hires->sort(function (LorryHire $a, LorryHire $b): int {
             $lrA = $a->lorryReceipt;
             $lrB = $b->lorryReceipt;
-            $dateA = $lrA->lr_date?->format('Y-m-d') ?? '';
-            $dateB = $lrB->lr_date?->format('Y-m-d') ?? '';
+            $dateA = $lrA?->lr_date?->format('Y-m-d') ?: '';
+            $dateB = $lrB?->lr_date?->format('Y-m-d') ?: '';
 
             if ($dateA !== $dateB) {
                 return $dateB <=> $dateA;
             }
 
-            return ((string) ($lrB->lr_number ?? '')) <=> ((string) ($lrA->lr_number ?? ''));
+            return ((string) ($lrB?->lr_number ?: '')) <=> ((string) ($lrA?->lr_number ?: ''));
         })->values();
     }
 

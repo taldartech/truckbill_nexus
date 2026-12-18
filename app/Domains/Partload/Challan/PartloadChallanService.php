@@ -409,6 +409,7 @@ final class PartloadChallanService
             ->where('status', LrStatus::Pending->value)
             ->whereNull('deleted_at')
             ->whereNull('cancelled_at')
+            ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $q) => $q->whereNull('deleted_at'))
             ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows.goodsType', 'additionalCharges'])
             ->orderBy('lr_date')
             ->orderBy('lr_number');

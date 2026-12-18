@@ -323,9 +323,9 @@ class BrokerReportController extends Controller
             abort(404, 'No memo document found for PDF download.');
         }
 
-        $subjectId = $receipt->lorryHire->id
-            ?? $receipt->delivery->id
-            ?? $receipt->id;
+        $subjectId = $receipt->lorryHire?->id
+            ?: $receipt->delivery?->id
+            ?: $receipt->id;
 
         return redirect()->route('branch.documents.pdf', [
             'subjectType' => 'memo_pod',

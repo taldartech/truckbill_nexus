@@ -399,11 +399,11 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $idx + 1,
-                'trip_number' => $trip->lorryReceipt->lr_number ?? substr($trip->id, 0, 8),
-                'truck_no' => $trip->vehicle->registration_number ?? '—',
-                'driver' => $trip->substituteDriver->name ?? $trip->driver->name ?? $trip->primaryDriver->name ?? '—',
-                'customer' => $trip->lorryReceipt->consignor->name ?? '—',
-                'start_date' => $trip->start_at?->toDateString() ?? '—',
+                'trip_number' => $trip->lorryReceipt?->lr_number ?: substr($trip->id, 0, 8),
+                'truck_no' => $trip->vehicle?->registration_number ?: '—',
+                'driver' => $trip->substituteDriver?->name ?: $trip->driver?->name ?: $trip->primaryDriver?->name ?: '—',
+                'customer' => $trip->lorryReceipt?->consignor?->name ?: '—',
+                'start_date' => $trip->start_at?->toDateString() ?: '—',
                 'freight' => $maySeeFreight ? $freight : null,
                 'expenses' => $maySeeFreight ? $expense : null,
                 'profit' => $maySeeFreight ? $profit : null,
@@ -491,7 +491,7 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $serial,
-                'truck_no' => $first?->vehicle->registration_number ?? 'Unassigned',
+                'truck_no' => $first?->vehicle?->registration_number ?: 'Unassigned',
                 'trip_count' => $groupTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'freight' => $maySeeFreight ? $freight : null,
@@ -577,7 +577,7 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $serial,
-                'driver' => $first?->substituteDriver->name ?? $first?->driver->name ?? $first?->primaryDriver->name ?? 'Unassigned',
+                'driver' => $first?->substituteDriver?->name ?: $first?->driver?->name ?: $first?->primaryDriver?->name ?: 'Unassigned',
                 'trip_count' => $groupTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'freight' => $maySeeFreight ? $freight : null,
@@ -685,10 +685,10 @@ final class OwnFleetTripReportService
             $rows[] = [
                 's_no' => $idx + 1,
                 'expense_date' => $exp->expense_date->toDateString(),
-                'trip_number' => $exp->trip->lorryReceipt->lr_number ?? substr((string) $exp->trip_id, 0, 8),
-                'truck_no' => $exp->trip->vehicle->registration_number ?? '—',
-                'driver' => $exp->trip->substituteDriver->name ?? $exp->trip->driver->name ?? $exp->trip->primaryDriver->name ?? '—',
-                'category' => $exp->category->name ?? '—',
+                'trip_number' => $exp->trip?->lorryReceipt?->lr_number ?: substr((string) $exp->trip_id, 0, 8),
+                'truck_no' => $exp->trip?->vehicle?->registration_number ?: '—',
+                'driver' => $exp->trip?->substituteDriver?->name ?: $exp->trip?->driver?->name ?: $exp->trip?->primaryDriver?->name ?: '—',
+                'category' => $exp->category?->name ?: '—',
                 'diesel_litres' => $exp->is_diesel && $exp->diesel_litres !== null ? number_format((float) $exp->diesel_litres, 3, '.', '') : '—',
                 'fuel_rate' => $maySeeFreight && $exp->is_diesel && $exp->diesel_rate_per_litre !== null ? number_format((float) $exp->diesel_rate_per_litre, 2, '.', '') : '—',
                 'odometer' => $exp->is_diesel && $exp->diesel_odometer !== null ? number_format((float) $exp->diesel_odometer, 1, '.', '') : '—',
@@ -761,8 +761,8 @@ final class OwnFleetTripReportService
             $legs = $legsByTrip->get($trip->id, collect());
 
             if ($legs->isEmpty()) {
-                $from = $trip->lorryReceipt->fromStation->name ?? '—';
-                $to = $trip->lorryReceipt->toStation->name ?? '—';
+                $from = $trip->lorryReceipt?->fromStation?->name ?: '—';
+                $to = $trip->lorryReceipt?->toStation?->name ?: '—';
                 $route = "{$from} → {$to}";
                 $km = (float) ($trip->trip_distance ?? $trip->expected_distance ?? 0);
                 $freight = (float) ($freightMap[$trip->id] ?? 0);
@@ -874,7 +874,7 @@ final class OwnFleetTripReportService
             return match ($dimension) {
                 'trip' => $t->id,
                 'driver' => (string) ($t->substitute_driver_party_id ?? $t->driver_party_id ?? $t->primary_driver_party_id ?? 'unassigned'),
-                'route' => ($t->lorryReceipt->fromStation->name ?? '—').' → '.($t->lorryReceipt->toStation->name ?? '—'),
+                'route' => ($t->lorryReceipt?->fromStation?->name ?: '—').' → '.($t->lorryReceipt?->toStation?->name ?: '—'),
                 default => (string) ($t->vehicle_id ?? 'unassigned'),
             };
         });
@@ -890,10 +890,10 @@ final class OwnFleetTripReportService
             $serial++;
             $first = $groupTrips->first();
             $label = match ($dimension) {
-                'trip' => $first?->lorryReceipt->lr_number ?? substr((string) $key, 0, 8),
-                'driver' => $first?->substituteDriver->name ?? $first?->driver->name ?? $first?->primaryDriver->name ?? 'Unassigned',
+                'trip' => $first?->lorryReceipt?->lr_number ?: substr((string) $key, 0, 8),
+                'driver' => $first?->substituteDriver?->name ?: $first?->driver?->name ?: $first?->primaryDriver?->name ?: 'Unassigned',
                 'route' => (string) $key,
-                default => $first?->vehicle->registration_number ?? 'Unassigned',
+                default => $first?->vehicle?->registration_number ?: 'Unassigned',
             };
 
             $km = 0.0;
@@ -909,7 +909,7 @@ final class OwnFleetTripReportService
 
                 $plannedL = $t->planned_diesel_liters !== null ? (float) $t->planned_diesel_liters : null;
                 if ($plannedL === null) {
-                    $targetMileage = (float) ($t->planned_mileage_km_per_liter ?? $t->vehicle->default_mileage_km_per_liter ?? 0);
+                    $targetMileage = (float) ($t->planned_mileage_km_per_liter ?? ($t->vehicle !== null ? $t->vehicle->default_mileage_km_per_liter : null) ?? 0);
                     $plannedL = $targetMileage > 0 ? ($tKm / $targetMileage) : 0.0;
                 }
                 $expLitres += $plannedL;
@@ -1228,7 +1228,7 @@ final class OwnFleetTripReportService
             $rows[] = [
                 's_no' => $serial,
                 'truck_no' => $v->registration_number,
-                'driver' => $driversByVehicle->get($v->id)?->driver->name ?? '—',
+                'driver' => $driversByVehicle->get($v->id)?->driver?->name ?: '—',
                 'trip_count' => $vTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'diesel_litres' => number_format($diesel, 2, '.', ''),

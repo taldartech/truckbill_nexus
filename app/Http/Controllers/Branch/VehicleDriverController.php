@@ -181,15 +181,15 @@ class VehicleDriverController extends Controller
                     && $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_CREATE, $company, $branch),
             ],
             'assignments' => $history->map(function (VehicleDriverAssignment $row) use ($asOf): array {
-                $role = $row->driver->roles
+                $role = $row->driver?->roles
                     ->first(fn (PartyRole $partyRole): bool => $partyRole->role === PartyRoleType::Driver->value && $partyRole->deactivated_at === null);
                 $attrs = is_array($role?->role_attributes) ? $role->role_attributes : [];
 
                 return [
                     'id' => $row->id,
                     'driver_party_id' => $row->driver_party_id,
-                    'driver_name' => $row->driver->name,
-                    'driver_contact_number' => $row->driver->contact_number,
+                    'driver_name' => $row->driver !== null ? $row->driver->name : '—',
+                    'driver_contact_number' => $row->driver?->contact_number,
                     'driver_license_number' => isset($attrs['license_number']) ? (string) $attrs['license_number'] : null,
                     'driver_license_expiry' => isset($attrs['license_expiry']) ? (string) $attrs['license_expiry'] : null,
                     'assigned_from' => $row->assigned_from->toDateString(),

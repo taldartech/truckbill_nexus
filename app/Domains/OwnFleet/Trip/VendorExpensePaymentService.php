@@ -121,7 +121,7 @@ final class VendorExpensePaymentService
                 $unpaidRows[] = [
                     'id' => $exp->id,
                     'trip_id' => $exp->trip_id,
-                    'trip_number' => $exp->trip->lorryReceipt?->lr_number,
+                    'trip_number' => $exp->trip?->lorryReceipt?->lr_number,
                     'vendor_party_id' => $vId,
                     'vendor_name' => $exp->vendor?->name,
                     'category_name' => $exp->category?->name,

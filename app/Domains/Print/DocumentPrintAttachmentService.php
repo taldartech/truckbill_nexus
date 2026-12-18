@@ -416,7 +416,7 @@ final class DocumentPrintAttachmentService
 
         return [
             'lr_number' => (string) $lr->lr_number,
-            'lr_date' => $lr->lr_date?->toDateString() ?? '',
+            'lr_date' => $lr->lr_date?->toDateString() ?: '',
             'client_invoice_number' => (string) ($lr->client_invoice_number ?? ''),
             'seal_number' => (string) ($lr->seal_number ?? ''),
             'consignor_name' => (string) ($lr->consignor->name ?? '—'),
@@ -434,19 +434,19 @@ final class DocumentPrintAttachmentService
             ),
             'consignee_gstin' => (string) ($lr->consignee->gstin ?? ''),
             'vehicle_no' => (string) ($lr->vehicle->registration_number ?? '—'),
-            'load_type' => $lr->freight_payment_term?->label() ?? 'Full Truck Load',
+            'load_type' => $lr->freight_payment_term?->label() ?: 'Full Truck Load',
             'origin' => (string) ($lr->fromStation->name ?? ($lr->from_text ?? '—')),
             'destination' => (string) ($lr->toStation->name ?? ($lr->to_text ?? '—')),
             'goods_description' => $goodsLabels !== [] ? implode(', ', $goodsLabels) : '—',
-            'pickup_date' => $lr->lr_date?->toDateString() ?? '',
+            'pickup_date' => $lr->lr_date?->toDateString() ?: '',
             'total_weight' => DisplayNumberFormatter::kgAsMt($weightKg),
             'packages' => $hasPackages ? (string) $packageTotal : '',
             'declared_value' => $lr->goods_value !== null ? (string) $lr->goods_value : '',
             'freight_total' => DisplayNumberFormatter::amount($lr->freight_total ?? 0),
             'ewb_number' => $ewb !== null ? (string) $ewb->ewb_number : '',
-            'ewb_date' => $ewb?->ewb_date?->toDateString() ?? '',
-            'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?? '',
-            'gst_number' => (string) ($lr->billingCustomer->gstin ?? ''),
+            'ewb_date' => $ewb?->ewb_date?->toDateString() ?: '',
+            'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?: '',
+            'gst_number' => (string) ($lr->billingCustomer?->gstin ?: ''),
         ];
     }
 
@@ -494,12 +494,12 @@ final class DocumentPrintAttachmentService
             $rows[] = [
                 'sr' => $idx + 1,
                 'gr_memo' => $lr?->lr_number ?: ($line->description ?: '—'),
-                'date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
+                'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
                 'truck_no' => $lr?->vehicle?->registration_number ?: '—',
                 'destination' => $lr?->toStation?->name ?: ($lr?->to_text ?: '—'),
                 'party_inv' => $lr?->client_invoice_number ?: '—',
                 'lc_number' => filled($line->lc_number) ? (string) $line->lc_number : '',
-                'lc_date' => $line->lc_date?->format('d-m-Y') ?? '',
+                'lc_date' => $line->lc_date?->format('d-m-Y') ?: '',
                 'wt_pkgs' => $wt,
                 'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
                 'charges' => $this->moneyText($line->charges_amount ?? 0, $includeFreight),
@@ -601,7 +601,7 @@ final class DocumentPrintAttachmentService
         return [
             'branch_line' => trim($branchAddr.($challan->branch?->contact_number ? ', Phone: '.$challan->branch->contact_number : ''), ', '),
             'challan_no' => $challan->challan_number,
-            'date' => $challan->challan_date?->format('d-M-Y') ?? '—',
+            'date' => $challan->challan_date?->format('d-M-Y') ?: '—',
             'truck_no' => $challan->vehicle?->registration_number ?: '—',
             'driver' => $challan->driver?->name ?: '—',
             'from' => $challan->fromStation?->name ?: '—',
@@ -725,7 +725,7 @@ final class DocumentPrintAttachmentService
         return [
             'branch_line' => trim($branchAddr.($main->branch?->contact_number ? ', Phone: '.$main->branch->contact_number : ''), ', '),
             'main_challan_no' => $main->main_challan_number,
-            'date' => $main->main_challan_date?->format('d-M-Y') ?? '—',
+            'date' => $main->main_challan_date?->format('d-M-Y') ?: '—',
             'truck_no' => $main->vehicle?->registration_number ?: '—',
             'driver' => $main->driver?->name ?: '—',
             'from' => $main->fromStation?->name ?: '—',
@@ -805,7 +805,7 @@ final class DocumentPrintAttachmentService
         $weightStr = DisplayNumberFormatter::weightKg($weightKg);
         $basis = strtoupper((string) (
             $lr?->freight_payment_term?->label()
-            ?? ($inward !== null ? $inward->basis_of_booking : null)
+            ?: ($inward !== null ? $inward->basis_of_booking : null)
             ?? $dr->payment_mode->label()
         ));
         $preparedBy = $dr->created_by_user_id
@@ -814,7 +814,7 @@ final class DocumentPrintAttachmentService
 
         return [
             'dr_number' => $dr->dr_number,
-            'dr_date' => $dr->dr_date?->format('d/m/Y') ?? '—',
+            'dr_date' => $dr->dr_date?->format('d/m/Y') ?: '—',
             'branch_address' => implode(', ', array_filter([
                 $dr->branch?->address,
                 $dr->branch?->city,
@@ -830,8 +830,8 @@ final class DocumentPrintAttachmentService
             'goods_name' => $goodsName,
             'pvt_mark' => $lr?->reference_by ?: ($inward?->private_marka ?: '—'),
             'office_name' => $dr->branch?->name ?: '—',
-            'lr_date' => $lr?->lr_date?->format('d/m/Y') ?? '—',
-            'rec_date' => $inward?->inwardRegister?->inward_date?->format('d/m/Y') ?? ($dr->dr_date?->format('d/m/Y') ?? '—'),
+            'lr_date' => $lr?->lr_date?->format('d/m/Y') ?: '—',
+            'rec_date' => $inward?->inwardRegister?->inward_date?->format('d/m/Y') ?: ($dr->dr_date?->format('d/m/Y') ?: '—'),
             'nugs' => rtrim(rtrim((string) $packages, '0'), '.') ?: '0',
             'weight' => $weightStr,
             'basis' => $basis,
@@ -884,7 +884,7 @@ final class DocumentPrintAttachmentService
             'branch_mobile' => $branch->contact_number ?? '',
             'branch_address' => $branch->address ?? '',
             'voucher_number' => $voucher->voucher_number,
-            'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?? '—',
+            'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?: '—',
             'status' => $voucher->status->label(),
             'lorry_hire' => $hire?->hire_number ?: '—',
             'lr_number' => $lr?->lr_number ?: '—',
@@ -892,7 +892,7 @@ final class DocumentPrintAttachmentService
             'truck_driver' => $truck,
             'route' => $route !== '' ? $route : '—',
             'payment_type' => $voucher->payment_type->label(),
-            'payment_mode' => $voucher->payment_mode?->label() ?? '—',
+            'payment_mode' => $voucher->payment_mode?->label() ?: '—',
             'bank_cash_account' => $voucher->bankCashAccount?->name ?: '—',
             'amount_paid' => $this->moneyText($voucher->amount, $includeFreight),
             'amount_in_words' => $includeFreight ? $amountInWords : '',

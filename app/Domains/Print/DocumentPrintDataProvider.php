@@ -335,9 +335,9 @@ final class DocumentPrintDataProvider
                     [
                         'heading' => 'Billing Party',
                         'lines' => [
-                            (string) ($lr->billingCustomer->name ?? $lr->consignor->name ?? '—'),
-                            (string) ($lr->billingCustomer->address ?? ''),
-                            $lr->billingCustomer->gstin ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
+                            (string) ($lr->billingCustomer?->name ?: $lr->consignor?->name ?: '—'),
+                            (string) ($lr->billingCustomer?->address ?: ''),
+                            $lr->billingCustomer?->gstin ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
                         ],
                     ],
                 ],
@@ -364,7 +364,7 @@ final class DocumentPrintDataProvider
             template: $template,
             title: $lr->workflow_context === LrWorkflowContext::Partload ? 'PARTLOAD BILTY / LR' : 'CONSIGNMENT NOTE / BILTY',
             documentNumber: (string) $lr->lr_number,
-            documentDate: $lr->lr_date?->format('d-m-Y') ?? '',
+            documentDate: $lr->lr_date?->format('d-m-Y') ?: '',
             statusBadge: strtoupper((string) $lr->status->value),
             watermark: $lr->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: $effectiveGst->gstin,
@@ -417,7 +417,7 @@ final class DocumentPrintDataProvider
         foreach ($hire->vouchers as $v) {
             $voucherRows[] = [
                 (string) $v->voucher_number,
-                $v->voucher_date?->format('d-m-Y') ?? '—',
+                $v->voucher_date?->format('d-m-Y') ?: '—',
                 ucfirst((string) $v->payment_type->value),
                 strtoupper((string) ($v->payment_mode->value ?? '—')),
                 strtoupper((string) $v->status->value),
@@ -543,7 +543,7 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'TRANSPORTER PAYMENT VOUCHER',
             documentNumber: (string) $voucher->voucher_number,
-            documentDate: $voucher->voucher_date?->format('d-m-Y') ?? '',
+            documentDate: $voucher->voucher_date?->format('d-m-Y') ?: '',
             statusBadge: strtoupper((string) $voucher->status->value),
             watermark: null,
             gstinOverride: null,
@@ -751,7 +751,7 @@ final class DocumentPrintDataProvider
                 $fromPlace,
                 $toPlace,
                 (string) ($siblingLr->lr_number ?? '—'),
-                $siblingLr->lr_date?->format('d-m-Y') ?? '—',
+                $siblingLr->lr_date?->format('d-m-Y') ?: '—',
                 $lane,
                 $loadingMt,
                 $unloadingMt,
@@ -815,14 +815,14 @@ final class DocumentPrintDataProvider
         $notes = $this->cleanLines($delivery->remarks, $declaration);
 
         $billingCustomer = $lr->billingCustomer;
-        $customerName = (string) ($billingCustomer->name ?? '—');
-        $customerCity = filled($billingCustomer->city ?? null)
+        $customerName = (string) ($billingCustomer?->name ?: '—');
+        $customerCity = filled($billingCustomer?->city)
             ? (string) $billingCustomer->city
-            : $this->shortPlaceLabel((string) ($billingCustomer->address ?? ''));
+            : $this->shortPlaceLabel((string) ($billingCustomer?->address ?: ''));
         $customerLine = $customerCity !== '' && $customerCity !== '—'
             ? $customerName.', '.$customerCity
             : $customerName;
-        $memoDate = ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '';
+        $memoDate = ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?: '';
         $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
         if ($phone === '') {
             $phone = '—';
@@ -836,7 +836,7 @@ final class DocumentPrintDataProvider
                     'company_address' => trim(($branch->address ?? $company->registered_address ?? '').(filled($branch->city ?? $company->city ?? null) ? ', '.($branch->city ?? $company->city) : '')),
                     'phone' => $phone,
                     'memo_number' => $memoNumber,
-                    'customer_line' => $customerLine !== '' ? $customerLine : '—',
+                    'customer_line' => $customerLine,
                     'date' => $memoDate,
                     'charge_summary' => array_values(array_map(static fn (array $row): array => [
                         'charge_type' => $row['charge_type'],
@@ -867,13 +867,13 @@ final class DocumentPrintDataProvider
             : [
                 'header_banner' => $isPod
                     ? 'POD Ref: '.((string) ($delivery->pod_number ?? 'Pending'))
-                        .' · Delivery: '.(($delivery->delivery_date ?? $delivery->memo_date)?->format('d-m-Y') ?? '—')
+                        .' · Delivery: '.(($delivery->delivery_date ?? $delivery->memo_date)?->format('d-m-Y') ?: '—')
                         .' · Acknowledgement: Delivered in good condition'
                     : null,
                 'meta_pairs' => [
                     ['label' => 'LR Number', 'value' => (string) ($lr->lr_number ?? '—')],
-                    ['label' => 'LR Date', 'value' => $lr?->lr_date?->format('d-m-Y') ?? '—'],
-                    ['label' => 'Delivery Date', 'value' => $delivery->delivery_date?->format('d-m-Y') ?? '—'],
+                    ['label' => 'LR Date', 'value' => $lr->lr_date?->format('d-m-Y') ?: '—'],
+                    ['label' => 'Delivery Date', 'value' => $delivery->delivery_date?->format('d-m-Y') ?: '—'],
                     ['label' => 'POD Number', 'value' => (string) ($delivery->pod_number ?? '—')],
                     ['label' => 'Vehicle', 'value' => (string) ($hire->vehicle->registration_number ?? '—')],
                     ['label' => 'Transporter', 'value' => (string) ($hire->transporter->name ?? '—')],
@@ -882,9 +882,9 @@ final class DocumentPrintDataProvider
                     [
                         'heading' => 'Billing Customer',
                         'lines' => [
-                            (string) ($lr->billingCustomer->name ?? '—'),
-                            (string) ($lr->billingCustomer->address ?? ''),
-                            ($lr->billingCustomer->gstin ?? null) ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
+                            (string) ($lr->billingCustomer?->name ?: '—'),
+                            (string) ($lr->billingCustomer?->address ?: ''),
+                            ($lr->billingCustomer?->gstin ?: null) ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
                         ],
                     ],
                     [
@@ -920,7 +920,7 @@ final class DocumentPrintDataProvider
             template: $template,
             title: $title,
             documentNumber: $memoNumber,
-            documentDate: ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?? '',
+            documentDate: ($delivery->memo_date ?? $delivery->delivery_date)?->format('d-m-Y') ?: '',
             statusBadge: $isPod
                 ? (filled($delivery->pod_number) ? 'POD: '.$delivery->pod_number : 'POD PENDING')
                 : (filled($delivery->pod_number) ? 'POD: '.$delivery->pod_number : 'MEMO ISSUED'),
@@ -1002,7 +1002,7 @@ final class DocumentPrintDataProvider
                 $classicRows[] = [
                     (string) ($idx + 1),
                     (string) ($lr->lr_number ?? $line->description ?? '—'),
-                    $lr->lr_date?->format('d-m-Y') ?? '—',
+                    $lr->lr_date?->format('d-m-Y') ?: '—',
                     (string) ($vehicleNo ?? '—'),
                     $from,
                     $to,
@@ -1050,7 +1050,7 @@ final class DocumentPrintDataProvider
                 template: $template,
                 title: 'TRANSPORTATION BILL',
                 documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
-                documentDate: $invoice->invoice_date?->format('d-m-Y') ?? '',
+                documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
                 statusBadge: strtoupper((string) $invoice->payment_status->value),
                 watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
                 gstinOverride: $snapshotSupplierGstin,
@@ -1068,7 +1068,7 @@ final class DocumentPrintDataProvider
                         'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
                         'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
                         'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
-                        'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?? '—',
+                        'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?: '—',
                         'reverse_charge' => $isRcm ? 'Yes' : 'No',
                         'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
                         'detail_rows' => $classicRows,
@@ -1114,7 +1114,7 @@ final class DocumentPrintDataProvider
             $detailRows[] = [
                 (string) ($idx + 1),
                 (string) ($lr->lr_number ?? $line->description ?? '—'),
-                $lr->lr_date?->format('d-m-Y') ?? '—',
+                $lr->lr_date?->format('d-m-Y') ?: '—',
                 (string) ($vehicleNo ?? '—'),
                 $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—')),
                 (string) ($lr->client_invoice_number ?? '—'),
@@ -1149,7 +1149,7 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'TRANSPORTATION BILL',
             documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
-            documentDate: $invoice->invoice_date?->format('d-m-Y') ?? '',
+            documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
             statusBadge: strtoupper((string) $invoice->payment_status->value),
             watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
             gstinOverride: $snapshotSupplierGstin,
@@ -1166,7 +1166,7 @@ final class DocumentPrintDataProvider
                     'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
                     'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
                     'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
-                    'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?? '—',
+                    'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?: '—',
                     'reverse_charge' => $isRcm ? 'Yes' : 'No',
                     'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
                     'payment_status' => strtoupper((string) $invoice->payment_status->value),
@@ -1234,7 +1234,7 @@ final class DocumentPrintDataProvider
             $sourceLabel = 'Broker';
         }
         $receiptNo = (string) ($brokerPayment->receipt_number ?: 'BRK-REC-'.strtoupper(substr($brokerPayment->id, 0, 8)));
-        $dateStr = $brokerPayment->payment_date?->format('d-m-Y') ?? '';
+        $dateStr = $brokerPayment->payment_date?->format('d-m-Y') ?: '';
         $mode = (string) ($brokerPayment->payment_mode ?? '—');
         $ref = (string) ($brokerPayment->reference_number ?? '—');
         $received = $this->moneyStr($brokerPayment->amount_received);
@@ -1483,14 +1483,14 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'CHALLAN',
             documentNumber: (string) $challan->challan_number,
-            documentDate: $challan->challan_date?->format('d-M-Y') ?? '—',
+            documentDate: $challan->challan_date?->format('d-M-Y') ?: '—',
             statusBadge: strtoupper((string) $challan->status->value),
             watermark: $challan->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,
             pages: [[
                 'meta_pairs' => [
                     ['label' => 'Challan No', 'value' => (string) $challan->challan_number],
-                    ['label' => 'Date', 'value' => $challan->challan_date?->format('d-M-Y') ?? '—'],
+                    ['label' => 'Date', 'value' => $challan->challan_date?->format('d-M-Y') ?: '—'],
                     ['label' => 'Truck No', 'value' => (string) ($challan->vehicle->registration_number ?? '—')],
                     ['label' => 'Driver', 'value' => (string) ($challan->driver->name ?? '—')],
                     ['label' => 'From', 'value' => (string) ($challan->fromStation->name ?? '—')],
@@ -1529,7 +1529,7 @@ final class DocumentPrintDataProvider
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
                 'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($this->absoluteDecimal($netVal, false)) : null,
                 'notes' => $this->cleanLines(
-                    'Delivery At: '.($challan->deliveryAtParty->name ?: ($challan->toStation->name ?? '—')),
+                    'Delivery At: '.($challan->deliveryAtParty?->name ?: ($challan->toStation?->name ?: '—')),
                     'Remark: '.($challan->remark ?: '—'),
                 ),
                 'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',
@@ -1613,14 +1613,14 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'MAIN CHALLAN',
             documentNumber: (string) $main->main_challan_number,
-            documentDate: $main->main_challan_date?->format('d-M-Y') ?? '—',
+            documentDate: $main->main_challan_date?->format('d-M-Y') ?: '—',
             statusBadge: strtoupper((string) $main->status->value),
             watermark: $main->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,
             pages: [[
                 'meta_pairs' => [
                     ['label' => 'Main Challan No', 'value' => (string) $main->main_challan_number],
-                    ['label' => 'Date', 'value' => $main->main_challan_date?->format('d-M-Y') ?? '—'],
+                    ['label' => 'Date', 'value' => $main->main_challan_date?->format('d-M-Y') ?: '—'],
                     ['label' => 'Truck No', 'value' => (string) ($main->vehicle->registration_number ?? '—')],
                     ['label' => 'Driver', 'value' => (string) ($main->driver->name ?? '—')],
                     ['label' => 'From', 'value' => (string) ($main->fromStation->name ?? '—')],
@@ -1738,7 +1738,7 @@ final class DocumentPrintDataProvider
             template: $template,
             title: 'DELIVERY RECEIPT / GATE PASS',
             documentNumber: (string) $dr->dr_number,
-            documentDate: $dr->dr_date?->format('d/m/Y') ?? '—',
+            documentDate: $dr->dr_date?->format('d/m/Y') ?: '—',
             statusBadge: $basisOfBooking,
             watermark: $dr->status === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: null,

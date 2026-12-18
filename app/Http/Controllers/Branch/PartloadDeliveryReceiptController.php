@@ -164,13 +164,13 @@ class PartloadDeliveryReceiptController extends Controller
                 'lr_number' => $lr->lr_number,
                 'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
                 'consignee_name' => $lr->consignee?->name,
-                'billing_customer_name' => $lr->billingCustomer->name,
+                'billing_customer_name' => $lr->billingCustomer?->name,
             ],
             'biltyContext' => $lr === null
                 ? null
                 : [
                     ...$this->deliveryReceipts->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight),
-                    'billing_customer_name' => $lr->billingCustomer->name,
+                    'billing_customer_name' => $lr->billingCustomer?->name,
                     'bilty_show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
                 ],
             'partload_inward_line_id' => $inwardLineId !== '' ? $inwardLineId : null,
@@ -488,9 +488,9 @@ class PartloadDeliveryReceiptController extends Controller
             'dr_number' => $dr->dr_number,
             'dr_date' => $dr->dr_date?->toDateString(),
             'lr_number' => $inwardLine?->displayGrNumber() ?: $lr?->lr_number,
-            'consignee_name' => $dr->consignee->name,
-            'destination_name' => ($inwardLine !== null ? $inwardLine->toStation->name : null)
-                ?? ($lr !== null ? ($lr->toStation->name ?? $lr->to_text) : null),
+            'consignee_name' => $dr->consignee?->name,
+            'destination_name' => ($inwardLine !== null ? $inwardLine->toStation?->name : null)
+                ?? ($lr !== null ? ($lr->toStation?->name ?: $lr->to_text) : null),
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
             'freight_payment_term_label' => ($inwardLine !== null ? $inwardLine->basis_of_booking : null)
@@ -590,8 +590,8 @@ class PartloadDeliveryReceiptController extends Controller
         $lr = $dr->lorryReceipt;
         $inwardLine = $dr->inwardLine;
         $firstGoodsRow = $lr?->goodsRows->first();
-        $goodsName = ($inwardLine !== null ? $inwardLine->goodsType->name : null)
-            ?? ($firstGoodsRow !== null ? ($firstGoodsRow->goodsType->name ?? $firstGoodsRow->goods_description) : null);
+        $goodsName = ($inwardLine !== null ? $inwardLine->goodsType?->name : null)
+            ?? ($firstGoodsRow !== null ? ($firstGoodsRow->goodsType?->name ?: $firstGoodsRow->goods_description) : null);
         $packages = $inwardLine !== null
             ? (string) $inwardLine->packages
             : (string) ($lr?->goodsRows?->sum('package_count') ?? 0);
@@ -618,10 +618,10 @@ class PartloadDeliveryReceiptController extends Controller
             'id' => $lr?->id,
             'lr_number' => $grNumber,
             'lr_date' => self::optionalDateString($inwardLine?->gr_date) ?? ($lr !== null ? $lr->lr_date?->toDateString() : null),
-            'consignor_name' => ($inwardLine !== null ? $inwardLine->consignor->name : null) ?? ($lr !== null ? $lr->consignor->name : null),
-            'consignee_name' => ($inwardLine !== null ? $inwardLine->consignee->name : null) ?? ($lr !== null ? $lr->consignee->name : null),
-            'from_station_name' => ($inwardLine !== null ? $inwardLine->fromStation->name : null) ?? ($lr !== null ? $lr->fromStation->name : null),
-            'to_station_name' => ($inwardLine !== null ? $inwardLine->toStation->name : null) ?? ($lr !== null ? $lr->toStation->name : null),
+            'consignor_name' => ($inwardLine !== null ? $inwardLine->consignor?->name : null) ?? ($lr !== null ? $lr->consignor?->name : null),
+            'consignee_name' => ($inwardLine !== null ? $inwardLine->consignee?->name : null) ?? ($lr !== null ? $lr->consignee?->name : null),
+            'from_station_name' => ($inwardLine !== null ? $inwardLine->fromStation?->name : null) ?? ($lr !== null ? $lr->fromStation?->name : null),
+            'to_station_name' => ($inwardLine !== null ? $inwardLine->toStation?->name : null) ?? ($lr !== null ? $lr->toStation?->name : null),
             'goods_name' => $goodsName,
             'packages' => (int) round((float) $packages),
             'weight_kg' => $weightKg,
@@ -637,7 +637,7 @@ class PartloadDeliveryReceiptController extends Controller
             'lorry_receipt_id' => $dr->lorry_receipt_id,
             'partload_inward_line_id' => $dr->partload_inward_line_id,
             'consignee_party_id' => $dr->consignee_party_id,
-            'consignee_name' => $dr->consignee->name,
+            'consignee_name' => $dr->consignee?->name,
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),

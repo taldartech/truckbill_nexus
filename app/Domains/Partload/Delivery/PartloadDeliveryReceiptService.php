@@ -224,7 +224,7 @@ final class PartloadDeliveryReceiptService
                     : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'freight_collectable' => $collectsFreight,
                 'collection_timing' => $this->collectionTiming($lr, $line),
-                'haste' => $lr->consignee->name ?? $line->consignee->name,
+                'haste' => $lr->consignee?->name ?: $line->consignee?->name,
             ];
         }
 
@@ -326,7 +326,7 @@ final class PartloadDeliveryReceiptService
                 : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'freight_collectable' => $collectsFreight,
             'collection_timing' => $this->collectionTiming($lr, $inwardLine),
-            'haste' => $lr->consignee->name ?? $inwardLine->consignee->name,
+            'haste' => $lr->consignee?->name ?: $inwardLine->consignee?->name,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -578,7 +578,7 @@ final class PartloadDeliveryReceiptService
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_EDIT);
         $this->ensureTenantMatches($company, $branch);
 
-        $existingDate = $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company);
+        $existingDate = $dr->dr_date?->toDateString() ?: CompanyBusinessClock::today($company);
         $newDate = filled($payload['dr_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
             : $existingDate;
@@ -733,7 +733,7 @@ final class PartloadDeliveryReceiptService
             throw ValidationException::withMessages(['delete_remark' => 'Delete remark is required.']);
         }
 
-        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company));
+        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?: CompanyBusinessClock::today($company));
 
         $this->auditedTransaction->run(function () use ($company, $branch, $actor, $dr, $remark): void {
             $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $dr, $remark): void {
@@ -964,10 +964,10 @@ final class PartloadDeliveryReceiptService
     private function grSourceLabel(?LorryReceipt $lr, ?PartloadInwardLine $inwardLine): string
     {
         if ($lr === null && $inwardLine !== null) {
-            $consigneeName = $inwardLine->consignee->name ?? 'Consignee';
+            $consigneeName = $inwardLine->consignee?->name ?: 'Consignee';
             $base = $inwardLine->displayGrNumber().' ('.$consigneeName.')';
         } elseif ($lr !== null) {
-            $consigneeName = $lr->consignee->name ?? 'Consignee';
+            $consigneeName = $lr->consignee?->name ?: 'Consignee';
             $base = ($lr->lr_number ?? 'GR').' ('.$consigneeName.')';
         } else {
             $base = 'GR (Consignee)';

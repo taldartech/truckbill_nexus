@@ -781,7 +781,7 @@ class PartloadBiltyController extends Controller
             'to_station_name' => $lr->toStation->name ?? $lr->to_text,
             'consignor_name' => $lr->consignor?->name,
             'consignee_name' => $lr->consignee?->name,
-            'billing_customer_name' => $lr->billingCustomer->name,
+            'billing_customer_name' => $lr->billingCustomer?->name,
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
             'package_count_total' => $packagesTotal,
