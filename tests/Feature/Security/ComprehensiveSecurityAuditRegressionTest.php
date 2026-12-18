@@ -281,7 +281,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
             ->where('permissions.can_view_freight', false)
             ->where('deliveryReceipts.data.0.final_amount', null));
 
-    partloadDeliveryInwardLine($ctx, $extraBilty);
+    $extraInwardLine = partloadDeliveryInwardLine($ctx, $extraBilty);
     secBranchHttpAs($noFreight, $ctx['company'], $ctx['branch']);
     $this->get(route('branch.partload.delivery-receipts.create', ['lorry_receipt_id' => $extraBilty->id]))
         ->assertOk()
@@ -291,7 +291,7 @@ test('SEC-001: partload challan, main challan, delivery receipt, pending loading
             ->where('gr_sources.0.freight', null));
 
     secBranchHttpAs($noFreight, $ctx['company'], $ctx['branch']);
-    $this->getJson(route('branch.partload.delivery-receipts.gr-lookup', ['key' => 'lr:'.$extraBilty->id]))
+    $this->getJson(route('branch.partload.delivery-receipts.gr-lookup', ['key' => 'inward:'.$extraInwardLine->id]))
         ->assertOk()
         ->assertJsonPath('data.freight', null)
         ->assertJsonPath('data.handling_charge', null);
