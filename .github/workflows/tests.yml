@@ -97,6 +97,16 @@ jobs:
       - name: Install NPM dependencies
         run: npm ci
 
+      - name: npm dependency audit
+        run: |
+          npm audit --audit-level=high
+          npm audit --omit=dev --audit-level=high
+
+      - name: Composer dependency audit
+        run: |
+          composer audit --no-dev
+          composer audit --no-dev --ignore-severity=low --ignore-severity=medium
+
       - name: Frontend check
         run: npm run check
 
