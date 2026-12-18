@@ -44,11 +44,11 @@ final class UlipLeadIntegrationService
     {
         $this->gate->assertProductionCrmAllowed();
 
-        if (! ($payload['confirm'] ?? false)) {
+        if (! $payload['confirm']) {
             throw new CrmDomainException('Confirm add to lead before creating or opening a CRM lead.');
         }
 
-        $cin = CinNormalizer::normalize($payload['cin'] ?? null);
+        $cin = CinNormalizer::normalize($payload['cin']);
         if ($cin === null || ! CinNormalizer::isValid($cin)) {
             throw new CrmDomainException('A valid CIN is required.');
         }
@@ -123,7 +123,6 @@ final class UlipLeadIntegrationService
                 'city' => $updates['city'] = $company['REGISTERED_CITY'] ?? $company['CITY'] ?? $company['city'] ?? null,
                 'state' => $updates['state'] = $company['REGISTERED_STATE'] ?? $company['STATE'] ?? $company['state'] ?? null,
                 'cin' => $updates['cin'] = CinNormalizer::normalize($company['CIN'] ?? $company['cin'] ?? null),
-                default => null,
             };
         }
 

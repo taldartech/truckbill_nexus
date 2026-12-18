@@ -11,6 +11,7 @@ interface UlipApiAdapter
     public function code(): string;
 
     /**
+     * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     public function validate(array $input): array;

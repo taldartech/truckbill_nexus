@@ -18,6 +18,10 @@ final class Mca05DirectorAdapter implements UlipApiAdapter
         return 'MCA_05';
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
     public function validate(array $input): array
     {
         $din = DinNormalizer::normalize($input['din'] ?? $input['DIN'] ?? null);

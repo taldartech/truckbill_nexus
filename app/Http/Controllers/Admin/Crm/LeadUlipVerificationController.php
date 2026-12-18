@@ -20,7 +20,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Inertia\Response;
 
 final class LeadUlipVerificationController extends Controller
 {
@@ -31,7 +30,7 @@ final class LeadUlipVerificationController extends Controller
         private readonly UlipCrmGate $crmGate,
     ) {}
 
-    public function verify(Request $request, Lead $lead): Response|RedirectResponse
+    public function verify(Request $request, Lead $lead): RedirectResponse
     {
         $actor = $this->authorizeCrmMca($request, $lead);
 

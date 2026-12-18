@@ -38,6 +38,9 @@ final class UlipApiRegistry
         return $this->adaptersByCode[$code] ?? null;
     }
 
+    /**
+     * @return array{api: UlipApi, adapter: UlipApiAdapter}|null
+     */
     public function resolve(string $code): ?array
     {
         $api = $this->findApi($code);

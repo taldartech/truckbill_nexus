@@ -18,6 +18,10 @@ final class Gst01Adapter implements UlipApiAdapter
         return 'GST_01';
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
     public function validate(array $input): array
     {
         $gstin = GstinNormalizer::normalize($input['gstin'] ?? null);
