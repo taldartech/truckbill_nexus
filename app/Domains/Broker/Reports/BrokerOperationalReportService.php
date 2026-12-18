@@ -612,14 +612,14 @@ final class BrokerOperationalReportService
             $unloadingWeight = (float) ($lr?->unloading_weight_mt ?? $loadingWeight);
             $bags = (int) ($lr?->goodsRows?->sum('quantity') ?? 0);
             $vouchers = $hire->vouchers ?? collect();
-            $bankPaid = (float) $vouchers->where('payment_mode', VoucherPaymentMode::Bank)->sum('amount');
-            $cashPaid = (float) $vouchers->where('payment_mode', VoucherPaymentMode::Cash)->sum('amount');
-            $dieselPaid = (float) $vouchers->where('payment_mode', VoucherPaymentMode::PaidToPump)->sum('amount');
-            $adjustInAdvance = (float) $vouchers->where('payment_mode', VoucherPaymentMode::AdjustInAdvance)->sum('amount');
-            $damageAmt = (float) ($hire->adjustments?->where('type', 'damage')->sum('amount') ?? 0);
-            $shortAmt = (float) ($hire->adjustments?->where('type', 'shortage')->sum('amount') ?? 0);
-            $miscAmt = (float) ($hire->adjustments?->whereNotIn('type', ['damage', 'shortage'])->sum('amount') ?? 0);
-            $negAdj = (float) ($hire->bookBalanceEntries?->where('amount', '<', 0)->sum('amount') ?? 0);
+            $bankPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::Bank)->sum('amount'));
+            $cashPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::Cash)->sum('amount'));
+            $dieselPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::PaidToPump)->sum('amount'));
+            $adjustInAdvance = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::AdjustInAdvance)->sum('amount'));
+            $damageAmt = $this->money($hire->adjustments?->where('type', 'damage')->sum('amount') ?? 0);
+            $shortAmt = $this->money($hire->adjustments?->where('type', 'shortage')->sum('amount') ?? 0);
+            $miscAmt = $this->money($hire->adjustments?->whereNotIn('type', ['damage', 'shortage'])->sum('amount') ?? 0);
+            $negAdj = $this->money($hire->bookBalanceEntries?->where('amount', '<', 0)->sum('amount') ?? 0);
 
             $rows[] = [
                 'id' => $hire->id,
@@ -637,15 +637,15 @@ final class BrokerOperationalReportService
                 'tr_rate' => $this->presentMoney($hire->rate !== null ? (string) $hire->rate : ($loadingWeight > 0 ? bcdiv($summary['freight_total'], (string) $loadingWeight, 2) : '0.00'), $maySeeFreight),
                 'freight_total' => $this->presentMoney($summary['freight_total'], $maySeeFreight),
                 'tds_amount' => $this->presentMoney($summary['tds_amount'], $maySeeFreight),
-                'bank_paid' => $this->presentMoney((string) $bankPaid, $maySeeFreight),
-                'cash_paid' => $this->presentMoney((string) $cashPaid, $maySeeFreight),
-                'diesel_paid' => $this->presentMoney((string) $dieselPaid, $maySeeFreight),
-                'adjust_in_advance' => $this->presentMoney((string) $adjustInAdvance, $maySeeFreight),
-                'damage_amount' => $this->presentMoney((string) $damageAmt, $maySeeFreight),
-                'short_amount' => $this->presentMoney((string) $shortAmt, $maySeeFreight),
-                'misc_expenses' => $this->presentMoney((string) $miscAmt, $maySeeFreight),
+                'bank_paid' => $this->presentMoney($bankPaid, $maySeeFreight),
+                'cash_paid' => $this->presentMoney($cashPaid, $maySeeFreight),
+                'diesel_paid' => $this->presentMoney($dieselPaid, $maySeeFreight),
+                'adjust_in_advance' => $this->presentMoney($adjustInAdvance, $maySeeFreight),
+                'damage_amount' => $this->presentMoney($damageAmt, $maySeeFreight),
+                'short_amount' => $this->presentMoney($shortAmt, $maySeeFreight),
+                'misc_expenses' => $this->presentMoney($miscAmt, $maySeeFreight),
                 'balance_due' => $this->presentMoney($summary['balance_due'], $maySeeFreight),
-                'negative_adjusted' => $this->presentMoney((string) abs($negAdj), $maySeeFreight),
+                'negative_adjusted' => $this->presentMoney(ltrim($negAdj, '-'), $maySeeFreight),
                 '_links' => array_filter([
                     'hire_number' => route('branch.broker.lorry-hires.show', [$hire], absolute: false),
                     'lr_number' => $lr !== null

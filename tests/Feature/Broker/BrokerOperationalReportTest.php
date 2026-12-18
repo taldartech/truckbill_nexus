@@ -132,7 +132,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
             ->where('report.report', 'transporter')
             ->where('report.generated', true)
             ->where('report.rows.0.hire_number', $hire->hire_number)
-            ->where('report.rows.0.active_vouchers', '1000.00'));
+            ->where('report.rows.0.diesel_paid', '1000.00')
+            ->where('report.summary.3.value', '1000.00'));
 
     foreach (['pending_memo', 'pending_invoice', 'vouchers', 'tds', 'shortage_damage'] as $tab) {
         $this->get(route('branch.broker.reports.index', ['report' => $tab]))
