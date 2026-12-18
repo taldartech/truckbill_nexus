@@ -445,7 +445,8 @@ final class OwnFleetRouteService
                 'trip_pickup_code' => null,
                 'trip_drop_code' => null,
                 'driver_party_id' => $trip->driver_party_id,
-                'billing_scope' => filled($leg['billing_customer_party_id'] ?? null) ? 'leg_wise' : 'whole_lr',
+                // Each loaded Round Trip segment is its own sibling Bilty for one customer.
+                'billing_scope' => 'whole_lr',
             ])->save();
 
             $resulting[] = $lr;

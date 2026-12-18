@@ -110,11 +110,21 @@ final class OwnFleetBiltyTripOrchestrator
             ])->save();
 
             if ($roundTripLegs !== null) {
-                $this->routes->syncOneWayLegs($trip, $roundTripLegs, $lr);
+                $bilties = $this->routes->syncRoundTripWithBilties(
+                    trip: $trip,
+                    company: $company,
+                    branch: $branch,
+                    actor: $actor,
+                    legs: $roundTripLegs,
+                    topPayload: $payload,
+                    existingLrs: [$lr],
+                    isNewManualNumber: filled($payload['lr_number'] ?? $payload['manual_number'] ?? null),
+                );
 
                 return [
-                    'lorry_receipt' => $lr->fresh(['vehicle', 'driver', 'trip', 'linkedTrip']) ?? $lr,
+                    'lorry_receipt' => $bilties[0]->fresh(['vehicle', 'driver', 'trip', 'linkedTrip']) ?? $bilties[0],
                     'trip' => $trip->fresh(['routeLegs', 'pickups.station', 'drops.station']) ?? $trip,
+                    'lorry_receipts' => $bilties,
                 ];
             }
 
@@ -291,7 +301,7 @@ final class OwnFleetBiltyTripOrchestrator
 
             $leadLr = $existingLrs->first() ?? $lorryReceipt;
 
-            if ($roundTripLegs !== null && $existingLrs->count() > 1) {
+            if ($roundTripLegs !== null) {
                 $this->routes->clearTripMovements($lockedTrip);
                 try {
                     $updatedTrip = $this->trips->updatePendingFromLorryReceipt(
@@ -355,9 +365,6 @@ final class OwnFleetBiltyTripOrchestrator
 
             if ($oneWayLegs !== null) {
                 $this->routes->syncOneWayLegs($updatedTrip, $oneWayLegs, $updatedLr);
-            } elseif ($roundTripLegs !== null) {
-                $this->routes->clearTripMovements($lockedTrip);
-                $this->routes->syncOneWayLegs($updatedTrip, $roundTripLegs, $updatedLr);
             }
 
             return [
