@@ -3,7 +3,7 @@
 **Date:** 18 December 2026  
 **Integrator:** Cursor agent (local)  
 **Recorded `main` SHA (before work):** `9abccc0a61850341d0ea825f4957e1dbde56b96a`  
-**Final local `development` SHA:** `79515b2e6872f34b3dc4242c69a93a49b6ed15ad` _(docs commit; defect-fix tip may advance — see §10)_  
+**Final local `development` SHA:** `461b65570f130baca8ec532493b95af52336fce7`
 **Remote push of remaining fixes:** **Not performed by agent** — TruckBill absolute no-push policy. Integration merges through `cd857f7b` are already on `origin/development`; local tip is ahead with post-merge defect fixes + this report.
 
 ---
