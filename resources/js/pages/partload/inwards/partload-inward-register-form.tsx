@@ -804,7 +804,8 @@ export function PartloadInwardRegisterForm({
                             onValueChange={(value) =>
                                 patchEntryDraft({ from_station_id: value })
                             }
-                            required
+                            // Draft row is validated in commitEntry — HTML required
+                            // would block Save after a line is already listed.
                             placeholder="From..."
                         />
                         <div className="space-y-1">
@@ -818,7 +819,6 @@ export function PartloadInwardRegisterForm({
                                 onValueChange={(value) =>
                                     patchEntryDraft({ to_station_id: value })
                                 }
-                                required
                                 placeholder="To..."
                             />
                             {entryDraft.to_station_id ? (
@@ -838,7 +838,6 @@ export function PartloadInwardRegisterForm({
                             onValueChange={(value) =>
                                 patchEntryDraft({ consignor_party_id: value })
                             }
-                            required
                         />
                         <SearchablePartySelect
                             id="entry_consignee_party_id"
@@ -851,7 +850,6 @@ export function PartloadInwardRegisterForm({
                             onValueChange={(value) =>
                                 patchEntryDraft({ consignee_party_id: value })
                             }
-                            required
                         />
                         <SearchableCombobox
                             id="entry_goods_type_id"
@@ -862,7 +860,6 @@ export function PartloadInwardRegisterForm({
                             onValueChange={(value) =>
                                 patchEntryDraft({ goods_type_id: value })
                             }
-                            required
                             placeholder="Search goods..."
                         />
                         <div className="space-y-1">
@@ -906,7 +903,6 @@ export function PartloadInwardRegisterForm({
                                     basis_of_booking: value as BasisOfBooking,
                                 })
                             }
-                            required
                             clearable={false}
                         />
                         <div className="space-y-1">
@@ -966,7 +962,6 @@ export function PartloadInwardRegisterForm({
                             onValueChange={(value) =>
                                 patchEntryDraft({ agent_party_id: value })
                             }
-                            required
                         />
                     </div>
                     {entryErrors.length > 0 ? (
