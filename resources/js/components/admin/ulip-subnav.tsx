@@ -1,12 +1,24 @@
 import { Link } from '@inertiajs/react';
-
-const links = [
-    { title: 'MCA Search', href: '/admin/ulip/mca' },
-    { title: 'API Catalogue', href: '/admin/ulip/catalogue' },
-    { title: 'Request Logs', href: '/admin/ulip/logs' },
-];
+import { useUlipAvailability } from '@/lib/ulip-availability';
 
 export function UlipSubnav({ active }: { active: string }) {
+    const ulip = useUlipAvailability();
+    if (!ulip.enabled) {
+        return null;
+    }
+
+    const links = [
+        ulip.features.mca
+            ? { title: 'MCA Search', href: '/admin/ulip/mca' }
+            : null,
+        { title: 'API Catalogue', href: '/admin/ulip/catalogue' },
+        { title: 'Request Logs', href: '/admin/ulip/logs' },
+    ].filter((link): link is { title: string; href: string } => link !== null);
+
+    if (links.length === 0) {
+        return null;
+    }
+
     return (
         <nav className="mb-4 flex flex-wrap gap-2 text-sm">
             {links.map((link) => (

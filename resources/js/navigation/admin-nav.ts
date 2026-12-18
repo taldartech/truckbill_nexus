@@ -49,10 +49,14 @@ function filterItems(
 export function buildAdminNavigation(options: {
     isSuperAdmin: boolean;
     internalPermissions: string[];
+    ulipEnabled?: boolean;
+    ulipMcaAvailable?: boolean;
 }): NavCategory[] {
     const has = (...codes: string[]): boolean =>
         options.isSuperAdmin ||
         codes.some((code) => options.internalPermissions.includes(code));
+    const ulipEnabled = options.ulipEnabled === true;
+    const ulipMcaAvailable = options.ulipMcaAvailable === true;
 
     const categories: NavCategory[] = [
         {
@@ -81,29 +85,35 @@ export function buildAdminNavigation(options: {
         });
     }
 
-    const ulip = filterItems([
-        has(
-            'internal.ulip.mca.search',
-            'internal.ulip.view',
-            'internal.ulip.manage',
-        ) && item('MCA Search', '/admin/ulip/mca', Globe2, ['/admin/ulip/mca']),
-        has('internal.ulip.view', 'internal.ulip.manage') &&
-            item('API Catalogue', '/admin/ulip/catalogue', FileSearch, [
-                '/admin/ulip/catalogue',
-            ]),
-        has('internal.ulip.logs', 'internal.ulip.manage') &&
-            item('Request Logs', '/admin/ulip/logs', FileSearch, [
-                '/admin/ulip/logs',
-            ]),
-    ]);
+    if (ulipEnabled) {
+        const ulip = filterItems([
+            ulipMcaAvailable &&
+                has(
+                    'internal.ulip.mca.search',
+                    'internal.ulip.view',
+                    'internal.ulip.manage',
+                ) &&
+                item('MCA Search', '/admin/ulip/mca', Globe2, [
+                    '/admin/ulip/mca',
+                ]),
+            has('internal.ulip.view', 'internal.ulip.manage') &&
+                item('API Catalogue', '/admin/ulip/catalogue', FileSearch, [
+                    '/admin/ulip/catalogue',
+                ]),
+            has('internal.ulip.logs', 'internal.ulip.manage') &&
+                item('Request Logs', '/admin/ulip/logs', FileSearch, [
+                    '/admin/ulip/logs',
+                ]),
+        ]);
 
-    if (ulip.length > 0) {
-        categories.push({
-            id: 'ulip',
-            label: 'ULIP',
-            icon: Globe2,
-            items: ulip,
-        });
+        if (ulip.length > 0) {
+            categories.push({
+                id: 'ulip',
+                label: 'ULIP',
+                icon: Globe2,
+                items: ulip,
+            });
+        }
     }
 
     const platformSupport = filterItems([

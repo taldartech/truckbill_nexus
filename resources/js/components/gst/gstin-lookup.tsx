@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getCsrfToken } from '@/lib/csrf';
+import { useUlipFeature } from '@/lib/ulip-availability';
 import { lookup as gstinLookup } from '@/routes/gstin';
 
 const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -181,6 +182,7 @@ export function GstinLookup({
     onApply: (values: GstinAppliedValues) => void;
     children: ReactNode;
 }) {
+    const lookupAvailable = useUlipFeature('gstin_lookup');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [suggestion, setSuggestion] = useState<GstSuggestion | null>(null);
@@ -319,6 +321,10 @@ export function GstinLookup({
         }
 
         onApply(applied);
+    }
+
+    if (!lookupAvailable) {
+        return <>{children}</>;
     }
 
     return (

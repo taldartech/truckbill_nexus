@@ -313,9 +313,6 @@ export default function CrmLeadEdit({
                                 placeholder="21-character MCA CIN"
                                 autoComplete="off"
                             />
-                            <p className="text-xs text-muted-foreground">
-                                Used for ULIP MCA verification on this lead.
-                            </p>
                         </div>
                     </FormSection>
 

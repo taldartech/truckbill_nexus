@@ -90,9 +90,6 @@ export default function CrmLeadCreate({
                                 placeholder="21-character MCA CIN"
                                 autoComplete="off"
                             />
-                            <p className="text-xs text-muted-foreground">
-                                Used for ULIP MCA verification when available.
-                            </p>
                         </div>
                     </FormSection>
 

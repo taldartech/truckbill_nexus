@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { UlipShare } from '@/types/ulip';
 import type { WorkspaceShare } from '@/types/workspace';
 
 declare module 'react' {
@@ -14,6 +15,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             workspace: WorkspaceShare;
+            ulip: UlipShare;
             [key: string]: unknown;
         };
     }

@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { useMemo } from 'react';
+import { readUlipShare } from '@/lib/ulip-availability';
 import { buildAdminNavigation } from '@/navigation/admin-nav';
 import { buildBranchNavigation } from '@/navigation/branch-nav';
 import { buildOwnerNavigation } from '@/navigation/owner-nav';
@@ -162,9 +163,12 @@ export function useAppNavigation(): AppNavigation {
         if (resolved.kind === 'admin') {
             navWorkspace = 'admin';
             scopeId = 'internal';
+            const ulip = readUlipShare(page.props);
             categories = buildAdminNavigation({
                 isSuperAdmin,
                 internalPermissions: internalPerms,
+                ulipEnabled: ulip.enabled,
+                ulipMcaAvailable: ulip.features.mca,
             });
         } else if (resolved.kind === 'branch') {
             navWorkspace = 'branch';
@@ -208,5 +212,5 @@ export function useAppNavigation(): AppNavigation {
             branchIdentity,
             inOwnerCompanyDetail,
         };
-    }, [auth.internal_permissions, auth.user, pathname, workspace]);
+    }, [auth.internal_permissions, auth.user, page.props, pathname, workspace]);
 }

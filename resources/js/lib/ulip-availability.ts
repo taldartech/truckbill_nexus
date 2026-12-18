@@ -1,0 +1,37 @@
+import { usePage } from '@inertiajs/react';
+import type { UlipFeatureKey, UlipShare } from '@/types/ulip';
+
+type PageWithUlip = {
+    ulip?: UlipShare | null;
+};
+
+const DISABLED: UlipShare = {
+    enabled: false,
+    features: {
+        gstin_lookup: false,
+        mca: false,
+    },
+};
+
+export function readUlipShare(props: unknown): UlipShare {
+    const ulip = (props as PageWithUlip | null | undefined)?.ulip;
+    if (!ulip || typeof ulip !== 'object') {
+        return DISABLED;
+    }
+
+    return {
+        enabled: Boolean(ulip.enabled),
+        features: {
+            gstin_lookup: Boolean(ulip.features?.gstin_lookup),
+            mca: Boolean(ulip.features?.mca),
+        },
+    };
+}
+
+export function useUlipAvailability(): UlipShare {
+    return readUlipShare(usePage().props);
+}
+
+export function useUlipFeature(feature: UlipFeatureKey): boolean {
+    return useUlipAvailability().features[feature] === true;
+}
