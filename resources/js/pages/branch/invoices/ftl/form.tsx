@@ -359,7 +359,7 @@ function InvoiceWorkspace({
                 )}
                 {eligibleLegs.length > 0 && (
                     <div className="mt-4 space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                             Stop-wise / Leg-wise Bilties
                         </p>
                         {Object.values(
@@ -413,15 +413,21 @@ function InvoiceWorkspace({
                                     />
                                     <div className="flex-1 text-sm">
                                         <div className="font-semibold">
-                                            Bilty {group.lrNumber} ({group.legs.length}{' '}
-                                            {group.legs.length === 1 ? 'Stop' : 'Stops'})
+                                            Bilty {group.lrNumber} (
+                                            {group.legs.length}{' '}
+                                            {group.legs.length === 1
+                                                ? 'Stop'
+                                                : 'Stops'}
+                                            )
                                         </div>
                                         <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
                                             {group.legs.map((l) => (
                                                 <div key={l.id}>
-                                                    Stop {l.sequence_no}: {l.from_station_name ?? '—'} →{' '}
-                                                    {l.to_station_name ?? '—'}
-                                                    {canViewFreight && l.freight_amount !== null
+                                                    Stop {l.sequence_no}:{' '}
+                                                    {l.from_station_name ?? '—'}{' '}
+                                                    → {l.to_station_name ?? '—'}
+                                                    {canViewFreight &&
+                                                    l.freight_amount !== null
                                                         ? ` · ₹${l.freight_amount}`
                                                         : ''}
                                                 </div>

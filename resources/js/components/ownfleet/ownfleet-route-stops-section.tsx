@@ -565,7 +565,7 @@ export function OwnFleetRouteStopsSection({
                                         href={partiesCreateUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="ml-auto shrink-0 whitespace-nowrap text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+                                        className="ml-auto shrink-0 text-xs font-semibold whitespace-nowrap text-emerald-600 hover:text-emerald-700"
                                     >
                                         + Add
                                     </a>

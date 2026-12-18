@@ -1,7 +1,11 @@
 import { Head, router } from '@inertiajs/react';
 import { FileSpreadsheet, RotateCcw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { AppIndexFilters, AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import {
+    AppIndexFilters,
+    AppIndexListCard,
+    AppIndexPage,
+} from '@/components/app-index-page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -248,7 +252,7 @@ export default function OwnFleetReportsIndex({
                                 </div>
                                 <div
                                     className={cn(
-                                        'mt-1 inline-block rounded px-1.5 py-0.5 text-sm font-semibold tabular-nums whitespace-nowrap',
+                                        'mt-1 inline-block rounded px-1.5 py-0.5 text-sm font-semibold whitespace-nowrap tabular-nums',
                                         tone.value,
                                     )}
                                 >
@@ -275,9 +279,12 @@ export default function OwnFleetReportsIndex({
                                 type="month"
                                 value={draft.month}
                                 onChange={(e) =>
-                                    setDraft({ ...draft, month: e.target.value })
+                                    setDraft({
+                                        ...draft,
+                                        month: e.target.value,
+                                    })
                                 }
-                                className="h-8 min-w-[172px] w-auto text-xs"
+                                className="h-8 w-auto min-w-[172px] text-xs"
                             />
                         </div>
                     ) : (
@@ -435,12 +442,12 @@ export default function OwnFleetReportsIndex({
             <AppIndexListCard
                 title={
                     <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-white">
+                        <span className="text-xs font-semibold tracking-wide text-white uppercase">
                             Report
                         </span>
                         <select
                             aria-label="Select Report"
-                            className="h-8 min-w-[220px] rounded-md border border-emerald-300 bg-white px-2.5 text-sm font-medium text-slate-900 shadow-xs transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                            className="h-8 min-w-[220px] rounded-md border border-emerald-300 bg-white px-2.5 text-sm font-medium text-slate-900 shadow-xs transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
                             value={draft.report}
                             onChange={(e) =>
                                 applyFilters({ report: e.target.value })
@@ -518,7 +525,8 @@ export default function OwnFleetReportsIndex({
                                         {report.columns.map((col) => {
                                             const raw = row[col.key];
                                             const display =
-                                                raw === null || raw === undefined
+                                                raw === null ||
+                                                raw === undefined
                                                     ? '—'
                                                     : String(raw);
 
@@ -526,7 +534,7 @@ export default function OwnFleetReportsIndex({
                                                 return (
                                                     <td
                                                         key={col.key}
-                                                        className="px-2.5 py-1.5 text-right font-medium text-slate-900 tabular-nums whitespace-nowrap"
+                                                        className="px-2.5 py-1.5 text-right font-medium whitespace-nowrap text-slate-900 tabular-nums"
                                                     >
                                                         {display}
                                                     </td>
@@ -558,7 +566,7 @@ export default function OwnFleetReportsIndex({
                                             return (
                                                 <td
                                                     key={col.key}
-                                                    className="px-2.5 py-1.5 text-left text-slate-700 whitespace-nowrap"
+                                                    className="px-2.5 py-1.5 text-left whitespace-nowrap text-slate-700"
                                                 >
                                                     {display}
                                                 </td>

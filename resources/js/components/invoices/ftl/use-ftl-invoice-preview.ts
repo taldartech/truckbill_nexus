@@ -49,7 +49,10 @@ export function useFtlInvoicePreview({
     >({});
 
     const ids = useMemo(() => [...lorryReceiptIds].sort(), [lorryReceiptIds]);
-    const legIds = useMemo(() => [...tripRouteLegIds].sort(), [tripRouteLegIds]);
+    const legIds = useMemo(
+        () => [...tripRouteLegIds].sort(),
+        [tripRouteLegIds],
+    );
     const key = JSON.stringify([
         customerId,
         invoiceId,
@@ -58,7 +61,8 @@ export function useFtlInvoicePreview({
         charges,
         deductions,
     ]);
-    const enabled = customerId !== null && (ids.length > 0 || legIds.length > 0);
+    const enabled =
+        customerId !== null && (ids.length > 0 || legIds.length > 0);
 
     useEffect(() => {
         if (!enabled || customerId === null) {

@@ -360,8 +360,7 @@ export default function BrokerInvoicePrint({
     );
 
     if (isBrokerClassic) {
-        const phone =
-            branch?.contact_number || company.mobile || '—';
+        const phone = branch?.contact_number || company.mobile || '—';
         const customerAddress = [
             customer?.address,
             customer?.city,
@@ -370,8 +369,7 @@ export default function BrokerInvoicePrint({
             .filter(Boolean)
             .join(', ');
         const liability = invoice.tax_liability ?? 'rcm';
-        const isRcm =
-            liability === 'rcm' || liability === 'reverse_charge';
+        const isRcm = liability === 'rcm' || liability === 'reverse_charge';
         const moneyPlain = (value: string | null | undefined): string => {
             const formatted = formatAmount(value);
             return formatted === '—'
@@ -780,9 +778,7 @@ export default function BrokerInvoicePrint({
                                                 colSpan={2}
                                                 className="border border-black px-2 py-1 text-right tabular-nums"
                                             >
-                                                {moneyPlain(
-                                                    invoice.gst_amount,
-                                                )}
+                                                {moneyPlain(invoice.gst_amount)}
                                             </td>
                                         </tr>
                                     ) : null}
@@ -826,14 +822,11 @@ export default function BrokerInvoicePrint({
                                                         bank.account_name ||
                                                         '—'}{' '}
                                                     · A/C:{' '}
-                                                    {bank.account_number ||
-                                                        '—'}{' '}
+                                                    {bank.account_number || '—'}{' '}
                                                     · IFSC: {bank.ifsc || '—'}
                                                 </p>
                                             ) : (
-                                                <p>
-                                                    Payable to {company.name}
-                                                </p>
+                                                <p>Payable to {company.name}</p>
                                             )}
                                             <p className="mt-1">
                                                 {isRcm

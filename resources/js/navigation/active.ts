@@ -139,7 +139,15 @@ function serializeQueryKey(link: NavLink): string {
         return '';
     }
 
-    return '?' + keys.map((key) => `${key}=${Array.isArray(required[key]) ? required[key].join(',') : required[key]}`).join('&');
+    return (
+        '?' +
+        keys
+            .map(
+                (key) =>
+                    `${key}=${Array.isArray(required[key]) ? required[key].join(',') : required[key]}`,
+            )
+            .join('&')
+    );
 }
 
 export function resolveActiveHref(

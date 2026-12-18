@@ -1592,7 +1592,8 @@ export default function TripExpensesWorkspace({
                                                             )
                                                         }
                                                     />
-                                                    Consider as Diesel Expense (litres × rate)
+                                                    Consider as Diesel Expense
+                                                    (litres × rate)
                                                 </label>
                                             ) : null}
                                         </div>
