@@ -541,6 +541,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:broker.lr')->group(function () {
             Route::get('/broker/reports', [BrokerReportController::class, 'index'])->name('branch.broker.reports.index');
             Route::get('/broker/reports/export', [BrokerReportController::class, 'export'])->name('branch.broker.reports.export');
+            Route::get('/broker/reports/lr-copy-export', [BrokerReportController::class, 'lrCopyExport'])->name('branch.broker.reports.lr-copy-export');
+            Route::get('/broker/reports/memo-copy-print', [BrokerReportController::class, 'memoCopyPrint'])->name('branch.broker.reports.memo-copy-print');
         });
 
         Route::middleware('company.capability:broker.lorry_hire')->group(function () {

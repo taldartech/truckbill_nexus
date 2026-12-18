@@ -28,6 +28,7 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Weight\OperationalWeight;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -493,7 +494,8 @@ final class LorryHireRevisionService
 
         $unloading = $fixedChanged && is_array($payload['fixed_adjustments'] ?? null)
             ? (filled($payload['fixed_adjustments']['unloading_weight'] ?? null)
-                ? number_format((float) $payload['fixed_adjustments']['unloading_weight'], 3, '.', '')
+                // Form MT → canonical KG for freight preview (same as BrokerAdjustmentService sync).
+                ? OperationalWeight::mtToKg($payload['fixed_adjustments']['unloading_weight'])
                 : null)
             : $this->calculations->latestUnloadingWeight($hire);
         $afterLines = [];

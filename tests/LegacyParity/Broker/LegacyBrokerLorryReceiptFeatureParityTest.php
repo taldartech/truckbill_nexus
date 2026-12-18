@@ -474,7 +474,8 @@ test('[LEG-BRO-00278] lorry hire edit recalculates freight and balance when unlo
             'rate' => '100.00',
         ]],
         'fixed_adjustments' => [
-            'unloading_weight' => '8.000',
+            // Form field is MT; 10 kg load → 0.008 MT unloading.
+            'unloading_weight' => '0.008',
         ],
         'edit_remark' => 'Weight reduction from 10 to 8',
     ])->assertRedirect(route('branch.broker.lorry-hires.show', [$hire]));
@@ -533,7 +534,8 @@ test('[LEG-BRO-00279] lorry hire edit keeps tds locked and computes negative adj
             'rate' => '1354.00',
         ]],
         'fixed_adjustments' => [
-            'unloading_weight' => '40.000',
+            // Form field is MT; 40 kg unloading → 0.040 MT.
+            'unloading_weight' => '0.040',
         ],
         'edit_remark' => 'Shortage weight revision under TDS lock',
     ])->assertRedirect(route('branch.broker.lorry-hires.show', [$hire]));
