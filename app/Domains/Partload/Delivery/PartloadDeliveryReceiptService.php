@@ -762,6 +762,11 @@ final class PartloadDeliveryReceiptService
                 $locked->forceFill(['delete_remark' => $remark])->save();
                 $locked->delete();
 
+                $this->numbers->releaseForAllocatedDocument(
+                    PartloadDeliveryReceipt::class,
+                    $locked->id,
+                );
+
                 $lr = LorryReceipt::query()->whereKey($locked->lorry_receipt_id)->lockForUpdate()->first();
                 if ($lr !== null && $lr->status === LrStatus::Delivered) {
                     $hasInwardOrDispatched = $locked->partload_inward_line_id !== null
