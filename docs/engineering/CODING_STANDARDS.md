@@ -105,6 +105,20 @@ Prefer testable application services over burying rules in DB procedures or opaq
 
 Never blindly edit already-applied migrations when a forward migration is required. Never run destructive migrate/seed against production or shared data-bearing databases.
 
+### 5.1 Soft-delete and business uniqueness (mandatory)
+
+Whenever a record is soft-deleted, it must **not** participate in subsequent uniqueness validations.
+
+- Soft-deleted rows remain for historical reference and audit.
+- Soft-deleted business identifiers **may be reused** by new active records within the same uniqueness scope (company / branch / document type as already defined).
+- Active duplicates must still be rejected.
+- Prefer Laravel soft-delete-aware validation (`Rule::unique(...)->withoutTrashed()`) and Eloquent queries that exclude trashed rows by default.
+- Enforce active-only uniqueness at the database with `App\Support\Database\SoftDeleteUniqueIndex` (PostgreSQL partial unique indexes; MySQL generated-column equivalents). Do **not** append `deleted_at` to a composite unique index.
+- When a soft-delete releases a numbered document, soft-delete the related `document_number_allocations` row (or equivalent) so the number can be reused while allocation history is preserved.
+- Historical relationships must continue to use immutable record IDs, not display numbers alone.
+
+Unless Product Owner / compliance explicitly forbids identifier reuse, every business-level uniqueness rule must exclude soft-deleted records.
+
 ---
 
 ## 6. Mandatory pre-commit review
