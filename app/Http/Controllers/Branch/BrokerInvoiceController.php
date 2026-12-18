@@ -417,7 +417,7 @@ class BrokerInvoiceController extends Controller
             'lines.lorryReceipt.vehicle',
             'lines.lorryReceipt.fromStation',
             'lines.lorryReceipt.toStation',
-            'lines.lorryReceipt.goodsRows',
+            'lines.lorryReceipt.goodsRows.goodsType',
             'payments',
             'billingCustomer',
         ]);
@@ -813,11 +813,15 @@ class BrokerInvoiceController extends Controller
                     'from_station_name' => $lr?->fromStation->name ?? $lr?->from_text,
                     'to_station_name' => $lr?->toStation->name ?? $lr?->to_text,
                     'destination' => $lr?->toStation->name ?? $lr?->to_text,
+                    'goods_label' => filled($firstGoods?->goods_description)
+                        ? (string) $firstGoods->goods_description
+                        : (string) ($firstGoods?->goodsType?->name ?? ($line->description ?: 'Freight')),
                     'client_invoice_number' => $lr?->client_invoice_number,
                     'lc_number' => $line->lc_number,
                     'lc_date' => $line->lc_date?->format('d-m-Y'),
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
                     'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
+                    'weight_mt' => $chargedKg > 0 ? number_format($chargedKg / 1000, 2, '.', '') : null,
                     'rate' => $firstGoods !== null
                         ? $this->freightPresentation->presentAmount($firstGoods->freight_rate, $maySeeFreight)
                         : null,

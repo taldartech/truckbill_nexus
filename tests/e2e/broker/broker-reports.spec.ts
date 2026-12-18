@@ -9,7 +9,7 @@ test.describe('Broker Operational Reports', () => {
         );
     });
 
-    test('renders all 7 Broker report tabs and exports CSV at 1366x800', async ({
+    test('renders Broker report tabs and exports Dispatch CSV at 1366x800', async ({
         page,
     }) => {
         test.setTimeout(180_000);
@@ -18,39 +18,54 @@ test.describe('Broker Operational Reports', () => {
         await loginAndEnterBrokerBranch(page);
 
         await page.goto('/broker/reports');
+        await expect(page.getByText('Dispatch Report')).toBeVisible();
         await expect(
-            page.getByText('Dispatch & Profitability Report'),
+            page.getByText('Please generate the report by selecting Dates.'),
         ).toBeVisible();
 
         const tabs = [
-            { key: 'transporter', heading: 'Transporter Payable Report' },
-            { key: 'pending_memo', heading: 'Pending Memo / POD Report' },
-            {
-                key: 'pending_invoice',
-                heading: 'Pending Invoice & Receivables Report',
-            },
+            { key: 'transporter', heading: 'Transporter Report' },
+            { key: 'pending_memo', heading: 'Pending Memo / POD' },
+            { key: 'pending_invoice', heading: 'Pending Invoice' },
             {
                 key: 'vouchers',
                 heading:
                     'Voucher Disbursement Report (Bank / Cash / Pump / Advance)',
             },
-            { key: 'tds', heading: 'Transporter TDS & Declaration Report' },
+            {
+                key: 'tds',
+                heading: 'TDS Payable Report (Transporters u/s 194C)',
+            },
             {
                 key: 'shortage_damage',
                 heading: 'Shortage, Damage & Adjustments Report',
             },
-            { key: 'dispatch', heading: 'Dispatch & Profitability Report' },
+            { key: 'dispatch', heading: 'Dispatch Report' },
         ];
 
         for (const tab of tabs) {
             await page.getByTestId(`broker-report-tab-${tab.key}`).click();
             await expect(page.getByText(tab.heading)).toBeVisible();
+            await expect(
+                page.getByText(
+                    'Please generate the report by selecting Dates.',
+                ),
+            ).toBeVisible();
         }
+
+        // Legacy parity: Dispatch requires Start/End dates before generating.
+        await page.getByTestId('broker-report-tab-dispatch').click();
+        await page.locator('#from_date').fill('2020-01-01');
+        await page.locator('#to_date').fill('2030-12-31');
+        await page.getByRole('button', { name: 'Apply' }).click();
+        await expect(page.getByText('Dispatch Report')).toBeVisible();
 
         const exportHref = await page
             .getByTestId('broker-report-export-csv')
             .getAttribute('href');
         expect(exportHref).toContain('/broker/reports/export?report=dispatch');
+        expect(exportHref).toContain('from_date=');
+        expect(exportHref).toContain('to_date=');
 
         await page.screenshot({
             path: 'storage/visual-certification/stage4-broker-reports.png',
