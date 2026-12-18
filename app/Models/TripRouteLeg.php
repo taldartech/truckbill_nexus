@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -59,6 +60,7 @@ class TripRouteLeg extends Model
         'to_station_id',
         'consignor_party_id',
         'consignee_party_id',
+        'billing_customer_party_id',
         'pickup_date',
         'is_return_leg',
         'is_empty_leg',
@@ -143,6 +145,18 @@ class TripRouteLeg extends Model
     public function consignee(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'consignee_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function billingCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'billing_customer_party_id');
+    }
+
+    /** @return HasMany<BrokerInvoiceLine, $this> */
+    public function brokerInvoiceLines(): HasMany
+    {
+        return $this->hasMany(BrokerInvoiceLine::class, 'trip_route_leg_id');
     }
 
     /** @return BelongsTo<OwnerCatalogueItem, $this> */

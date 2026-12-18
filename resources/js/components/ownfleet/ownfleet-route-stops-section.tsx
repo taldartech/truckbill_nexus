@@ -345,7 +345,7 @@ export function OwnFleetRouteStopsSection({
             outwardBillingCustomerId,
         );
         const isStopCustomerCustom =
-            tripType === 'round_trip' &&
+            (tripType === 'round_trip' || tripType === 'one_way') &&
             !leg.is_empty_leg &&
             (Boolean(stopWiseCustomerOpen[leg._key]) ||
                 leg.billing_customer_party_id !== '');
@@ -516,11 +516,12 @@ export function OwnFleetRouteStopsSection({
                     <div className="trf-leg__fields">
                         {/* Row 1 Col 1: Customer / Stop-wise Customer */}
                         <div
-                            className="trf-lf"
+                            className="trf-lf self-start"
                             data-testid={`round-trip-segment-${index}-billing-customer`}
                         >
-                            <div className="trf-field-head">
-                                {tripType === 'round_trip' &&
+                            <div className="trf-field-head mb-1.5">
+                                {(tripType === 'round_trip' ||
+                                    tripType === 'one_way') &&
                                 !leg.is_empty_leg ? (
                                     <button
                                         type="button"
@@ -559,10 +560,20 @@ export function OwnFleetRouteStopsSection({
                                         Customer
                                     </span>
                                 )}
+                                {isStopCustomerCustom && partiesCreateUrl && (
+                                    <a
+                                        href={partiesCreateUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="ml-auto shrink-0 whitespace-nowrap text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+                                    >
+                                        + Add
+                                    </a>
+                                )}
                             </div>
 
                             {isStopCustomerCustom ? (
-                                <>
+                                <div className="[&>div>div:first-child]:hidden">
                                     <SearchablePartySelect
                                         id={`leg_${index}_billing_customer`}
                                         name={`route_legs[${index}][billing_customer_party_id]`}
@@ -570,10 +581,6 @@ export function OwnFleetRouteStopsSection({
                                         options={billingCustomers}
                                         searchUrl={partiesOptionsUrl}
                                         role="customer"
-                                        createStoreUrl={partiesStoreUrl}
-                                        createHref={partiesCreateUrl}
-                                        createLabel="Add"
-                                        createRole="customer"
                                         value={leg.billing_customer_party_id}
                                         onValueChange={(nextId) => {
                                             const match = billingCustomers.find(
@@ -598,7 +605,7 @@ export function OwnFleetRouteStopsSection({
                                         }}
                                         emptyMessage="Select customer..."
                                     />
-                                </>
+                                </div>
                             ) : (
                                 <>
                                     <input
