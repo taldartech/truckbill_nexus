@@ -400,7 +400,7 @@ final class DocumentPrintAttachmentService
         $weightKg = '0.000';
         $goodsLabels = [];
         foreach ($lr->goodsRows as $row) {
-            if ($row->package_count !== null && $row->package_count !== '') {
+            if ($row->package_count !== null) {
                 $packageTotal += (int) round((float) $row->package_count);
                 $hasPackages = true;
             }
@@ -443,10 +443,10 @@ final class DocumentPrintAttachmentService
             'packages' => $hasPackages ? (string) $packageTotal : '',
             'declared_value' => $lr->goods_value !== null ? (string) $lr->goods_value : '',
             'freight_total' => DisplayNumberFormatter::amount($lr->freight_total ?? 0),
-            'ewb_number' => (string) ($ewb?->ewb_number ?? ''),
+            'ewb_number' => $ewb !== null ? (string) $ewb->ewb_number : '',
             'ewb_date' => $ewb?->ewb_date?->toDateString() ?? '',
             'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?? '',
-            'gst_number' => (string) ($lr->billingCustomer?->gstin ?? ''),
+            'gst_number' => (string) ($lr->billingCustomer->gstin ?? ''),
         ];
     }
 

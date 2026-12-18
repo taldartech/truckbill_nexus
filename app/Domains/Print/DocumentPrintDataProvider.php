@@ -337,7 +337,7 @@ final class DocumentPrintDataProvider
                         'lines' => [
                             (string) ($lr->billingCustomer->name ?? $lr->consignor->name ?? '—'),
                             (string) ($lr->billingCustomer->address ?? ''),
-                            $lr->billingCustomer?->gstin ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
+                            $lr->billingCustomer->gstin ? 'GSTIN: '.$lr->billingCustomer->gstin : '',
                         ],
                     ],
                 ],
@@ -659,7 +659,7 @@ final class DocumentPrintDataProvider
 
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::MemoPod, $previewTemplateKey);
         $variant = is_string($template['layout_variant'] ?? null) ? $template['layout_variant'] : null;
-        $templateKey = (string) ($template['template_key'] ?? 'standard');
+        $templateKey = (string) $template['template_key'];
         $isBrokerClassic = $variant === 'broker_classic' || $templateKey === 'broker_classic';
         $isPod = $variant === 'pod' || $templateKey === 'pod';
 
@@ -699,7 +699,7 @@ final class DocumentPrintDataProvider
             $siblingHire = $siblingLr->lorryHire;
             $rowShortage = '0.00';
             $rowDamage = '0.00';
-            foreach ($siblingHire?->adjustments ?? [] as $adj) {
+            foreach ($siblingHire !== null ? $siblingHire->adjustments : [] as $adj) {
                 if ($adj->type === BrokerAdjustmentType::Shortage) {
                     $rowShortage = DecimalMath::add($rowShortage, $this->moneyStr($adj->amount), 2);
                 } elseif ($adj->type === BrokerAdjustmentType::Damage) {
@@ -713,8 +713,11 @@ final class DocumentPrintDataProvider
 
             $loadingKg = (float) ($siblingLr->goodsRows->sum('charged_weight') ?? 0);
             $loadingMtValue = $loadingKg / 1000;
-            $unloadingMtValue = $siblingLr->unloading_weight_mt !== null
-                ? (float) $siblingLr->unloading_weight_mt
+            $latestUnloadKg = $siblingHire !== null
+                ? $this->hireCalculations->latestUnloadingWeight($siblingHire)
+                : null;
+            $unloadingMtValue = $latestUnloadKg !== null
+                ? (float) bcdiv($latestUnloadKg, '1000', 6)
                 : $loadingMtValue;
             $loadingMt = $isBrokerClassic
                 ? number_format($loadingMtValue, 3, '.', '')
@@ -732,8 +735,14 @@ final class DocumentPrintDataProvider
                 $lane = 'Road';
             }
 
-            $rateValue = $siblingLr->goodsRows->first()?->freight_rate ?? 0;
-            $truckNo = (string) ($siblingHire?->vehicle?->registration_number ?? $siblingLr->vehicle?->registration_number ?? '—');
+            $firstGoodsRow = $siblingLr->goodsRows->first();
+            $rateValue = $firstGoodsRow !== null ? ($firstGoodsRow->freight_rate ?? 0) : 0;
+            $hireVehicleNo = null;
+            if ($siblingHire !== null && $siblingHire->vehicle !== null) {
+                $hireVehicleNo = $siblingHire->vehicle->registration_number;
+            }
+            $lrVehicleNo = $siblingLr->vehicle !== null ? $siblingLr->vehicle->registration_number : null;
+            $truckNo = (string) ($hireVehicleNo ?? $lrVehicleNo ?? '—');
             if ($isBrokerClassic) {
                 $truckNo = $this->shortPlaceLabel($truckNo);
             }
@@ -805,10 +814,11 @@ final class DocumentPrintDataProvider
         $declaration = 'We hereby declare that we have not availed GST credit paid on input or capital goods used for providing services under GST rules 2017. GST service file under RCM & GST liabilities is of service recipient.';
         $notes = $this->cleanLines($delivery->remarks, $declaration);
 
-        $customerName = (string) ($lr->billingCustomer?->name ?? '—');
-        $customerCity = filled($lr->billingCustomer?->city ?? null)
-            ? (string) $lr->billingCustomer->city
-            : $this->shortPlaceLabel((string) ($lr->billingCustomer?->address ?? ''));
+        $billingCustomer = $lr->billingCustomer;
+        $customerName = (string) ($billingCustomer->name ?? '—');
+        $customerCity = filled($billingCustomer->city ?? null)
+            ? (string) $billingCustomer->city
+            : $this->shortPlaceLabel((string) ($billingCustomer->address ?? ''));
         $customerLine = $customerCity !== '' && $customerCity !== '—'
             ? $customerName.', '.$customerCity
             : $customerName;
@@ -952,7 +962,7 @@ final class DocumentPrintDataProvider
         }
 
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::CustomerInvoice, $previewTemplateKey);
-        $templateKey = (string) ($template['template_key'] ?? 'standard');
+        $templateKey = (string) $template['template_key'];
         $variant = is_string($template['layout_variant'] ?? null) ? $template['layout_variant'] : null;
         $isBrokerClassic = $variant === 'broker_classic' || $templateKey === 'broker_classic';
 
@@ -974,21 +984,26 @@ final class DocumentPrintDataProvider
             $classicRows = [];
             foreach ($invoice->lines->values() as $idx => $line) {
                 $lr = $line->lorryReceipt;
-                $from = $this->shortPlaceLabel((string) ($lr?->fromStation?->name ?? $lr?->from_text ?? '—'));
-                $to = $this->shortPlaceLabel((string) ($lr?->toStation?->name ?? $lr?->to_text ?? '—'));
-                $goods = filled($line->description)
-                    ? (string) $line->description
-                    : (string) ($lr?->goodsRows->first()?->goods_description
-                        ?? $lr?->goodsRows->first()?->goodsType?->name
-                        ?? 'Freight');
-                $weightKg = (float) ($lr?->goodsRows->sum('charged_weight') ?? 0);
-                $rate = (float) ($lr?->goodsRows->first()?->freight_rate ?? 0);
+                $from = $this->shortPlaceLabel((string) ($lr->fromStation->name ?? $lr->from_text ?? '—'));
+                $to = $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—'));
+                $firstGoods = $lr->goodsRows->first();
+                if (filled($line->description)) {
+                    $goods = (string) $line->description;
+                } elseif ($firstGoods !== null) {
+                    $goodsTypeName = $firstGoods->goodsType !== null ? $firstGoods->goodsType->name : null;
+                    $goods = (string) ($firstGoods->goods_description ?? $goodsTypeName ?? 'Freight');
+                } else {
+                    $goods = 'Freight';
+                }
+                $weightKg = (float) ($lr->goodsRows->sum('charged_weight') ?? 0);
+                $rate = (float) ($firstGoods !== null ? ($firstGoods->freight_rate ?? 0) : 0);
                 $freight = (float) ($line->line_total ?? 0);
+                $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
                 $classicRows[] = [
                     (string) ($idx + 1),
-                    (string) ($lr?->lr_number ?? $line->lr_number ?? '—'),
-                    $lr?->lr_date?->format('d-m-Y') ?? '—',
-                    (string) ($lr?->vehicle?->registration_number ?? '—'),
+                    (string) ($lr->lr_number ?? $line->description ?? '—'),
+                    $lr->lr_date?->format('d-m-Y') ?? '—',
+                    (string) ($vehicleNo ?? '—'),
                     $from,
                     $to,
                     $goods,
@@ -1024,8 +1039,8 @@ final class DocumentPrintDataProvider
             $bankLines = $this->defaultCompanyBankLines($company);
             $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
             $customerAddress = implode(', ', array_filter([
-                filled($customer?->address ?? null) ? (string) $customer->address : null,
-                filled($customer?->city ?? null) ? (string) $customer->city : null,
+                filled($customer->address ?? null) ? (string) $customer->address : null,
+                filled($customer->city ?? null) ? (string) $customer->city : null,
             ]));
 
             return $this->assembleDocumentShell(
@@ -1045,11 +1060,11 @@ final class DocumentPrintDataProvider
                         'company_name' => $snapshotSupplierName ?? (string) $company->name,
                         'company_address' => $snapshotSupplierAddress ?? trim(($company->registered_address ?? '').(filled($company->city) ? ', '.$company->city : '')),
                         'phone' => $phone !== '' ? $phone : '—',
-                        'customer_name' => (string) ($customer?->name ?? '—'),
+                        'customer_name' => (string) ($customer->name ?? '—'),
                         'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
-                        'customer_gstin' => (string) ($customer?->gstin ?? '—'),
-                        'customer_pan' => (string) ($customer?->pan ?? '—'),
-                        'customer_state' => (string) ($customer?->state ?? '—'),
+                        'customer_gstin' => (string) ($customer->gstin ?? '—'),
+                        'customer_pan' => (string) ($customer->pan ?? '—'),
+                        'customer_state' => (string) ($customer->state ?? '—'),
                         'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
                         'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
                         'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
@@ -1078,19 +1093,15 @@ final class DocumentPrintDataProvider
         $bankLines = $this->defaultCompanyBankLines($company);
         $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
         $customerAddress = implode(', ', array_filter([
-            filled($customer?->address ?? null) ? (string) $customer->address : null,
-            filled($customer?->city ?? null) ? (string) $customer->city : null,
+            filled($customer->address ?? null) ? (string) $customer->address : null,
+            filled($customer->city ?? null) ? (string) $customer->city : null,
         ]));
 
         $detailRows = [];
         foreach ($invoice->lines->values() as $idx => $line) {
             $lr = $line->lorryReceipt;
-            $chargedKg = '0.000';
-            $packageCount = '0.000';
-            if ($lr !== null) {
-                $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
-                $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
-            }
+            $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
+            $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
             if (bccomp($chargedKg, '0', 3) === 1) {
                 $wtPkgs = DisplayNumberFormatter::kgAsMt($chargedKg);
             } elseif (bccomp($packageCount, '0', 3) === 1) {
@@ -1099,13 +1110,14 @@ final class DocumentPrintDataProvider
                 $wtPkgs = '—';
             }
 
+            $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
             $detailRows[] = [
                 (string) ($idx + 1),
-                (string) ($lr?->lr_number ?? $line->description ?? '—'),
-                $lr?->lr_date?->format('d-m-Y') ?? '—',
-                (string) ($lr?->vehicle?->registration_number ?? '—'),
-                $this->shortPlaceLabel((string) ($lr?->toStation?->name ?? $lr?->to_text ?? '—')),
-                (string) ($lr?->client_invoice_number ?? '—'),
+                (string) ($lr->lr_number ?? $line->description ?? '—'),
+                $lr->lr_date?->format('d-m-Y') ?? '—',
+                (string) ($vehicleNo ?? '—'),
+                $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—')),
+                (string) ($lr->client_invoice_number ?? '—'),
                 $maySeeFreight ? $wtPkgs : '—',
                 $maySeeFreight ? $this->inr($line->freight_amount ?? $line->line_total) : '—',
                 $maySeeFreight ? $this->inr($line->charges_amount ?? 0) : '—',
@@ -1148,9 +1160,9 @@ final class DocumentPrintDataProvider
                     'company_address' => $snapshotSupplierAddress ?? trim(($company->registered_address ?? '').(filled($company->city) ? ', '.$company->city : '')),
                     'phone' => $phone !== '' ? $phone : '—',
                     'branch_name' => (string) ($branch->name ?? ''),
-                    'customer_name' => (string) ($customer?->name ?? '—'),
+                    'customer_name' => (string) ($customer->name ?? '—'),
                     'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
-                    'customer_gstin' => (string) ($customer?->gstin ?? '—'),
+                    'customer_gstin' => (string) ($customer->gstin ?? '—'),
                     'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
                     'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
                     'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
@@ -1203,10 +1215,10 @@ final class DocumentPrintDataProvider
         $inv = $brokerPayment->brokerInvoice;
         $inv?->loadMissing(['lines.lorryReceipt']);
         $isOwnFleet = $inv !== null && $inv->lines->contains(
-            static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'own_fleet',
+            static fn ($line): bool => $line->lorryReceipt->workflow_context->value === 'own_fleet',
         );
         $isPartload = $inv !== null && $inv->lines->contains(
-            static fn ($line): bool => $line->lorryReceipt?->workflow_context?->value === 'partload',
+            static fn ($line): bool => $line->lorryReceipt->workflow_context->value === 'partload',
         );
         if ($isOwnFleet) {
             $this->assertCapabilityRead($company, CompanyCapabilities::OWNFLEET_INVOICES);
@@ -1517,7 +1529,7 @@ final class DocumentPrintDataProvider
                 ] : [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]],
                 'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($this->absoluteDecimal($netVal, false)) : null,
                 'notes' => $this->cleanLines(
-                    'Delivery At: '.($challan->deliveryAtParty?->name ?: ($challan->toStation?->name ?? '—')),
+                    'Delivery At: '.($challan->deliveryAtParty->name ?: ($challan->toStation->name ?? '—')),
                     'Remark: '.($challan->remark ?: '—'),
                 ),
                 'footer_left' => 'Signature of Driver or Truck Owner · Loaded By',
@@ -2056,45 +2068,6 @@ final class DocumentPrintDataProvider
             ],
             'pages' => $pages,
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $snapshot
-     * @return list<array{label: string, value: string, bold: bool}>
-     */
-    private function taxInvoiceSummaryRows(
-        bool $maySeeFreight,
-        mixed $taxableTotal,
-        mixed $gstAmount,
-        array $snapshot,
-        mixed $invoiceTotal,
-        mixed $amountReceived,
-        mixed $balanceDue,
-    ): array {
-        if (! $maySeeFreight) {
-            return [['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true]];
-        }
-
-        $rows = [
-            ['label' => 'Taxable Total', 'value' => $this->inr($taxableTotal ?? '0.00'), 'bold' => false],
-        ];
-        if (DecimalMath::compare($this->moneyStr($snapshot['cgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-            $rows[] = ['label' => 'CGST', 'value' => $this->inr($snapshot['cgst_amount']), 'bold' => false];
-        }
-        if (DecimalMath::compare($this->moneyStr($snapshot['sgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-            $rows[] = ['label' => 'SGST', 'value' => $this->inr($snapshot['sgst_amount']), 'bold' => false];
-        }
-        if (DecimalMath::compare($this->moneyStr($snapshot['igst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-            $rows[] = ['label' => 'IGST', 'value' => $this->inr($snapshot['igst_amount']), 'bold' => false];
-        }
-        if (count($rows) === 1) {
-            $rows[] = ['label' => 'GST', 'value' => $this->inr($gstAmount ?? '0.00'), 'bold' => false];
-        }
-        $rows[] = ['label' => 'Invoice Total', 'value' => $this->inr($invoiceTotal ?? '0.00'), 'bold' => true];
-        $rows[] = ['label' => 'Amount Received', 'value' => $this->inr($amountReceived ?? '0.00'), 'bold' => false];
-        $rows[] = ['label' => 'Balance Due', 'value' => $this->inr($balanceDue ?? '0.00'), 'bold' => true];
-
-        return $rows;
     }
 
     /**

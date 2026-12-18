@@ -71,6 +71,7 @@ final class StationeryPrintService
     }
 
     /**
+     * @param  array{values: array<string, mixed>, goods_rows: list<array<string, mixed>>, charge_rows: list<array{particular: string, amount: float|int|string}>}|null  $sampleOverride
      * @return array{pdf: string, warnings: list<string>, filename: string}
      */
     public function renderTestPrint(

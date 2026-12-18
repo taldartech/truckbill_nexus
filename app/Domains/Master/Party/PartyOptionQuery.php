@@ -22,7 +22,7 @@ final class PartyOptionQuery
 
     /**
      * @param  PartyRoleType|list<PartyRoleType>  $roles
-     * @return list<array{id: string, name: string, short_name: string, city: string|null, state: string|null, city_id: string|null, state_id: string|null, contact_number: string|null, transporter_declaration_received?: bool|null, driver_type?: string|null, license_number?: string|null, license_expiry?: string|null}>
+     * @return list<array{id: string, name: string, short_name: string, city: string|null, state: string|null, city_id: string|null, state_id: string|null, contact_number: string|null, gstin: string|null, default_bilty_charge: string|null, default_bilty_charge_type: string, default_surcharge: string|null, default_surcharge_type: string, default_handling_charge: string|null, default_handling_charge_type: string, transporter_declaration_received?: bool|null, driver_type?: string|null, license_number?: string|null, license_expiry?: string|null}>
      */
     public function forRoles(
         Company $company,
@@ -233,7 +233,7 @@ final class PartyOptionQuery
             }
         }
 
-        return array_values(array_merge($customers, $extras));
+        return [...$customers, ...$extras];
     }
 
     /**

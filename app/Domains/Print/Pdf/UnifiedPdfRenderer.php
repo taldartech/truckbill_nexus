@@ -798,8 +798,8 @@ final class UnifiedPdfRenderer
                 $this->drawText($line, $fontSize, true, $x, $y);
             } else {
                 $this->setFillColor(0.06, 0.09, 0.16);
-                $fitted = $this->fitClassicMemoText($line, $fontSize, $bold || ($idx === 1 && $firstBold === false && isset($lines[0]) && str_starts_with((string) $lines[0], 'TO /')), $width);
-                $useBold = $bold || ($idx === 1 && isset($lines[0]) && str_starts_with((string) $lines[0], 'TO /'));
+                $fitted = $this->fitClassicMemoText($line, $fontSize, $bold || ($idx === 1 && $firstBold === false && str_starts_with($lines[0], 'TO /')), $width);
+                $useBold = $bold || ($idx === 1 && str_starts_with($lines[0], 'TO /'));
                 if ($align === 'right') {
                     $this->drawRightAlignedText($fitted, $fontSize, $useBold, $x + $width, $y);
                 } else {
@@ -833,7 +833,7 @@ final class UnifiedPdfRenderer
         $this->currentStream .= "0.6 w\n";
 
         foreach ($cells as $cell) {
-            $span = max(1, (int) ($cell['span'] ?? 1));
+            $span = max(1, (int) $cell['span']);
             $width = 0.0;
             for ($i = 0; $i < $span && ($colIndex + $i) < count($colFractions); $i++) {
                 $width += $contentWidth * (float) $colFractions[$colIndex + $i];
@@ -853,7 +853,7 @@ final class UnifiedPdfRenderer
             $bold = (bool) ($cell['bold'] ?? false);
             $align = (string) ($cell['align'] ?? 'left');
             $valign = (string) ($cell['valign'] ?? 'middle');
-            $raw = (string) ($cell['text'] ?? '');
+            $raw = (string) $cell['text'];
             $lines = preg_split("/\n/u", $raw) ?: [$raw];
             $lineGap = max($fontSize + 1.5, 9.0);
             $blockH = max(1, count($lines)) * $lineGap;
@@ -914,7 +914,7 @@ final class UnifiedPdfRenderer
             foreach ($labelLines as $lineIdx => $labelLine) {
                 $fitted = $this->fitClassicMemoText(trim((string) $labelLine), $fontSize, true, $w - 3.0);
                 $textY = $startY - ($lineIdx * $lineGap);
-                if (($col['align'] ?? 'left') === 'right') {
+                if ($col['align'] === 'right') {
                     $this->drawRightAlignedText($fitted, $fontSize, true, $cx + $w - 1.5, $textY);
                 } else {
                     $this->drawText($fitted, $fontSize, true, $cx + 1.5, $textY);
@@ -950,7 +950,7 @@ final class UnifiedPdfRenderer
             $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $cx + $w, $this->cursorY, $cx + $w, $this->cursorY - $height);
             $text = $this->fitClassicMemoText((string) ($cells[$idx] ?? ''), $fontSize, $bold, $w - 3.0);
             $textY = $this->cursorY - ($height * 0.68);
-            if (($col['align'] ?? 'left') === 'right') {
+            if ($col['align'] === 'right') {
                 $this->drawRightAlignedText($text, $fontSize, $bold, $cx + $w - 1.5, $textY);
             } else {
                 $this->drawText($text, $fontSize, $bold, $cx + 1.5, $textY);

@@ -87,7 +87,7 @@ final class StationeryPartloadBiltyValueMapper
                 'packing' => (string) ($row->packageType->name ?? ''),
                 'actual_weight_kg' => DisplayNumberFormatter::weightKg($actual),
                 'charged_weight_kg' => DisplayNumberFormatter::weightKg($charged),
-                'freight_type' => (string) ($row->freight_rate_type?->value ?? ''),
+                'freight_type' => (string) $row->freight_rate_type->value,
                 'freight_rate' => $includeFreight ? $this->formatMoney($row->freight_rate ?? 0) : '',
                 'line_freight' => $includeFreight ? $this->formatMoney($row->freight_amount ?? 0) : '',
             ];
