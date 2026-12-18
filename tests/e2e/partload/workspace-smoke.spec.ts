@@ -19,7 +19,9 @@ test.describe('Partload workspace smoke', () => {
         await enterDemoAlphaBranch(page);
 
         await page.goto('/partload/challans');
-        await expect(page.getByText(/Partload Challans/i).first()).toBeVisible({
+        await expect(
+            page.getByRole('heading', { name: /Challan Register/i }),
+        ).toBeVisible({
             timeout: 20_000,
         });
 

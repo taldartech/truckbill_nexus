@@ -187,10 +187,10 @@ test.describe('Partload final UI layout', () => {
             const rateBox = await boxOf(rateType);
             expect(rateBox.width).toBeGreaterThan(120);
 
-            const goodsSelect = page.locator(
-                'select[name="goods[0][goods_type_id]"]',
-            );
-            const goodsBox = await boxOf(goodsSelect);
+            // Measure the visible searchable select trigger, not the visually hidden native <select>.
+            const goodsTrigger = page.locator('#goods-0-goods-type-trigger');
+            await expect(goodsTrigger).toBeVisible();
+            const goodsBox = await boxOf(goodsTrigger);
             expect(goodsBox.width).toBeGreaterThan(90);
 
             if (viewport.width >= 1024) {
@@ -415,8 +415,8 @@ test.describe('Partload final UI layout', () => {
             .locator('input[name="goods[0][package_count]"]')
             .locator('visible=true')
             .fill('3');
-        await page.getByLabel('Actual weight MT row 1').fill('1.25');
-        await page.getByLabel('Charged weight MT row 1').fill('1.25');
+        await page.getByLabel('Actual weight KG row 1').fill('1250');
+        await page.getByLabel('Charged weight KG row 1').fill('1250');
         await page
             .locator('select[name="goods[0][freight_rate_type]"]')
             .selectOption('fixed_amount')

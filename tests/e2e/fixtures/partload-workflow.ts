@@ -140,8 +140,9 @@ export async function fillPartloadBiltyForm(
         .locator('input[name="goods[0][package_count]"]')
         .locator('visible=true')
         .fill('5');
-    await page.getByLabel('Actual weight MT row 1').fill('1');
-    await page.getByLabel('Charged weight MT row 1').fill('1');
+    // Partload weights are KG (Broker/OwnFleet remain MT).
+    await page.getByLabel('Actual weight KG row 1').fill('1000');
+    await page.getByLabel('Charged weight KG row 1').fill('1000');
     await page
         .locator('select[name="goods[0][freight_rate_type]"]')
         .selectOption('fixed_amount')
