@@ -340,6 +340,12 @@ export default function TripExpensesWorkspace({
     const [paidFromBankCashAccountId, setPaidFromBankCashAccountId] =
         useState('');
     const [expenseCategoryId, setExpenseCategoryId] = useState('');
+    const selectedExpenseCategory = expenseCategories.find(
+        (category) => category.id === expenseCategoryId,
+    );
+    const isFuelCategory =
+        selectedExpenseCategory !== undefined &&
+        expenseCategoryIsFuel(selectedExpenseCategory);
     const [dieselLitresInput, setDieselLitresInput] = useState('');
     const [dieselRateInput, setDieselRateInput] = useState('');
     const [advEntryType, setAdvEntryType] = useState('advance');
@@ -549,29 +555,44 @@ export default function TripExpensesWorkspace({
     const categoryCapsuleClass = (
         category: { name: string; system_key?: string | null },
         index: number,
+        isSelected = false,
     ): string => {
         const key = expenseCategorySystemKey(category);
         const lower = category.name.trim().toLowerCase();
         if (key === 'fuel') {
-            return 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100';
+            return isSelected
+                ? 'border-amber-300 bg-amber-100 text-amber-800'
+                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100';
         }
         if (key === 'rto') {
-            return 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100';
+            return isSelected
+                ? 'border-rose-300 bg-rose-100 text-rose-800'
+                : 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100';
         }
         if (lower.includes('toll') || lower.includes('fastag')) {
-            return 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100';
+            return isSelected
+                ? 'border-sky-300 bg-sky-100 text-sky-800'
+                : 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100';
         }
         if (lower.includes('driver') || lower.includes('allowance')) {
-            return 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100';
+            return isSelected
+                ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100';
         }
         if (lower.includes('loading') || lower.includes('unloading')) {
-            return 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100';
+            return isSelected
+                ? 'border-violet-300 bg-violet-100 text-violet-800'
+                : 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100';
         }
         if (lower.includes('repair') || lower.includes('maintenance')) {
-            return 'border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100';
+            return isSelected
+                ? 'border-orange-300 bg-orange-100 text-orange-800'
+                : 'border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100';
         }
         if (lower === 'other') {
-            return 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100';
+            return isSelected
+                ? 'border-slate-300 bg-slate-100 text-slate-700'
+                : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100';
         }
         const palette = [
             'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100',
@@ -1245,7 +1266,7 @@ export default function TripExpensesWorkspace({
                                         role="group"
                                         aria-label="Expense categories"
                                     >
-                                        <div className="flex [scrollbar-width:thin] items-center gap-1.5 overflow-x-auto pb-1.5">
+                                        <div className="flex [scrollbar-width:thin] items-center gap-1.5 overflow-x-auto pt-1 pb-1.5 pl-1">
                                             {sortedExpenseCategories.map(
                                                 (category, index) => {
                                                     const isSelected =
@@ -1265,9 +1286,10 @@ export default function TripExpensesWorkspace({
                                                                 categoryCapsuleClass(
                                                                     category,
                                                                     index,
+                                                                    isSelected,
                                                                 ),
                                                                 isSelected &&
-                                                                    'ring-2 ring-slate-900 ring-offset-1',
+                                                                    'font-semibold',
                                                             )}
                                                             onClick={() =>
                                                                 handleSelectExpenseCategory(
@@ -1556,21 +1578,23 @@ export default function TripExpensesWorkspace({
                                                 />
                                                 Credit Payable (vendor due)
                                             </label>
-                                            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                                                <input
-                                                    type="checkbox"
-                                                    name="is_diesel"
-                                                    value="1"
-                                                    checked={isDiesel}
-                                                    onChange={(event) =>
-                                                        setIsDiesel(
-                                                            event.target
-                                                                .checked,
-                                                        )
-                                                    }
-                                                />
-                                                Diesel expense (litres × rate)
-                                            </label>
+                                            {isFuelCategory ? (
+                                                <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="is_diesel"
+                                                        value="1"
+                                                        checked={isDiesel}
+                                                        onChange={(event) =>
+                                                            setIsDiesel(
+                                                                event.target
+                                                                    .checked,
+                                                            )
+                                                        }
+                                                    />
+                                                    Consider as Diesel Expense (litres × rate)
+                                                </label>
+                                            ) : null}
                                         </div>
 
                                         <div className="flex items-center justify-end">
