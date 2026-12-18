@@ -288,6 +288,9 @@ type LorryReceiptDetail = {
     goods_value: string | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    lc_number?: string | null;
+    lc_date?: string | null;
+    seal_number?: string | null;
     reference_by?: string | null;
     reference_by_party_id?: string | null;
     reference_by_party_name?: string | null;
@@ -872,24 +875,27 @@ export default function LrForm({
             packageTypes.map((item) => ({ id: item.id, label: item.name })),
         [packageTypes],
     );
-    const rememberStation = useCallback((option: StationSelectOption | null) => {
-        if (!option) {
-            return;
-        }
-        setStations((current) =>
-            current.some((row) => row.id === option.id)
-                ? current
-                : [
-                      ...current,
-                      {
-                          id: option.id,
-                          name: option.name?.trim() || 'Station',
-                          city: option.city ?? null,
-                          state: option.state ?? null,
-                      },
-                  ],
-        );
-    }, []);
+    const rememberStation = useCallback(
+        (option: StationSelectOption | null) => {
+            if (!option) {
+                return;
+            }
+            setStations((current) =>
+                current.some((row) => row.id === option.id)
+                    ? current
+                    : [
+                          ...current,
+                          {
+                              id: option.id,
+                              name: option.name?.trim() || 'Station',
+                              city: option.city ?? null,
+                              state: option.state ?? null,
+                          },
+                      ],
+            );
+        },
+        [],
+    );
     const [goods, setGoods] = useState<GoodsRow[]>(() =>
         lorryReceipt?.goods?.length
             ? mapGoodsFromReceipt(lorryReceipt.goods)
@@ -909,6 +915,11 @@ export default function LrForm({
     );
     const [clientInvoiceNumber, setClientInvoiceNumber] = useState(
         lorryReceipt?.client_invoice_number ?? '',
+    );
+    const [lcNumber, setLcNumber] = useState(lorryReceipt?.lc_number ?? '');
+    const [lcDate, setLcDate] = useState(lorryReceipt?.lc_date ?? '');
+    const [sealNumber, setSealNumber] = useState(
+        lorryReceipt?.seal_number ?? '',
     );
     const [referenceByPartyId, setReferenceByPartyId] = useState(
         lorryReceipt?.reference_by_party_id ?? '',
@@ -2943,6 +2954,24 @@ export default function LrForm({
             additional.push({
                 label: 'Material Invoice Number',
                 value: clientInvoiceNumber.trim(),
+            });
+        }
+        if (lcNumber.trim() !== '') {
+            additional.push({
+                label: 'LC Number',
+                value: lcNumber.trim(),
+            });
+        }
+        if (lcDate.trim() !== '') {
+            additional.push({
+                label: 'LC Date',
+                value: formatDisplayDate(lcDate.trim()),
+            });
+        }
+        if (sealNumber.trim() !== '') {
+            additional.push({
+                label: 'Seal Number',
+                value: sealNumber.trim(),
             });
         }
         if (ewbs.length > 0 && ownFleetPlanning.trip_type === 'one_way') {
@@ -5329,6 +5358,12 @@ export default function LrForm({
                                             onClientInvoiceNumberChange={
                                                 setClientInvoiceNumber
                                             }
+                                            lcNumber={lcNumber}
+                                            onLcNumberChange={setLcNumber}
+                                            lcDate={lcDate}
+                                            onLcDateChange={setLcDate}
+                                            sealNumber={sealNumber}
+                                            onSealNumberChange={setSealNumber}
                                             referenceByPartyId={
                                                 referenceByPartyId
                                             }
@@ -5394,6 +5429,54 @@ export default function LrForm({
                                                             )
                                                         }
                                                         placeholder="Client material / E-Way invoice"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label htmlFor="lc_number">
+                                                        LC Number
+                                                    </Label>
+                                                    <Input
+                                                        id="lc_number"
+                                                        name="lc_number"
+                                                        value={lcNumber}
+                                                        onChange={(e) =>
+                                                            setLcNumber(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Optional"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label htmlFor="lc_date">
+                                                        LC Date
+                                                    </Label>
+                                                    <Input
+                                                        id="lc_date"
+                                                        name="lc_date"
+                                                        type="date"
+                                                        value={lcDate}
+                                                        onChange={(e) =>
+                                                            setLcDate(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label htmlFor="seal_number">
+                                                        Seal Number
+                                                    </Label>
+                                                    <Input
+                                                        id="seal_number"
+                                                        name="seal_number"
+                                                        value={sealNumber}
+                                                        onChange={(e) =>
+                                                            setSealNumber(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Optional"
                                                     />
                                                 </div>
                                                 <div className="space-y-1">

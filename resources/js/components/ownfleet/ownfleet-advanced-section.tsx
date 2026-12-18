@@ -14,6 +14,12 @@ type Props = {
     onChangePlanning: (patch: Partial<OwnFleetTripPlanningState>) => void;
     clientInvoiceNumber: string;
     onClientInvoiceNumberChange: (value: string) => void;
+    lcNumber: string;
+    onLcNumberChange: (value: string) => void;
+    lcDate: string;
+    onLcDateChange: (value: string) => void;
+    sealNumber: string;
+    onSealNumberChange: (value: string) => void;
     referenceByPartyId: string;
     referenceByPartyName?: string | null;
     referenceByText: string;
@@ -29,6 +35,12 @@ export function OwnFleetAdvancedSection({
     onChangePlanning,
     clientInvoiceNumber,
     onClientInvoiceNumberChange,
+    lcNumber,
+    onLcNumberChange,
+    lcDate,
+    onLcDateChange,
+    sealNumber,
+    onSealNumberChange,
     referenceByPartyId,
     referenceByPartyName,
     referenceByText,
@@ -42,6 +54,9 @@ export function OwnFleetAdvancedSection({
         Boolean(
             planning.ending_odometer ||
             clientInvoiceNumber ||
+            lcNumber ||
+            lcDate ||
+            sealNumber ||
             referenceByPartyId ||
             planning.planning_notes,
         ),
@@ -145,6 +160,64 @@ export function OwnFleetAdvancedSection({
                             className="trf-input h-9"
                         />
                         <InputError message={errors.client_invoice_number} />
+                    </div>
+
+                    <div className="trf-lf">
+                        <label
+                            htmlFor="lc_number"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            LC Number
+                        </label>
+                        <input
+                            id="lc_number"
+                            name="lc_number"
+                            type="text"
+                            maxLength={100}
+                            value={lcNumber}
+                            onChange={(e) => onLcNumberChange(e.target.value)}
+                            placeholder="Optional"
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.lc_number} />
+                    </div>
+
+                    <div className="trf-lf">
+                        <label
+                            htmlFor="lc_date"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            LC Date
+                        </label>
+                        <input
+                            id="lc_date"
+                            name="lc_date"
+                            type="date"
+                            value={lcDate}
+                            onChange={(e) => onLcDateChange(e.target.value)}
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.lc_date} />
+                    </div>
+
+                    <div className="trf-lf">
+                        <label
+                            htmlFor="seal_number"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            Seal Number
+                        </label>
+                        <input
+                            id="seal_number"
+                            name="seal_number"
+                            type="text"
+                            maxLength={100}
+                            value={sealNumber}
+                            onChange={(e) => onSealNumberChange(e.target.value)}
+                            placeholder="Optional"
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.seal_number} />
                     </div>
 
                     {/* Reference */}

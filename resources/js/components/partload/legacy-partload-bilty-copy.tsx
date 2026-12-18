@@ -58,6 +58,7 @@ type LorryReceipt = {
     consignee_gstin?: string | null;
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
+    seal_number?: string | null;
     private_marka?: string | null;
     goods_value: string | null;
     goods: GoodsRow[];
@@ -525,6 +526,16 @@ export function LegacyPartloadBiltyCopy({
                                     {ewayBillText(lorryReceipt.eway_bills)}
                                 </td>
                             </tr>
+                            {lorryReceipt.seal_number ? (
+                                <tr>
+                                    <td colSpan={3}>
+                                        <span className="pl-lbl">
+                                            Seal Number:
+                                        </span>{' '}
+                                        {lorryReceipt.seal_number}
+                                    </td>
+                                </tr>
+                            ) : null}
                         </tbody>
                     </table>
                     <table className="pl-print-table">

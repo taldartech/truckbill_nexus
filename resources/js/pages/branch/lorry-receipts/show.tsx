@@ -75,6 +75,9 @@ type LorryReceipt = {
     goods_value: string | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    lc_number?: string | null;
+    lc_date?: string | null;
+    seal_number?: string | null;
     reference_by?: string | null;
     reference_by_party_name?: string | null;
     freight_total: string;
@@ -620,6 +623,26 @@ export default function LorryReceiptShow({
                                             '—'
                                         }
                                     />
+                                    {lorryReceipt.lc_number ? (
+                                        <FbInfoItem
+                                            label="LC Number"
+                                            value={lorryReceipt.lc_number}
+                                        />
+                                    ) : null}
+                                    {lorryReceipt.lc_date ? (
+                                        <FbInfoItem
+                                            label="LC Date"
+                                            value={formatDisplayDate(
+                                                lorryReceipt.lc_date,
+                                            )}
+                                        />
+                                    ) : null}
+                                    {lorryReceipt.seal_number ? (
+                                        <FbInfoItem
+                                            label="Seal Number"
+                                            value={lorryReceipt.seal_number}
+                                        />
+                                    ) : null}
                                     <FbInfoItem
                                         label="Reference By"
                                         value={

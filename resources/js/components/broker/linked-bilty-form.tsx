@@ -95,6 +95,9 @@ type MemberValues = {
     to_text: string | null;
     external_gr_number: string | null;
     client_invoice_number: string | null;
+    lc_number: string | null;
+    lc_date: string | null;
+    seal_number: string | null;
     goods: PersistedBiltyGoodsRow[];
 };
 
@@ -169,6 +172,9 @@ type CardState = {
     lr_number: string;
     external_gr_number: string;
     client_invoice_number: string;
+    lc_number: string;
+    lc_date: string;
+    seal_number: string;
     billing_customer_party_id: string;
     consignor_party_id: string;
     consignee_party_id: string;
@@ -198,6 +204,9 @@ function emptyCard(): CardState {
         lr_number: '',
         external_gr_number: '',
         client_invoice_number: '',
+        lc_number: '',
+        lc_date: '',
+        seal_number: '',
         billing_customer_party_id: '',
         consignor_party_id: '',
         consignee_party_id: '',
@@ -219,6 +228,9 @@ function cardFromValues(member: MemberValues): CardState {
         lr_number: member.lr_number ?? '',
         external_gr_number: member.external_gr_number ?? '',
         client_invoice_number: member.client_invoice_number ?? '',
+        lc_number: member.lc_number ?? '',
+        lc_date: member.lc_date ?? '',
+        seal_number: member.seal_number ?? '',
         billing_customer_party_id: member.billing_customer_party_id ?? '',
         consignor_party_id: member.consignor_party_id ?? '',
         consignee_party_id: member.consignee_party_id ?? '',
@@ -707,6 +719,27 @@ export function LinkedBiltyForm({
             );
             pushChange(
                 changes,
+                'LC Number',
+                original.lc_number ?? '',
+                card.lc_number,
+                section,
+            );
+            pushChange(
+                changes,
+                'LC Date',
+                original.lc_date ?? '',
+                card.lc_date,
+                section,
+            );
+            pushChange(
+                changes,
+                'Seal Number',
+                original.seal_number ?? '',
+                card.seal_number,
+                section,
+            );
+            pushChange(
+                changes,
                 'Goods',
                 goodsSummaryText(
                     mapGoodsFromReceipt(original.goods),
@@ -818,6 +851,9 @@ export function LinkedBiltyForm({
                 card.lr_number.trim() !== '' ||
                 card.external_gr_number.trim() !== '' ||
                 card.client_invoice_number.trim() !== '' ||
+                card.lc_number.trim() !== '' ||
+                card.lc_date.trim() !== '' ||
+                card.seal_number.trim() !== '' ||
                 card.billing_customer_party_id !== '' ||
                 card.consignor_party_id !== '' ||
                 card.consignee_party_id !== '' ||
@@ -883,6 +919,9 @@ export function LinkedBiltyForm({
                 to_text: card.to_text,
                 external_gr_number: card.external_gr_number,
                 client_invoice_number: card.client_invoice_number,
+                lc_number: card.lc_number.trim() || null,
+                lc_date: card.lc_date.trim() || null,
+                seal_number: card.seal_number.trim() || null,
                 goods: goodsRowsToPayload(card.goods),
             })),
         };
@@ -1793,6 +1832,51 @@ function LinkedBiltyCard({
                                         onChange({
                                             client_invoice_number:
                                                 event.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor={`${idPrefix}_lc_number`}>
+                                    LC Number
+                                </Label>
+                                <Input
+                                    id={`${idPrefix}_lc_number`}
+                                    value={card.lc_number}
+                                    maxLength={100}
+                                    onChange={(event) =>
+                                        onChange({
+                                            lc_number: event.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor={`${idPrefix}_lc_date`}>
+                                    LC Date
+                                </Label>
+                                <Input
+                                    id={`${idPrefix}_lc_date`}
+                                    type="date"
+                                    value={card.lc_date}
+                                    onChange={(event) =>
+                                        onChange({
+                                            lc_date: event.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor={`${idPrefix}_seal`}>
+                                    Seal Number
+                                </Label>
+                                <Input
+                                    id={`${idPrefix}_seal`}
+                                    value={card.seal_number}
+                                    maxLength={100}
+                                    onChange={(event) =>
+                                        onChange({
+                                            seal_number: event.target.value,
                                         })
                                     }
                                 />

@@ -52,6 +52,9 @@ type Props = {
         goods_value: string | null;
         external_gr_number: string | null;
         client_invoice_number: string | null;
+        lc_number: string | null;
+        lc_date: string | null;
+        seal_number: string | null;
         reference_by: string | null;
         reference_by_party_name: string | null;
         freight_total: string | null;
@@ -443,7 +446,10 @@ export default function PartloadBiltyShow({
                             {(bilty.external_gr_number ||
                                 bilty.reference_by ||
                                 bilty.goods_value ||
-                                bilty.client_invoice_number) && (
+                                bilty.client_invoice_number ||
+                                bilty.lc_number ||
+                                bilty.lc_date ||
+                                bilty.seal_number) && (
                                 <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2 lg:grid-cols-4">
                                     <div>
                                         <div className="text-xs text-muted-foreground">
@@ -469,7 +475,9 @@ export default function PartloadBiltyShow({
                                         </div>
                                         <div className="font-medium">
                                             {bilty.goods_value
-                                                ? formatAmount(bilty.goods_value)
+                                                ? formatAmount(
+                                                      bilty.goods_value,
+                                                  )
                                                 : '—'}
                                         </div>
                                     </div>
@@ -481,6 +489,38 @@ export default function PartloadBiltyShow({
                                             {bilty.client_invoice_number ?? '—'}
                                         </div>
                                     </div>
+                                    {bilty.lc_number ? (
+                                        <div>
+                                            <div className="text-xs text-muted-foreground">
+                                                LC Number
+                                            </div>
+                                            <div className="font-medium">
+                                                {bilty.lc_number}
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                    {bilty.lc_date ? (
+                                        <div>
+                                            <div className="text-xs text-muted-foreground">
+                                                LC Date
+                                            </div>
+                                            <div className="font-medium">
+                                                {formatDisplayDate(
+                                                    bilty.lc_date,
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                    {bilty.seal_number ? (
+                                        <div>
+                                            <div className="text-xs text-muted-foreground">
+                                                Seal Number
+                                            </div>
+                                            <div className="font-medium">
+                                                {bilty.seal_number}
+                                            </div>
+                                        </div>
+                                    ) : null}
                                 </div>
                             )}
 

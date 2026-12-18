@@ -111,6 +111,9 @@ type BiltyDetail = {
     goods_value: string | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    lc_number?: string | null;
+    lc_date?: string | null;
+    seal_number?: string | null;
     reference_by?: string | null;
     reference_by_party_id?: string | null;
     reference_by_party_name?: string | null;
@@ -211,6 +214,9 @@ const BILTY_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'gstLiability', label: 'GST Liability' },
     { key: 'grNumber', label: 'GR No.' },
     { key: 'clientInvoiceNumber', label: 'Client Invoice No.' },
+    { key: 'lcNumber', label: 'LC Number' },
+    { key: 'lcDate', label: 'LC Date' },
+    { key: 'sealNumber', label: 'Seal Number' },
     { key: 'declaredValue', label: 'Declared Value' },
     { key: 'deliveryAt', label: 'Delivery At' },
     { key: 'ewayBills', label: 'E-Way Bills' },
@@ -465,7 +471,9 @@ export default function PartloadBiltyForm({
             findParty(formOptions.consignees ?? [], bilty?.consignee_party_id),
     );
     const [goods, setGoods] = useState<BiltyGoodsRow[]>(() =>
-        bilty ? mapPartloadGoodsFromReceipt(bilty.goods) : [emptyPartloadBiltyGoods()],
+        bilty
+            ? mapPartloadGoodsFromReceipt(bilty.goods)
+            : [emptyPartloadBiltyGoods()],
     );
     const [chargedWeightTouched, setChargedWeightTouched] = useState<
         Record<number, boolean>
@@ -522,6 +530,9 @@ export default function PartloadBiltyForm({
     const [clientInvoiceNumber, setClientInvoiceNumber] = useState(
         bilty?.client_invoice_number ?? '',
     );
+    const [lcNumber, setLcNumber] = useState(bilty?.lc_number ?? '');
+    const [lcDate, setLcDate] = useState(bilty?.lc_date ?? '');
+    const [sealNumber, setSealNumber] = useState(bilty?.seal_number ?? '');
     const [goodsValue, setGoodsValue] = useState(
         bilty?.goods_value
             ? normalizeEditableDecimal(bilty.goods_value, 2)
@@ -915,6 +926,9 @@ export default function PartloadBiltyForm({
             goods_value: goodsValue.trim() || null,
             external_gr_number: externalGrNumber.trim() || null,
             client_invoice_number: clientInvoiceNumber.trim() || null,
+            lc_number: lcNumber.trim() || null,
+            lc_date: lcDate.trim() || null,
+            seal_number: sealNumber.trim() || null,
             reference_by_party_id: null,
             reference_by: deliveryAt.trim() || null,
             save_and_print: saveAndPrint,
@@ -994,6 +1008,9 @@ export default function PartloadBiltyForm({
             gstLiability: gstLiabilityApplicable ? gstLiabilityBy : '',
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
+            lcNumber: lcNumber.trim(),
+            lcDate: lcDate.trim() ? formatDisplayDate(lcDate.trim()) : '',
+            sealNumber: sealNumber.trim(),
             declaredValue: goodsValue.trim() ? formatAmount(goodsValue) : '',
             deliveryAt: deliveryAt.trim(),
             ewayBills: ewayBills
@@ -1081,6 +1098,9 @@ export default function PartloadBiltyForm({
             to: toStationName,
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
+            lcNumber: lcNumber.trim(),
+            lcDate: lcDate.trim(),
+            sealNumber: sealNumber.trim(),
             declaredValue: declared !== null && declared > 0 ? declared : null,
             ewayBillCount: ewayBills.filter(
                 (ewb) => ewb.ewb_number.trim() !== '',
@@ -1451,7 +1471,8 @@ export default function PartloadBiltyForm({
                     >
                         <div className="space-y-3">
                             {goods.map((row, index) => {
-                                const preview = computePartloadFreightPreview(row);
+                                const preview =
+                                    computePartloadFreightPreview(row);
                                 const unitsRequired = isUnitsRequired(row);
 
                                 return (
@@ -1971,9 +1992,7 @@ export default function PartloadBiltyForm({
                                                         accounts={
                                                             bankCashAccounts
                                                         }
-                                                        value={
-                                                            cartageAccountId
-                                                        }
+                                                        value={cartageAccountId}
                                                         onValueChange={
                                                             setCartageAccountId
                                                         }
@@ -2231,7 +2250,7 @@ export default function PartloadBiltyForm({
                         title="Additional Details"
                         accent="shipment"
                     >
-                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
                             <div className="space-y-1">
                                 <Label htmlFor="external_gr_number">
                                     Private Marka
@@ -2262,7 +2281,9 @@ export default function PartloadBiltyForm({
                                 </Label>
                                 <Input
                                     id="weight_actual_kg"
-                                    value={formatWeightKg(summary.totalActualKg)}
+                                    value={formatWeightKg(
+                                        summary.totalActualKg,
+                                    )}
                                     readOnly
                                     disabled
                                     className="h-9 tabular-nums"
@@ -2289,6 +2310,37 @@ export default function PartloadBiltyForm({
                                     value={clientInvoiceNumber}
                                     onChange={(e) =>
                                         setClientInvoiceNumber(e.target.value)
+                                    }
+                                    placeholder="Optional"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="lc_number">LC Number</Label>
+                                <Input
+                                    id="lc_number"
+                                    value={lcNumber}
+                                    onChange={(e) =>
+                                        setLcNumber(e.target.value)
+                                    }
+                                    placeholder="Optional"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="lc_date">LC Date</Label>
+                                <Input
+                                    id="lc_date"
+                                    type="date"
+                                    value={lcDate}
+                                    onChange={(e) => setLcDate(e.target.value)}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="seal_number">Seal Number</Label>
+                                <Input
+                                    id="seal_number"
+                                    value={sealNumber}
+                                    onChange={(e) =>
+                                        setSealNumber(e.target.value)
                                     }
                                     placeholder="Optional"
                                 />

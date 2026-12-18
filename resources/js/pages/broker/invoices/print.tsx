@@ -71,6 +71,8 @@ type Props = {
             vehicle_registration?: string | null;
             destination?: string | null;
             client_invoice_number?: string | null;
+            lc_number?: string | null;
+            lc_date?: string | null;
             packages?: number | null;
             weight_kg?: string | null;
             rate?: string | null;
@@ -295,6 +297,16 @@ export default function BrokerInvoicePrint({
                 {line.memo_number ? (
                     <span className="block text-[7pt] text-slate-600">
                         Memo: {line.memo_number}
+                    </span>
+                ) : null}
+                {line.lc_number ? (
+                    <span className="block text-[7pt] text-slate-600">
+                        LC No: {line.lc_number}
+                    </span>
+                ) : null}
+                {line.lc_date ? (
+                    <span className="block text-[7pt] text-slate-600">
+                        LC Date: {line.lc_date}
                     </span>
                 ) : null}
             </td>

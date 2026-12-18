@@ -58,6 +58,7 @@ type LorryReceipt = {
     consignee_gstin?: string | null;
     consignee_contact_number?: string | null;
     client_invoice_number?: string | null;
+    seal_number?: string | null;
     billing_customer_name?: string | null;
     billing_customer_gstin?: string | null;
     vehicle_registration?: string | null;
@@ -349,6 +350,20 @@ function LegacyModernBiltyCopy({
                                 </p>
                             </td>
                         </tr>
+                        {lorryReceipt.seal_number ? (
+                            <tr>
+                                <td colSpan={8}>
+                                    <p>
+                                        <span className="font-bold">
+                                            Seal Number:
+                                        </span>{' '}
+                                        <span className="legacy-lr-values">
+                                            {lorryReceipt.seal_number}
+                                        </span>
+                                    </p>
+                                </td>
+                            </tr>
+                        ) : null}
                         <tr>
                             <td colSpan={8}>
                                 <p>
@@ -846,8 +861,7 @@ function SingleLorryReceiptPrint({
                           });
                           const companyHeaderAddress = (() => {
                               const line = formatPostalAddressLine(
-                                  branch.address ??
-                                      company.registered_address,
+                                  branch.address ?? company.registered_address,
                                   company.city,
                                   company.state,
                                   company.pin,
@@ -1142,8 +1156,23 @@ function SingleLorryReceiptPrint({
                                                       {lorryReceipt.client_invoice_number ??
                                                           ''}
                                                   </td>
-                                                  <td className="border border-black px-2 py-1 font-bold" />
-                                                  <td className="border border-black px-2 py-1" />
+                                                  {lorryReceipt.seal_number ? (
+                                                      <>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              Seal Number
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {
+                                                                  lorryReceipt.seal_number
+                                                              }
+                                                          </td>
+                                                      </>
+                                                  ) : (
+                                                      <>
+                                                          <td className="border border-black px-2 py-1 font-bold" />
+                                                          <td className="border border-black px-2 py-1" />
+                                                      </>
+                                                  )}
                                               </tr>
                                           </tbody>
                                       </table>
