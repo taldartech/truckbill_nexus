@@ -1255,7 +1255,9 @@ export default function PartloadChallanForm({
                                             onClick={() =>
                                                 handleAddFor(ADD_FOR_ALL)
                                             }
-                                            disabled={unusedPoolRows.length === 0}
+                                            disabled={
+                                                unusedPoolRows.length === 0
+                                            }
                                         >
                                             Select All
                                         </Button>
