@@ -286,11 +286,16 @@ test('trip expenses treat fuel as diesel, keep rto and toll distinct, and leave 
     $rto = tripOwnerExpenseCategory($ctx, 'RTO');
     $toll = tripOwnerExpenseCategory($ctx, 'Toll / FASTag');
 
-    $diesel = $expenses->add($trip, $ctx['member'], [
+    $fuelPlain = $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $fuel->id,
         'expense_date' => tripCompanyToday($ctx),
         'is_diesel' => false,
-        'amount' => '10',
+        'amount' => '250',
+    ]);
+    $diesel = $expenses->add($trip, $ctx['member'], [
+        'expense_category_id' => $fuel->id,
+        'expense_date' => tripCompanyToday($ctx),
+        'is_diesel' => true,
         'diesel_litres' => '10',
         'diesel_rate_per_litre' => '100',
         'diesel_odometer' => '1000',
@@ -306,14 +311,16 @@ test('trip expenses treat fuel as diesel, keep rto and toll distinct, and leave 
         'amount' => '80',
     ]);
 
-    expect($diesel->is_diesel)->toBeTrue()
+    expect($fuelPlain->is_diesel)->toBeFalse()
+        ->and($fuelPlain->amount)->toBe('250.00')
+        ->and($diesel->is_diesel)->toBeTrue()
         ->and($diesel->amount)->toBe('1000.00')
         ->and($rtoExpense->is_diesel)->toBeFalse()
         ->and($tollExpense->is_diesel)->toBeFalse();
 
     $summary = $expenses->profitSummary($trip->fresh(['lorryReceipt']));
     expect($summary['diesel_cost'])->toBe('1000.00')
-        ->and($summary['other_expenses'])->toBe('230.00');
+        ->and($summary['other_expenses'])->toBe('480.00');
 
     expect(fn () => $expenses->add($trip, $ctx['member'], [
         'expense_category_id' => $rto->id,

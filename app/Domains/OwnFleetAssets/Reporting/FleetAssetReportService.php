@@ -629,18 +629,14 @@ final class FleetAssetReportService
                 continue;
             }
             $amount = FleetDecimal::scale((string) $expense->amount, 2);
-            $categoryName = (string) (($expense->category !== null ? $expense->category->name : null) ?? '');
-            $categorySystemKey = (string) (($expense->category !== null ? $expense->category->system_key : null) ?? '');
-            $isFuelCategory = \App\Domains\OwnFleet\Expense\ProtectedExpenseCategory::tryFrom($categorySystemKey) === \App\Domains\OwnFleet\Expense\ProtectedExpenseCategory::Fuel
-                || \App\Domains\OwnFleet\Expense\ProtectedExpenseCategory::fromDisplayName($categoryName) === \App\Domains\OwnFleet\Expense\ProtectedExpenseCategory::Fuel;
-            if ((bool) $expense->is_diesel || $isFuelCategory) {
+            if ((bool) $expense->is_diesel) {
                 $out[$vehicleId]['diesel'] = bcadd($out[$vehicleId]['diesel'], $amount, 2);
 
                 continue;
             }
 
-            $categoryNameLower = strtolower($categoryName);
-            if ($categoryNameLower !== '' && (str_contains($categoryNameLower, 'fastag') || str_contains($categoryNameLower, 'toll'))) {
+            $categoryName = strtolower((string) (($expense->category !== null ? $expense->category->name : null) ?? ''));
+            if ($categoryName !== '' && (str_contains($categoryName, 'fastag') || str_contains($categoryName, 'toll'))) {
                 $out[$vehicleId]['fastag'] = bcadd($out[$vehicleId]['fastag'], $amount, 2);
 
                 continue;

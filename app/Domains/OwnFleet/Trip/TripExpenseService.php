@@ -574,17 +574,24 @@ final class TripExpenseService
         $protected = ProtectedExpenseCategory::tryFrom((string) $category->system_key)
             ?? ProtectedExpenseCategory::fromDisplayName((string) $category->name);
 
+        // Protected Fuel may be plain amount or litres×rate via the diesel toggle.
         if ($protected === ProtectedExpenseCategory::Fuel) {
             return $requested;
         }
 
-        if ($requested) {
+        // Other protected categories (e.g. RTO) cannot be recorded as diesel.
+        if ($protected !== null && $requested) {
             throw ValidationException::withMessages([
                 'is_diesel' => 'Consider as Diesel Expense is only available for the Fuel category.',
             ]);
         }
 
-        return false;
+        if ($protected !== null) {
+            return false;
+        }
+
+        // Unprotected custom categories may still opt into diesel tracking (API / legacy fixtures).
+        return $requested;
     }
 
     private function assertCanEdit(Trip $trip, User $actor): void
