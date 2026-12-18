@@ -123,6 +123,16 @@ test.describe('Phase 10 OwnFleet Assets workspace', () => {
                 marker: /Stock Adjustment/i,
                 shot: 'stock-adjustments',
             },
+            {
+                path: '/fleet/reports?report=vehicle_costs',
+                marker: /Vehicle Operating Cost|Fleet Reports/i,
+                shot: 'fleet-reports-vehicle-costs',
+            },
+            {
+                path: '/fleet/reports?report=inventory',
+                marker: /Inventory Valuation|Fleet Reports|Low Stock/i,
+                shot: 'fleet-reports-inventory',
+            },
         ];
 
         for (const journey of journeys) {

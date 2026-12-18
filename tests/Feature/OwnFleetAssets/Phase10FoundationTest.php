@@ -107,6 +107,7 @@ test('phase 10 granular permissions enforce operator vs admin vs viewer and no-f
         PermissionCodes::FLEET_INVENTORY_VIEW,
         PermissionCodes::FLEET_INVENTORY_ISSUE,
         PermissionCodes::FLEET_EXPENSE_VIEW,
+        PermissionCodes::FLEET_REPORT_VIEW,
     ]);
     tripGrantMany('customer.viewer', [
         PermissionCodes::FLEET_DOCUMENT_VIEW,
@@ -114,10 +115,12 @@ test('phase 10 granular permissions enforce operator vs admin vs viewer and no-f
         PermissionCodes::FLEET_MAINTENANCE_VIEW,
         PermissionCodes::FLEET_INVENTORY_VIEW,
         PermissionCodes::FLEET_EXPENSE_VIEW,
+        PermissionCodes::FLEET_REPORT_VIEW,
     ]);
     tripGrantMany('customer.viewer_no_freight', [
         PermissionCodes::FLEET_DOCUMENT_VIEW,
         PermissionCodes::FLEET_MAINTENANCE_VIEW,
+        PermissionCodes::FLEET_REPORT_VIEW,
     ]);
 
     expect($authorizer->allowsCustomer($ctx['owner'], PermissionCodes::FLEET_FINANCIAL_APPROVE, $company, $branch))->toBeTrue()
