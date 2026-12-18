@@ -286,7 +286,6 @@ class RbacSeeder extends Seeder
             [PermissionCodes::FLEET_INVENTORY_ADJUST, 'fleet_assets', 'inventory', 'Adjust Stock', 'Perform physical stock counts and post stock adjustments'],
             [PermissionCodes::FLEET_EXPENSE_VIEW, 'fleet_assets', 'expenses', 'View Fleet Expenses', 'View fleet maintenance, inventory valuation and asset costs'],
             [PermissionCodes::FLEET_FINANCIAL_APPROVE, 'fleet_assets', 'expenses', 'Approve Fleet Financial Transactions', 'Approve fleet expenses, vendor settlements and blocking exceptions'],
-            [PermissionCodes::FLEET_REPORT_VIEW, 'fleet_assets', 'reports', 'View Fleet Reports', 'View vehicle document, tyre, battery, maintenance, inventory and cost reports'],
             [PermissionCodes::FLEET_REPORT_EXPORT, 'fleet_assets', 'reports', 'Export Fleet Reports', 'Export fleet asset, maintenance, inventory and vehicle cost reports'],
             [PermissionCodes::SUPPORT_VIEW, 'support', 'tickets', 'View Support Tickets', 'View company/branch platform support tickets'],
             [PermissionCodes::SUPPORT_CREATE, 'support', 'tickets', 'Raise Support Tickets', 'Create platform support tickets'],

@@ -79,7 +79,6 @@ use App\Http\Controllers\Branch\LorryReceiptController;
 use App\Http\Controllers\Branch\MastersHubController;
 use App\Http\Controllers\Branch\OwnFleetAssets\BatteryController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetHistoryController;
-use App\Http\Controllers\Branch\OwnFleetAssets\FleetAssetReportController;
 use App\Http\Controllers\Branch\OwnFleetAssets\FleetStoreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\InventoryPurchaseController;
 use App\Http\Controllers\Branch\OwnFleetAssets\JobCardController;
@@ -92,6 +91,7 @@ use App\Http\Controllers\Branch\OwnFleetAssets\StockTransferController;
 use App\Http\Controllers\Branch\OwnFleetAssets\TyreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
 use App\Http\Controllers\Branch\OwnFleetAssets\WorkshopController;
+use App\Http\Controllers\Branch\OwnFleetReportController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
 use App\Http\Controllers\Branch\PartloadDeliveryReceiptController;
@@ -791,6 +791,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('/trips/{trip}/expenses/{expense}', [TripController::class, 'updateExpense'])->name('branch.trips.expenses.update');
             Route::delete('/trips/{trip}/expenses/{expense}', [TripController::class, 'destroyExpense'])->name('branch.trips.expenses.destroy');
             Route::get('/trips/{trip}/driver-settlement/print', [TripController::class, 'printDriverSettlement'])->name('branch.trips.driver-settlement.print');
+            Route::get('/ownfleet/reports', [OwnFleetReportController::class, 'index'])->name('branch.ownfleet.reports.index');
+            Route::get('/ownfleet/reports/export', [OwnFleetReportController::class, 'export'])->name('branch.ownfleet.reports.export');
         });
 
         Route::middleware('company.capability:customer_invoices')->group(function () {
@@ -1021,8 +1023,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:ownfleet.lr')->group(function () {
             Route::get('/fleet/asset-history', [FleetAssetHistoryController::class, 'index'])->name('branch.fleet.asset-history.index');
-            Route::get('/fleet/reports', [FleetAssetReportController::class, 'index'])->name('branch.fleet.reports.index');
-            Route::get('/fleet/reports/export', [FleetAssetReportController::class, 'export'])->name('branch.fleet.reports.export');
         });
 
         Route::middleware('company.capability:ownfleet.inventory')->group(function () {

@@ -520,7 +520,7 @@ final class CompanyCapabilityResolver
                 && $perm(PermissionCodes::BRANCH_ACCOUNTING_VIEW)
                 && $perm(PermissionCodes::PLATFORM_VIEW_FREIGHT),
             'accounting_financial' => $capRead(CompanyCapabilities::ACCOUNTING)
-                && $perm(PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW)
+                && $perm(PermissionCodes::REPORTS_VIEW)
                 && $perm(PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL)
                 && $perm(PermissionCodes::PLATFORM_VIEW_FREIGHT),
             'accounting_tally_export' => $capRead(CompanyCapabilities::ACCOUNTING)
@@ -579,17 +579,18 @@ final class CompanyCapabilityResolver
                 || $capRead(CompanyCapabilities::OWNFLEET_BATTERIES)
                 || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE)
                 || $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
-            ) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
-            'fleet_report_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
-            'fleet_report_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
-            'fleet_report_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            ) && $perm(PermissionCodes::REPORTS_VIEW),
+            'ownfleet_reports' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::REPORTS_VIEW),
+            'fleet_report_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::REPORTS_VIEW),
+            'fleet_report_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::REPORTS_VIEW),
+            'fleet_report_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::REPORTS_VIEW),
             'fleet_report_maintenance' => ($capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE) || $capRead(CompanyCapabilities::OWNFLEET_WORKSHOP_JOB_CARDS))
-                && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+                && $perm(PermissionCodes::REPORTS_VIEW),
             'fleet_report_vehicle_costs' => $capRead(CompanyCapabilities::OWNFLEET_LR)
-                && $perm(PermissionCodes::FLEET_REPORT_VIEW)
+                && $perm(PermissionCodes::REPORTS_VIEW)
                 && $perm(PermissionCodes::FLEET_EXPENSE_VIEW)
                 && $perm(PermissionCodes::PLATFORM_VIEW_FREIGHT),
-            'fleet_report_inventory' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'fleet_report_inventory' => $capRead(CompanyCapabilities::OWNFLEET_INVENTORY) && $perm(PermissionCodes::REPORTS_VIEW),
         ];
     }
 

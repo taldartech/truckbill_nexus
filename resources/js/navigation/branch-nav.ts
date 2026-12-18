@@ -300,18 +300,6 @@ export function buildBranchNavigation(
             }),
     ]);
 
-    const fleetReports = filterItems([
-        (nav.fleet_report_documents ||
-            nav.fleet_report_tyres ||
-            nav.fleet_report_batteries ||
-            nav.fleet_report_maintenance ||
-            nav.fleet_report_inventory ||
-            nav.fleet_report_vehicle_costs) &&
-            item('Fleet Reports', '/fleet/reports', FileSearch, {
-                match: ['/fleet/reports'],
-            }),
-    ]);
-
     const accountingItems = nav.accounting
         ? filterItems([
               item('Accounting Dashboard', '/accounting', LayoutDashboard),
@@ -471,6 +459,34 @@ export function buildBranchNavigation(
     ]);
 
     const reportItems = filterItems([
+        nav.fleet_reports &&
+            item('Operations', '/ownfleet/reports?report=trip_profitability', FileSearch, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['trip_profitability', 'route_profitability', 'truck_wise_trips', 'driver_wise_trips'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Finance', '/ownfleet/reports?report=trip_expense_summary', Wallet, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['trip_expense_summary', 'fuel_performance'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Fleet', '/ownfleet/reports?report=fleet_monthly', Truck, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['fleet_monthly'],
+                },
+            }),
+        nav.fleet_reports &&
+            item('Utilization', '/ownfleet/reports?report=vehicle_utilization', CalendarClock, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['vehicle_utilization'],
+                },
+            }),
         nav.broker_reports &&
             item('FTL Reports', '/broker/reports', FileSearch, {
                 match: ['/broker/reports'],
@@ -563,15 +579,6 @@ export function buildBranchNavigation(
             label: 'Stores & Inventory',
             icon: Package,
             items: storesInventory,
-        });
-    }
-
-    if (fleetReports.length > 0) {
-        categories.push({
-            id: 'fleet-reports',
-            label: 'Fleet Reports',
-            icon: FileSearch,
-            items: fleetReports,
         });
     }
 

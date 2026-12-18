@@ -1,7 +1,6 @@
 <?php
 
 use App\Domains\OwnFleetAssets\Reminders\FleetAssetReminderDispatcher;
-use App\Domains\OwnFleetAssets\Reporting\FleetAssetReportService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Company;
 use App\Support\Tenant\TenantContextHolder;
@@ -20,39 +19,6 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     TenantContextHolder::clear();
-});
-
-test('fleet asset reports render document tyre maintenance inventory and vehicle cost views', function (): void {
-    $ctx = tripWorkspace(
-        [SubscriptionModule::OwnFleet->value],
-        ['vehicle_documents', 'tyre', 'battery', 'vehicle_maintenance', 'spare_parts_store', 'workshop_job_cards'],
-    );
-    $owner = $ctx['owner'];
-    /** @var Company $company */
-    $company = $ctx['company'];
-    $branch = $ctx['branch'];
-
-    $service = app(FleetAssetReportService::class);
-
-    foreach ([
-        'documents',
-        'tyres',
-        'batteries',
-        'maintenance',
-        'job_cards',
-        'inventory',
-        'stock_movements',
-        'stock_transfers',
-        'stock_adjustments',
-        'vehicle_costs',
-    ] as $report) {
-        $built = $service->build($owner, $company, $branch, $report, [], 25);
-        expect($built)->toHaveKeys(['rows', 'columns', 'summary'])
-            ->and($built['columns'])->not->toBeEmpty();
-    }
-
-    accountingActAs($ctx, $owner);
-    $this->get('/fleet/reports?report=vehicle_costs')->assertOk();
 });
 
 test('fleet reminder dispatcher runs without error for entitled company', function (): void {

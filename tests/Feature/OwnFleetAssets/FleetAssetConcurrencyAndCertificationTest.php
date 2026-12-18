@@ -186,15 +186,13 @@ test('fleet asset workspace pages are reachable for entitled companies and block
         '/fleet/stock-register',
         '/fleet/stock-transfers',
         '/fleet/stock-adjustments',
-        '/fleet/reports?report=documents',
-        '/fleet/reports?report=inventory',
     ] as $path) {
         accountingActAs($entitled, $entitled['owner']);
         $this->get($path)->assertOk();
     }
 
     $ownFleetOnly = tripWorkspace([SubscriptionModule::OwnFleet->value], []);
-    foreach (['/fleet/documents', '/fleet/tyres', '/fleet/stock-register', '/fleet/reports'] as $path) {
+    foreach (['/fleet/documents', '/fleet/tyres', '/fleet/stock-register'] as $path) {
         accountingActAs($ownFleetOnly, $ownFleetOnly['owner']);
         $this->get($path)->assertForbidden();
     }
