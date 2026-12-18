@@ -580,6 +580,7 @@ final class CompanyCapabilityResolver
                 || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE)
                 || $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
             ) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'ownfleet_reports' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::REPORTS_VIEW),
             'fleet_report_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
             'fleet_report_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
             'fleet_report_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),

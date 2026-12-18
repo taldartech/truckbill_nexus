@@ -81,6 +81,7 @@ export type WorkspaceNavigation = {
     fleet_stock_transfers?: boolean;
     fleet_stock_adjustments?: boolean;
     fleet_reports?: boolean;
+    ownfleet_reports?: boolean;
     fleet_report_documents?: boolean;
     fleet_report_tyres?: boolean;
     fleet_report_batteries?: boolean;
