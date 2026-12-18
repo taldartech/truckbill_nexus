@@ -846,11 +846,7 @@ final class OperationalAccountingPoster
         }
 
         $expense->loadMissing(['trip', 'paymentMode', 'category']);
-        $branchId = $expense->trip?->branch_id;
-        if ($branchId === null) {
-            return;
-        }
-        $branch = Branch::query()->findOrFail($branchId);
+        $branch = Branch::query()->findOrFail($expense->trip->branch_id);
         $this->prepare($company);
 
         $amount = $this->money($expense->amount);

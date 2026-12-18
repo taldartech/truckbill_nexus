@@ -35,7 +35,17 @@ final class BrokerExtendedReportService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{report: string, title: string, description: string, summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>, columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>, rows: list<array<string, mixed>>}
+     * @return array{
+     *     report: string,
+     *     title: string,
+     *     description: string,
+     *     summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>,
+     *     columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>,
+     *     rows: list<array<string, mixed>>,
+     *     party_bill?: array{invoice_options: array<int, array<string, mixed>>, selected_invoice_id: string, meta: array<string, mixed>|null},
+     *     memo_copy?: array<string, mixed>,
+     *     lr_copy?: array<string, mixed>
+     * }
      */
     public function build(
         Company $company,
@@ -144,7 +154,7 @@ final class BrokerExtendedReportService
             $rows[] = [
                 'id' => $lr->id,
                 'sr_no' => (string) $sr,
-                'lr_date' => $lr->lr_date->format('Y-m-d') ?? '—',
+                'lr_date' => $lr?->lr_date?->format('Y-m-d') ?? '—',
                 'lr_number' => $lr->lr_number,
                 'client_invoice_number' => $lr->client_invoice_number ?? '—',
                 'vehicle' => $lr->vehicle->registration_number ?? '—',
@@ -276,9 +286,9 @@ final class BrokerExtendedReportService
                 'gstin' => $inv->billingCustomer->gstin ?? '—',
                 'customer' => $inv->billingCustomer->name ?? '—',
                 'invoice_number' => $inv->invoice_number,
-                'invoice_date' => $inv->invoice_date->format('Y-m-d') ?? '—',
+                'invoice_date' => $inv->invoice_date?->format('Y-m-d') ?? '—',
                 'invoice_total' => $this->presentMoney($total, $maySeeFreight),
-                'place_of_supply' => $inv->getAttribute('place_of_supply') ?: ($inv->billingCustomer?->state ?: ($branch->state ?? '—')),
+                'place_of_supply' => $inv->getAttribute('place_of_supply') ?: ($inv->billingCustomer->state ?: ($branch->state ?? '—')),
                 'reverse_charge' => $taxLiability === 'rcm' ? 'Y' : 'N',
                 'applicable_percent' => $gstRate,
                 'invoice_type' => 'Regular',
@@ -412,7 +422,7 @@ final class BrokerExtendedReportService
             $rows[] = [
                 'id' => $lr->id,
                 'lr_number' => $lr->lr_number,
-                'lr_date' => $lr->lr_date->format('Y-m-d') ?? '—',
+                'lr_date' => $lr?->lr_date?->format('Y-m-d') ?? '—',
                 'branch' => $lr->branch->name ?? '—',
                 'customer' => $lr->billingCustomer->name ?? '—',
                 'transporter' => $hire->transporter->name ?? '—',
@@ -620,11 +630,12 @@ final class BrokerExtendedReportService
 
         foreach ($receipts as $lr) {
             $sr++;
-            $rate = (float) ($lr->goodsRows->first()?->freight_rate ?? 0);
+            $firstGoods = $lr->goodsRows->first();
+            $rate = (float) ($firstGoods !== null ? $firstGoods->freight_rate : 0);
             $lrAmt = (float) ($lr->freight_total ?? 0);
             $invoice = $lr->brokerInvoiceLines->first()?->brokerInvoice;
-            $billAmt = (float) ($invoice?->invoice_total ?? 0);
-            $dueAmt = (float) ($invoice?->balance_due ?? 0);
+            $billAmt = (float) ($invoice->invoice_total ?? 0);
+            $dueAmt = (float) ($invoice->balance_due ?? 0);
             $paymentStatus = $invoice !== null ? $invoice->payment_status->value : 'unbilled';
 
             $totalLrAmt += $lrAmt;
@@ -634,13 +645,13 @@ final class BrokerExtendedReportService
             $rows[] = [
                 'id' => $lr->id,
                 'sr_no' => (string) $sr,
-                'lr_date' => $lr->lr_date->format('d-m-Y') ?? '—',
+                'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
                 'lr_number' => $lr->lr_number,
                 'truck_no' => $lr->vehicle->registration_number ?? '—',
                 'destination' => $lr->to_text ?? '—',
                 'lr_rate' => $this->presentMoney($rate, $maySeeFreight),
                 'lr_amt' => $this->presentMoney($lrAmt, $maySeeFreight),
-                'bill_no' => $invoice?->invoice_number ?? '—',
+                'bill_no' => $invoice->invoice_number ?? '—',
                 'bill_date' => $invoice?->invoice_date?->format('d-m-Y') ?? '—',
                 'bill_amount' => $this->presentMoney($billAmt, $maySeeFreight),
                 'due_amount' => $this->presentMoney($dueAmt, $maySeeFreight),
@@ -747,15 +758,15 @@ final class BrokerExtendedReportService
 
         foreach ($bills as $bill) {
             $sr++;
-            $validUntil = $bill->valid_until->format('Y-m-d') ?? '';
-            $isExpired = $validUntil !== '' && $validUntil < $today;
+            $validUntil = $bill->valid_until?->format('Y-m-d');
+            $isExpired = $validUntil !== null && $validUntil < $today;
             if ($isExpired) {
                 $expiredCount++;
             }
 
             $lr = $bill->lorryReceipt;
             $weightKg = $lr !== null ? (float) $lr->goodsRows->sum('charged_weight') : 0.0;
-            $rate = $lr !== null ? (float) ($lr->goodsRows->first()?->freight_rate ?? 0) : 0.0;
+            $rate = $lr !== null ? (float) (($g = $lr->goodsRows->first()) !== null ? $g->freight_rate : 0) : 0.0;
             $amount = $lr !== null ? (float) ($lr->freight_total ?? 0) : 0.0;
             $transporter = $lr?->lorryHire?->transporter;
 
@@ -770,11 +781,11 @@ final class BrokerExtendedReportService
                 'lr_amount' => $this->presentMoney($amount, true),
                 'consignor' => $lr->consignor->name ?? '—',
                 'consignee' => $lr->consignee->name ?? '—',
-                'destination' => $lr?->to_text ?? '—',
+                'destination' => $lr->to_text ?? '—',
                 'ewb_number' => $bill->ewb_number,
-                'valid_until' => $validUntil ?: '—',
-                'transporter_name' => $transporter?->name ?? '—',
-                'transporter_mobile' => $transporter?->contact_number ?? '—',
+                'valid_until' => $validUntil ?? '—',
+                'transporter_name' => $transporter->name ?? '—',
+                'transporter_mobile' => $transporter->contact_number ?? '—',
                 '_links' => $lr ? ['lr_number' => route('branch.lorry-receipts.show', [$lr], absolute: false)] : [],
             ];
         }
@@ -887,10 +898,10 @@ final class BrokerExtendedReportService
             $rows[] = [
                 'id' => $v->id,
                 'sr_no' => (string) $sr,
-                'lr_number' => $lr?->lr_number ?? $v->voucher_number,
-                'voucher_date' => $v->voucher_date->format('d-m-Y') ?? '—',
-                'truck_no' => $lr?->vehicle?->registration_number ?? '—',
-                'destination' => $lr?->to_text ?? '—',
+                'lr_number' => $lr->lr_number ?? $v->voucher_number,
+                'voucher_date' => $v->voucher_date?->format('d-m-Y') ?? '—',
+                'truck_no' => $lr->vehicle->registration_number ?? '—',
+                'destination' => $lr->to_text ?? '—',
                 'amount' => $this->presentMoney($amt, $maySeeFreight),
                 'status' => $v->status->value,
                 '_links' => $lr !== null ? ['lr_number' => route('branch.lorry-receipts.show', [$lr], absolute: false)] : [],
@@ -1001,7 +1012,7 @@ final class BrokerExtendedReportService
             $typeLabel = ($isOwner && $isTransporter) ? 'Both' : ($isOwner ? 'Truck Owner' : 'Transporter');
 
             $agg = $hireAggs->get($party->id);
-            $totalTrucks = (int) ($truckCounts->get($party->id) ?? $agg?->truck_cnt ?? 0);
+            $totalTrucks = (int) ($truckCounts->get($party->id) ?? ($agg !== null ? $agg->getAttribute('truck_cnt') : 0) ?? 0);
             $advanceAmt = (float) ($advanceSums->get($party->id) ?? 0);
             $roleTdsPct = $party->roles
                 ->map(function ($r) {
@@ -1013,7 +1024,7 @@ final class BrokerExtendedReportService
                         ?? null;
                 })
                 ->first(fn ($v): bool => $v !== null);
-            $tdsPct = $roleTdsPct ?? $party->getAttribute('applicable_tds_rate') ?? $party->getAttribute('tds_percent') ?? $agg?->max_tds;
+            $tdsPct = $roleTdsPct ?? $party->getAttribute('applicable_tds_rate') ?? $party->getAttribute('tds_percent') ?? ($agg !== null ? $agg->getAttribute('max_tds') : null);
 
             $rows[] = [
                 'id' => $party->id,
@@ -1130,18 +1141,18 @@ final class BrokerExtendedReportService
             $amt = (float) ($v->amount ?? 0);
             $totalAmount += $amt;
             $lr = $v->lorryHire?->lorryReceipt;
-            $lrNo = $lr?->lr_number ?? $v->voucher_number;
+            $lrNo = $lr->lr_number ?? $v->voucher_number;
             $narration = 'GR NO '.$lrNo;
-            $tdsDeducted = (float) ($v->lorryHire?->tds_amount ?? 0) > 0 ? 'Yes' : 'No';
+            $tdsDeducted = (float) ($v->lorryHire->tds_amount ?? 0) > 0 ? 'Yes' : 'No';
             $shortName = $v->transporter?->getAttribute('short_name');
             $beneficiaryId = $v->transporter?->getAttribute('beneficiary_id');
 
             $rows[] = [
                 'id' => $v->id,
                 'sr_no' => (string) $sr,
-                'voucher_date' => $v->voucher_date->format('d-m-Y') ?? '—',
+                'voucher_date' => $v->voucher_date?->format('d-m-Y') ?? '—',
                 'lr_number' => $lrNo,
-                'truck_number' => $lr?->vehicle?->registration_number ?? '—',
+                'truck_number' => $lr->vehicle->registration_number ?? '—',
                 'transporter_name' => $v->transporter->name ?? '—',
                 'short_name' => filled($shortName) ? (string) $shortName : 'N/A',
                 'beneficiary_id' => filled($beneficiaryId) ? (string) $beneficiaryId : 'N/A',
@@ -1236,7 +1247,7 @@ final class BrokerExtendedReportService
             $rows[] = [
                 'id' => $lr->id,
                 'lr_number' => $lr->lr_number,
-                'lr_date' => $lr->lr_date->format('Y-m-d') ?? '—',
+                'lr_date' => $lr?->lr_date?->format('Y-m-d') ?? '—',
                 'consignor' => $lr->consignor->name ?? '—',
                 'consignee' => $lr->consignee->name ?? '—',
                 'vehicle' => $lr->vehicle->registration_number ?? '—',
@@ -1321,7 +1332,15 @@ final class BrokerExtendedReportService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{report: string, title: string, description: string, summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>, columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>, rows: list<array<string, mixed>>}
+     * @return array{
+     *     report: string,
+     *     title: string,
+     *     description: string,
+     *     summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>,
+     *     columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>,
+     *     rows: list<array<string, mixed>>,
+     *     memo_copy: array<string, mixed>
+     * }
      */
     private function memoCopyReport(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
@@ -1379,7 +1398,7 @@ final class BrokerExtendedReportService
                 'memo_number' => (string) $memo,
                 'bilty_count' => (string) $bilties->count(),
                 'customer' => $bilties->first()->billingCustomer->name ?? '—',
-                'latest_date' => $bilties->pluck('lr_date')->filter()->sortDesc()->first()->format('Y-m-d') ?? '—',
+                'latest_date' => $bilties->pluck('lr_date')->filter()->sortDesc()->first()->format('Y-m-d'),
                 'freight' => $this->presentMoney($freight, $maySeeFreight),
             ];
         }
@@ -1453,19 +1472,21 @@ final class BrokerExtendedReportService
 
             foreach ($receipts as $lr) {
                 $loadingMt = (float) $lr->goodsRows->sum('charged_weight') / 1000;
-                $unloadingMt = (float) ($lr->unloading_weight_mt ?? $loadingMt);
-                $rate = (float) ($lr->goodsRows->first()?->freight_rate ?? 0);
-                $damage = (float) ($lr->lorryHire?->adjustments?->where('type', 'damage')->sum('amount') ?? 0);
-                $shortage = (float) ($lr->lorryHire?->adjustments?->where('type', 'shortage')->sum('amount') ?? 0);
+                $unloadingMt = $loadingMt;
+                $firstGoods = $lr->goodsRows->first();
+                $rate = (float) ($firstGoods !== null ? $firstGoods->freight_rate : 0);
+                $hireAdjustments = $lr->lorryHire->adjustments ?? collect();
+                $damage = (float) $hireAdjustments->where('type', 'damage')->sum('amount');
+                $shortage = (float) $hireAdjustments->where('type', 'shortage')->sum('amount');
                 $amount = (float) ($lr->freight_total ?? 0);
                 $lane = 'Road';
 
                 $detailRows[] = [
-                    'truck_no' => $lr->vehicle?->registration_number ?? '—',
+                    'truck_no' => $lr->vehicle->registration_number ?? '—',
                     'from_place' => $lr->from_text ?? '—',
                     'to_place' => $lr->to_text ?? '—',
                     'lr_number' => $lr->lr_number,
-                    'lr_date' => $lr->lr_date?->format('d-m-Y') ?? '—',
+                    'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
                     'lane' => $lane,
                     'loading_mt' => $loadingMt,
                     'unloading_mt' => $unloadingMt,
@@ -1509,7 +1530,15 @@ final class BrokerExtendedReportService
 
     /**
      * @param  array<string, mixed>  $filters
-     * @return array{report: string, title: string, description: string, summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>, columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>, rows: list<array<string, mixed>>}
+     * @return array{
+     *     report: string,
+     *     title: string,
+     *     description: string,
+     *     summary: list<array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}>,
+     *     columns: list<array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}>,
+     *     rows: list<array<string, mixed>>,
+     *     party_bill: array{invoice_options: array<int, array<string, mixed>>, selected_invoice_id: string, meta: array<string, mixed>|null}
+     * }
      */
     private function partyBillReport(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
@@ -1565,17 +1594,18 @@ final class BrokerExtendedReportService
             $lines = $selected->lines->sortByDesc(function ($line): string {
                 $lr = $line->lorryReceipt;
 
-                return ($lr?->lr_date?->format('Y-m-d') ?? '0000-00-00').'|'.(string) ($line->lr_number ?? '');
+                return ($lr->lr_date?->format('Y-m-d') ?? '0000-00-00').'|'.(string) ($lr->lr_number ?? '');
             })->values();
 
             foreach ($lines as $line) {
                 $sr++;
                 $lr = $line->lorryReceipt;
-                $loadingWt = $lr !== null ? (float) $lr->goodsRows->sum('actual_weight') : 0.0;
-                $unloadingWt = $lr !== null ? (float) $lr->goodsRows->sum('charged_weight') : 0.0;
-                $bags = $lr !== null ? (int) $lr->goodsRows->sum('package_count') : 0;
-                $rate = $lr !== null ? (float) ($lr->goodsRows->first()?->freight_rate ?? 0) : 0.0;
-                $adjustments = $lr?->lorryHire?->adjustments ?? collect();
+                $loadingWt = (float) $lr->goodsRows->sum('actual_weight');
+                $unloadingWt = (float) $lr->goodsRows->sum('charged_weight');
+                $bags = (int) $lr->goodsRows->sum('package_count');
+                $firstGoods = $lr->goodsRows->first();
+                $rate = (float) ($firstGoods !== null ? $firstGoods->freight_rate : 0);
+                $adjustments = $lr->lorryHire->adjustments ?? collect();
                 $shortage = (float) $adjustments
                     ->filter(fn ($adj): bool => $adj->type === BrokerAdjustmentType::Shortage)
                     ->sum('amount');
@@ -1586,10 +1616,10 @@ final class BrokerExtendedReportService
                 $rows[] = [
                     'id' => $line->id,
                     'sr_no' => (string) $sr,
-                    'gr_no' => $line->lr_number,
-                    'truck_no' => $lr?->vehicle?->registration_number ?? '—',
-                    'destination' => $lr?->to_text ?? '—',
-                    'client_invoice_no' => $lr?->client_invoice_number ?? '—',
+                    'gr_no' => $lr->lr_number ?? '—',
+                    'truck_no' => $lr->vehicle->registration_number ?? '—',
+                    'destination' => $lr->to_text ?? '—',
+                    'client_invoice_no' => $lr->client_invoice_number ?? '—',
                     'invoice_date' => $selected->invoice_date?->format('d-m-Y') ?? '—',
                     'loading_wt' => number_format($loadingWt / 1000, 3, '.', ''),
                     'unloading_wt' => number_format($unloadingWt / 1000, 3, '.', ''),
@@ -1608,11 +1638,11 @@ final class BrokerExtendedReportService
             'company_address' => implode(', ', array_filter([$company->registered_address, $company->city, $company->state, $company->pin])),
             'company_pan' => $company->pan ?? '—',
             'company_gstin' => $company->gstin ?? '—',
-            'customer_name' => $selected->billingCustomer?->name ?? '—',
-            'customer_address' => implode(', ', array_filter([$selected->billingCustomer?->address, $selected->billingCustomer?->city])),
-            'customer_gstin' => $selected->billingCustomer?->gstin ?? '—',
-            'customer_pan' => $selected->billingCustomer?->pan ?? '—',
-            'customer_state' => $selected->billingCustomer?->state ?? '—',
+            'customer_name' => $selected->billingCustomer->name ?? '—',
+            'customer_address' => implode(', ', array_filter([$selected->billingCustomer->address, $selected->billingCustomer->city])),
+            'customer_gstin' => $selected->billingCustomer->gstin ?? '—',
+            'customer_pan' => $selected->billingCustomer->pan ?? '—',
+            'customer_state' => $selected->billingCustomer->state ?? '—',
             'bill_no' => $selected->invoice_number,
             'bill_date' => $selected->invoice_date?->format('Y-m-d') ?? '—',
             'reverse_charge' => ($snapshot['tax_liability'] ?? 'fcm') === 'rcm' ? 'Yes' : 'No',
@@ -1650,7 +1680,7 @@ final class BrokerExtendedReportService
             'rows' => $rows,
             'party_bill' => [
                 'invoice_options' => $invoiceOptions,
-                'selected_invoice_id' => $selected?->id ?? ($invoiceId ?? ''),
+                'selected_invoice_id' => $selected->id ?? ($invoiceId ?? ''),
                 'meta' => $meta,
             ],
         ];
@@ -1670,24 +1700,6 @@ final class BrokerExtendedReportService
         if (filled($filters['to_date'] ?? null)) {
             $query->whereDate($column, '<=', (string) $filters['to_date']);
         }
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     */
-    private function inDateRange(string $date, array $filters): bool
-    {
-        if ($date === '') {
-            return true;
-        }
-        if (filled($filters['from_date'] ?? null) && $date < (string) $filters['from_date']) {
-            return false;
-        }
-        if (filled($filters['to_date'] ?? null) && $date > (string) $filters['to_date']) {
-            return false;
-        }
-
-        return true;
     }
 
     private function presentMoney(float $amount, bool $maySeeFreight): string

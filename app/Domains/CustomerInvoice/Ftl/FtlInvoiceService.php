@@ -227,6 +227,7 @@ final class FtlInvoiceService
      * @param  array{
      *     billing_customer_party_id: string,
      *     lorry_receipt_ids: list<string>,
+     *     trip_route_leg_ids?: list<string>,
      *     invoice_date: string,
      *     due_date?: string|null,
      *     invoice_number: string,
@@ -257,7 +258,7 @@ final class FtlInvoiceService
                     $company,
                     $branch,
                     $customer->id,
-                    $payload['lorry_receipt_ids'] ?? [],
+                    $payload['lorry_receipt_ids'],
                     $payload['trip_route_leg_ids'] ?? [],
                     self::FTL_CONTEXTS,
                     lockForUpdate: true,
@@ -307,7 +308,14 @@ final class FtlInvoiceService
                 $this->writeLines($invoice, $receipts, $totals['lines'], $legs, $totals['leg_lines']);
                 $this->writeCharges($invoice, $normalizedCharges, $normalizedDeductions);
                 $this->markInvoiced($company, $receipts->modelKeys());
-                $this->syncLegWiseLrStatuses($company, $legs->pluck('lorry_receipt_id')->filter()->unique()->values()->all());
+                $legLrIds = [];
+                foreach ($legs as $selectedLeg) {
+                    $legReceiptId = $selectedLeg->lorry_receipt_id;
+                    if (is_string($legReceiptId) && $legReceiptId !== '') {
+                        $legLrIds[] = $legReceiptId;
+                    }
+                }
+                $this->syncLegWiseLrStatuses($company, array_values(array_unique($legLrIds)));
 
                 $this->audit->write(
                     AuditAction::Created,
@@ -332,6 +340,7 @@ final class FtlInvoiceService
      *
      * @param  array{
      *     lorry_receipt_ids: list<string>,
+     *     trip_route_leg_ids?: list<string>,
      *     invoice_date: string,
      *     due_date?: string|null,
      *     remark?: string|null,
@@ -381,7 +390,7 @@ final class FtlInvoiceService
                     $company,
                     $branch,
                     $customer->id,
-                    $payload['lorry_receipt_ids'] ?? [],
+                    $payload['lorry_receipt_ids'],
                     $payload['trip_route_leg_ids'] ?? [],
                     self::FTL_CONTEXTS,
                     $locked->id,
@@ -588,9 +597,10 @@ final class FtlInvoiceService
             foreach ($legs as $leg) {
                 $line = $legAmounts[(string) $leg->id];
                 $lr = $leg->lorryReceipt;
-                $from = $leg->fromStation?->name ?? '';
-                $to = $leg->toStation?->name ?? '';
+                $from = $leg->fromStation->name ?? '';
+                $to = $leg->toStation->name ?? '';
                 $routeSuffix = ($from !== '' && $to !== '') ? " ({$from} → {$to})" : '';
+                $lrNumber = $lr !== null ? (string) $lr->lr_number : '';
                 BrokerInvoiceLine::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $invoice->company_id,
@@ -598,11 +608,11 @@ final class FtlInvoiceService
                     'lorry_receipt_id' => $leg->lorry_receipt_id,
                     'trip_route_leg_id' => $leg->id,
                     'lorry_hire_id' => null,
-                    'memo_number' => $lr?->delivery?->memo_number,
-                    'pod_number' => $lr?->delivery?->pod_number,
-                    'lc_number' => $lr?->lc_number,
-                    'lc_date' => $lr?->lc_date?->toDateString(),
-                    'description' => 'Bilty '.($lr?->lr_number ?? '').' · Stop '.$leg->sequence_no.$routeSuffix,
+                    'memo_number' => $lr !== null ? $lr->delivery?->memo_number : null,
+                    'pod_number' => $lr !== null ? $lr->delivery?->pod_number : null,
+                    'lc_number' => $lr !== null ? $lr->lc_number : null,
+                    'lc_date' => $lr !== null ? $lr->lc_date?->toDateString() : null,
+                    'description' => 'Bilty '.$lrNumber.' · Stop '.$leg->sequence_no.$routeSuffix,
                     'freight_amount' => $line['freight_amount'],
                     'charges_amount' => $line['charges_amount'],
                     'shortage_damage_amount' => $line['shortage_damage_amount'],

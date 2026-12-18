@@ -2113,13 +2113,14 @@ final class LorryReceiptService
 
     /**
      * @param  list<array{description: string, amount: numeric-string}>  $charges
+     * @return numeric-string
      */
     private function cartageAmountFromCharges(array $charges): string
     {
         $total = '0.00';
         foreach ($charges as $charge) {
-            if (strtolower(trim((string) ($charge['description'] ?? ''))) === 'cartage') {
-                $total = bcadd($total, DecimalMoney::normalize($charge['amount'] ?? 0, 2), 2);
+            if (strtolower(trim($charge['description'])) === 'cartage') {
+                $total = bcadd($total, DecimalMoney::normalize($charge['amount'], 2), 2);
             }
         }
 

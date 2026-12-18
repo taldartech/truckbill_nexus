@@ -20,7 +20,6 @@ use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
-use App\Models\Party;
 use App\Models\TransporterVoucher;
 use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Export\SpreadsheetFormulaSanitizer;
@@ -36,7 +35,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @phpstan-type ReportSummaryMetric array{label: string, value: string, format: 'count'|'amount'|'weight_mt', tone: 'neutral'|'positive'|'negative'|'info'}
  * @phpstan-type ReportColumn array{key: string, label: string, format: 'text'|'amount'|'weight_mt'|'percent'|'badge', align: 'left'|'right', link_key?: string}
- * @phpstan-type ReportDataset array{report: string, title: string, description: string, summary: list<ReportSummaryMetric>, columns: list<ReportColumn>, rows: list<array<string, mixed>>, generated?: bool}
+ * @phpstan-type ReportDataset array{
+ *     report: string,
+ *     title: string,
+ *     description: string,
+ *     summary: list<ReportSummaryMetric>,
+ *     columns: list<ReportColumn>,
+ *     rows: list<array<string, mixed>>,
+ *     generated?: bool,
+ *     party_bill?: array{invoice_options: array<int, array<string, mixed>>, selected_invoice_id: string, meta: array<string, mixed>|null},
+ *     memo_copy?: array<string, mixed>,
+ *     lr_copy?: array<string, mixed>
+ * }
  */
 final class BrokerOperationalReportService
 {
@@ -359,7 +369,7 @@ final class BrokerOperationalReportService
                 $negativeAdjusted = $hireSummary['negative_adjusted_amount'];
             }
 
-            $adjs = $hire?->adjustments ?? collect();
+            $adjs = $hire !== null ? $hire->adjustments : collect();
             $damageAmt = $this->money($adjs->filter(fn ($a): bool => $a->type === BrokerAdjustmentType::Damage)->sum('amount'));
             $shortAmt = $this->money($adjs->filter(fn ($a): bool => $a->type === BrokerAdjustmentType::Shortage)->sum('amount'));
             $detentionAmt = $this->money($adjs->filter(fn ($a): bool => $a->type === BrokerAdjustmentType::Detention)->sum('amount'));
@@ -377,10 +387,13 @@ final class BrokerOperationalReportService
             $latestUnloadKg = $hire !== null ? $this->calculations->latestUnloadingWeight($hire) : null;
             $unloadingWt = $latestUnloadKg !== null
                 ? (float) bcdiv($latestUnloadKg, '1000', 6)
-                : (float) ($receipt->unloading_weight_mt ?? $loadingWt);
+                : $loadingWt;
             $bags = (int) $receipt->goodsRows->sum(fn ($row): float => (float) ($row->package_count ?? 0));
-            $frRate = (float) ($receipt->goodsRows->first()?->freight_rate ?? ($loadingWt > 0 ? (float) $customerFreight / $loadingWt : 0));
-            $hireLine = $hire?->goodsLines?->first();
+            $firstGoods = $receipt->goodsRows->first();
+            $frRate = (float) ($firstGoods !== null
+                ? $firstGoods->freight_rate
+                : ($loadingWt > 0 ? (float) $customerFreight / $loadingWt : 0));
+            $hireLine = $hire?->goodsLines->first();
             $trRate = $hireLine !== null && is_numeric($hireLine->rate)
                 ? (float) $hireLine->rate
                 : ($loadingWt > 0 && $trFreight !== null ? (float) $trFreight / $loadingWt : 0.0);
@@ -394,7 +407,7 @@ final class BrokerOperationalReportService
 
             $isTruckOwner = $hire?->transporter !== null
                 && $hire->transporter->roles->contains(
-                    fn ($r): bool => ($r->role instanceof PartyRoleType ? $r->role->value : (string) $r->role) === PartyRoleType::TruckOwner->value,
+                    fn ($r): bool => (string) $r->role === PartyRoleType::TruckOwner->value,
                 );
 
             $grNumber = filled($receipt->external_gr_number)
@@ -408,12 +421,12 @@ final class BrokerOperationalReportService
                 ? (string) $receipt->toStation->state
                 : (filled($receipt->consignee?->state)
                     ? (string) $receipt->consignee->state
-                    : (filled($receipt->billingCustomer?->state)
+                    : (filled($receipt->billingCustomer->state)
                         ? (string) $receipt->billingCustomer->state
                         : '—'));
             $disttRaw = filled($receipt->toStation?->city)
                 ? (string) $receipt->toStation->city
-                : (string) ($receipt->to_text ?? $receipt->toStation?->name ?? '—');
+                : (string) ($receipt->to_text ?? $receipt->toStation->name ?? '—');
             $distt = $this->districtOnlyLabel($disttRaw, $state);
 
             $rows[] = [
@@ -422,10 +435,10 @@ final class BrokerOperationalReportService
                 'lr_date' => $receipt->lr_date?->format('d-m-Y') ?? '—',
                 'lr_number' => $receipt->lr_number,
                 'gr_number' => $grNumber,
-                'hire_number' => $hire?->hire_number ?? '—',
+                'hire_number' => $hire->hire_number ?? '—',
                 'vehicle_registration' => $receipt->vehicle->registration_number ?? '—',
                 'customer_name' => $receipt->billingCustomer->name ?? '—',
-                'destination' => $receipt->to_text ?? $receipt->toStation?->name ?? '—',
+                'destination' => $receipt->to_text ?? $receipt->toStation->name ?? '—',
                 'party_invoice_no' => $partyInvoiceNo,
                 'loading_weight' => number_format($loadingWt, 3, '.', ''),
                 'charged_weight_mt' => number_format($loadingWt, 3, '.', ''),
@@ -433,12 +446,12 @@ final class BrokerOperationalReportService
                 'bags' => (string) $bags,
                 'fr_rate' => $this->presentMoney(number_format($frRate, 2, '.', ''), $maySeeFreight),
                 'customer_freight' => $this->presentMoney($customerFreight, $maySeeFreight),
-                'unloading_st' => $receipt->toStation?->name ?? $receipt->to_text ?? '—',
+                'unloading_st' => $receipt->toStation->name ?? $receipt->to_text ?? '—',
                 'distt' => $distt,
                 'state' => $state,
                 'consignor_name' => $receipt->consignor->name ?? '—',
                 'consignee_name' => $receipt->consignee->name ?? '—',
-                'gst_number' => $receipt->billingCustomer?->gstin ?? $receipt->consignor?->gstin ?? '—',
+                'gst_number' => $receipt->billingCustomer->gstin ?? $receipt->consignor->gstin ?? '—',
                 'tr_rate' => $this->presentMoney(number_format($trRate, 2, '.', ''), $maySeeFreight),
                 'tr_freight' => $this->presentMoney($trFreight, $maySeeFreight),
                 'tds_amount' => $this->presentMoney($tdsAmount, $maySeeFreight),
@@ -459,19 +472,19 @@ final class BrokerOperationalReportService
                 'profit_loss' => $this->presentMoney($profitLoss, $maySeeFreight),
                 'memo_number' => $receipt->delivery->memo_number ?? 'Pending',
                 'invoice_number' => $billNo,
-                'driver_no' => $receipt->driver?->name
-                    ?? $receipt->driver?->contact_number
+                'driver_no' => $receipt->driver->name
+                    ?? $receipt->driver->contact_number
                     ?? '—',
-                'transport_name' => $hire?->transporter?->name ?? '—',
-                'reference_by' => $receipt->referenceByParty?->name ?? $receipt->reference_by ?? '—',
+                'transport_name' => $hire->transporter->name ?? '—',
+                'reference_by' => $receipt->referenceByParty->name ?? $receipt->reference_by ?? '—',
                 'payment_made_to' => $hire?->transporter !== null
                     ? ($isTruckOwner ? 'owner' : 'agency')
                     : '—',
                 'tds_deducted' => ((float) ($tdsAmount ?? 0)) > 0 ? 'Yes' : 'No',
                 'eway_bill_no' => filled($firstEway?->ewb_number) ? (string) $firstEway->ewb_number : '—',
-                'eway_expiry' => $firstEway?->valid_until?->format('d-m-Y') ?? '—',
+                'eway_expiry' => $firstEway->valid_until?->format('d-m-Y') ?? '—',
                 'remarks' => $remarks !== '' ? $remarks : '—',
-                'pan_no' => $hire?->transporter?->pan ?? '—',
+                'pan_no' => $hire->transporter->pan ?? '—',
                 '_links' => array_filter([
                     'lr_number' => route('branch.lorry-receipts.show', [$receipt], absolute: false),
                     'hire_number' => $hire !== null ? route('branch.broker.lorry-hires.show', [$hire], absolute: false) : null,
@@ -607,34 +620,43 @@ final class BrokerOperationalReportService
             $totalBalanceDue = bcadd($totalBalanceDue, $summary['balance_due'], 2);
 
             $lr = $hire->lorryReceipt;
-            $chargedKg = (float) ($lr?->goodsRows?->sum(fn ($row): float => (float) ($row->charged_weight ?? 0)) ?? 0);
+            $chargedKg = (float) ($lr !== null
+                ? $lr->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0))
+                : 0);
             $loadingWeight = $chargedKg / 1000;
-            $unloadingWeight = (float) ($lr?->unloading_weight_mt ?? $loadingWeight);
-            $bags = (int) ($lr?->goodsRows?->sum('quantity') ?? 0);
-            $vouchers = $hire->vouchers ?? collect();
+            $latestUnloadKg = $this->calculations->latestUnloadingWeight($hire);
+            $unloadingWeight = $latestUnloadKg !== null
+                ? (float) bcdiv($latestUnloadKg, '1000', 6)
+                : $loadingWeight;
+            $bags = (int) ($lr !== null ? $lr->goodsRows->sum('package_count') : 0);
+            $vouchers = $hire->vouchers;
             $bankPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::Bank)->sum('amount'));
             $cashPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::Cash)->sum('amount'));
             $dieselPaid = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::PaidToPump)->sum('amount'));
             $adjustInAdvance = $this->money($vouchers->where('payment_mode', VoucherPaymentMode::AdjustInAdvance)->sum('amount'));
-            $damageAmt = $this->money($hire->adjustments?->where('type', 'damage')->sum('amount') ?? 0);
-            $shortAmt = $this->money($hire->adjustments?->where('type', 'shortage')->sum('amount') ?? 0);
-            $miscAmt = $this->money($hire->adjustments?->whereNotIn('type', ['damage', 'shortage'])->sum('amount') ?? 0);
-            $negAdj = $this->money($hire->bookBalanceEntries?->where('amount', '<', 0)->sum('amount') ?? 0);
+            $damageAmt = $this->money($hire->adjustments->where('type', 'damage')->sum('amount'));
+            $shortAmt = $this->money($hire->adjustments->where('type', 'shortage')->sum('amount'));
+            $miscAmt = $this->money($hire->adjustments->whereNotIn('type', ['damage', 'shortage'])->sum('amount'));
+            $negAdj = $this->money($hire->bookBalanceEntries->where('amount', '<', 0)->sum('amount'));
+            $hireLine = $hire->goodsLines->first();
+            $trRate = $hireLine !== null && is_numeric($hireLine->rate)
+                ? (string) $hireLine->rate
+                : ($loadingWeight > 0 ? bcdiv($summary['freight_total'], (string) $loadingWeight, 2) : '0.00');
 
             $rows[] = [
                 'id' => $hire->id,
                 'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
-                'lr_number' => $lr?->lr_number ?? '—',
-                'gr_number' => filled($lr?->external_gr_number) ? $lr->external_gr_number : ($lr?->lr_number ?? '—'),
+                'lr_number' => $lr->lr_number ?? '—',
+                'gr_number' => filled($lr?->external_gr_number) ? $lr->external_gr_number : ($lr->lr_number ?? '—'),
                 'hire_number' => $hire->hire_number,
-                'vehicle_registration' => $hire->vehicle?->registration_number ?? '—',
-                'destination' => $lr?->to_text ?? '—',
+                'vehicle_registration' => $hire->vehicle->registration_number ?? '—',
+                'destination' => $lr->to_text ?? '—',
                 'loading_weight' => number_format($loadingWeight, 3, '.', ''),
                 'unloading_weight' => number_format($unloadingWeight, 3, '.', ''),
                 'bags' => (string) $bags,
-                'consignor_name' => $lr?->consignor?->name ?? '—',
-                'consignee_name' => $lr?->consignee?->name ?? '—',
-                'tr_rate' => $this->presentMoney($hire->rate !== null ? (string) $hire->rate : ($loadingWeight > 0 ? bcdiv($summary['freight_total'], (string) $loadingWeight, 2) : '0.00'), $maySeeFreight),
+                'consignor_name' => $lr->consignor->name ?? '—',
+                'consignee_name' => $lr->consignee->name ?? '—',
+                'tr_rate' => $this->presentMoney($trRate, $maySeeFreight),
                 'freight_total' => $this->presentMoney($summary['freight_total'], $maySeeFreight),
                 'tds_amount' => $this->presentMoney($summary['tds_amount'], $maySeeFreight),
                 'bank_paid' => $this->presentMoney($bankPaid, $maySeeFreight),
@@ -769,8 +791,9 @@ final class BrokerOperationalReportService
             $totalWeightMt += $chargedMt;
             $freight = $this->money($receipt->freight_total);
             $totalFreight = bcadd($totalFreight, $freight, 2);
-            $rate = (float) ($receipt->goodsRows->first()?->freight_rate ?? 0);
-            $adjustments = $receipt->lorryHire?->adjustments ?? collect();
+            $firstGoodsRow = $receipt->goodsRows->first();
+            $rate = (float) ($firstGoodsRow !== null ? $firstGoodsRow->freight_rate : 0);
+            $adjustments = $receipt->lorryHire !== null ? $receipt->lorryHire->adjustments : collect();
             $damage = $this->money($adjustments
                 ->filter(fn ($adj): bool => $adj->type === BrokerAdjustmentType::Damage)
                 ->sum('amount'));
@@ -882,7 +905,7 @@ final class BrokerOperationalReportService
             $freight = $this->money($receipt->freight_total);
             $unbilledTotal = bcadd($unbilledTotal, $freight, 2);
             $chargedKg = (float) $receipt->goodsRows->sum(fn ($row): float => (float) ($row->charged_weight ?? 0));
-            $rate = (float) ($receipt->goodsRows->first()?->freight_rate ?? 0);
+            $rate = (float) ($receipt->goodsRows->first()->freight_rate ?? 0);
 
             $rows[] = [
                 'id' => 'lr-'.$receipt->id,
@@ -896,8 +919,8 @@ final class BrokerOperationalReportService
                 'lane' => 'Road',
                 'qty_mt' => number_format($chargedKg, 3, '.', ''),
                 'rate' => $this->presentMoney($this->money($rate), $maySeeFreight),
-                'damage' => $this->presentMoney($this->money((float) ($receipt->lorryHire?->adjustments?->where('type', 'damage')->sum('amount') ?? 0)), $maySeeFreight),
-                'shortage' => $this->presentMoney($this->money((float) ($receipt->lorryHire?->adjustments?->where('type', 'shortage')->sum('amount') ?? 0)), $maySeeFreight),
+                'damage' => $this->presentMoney($this->money((float) ($receipt->lorryHire->adjustments->where('type', 'damage')->sum('amount') ?? 0)), $maySeeFreight),
+                'shortage' => $this->presentMoney($this->money((float) ($receipt->lorryHire->adjustments->where('type', 'shortage')->sum('amount') ?? 0)), $maySeeFreight),
                 'amount' => $this->presentMoney($freight, $maySeeFreight),
                 '_links' => [
                     'consignment_no' => route('branch.lorry-receipts.show', [$receipt], absolute: false),
@@ -1001,11 +1024,11 @@ final class BrokerOperationalReportService
                 'voucher_number' => $voucher->voucher_number,
                 'voucher_date' => $voucher->voucher_date?->format('d-m-Y') ?? '—',
                 'transporter_name' => $voucher->transporter->name ?? '—',
-                'vehicle_registration' => $voucher->vehicle->registration_number ?? $hire?->vehicle->registration_number ?? '—',
+                'vehicle_registration' => $voucher->vehicle->registration_number ?? $hire->vehicle->registration_number ?? '—',
                 'lr_number' => $lr->lr_number ?? '—',
                 'hire_number' => $hire->hire_number ?? '—',
                 'payment_type' => $voucher->payment_type->label(),
-                'payment_mode' => $voucher->payment_mode?->label() ?? '—',
+                'payment_mode' => $voucher->payment_mode !== null ? $voucher->payment_mode->label() : '—',
                 'account_label' => $accountLabel,
                 'status_label' => $voucher->status->label(),
                 'amount' => $this->presentMoney($amount, $maySeeFreight),
@@ -1093,10 +1116,10 @@ final class BrokerOperationalReportService
             $rows[] = [
                 'id' => $hire->id,
                 'sr_no' => (string) $sr,
-                'lr_date' => $hire->lorryReceipt?->lr_date?->format('d-m-Y') ?? '—',
+                'lr_date' => $hire->lorryReceipt->lr_date?->format('d-m-Y') ?? '—',
                 'lr_number' => $hire->lorryReceipt->lr_number ?? '—',
-                'truck_no' => $hire->vehicle?->registration_number ?? '—',
-                'destination' => $hire->lorryReceipt?->to_text ?? '—',
+                'truck_no' => $hire->vehicle->registration_number ?? '—',
+                'destination' => $hire->lorryReceipt->to_text ?? '—',
                 'freight_basis' => $this->presentMoney($basis, $maySeeFreight),
                 'tds_amount' => $this->presentMoney($summary['tds_amount'], $maySeeFreight),
                 'tds_percent' => number_format((float) $hire->tds_percent, 2, '.', ''),
@@ -1208,22 +1231,22 @@ final class BrokerOperationalReportService
             $totalCredits = bcadd($totalCredits, bcadd($detention, $deviation, 2), 2);
 
             $lr = $hire->lorryReceipt;
-            $lrAmount = (float) ($lr?->freight_total ?? 0);
-            $lrRate = (float) ($lr?->goodsRows?->first()?->freight_rate ?? ((float) $loadingMt > 0 ? $lrAmount / (float) $loadingMt : 0));
+            $lrAmount = (float) ($lr->freight_total ?? 0);
+            $lrRate = (float) ($lr->goodsRows->first()->freight_rate ?? ((float) $loadingMt > 0 ? $lrAmount / (float) $loadingMt : 0));
 
             $rows[] = [
                 'id' => $hire->id,
                 'sr_no' => (string) $sr,
-                'lr_number' => $lr?->lr_number ?? '—',
+                'lr_number' => $lr->lr_number ?? '—',
                 'lr_date' => $lr?->lr_date?->format('d-m-Y') ?? '—',
-                'vehicle_registration' => $hire->vehicle?->registration_number ?? $lr?->vehicle?->registration_number ?? '—',
+                'vehicle_registration' => $hire->vehicle->registration_number ?? $lr->vehicle->registration_number ?? '—',
                 'loading_weight_mt' => $loadingMt,
                 'unloading_weight_mt' => $unloadingWeight ?: $loadingMt,
                 'lr_rate' => $this->presentMoney((string) $lrRate, $maySeeFreight),
                 'lr_amount' => $this->presentMoney((string) $lrAmount, $maySeeFreight),
-                'consignor_name' => $lr?->consignor?->name ?? '—',
-                'consignee_name' => $lr?->consignee?->name ?? '—',
-                'destination' => $lr?->to_text ?? '—',
+                'consignor_name' => $lr->consignor->name ?? '—',
+                'consignee_name' => $lr->consignee->name ?? '—',
+                'destination' => $lr->to_text ?? '—',
                 'shortage' => $this->presentMoney($shortage, $maySeeFreight),
                 'damage' => $this->presentMoney($damage, $maySeeFreight),
                 '_links' => array_filter([
@@ -1293,14 +1316,14 @@ final class BrokerOperationalReportService
         return $hires->sort(function (LorryHire $a, LorryHire $b): int {
             $lrA = $a->lorryReceipt;
             $lrB = $b->lorryReceipt;
-            $dateA = $lrA?->lr_date?->format('Y-m-d') ?? '';
-            $dateB = $lrB?->lr_date?->format('Y-m-d') ?? '';
+            $dateA = $lrA->lr_date?->format('Y-m-d') ?? '';
+            $dateB = $lrB->lr_date?->format('Y-m-d') ?? '';
 
             if ($dateA !== $dateB) {
                 return $dateB <=> $dateA;
             }
 
-            return ((string) ($lrB?->lr_number ?? '')) <=> ((string) ($lrA?->lr_number ?? ''));
+            return ((string) ($lrB->lr_number ?? '')) <=> ((string) ($lrA->lr_number ?? ''));
         })->values();
     }
 
@@ -1430,36 +1453,6 @@ final class BrokerOperationalReportService
         }
 
         return $map;
-    }
-
-    private function resolveDeclarationLabel(LorryHire $hire): string
-    {
-        $snapshotStatus = $hire->tdsSnapshot?->declaration_status;
-        if ($snapshotStatus !== null) {
-            return $snapshotStatus === 'valid' ? 'Submitted' : 'Not Submitted';
-        }
-
-        $transporter = $hire->transporter;
-        if (! $transporter instanceof Party) {
-            return 'Not Submitted';
-        }
-
-        $payableRoles = PartyRoleType::payableFamilyValues();
-        foreach ($transporter->roles as $role) {
-            if ($role->deleted_at !== null || $role->deactivated_at !== null) {
-                continue;
-            }
-            if (! in_array($role->role, $payableRoles, true)) {
-                continue;
-            }
-            $attrs = is_array($role->role_attributes) ? $role->role_attributes : [];
-            $flag = $attrs['declaration'] ?? null;
-            if ($flag !== null && (filter_var($flag, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? (bool) $flag)) {
-                return 'Submitted';
-            }
-        }
-
-        return 'Not Submitted';
     }
 
     private function presentMoney(?string $value, bool $maySeeFreight): ?string

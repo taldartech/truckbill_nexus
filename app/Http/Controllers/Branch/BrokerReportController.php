@@ -319,13 +319,13 @@ class BrokerReportController extends Controller
             ->orderBy('lr_date')
             ->first();
 
-        $subjectId = $receipt?->lorryHire?->id
-            ?? $receipt?->delivery?->id
-            ?? $receipt?->id;
-
-        if ($subjectId === null) {
+        if ($receipt === null) {
             abort(404, 'No memo document found for PDF download.');
         }
+
+        $subjectId = $receipt->lorryHire->id
+            ?? $receipt->delivery->id
+            ?? $receipt->id;
 
         return redirect()->route('branch.documents.pdf', [
             'subjectType' => 'memo_pod',

@@ -1032,17 +1032,6 @@ final class BrokerAdjustmentService
         return $this->money($value);
     }
 
-    private function presentAdjustmentDecimal(mixed $value, int $scale): string
-    {
-        if (! filled($value)) {
-            return '';
-        }
-
-        $formatted = number_format((float) $value, $scale, '.', '');
-
-        return rtrim(rtrim($formatted, '0'), '.');
-    }
-
     private function normalizeFixedField(mixed $value, int $scale): ?string
     {
         if (! filled($value)) {
