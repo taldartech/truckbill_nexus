@@ -387,12 +387,17 @@ final class PartloadDeliveryReceiptService
             throw new PartloadConflictException('Only pending Inward goods receipts can create a Delivery Receipt.');
         }
 
-        $isExternalLine = ! filled($inwardLine->lorry_receipt_id);
+        // External Inward lines stay independent of outgoing Challans, but a Delivery Receipt
+        // may still optionally reference the TruckBill Bilty being delivered so invoice locks apply.
+        $resolvedLrId = filled($inwardLine->lorry_receipt_id)
+            ? (string) $inwardLine->lorry_receipt_id
+            : (filled($payload['lorry_receipt_id'] ?? null) ? (string) $payload['lorry_receipt_id'] : null);
+
         $lr = null;
-        if (! $isExternalLine) {
+        if ($resolvedLrId !== null) {
             $lr = LorryReceipt::query()
                 ->where('company_id', $company->id)
-                ->whereKey((string) ($payload['lorry_receipt_id'] ?? $inwardLine->lorry_receipt_id))
+                ->whereKey($resolvedLrId)
                 ->whereNull('deleted_at')
                 ->first();
 
@@ -402,7 +407,7 @@ final class PartloadDeliveryReceiptService
                 ]);
             }
 
-            if ($inwardLine->lorry_receipt_id !== $lr->id) {
+            if (filled($inwardLine->lorry_receipt_id) && $inwardLine->lorry_receipt_id !== $lr->id) {
                 throw ValidationException::withMessages([
                     'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
                 ]);
@@ -425,16 +430,16 @@ final class PartloadDeliveryReceiptService
             if ($existing) {
                 throw new PartloadConflictException('A Delivery Receipt already exists for this Bilty.');
             }
-        } else {
-            $existing = PartloadDeliveryReceipt::query()
-                ->where('company_id', $company->id)
-                ->where('partload_inward_line_id', $inwardLine->id)
-                ->whereNull('deleted_at')
-                ->exists();
+        }
 
-            if ($existing) {
-                throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
-            }
+        $existingLine = PartloadDeliveryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('partload_inward_line_id', $inwardLine->id)
+            ->whereNull('deleted_at')
+            ->exists();
+
+        if ($existingLine) {
+            throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
         }
 
         $mode = PartloadDeliveryPaymentMode::from((string) $payload['payment_mode']);
@@ -480,27 +485,27 @@ final class PartloadDeliveryReceiptService
                             throw new PartloadConflictException('Cancelled Bilties cannot receive a Delivery Receipt.');
                         }
 
-                        $existingLocked = PartloadDeliveryReceipt::query()
+                        $existingForBilty = PartloadDeliveryReceipt::query()
                             ->where('company_id', $company->id)
                             ->where('lorry_receipt_id', $lockedLr->id)
                             ->whereNull('deleted_at')
                             ->lockForUpdate()
                             ->exists();
 
-                        if ($existingLocked) {
+                        if ($existingForBilty) {
                             throw new PartloadConflictException('A Delivery Receipt already exists for this Bilty.');
                         }
-                    } else {
-                        $existingLocked = PartloadDeliveryReceipt::query()
-                            ->where('company_id', $company->id)
-                            ->where('partload_inward_line_id', $inwardLine->id)
-                            ->whereNull('deleted_at')
-                            ->lockForUpdate()
-                            ->exists();
+                    }
 
-                        if ($existingLocked) {
-                            throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
-                        }
+                    $existingForLine = PartloadDeliveryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->where('partload_inward_line_id', $inwardLine->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->exists();
+
+                    if ($existingForLine) {
+                        throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
                     }
 
                     $allocation = $this->numbers->allocateNext(
@@ -745,12 +750,7 @@ final class PartloadDeliveryReceiptService
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                $linkedInvoiceExists = BrokerInvoiceLine::query()
-                    ->where('company_id', $company->id)
-                    ->whereNull('deleted_at')
-                    ->where('lorry_receipt_id', $locked->lorry_receipt_id)
-                    ->whereHas('brokerInvoice', fn (Builder $inv) => $inv->whereNull('deleted_at')->where('status', '!=', BrokerInvoiceStatus::Cancelled->value))
-                    ->exists();
+                $linkedInvoiceExists = $this->hasActiveInvoiceBlockingDelete($company, $locked);
 
                 if ($linkedInvoiceExists) {
                     throw new PartloadConflictException('Cannot delete Delivery Receipt linked to an active invoice.');
@@ -1198,6 +1198,38 @@ final class PartloadDeliveryReceiptService
             'packages' => (string) $packages,
             'weight_kg' => $weightKg,
         ];
+    }
+
+    /**
+     * Active (non-cancelled) customer invoices that reference this Delivery Receipt's Bilty
+     * must block deletion until the invoice is cancelled.
+     */
+    private function hasActiveInvoiceBlockingDelete(Company $company, PartloadDeliveryReceipt $dr): bool
+    {
+        $lorryReceiptIds = [];
+        if (filled($dr->lorry_receipt_id)) {
+            $lorryReceiptIds[] = (string) $dr->lorry_receipt_id;
+        }
+
+        $inwardLrId = $dr->inwardLine?->lorry_receipt_id;
+        if (filled($inwardLrId)) {
+            $lorryReceiptIds[] = (string) $inwardLrId;
+        }
+
+        $lorryReceiptIds = array_values(array_unique($lorryReceiptIds));
+        if ($lorryReceiptIds === []) {
+            return false;
+        }
+
+        return BrokerInvoiceLine::query()
+            ->where('company_id', $company->id)
+            ->whereIn('lorry_receipt_id', $lorryReceiptIds)
+            ->whereHas(
+                'brokerInvoice',
+                fn (Builder $inv) => $inv
+                    ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value),
+            )
+            ->exists();
     }
 
     /**
