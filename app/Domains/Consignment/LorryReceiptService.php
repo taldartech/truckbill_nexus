@@ -844,6 +844,9 @@ final class LorryReceiptService
                     $receipt->additionalCharges()->each(fn (LrAdditionalCharge $row) => $row->delete());
                     $receipt->delete();
 
+                    // Release the Bilty number for reuse while preserving soft-deleted allocation history.
+                    $this->numbers->releaseForAllocatedDocument(LorryReceipt::class, $receipt->id);
+
                     if ($receipt->workflow_context === LrWorkflowContext::Partload) {
                         $this->accounting->postPartloadPaidBookingCancelled(
                             $receipt,

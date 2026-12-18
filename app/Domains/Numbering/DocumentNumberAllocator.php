@@ -92,6 +92,30 @@ final class DocumentNumberAllocator
         });
     }
 
+    /**
+     * Soft-delete active allocations for a document so its number may be reused.
+     *
+     * Soft-deleted allocations remain for audit; the active unique indexes ignore them.
+     *
+     * @return int Number of allocations released
+     */
+    public function releaseForAllocatedDocument(string $allocatedToType, string $allocatedToId): int
+    {
+        $released = 0;
+
+        DocumentNumberAllocation::query()
+            ->where('allocated_to_type', $allocatedToType)
+            ->where('allocated_to_id', $allocatedToId)
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->each(function (DocumentNumberAllocation $allocation) use (&$released): void {
+                $allocation->delete();
+                $released++;
+            });
+
+        return $released;
+    }
+
     public function adjustSequence(
         DocumentNumberSequence $sequence,
         int $newNextValue,
