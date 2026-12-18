@@ -694,15 +694,15 @@ final class BrokerExtendedReportService
                     ->whereNull('deleted_at');
                 $this->applyDateRange($q, 'lr_date', $filters);
                 if (filled($filters['consignor_id'] ?? null)) {
-                    $query->where('consignor_party_id', (string) $filters['consignor_id']);
+                    $q->where('consignor_party_id', (string) $filters['consignor_id']);
                 }
 
                 if (filled($filters['consignee_id'] ?? null)) {
-                    $query->where('consignee_party_id', (string) $filters['consignee_id']);
+                    $q->where('consignee_party_id', (string) $filters['consignee_id']);
                 }
 
                 if (filled($filters['customer_id'] ?? null)) {
-                    $query->where('billing_customer_party_id', (string) $filters['customer_id']);
+                    $q->where('billing_customer_party_id', (string) $filters['customer_id']);
                 }
 
                 if (filled($filters['transporter_id'] ?? null)) {
