@@ -29,6 +29,7 @@ use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadInwardLine;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -163,13 +164,13 @@ class PartloadDeliveryReceiptController extends Controller
                 'lr_number' => $lr->lr_number,
                 'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
                 'consignee_name' => $lr->consignee?->name,
-                'billing_customer_name' => $lr->billingCustomer?->name,
+                'billing_customer_name' => $lr->billingCustomer->name,
             ],
             'biltyContext' => $lr === null
                 ? null
                 : [
                     ...$this->deliveryReceipts->serializeBiltyOperationalContext($lr, $inwardLine, $maySeeFreight),
-                    'billing_customer_name' => $lr->billingCustomer?->name,
+                    'billing_customer_name' => $lr->billingCustomer->name,
                     'bilty_show_url' => route('branch.partload.bilties.show', $lr, absolute: false),
                 ],
             'partload_inward_line_id' => $inwardLineId !== '' ? $inwardLineId : null,
@@ -487,13 +488,13 @@ class PartloadDeliveryReceiptController extends Controller
             'dr_number' => $dr->dr_number,
             'dr_date' => $dr->dr_date?->toDateString(),
             'lr_number' => $inwardLine?->displayGrNumber() ?: $lr?->lr_number,
-            'consignee_name' => $dr->consignee?->name,
-            'destination_name' => $inwardLine?->toStation?->name
+            'consignee_name' => $dr->consignee->name,
+            'destination_name' => ($inwardLine !== null ? $inwardLine->toStation->name : null)
                 ?? ($lr !== null ? ($lr->toStation->name ?? $lr->to_text) : null),
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
-            'freight_payment_term_label' => $inwardLine?->basis_of_booking
-                ?? $lr?->freight_payment_term?->label(),
+            'freight_payment_term_label' => ($inwardLine !== null ? $inwardLine->basis_of_booking : null)
+                ?? ($lr !== null ? $lr->freight_payment_term?->label() : null),
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
@@ -588,10 +589,9 @@ class PartloadDeliveryReceiptController extends Controller
 
         $lr = $dr->lorryReceipt;
         $inwardLine = $dr->inwardLine;
-        $goodsName = $inwardLine?->goodsType?->name
-            ?? $lr?->goodsRows?->first()?->goodsType?->name
-            ?? $lr?->goodsRows?->first()?->goods_description
-            ?? null;
+        $firstGoodsRow = $lr?->goodsRows->first();
+        $goodsName = ($inwardLine !== null ? $inwardLine->goodsType->name : null)
+            ?? ($firstGoodsRow !== null ? ($firstGoodsRow->goodsType->name ?? $firstGoodsRow->goods_description) : null);
         $packages = $inwardLine !== null
             ? (string) $inwardLine->packages
             : (string) ($lr?->goodsRows?->sum('package_count') ?? 0);
@@ -599,8 +599,8 @@ class PartloadDeliveryReceiptController extends Controller
             ? (string) $inwardLine->weight_kg
             : null;
         $privateMarka = $inwardLine?->private_marka;
-        $basisOfBooking = $inwardLine?->basis_of_booking
-            ?? $lr?->freight_payment_term?->label();
+        $basisOfBooking = ($inwardLine !== null ? $inwardLine->basis_of_booking : null)
+            ?? ($lr !== null ? $lr->freight_payment_term?->label() : null);
         $collectionTiming = match (true) {
             $inwardLine !== null && ! filled($inwardLine->lorry_receipt_id) => $basisOfBooking === 'To Pay'
                 ? 'To Pay freight is collected on this Delivery Receipt.'
@@ -617,11 +617,11 @@ class PartloadDeliveryReceiptController extends Controller
         $grPayload = $grNumber === null ? null : [
             'id' => $lr?->id,
             'lr_number' => $grNumber,
-            'lr_date' => $inwardLine?->gr_date?->toDateString() ?? $lr?->lr_date?->toDateString(),
-            'consignor_name' => $inwardLine?->consignor?->name ?? $lr?->consignor?->name,
-            'consignee_name' => $inwardLine?->consignee?->name ?? $lr?->consignee?->name,
-            'from_station_name' => $inwardLine?->fromStation?->name ?? $lr?->fromStation?->name,
-            'to_station_name' => $inwardLine?->toStation?->name ?? $lr?->toStation?->name,
+            'lr_date' => self::optionalDateString($inwardLine?->gr_date) ?? ($lr !== null ? $lr->lr_date?->toDateString() : null),
+            'consignor_name' => ($inwardLine !== null ? $inwardLine->consignor->name : null) ?? ($lr !== null ? $lr->consignor->name : null),
+            'consignee_name' => ($inwardLine !== null ? $inwardLine->consignee->name : null) ?? ($lr !== null ? $lr->consignee->name : null),
+            'from_station_name' => ($inwardLine !== null ? $inwardLine->fromStation->name : null) ?? ($lr !== null ? $lr->fromStation->name : null),
+            'to_station_name' => ($inwardLine !== null ? $inwardLine->toStation->name : null) ?? ($lr !== null ? $lr->toStation->name : null),
             'goods_name' => $goodsName,
             'packages' => (int) round((float) $packages),
             'weight_kg' => $weightKg,
@@ -637,7 +637,7 @@ class PartloadDeliveryReceiptController extends Controller
             'lorry_receipt_id' => $dr->lorry_receipt_id,
             'partload_inward_line_id' => $dr->partload_inward_line_id,
             'consignee_party_id' => $dr->consignee_party_id,
-            'consignee_name' => $dr->consignee?->name,
+            'consignee_name' => $dr->consignee->name,
             'haste' => $dr->haste,
             'payment_mode' => $dr->payment_mode->value,
             'payment_mode_label' => $dr->payment_mode->label(),
@@ -663,7 +663,7 @@ class PartloadDeliveryReceiptController extends Controller
             'consignee_city' => $dr->consignee?->city,
             'private_marka' => $privateMarka ?? $dr->haste,
             'basis_of_booking' => $basisOfBooking,
-            'gr_date' => $inwardLine?->gr_date?->toDateString() ?? $lr?->lr_date?->toDateString(),
+            'gr_date' => self::optionalDateString($inwardLine?->gr_date) ?? ($lr !== null ? $lr->lr_date?->toDateString() : null),
             'received_date' => $inwardLine?->inwardRegister?->inward_date?->toDateString(),
             'collection_timing' => $collectionTiming,
             'bank_account_name' => $dr->bankCashAccount?->name,
@@ -705,5 +705,18 @@ class PartloadDeliveryReceiptController extends Controller
         if (! $this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
             abort(403);
         }
+    }
+
+    private static function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 }

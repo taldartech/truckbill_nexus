@@ -37,6 +37,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
@@ -804,7 +805,7 @@ final class PartloadMainChallanService
             $weight = bcadd($weight, number_format((float) $challan->total_weight_kg, 3, '.', ''), 3);
             $toPay = bcadd($toPay, number_format((float) $challan->to_pay_amount, 2, '.', ''), 2);
             $paid = bcadd($paid, number_format((float) $challan->paid_amount, 2, '.', ''), 2);
-            $crossing = bcadd($crossing, $challanService->resolvedCrossingFreight($challan), 2);
+            $crossing = bcadd($crossing, DecimalMoney::normalize($challanService->resolvedCrossingFreight($challan), 2), 2);
             $cartage = bcadd($cartage, number_format((float) $challan->cartage_dalali_pf, 2, '.', ''), 2);
             $gst = bcadd($gst, number_format((float) $challan->gst_amount, 2, '.', ''), 2);
         }

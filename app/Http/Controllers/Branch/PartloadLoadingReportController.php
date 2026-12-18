@@ -25,6 +25,7 @@ use App\Models\Party;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\Vehicle;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -120,7 +121,7 @@ class PartloadLoadingReportController extends Controller
                 'partload_inward_line_id' => $externalLine->id,
                 'lorry_receipt_id' => null,
                 'lr_number' => $externalLine->displayGrNumber(),
-                'lr_date' => $externalLine->gr_date?->toDateString(),
+                'lr_date' => $this->optionalDateString($externalLine->gr_date),
                 'from_station_id' => $externalLine->from_station_id,
                 'from_station_name' => $externalLine->fromStation?->name,
                 'to_station_id' => $externalLine->to_station_id,
@@ -257,12 +258,12 @@ class PartloadLoadingReportController extends Controller
                 $weight = (float) $inwardLine->weight_kg;
                 $resolvedMarka = filled($inwardLine->private_marka)
                     ? (string) $inwardLine->private_marka
-                    : (string) ($lr?->external_gr_number ?? '');
+                    : (string) ($lr !== null ? ($lr->external_gr_number ?? '') : '');
 
                 if ($lr === null) {
                     $validRowsCount++;
-                    $stationName = $inwardLine->toStation?->name ?? 'Unassigned';
-                    $goodsName = $inwardLine->goodsType?->name ?? '—';
+                    $stationName = $inwardLine->toStation->name ?? 'Unassigned';
+                    $goodsName = $inwardLine->goodsType->name ?? '—';
 
                     if (! isset($grouped[$stationName])) {
                         $grouped[$stationName] = [
@@ -279,11 +280,11 @@ class PartloadLoadingReportController extends Controller
                         'lr_number' => $inwardLine->displayGrNumber(),
                         'private_marka' => filled($detail['private_marka'] ?? null)
                             ? trim((string) $detail['private_marka'])
-                            : ($resolvedMarka ?? ''),
+                            : $resolvedMarka,
                         'nugs' => round($nugs, 3),
                         'goods_name' => $goodsName,
                         'to_station_name' => $stationName,
-                        'consignee_name' => $inwardLine->consignee?->name ?? '-',
+                        'consignee_name' => $inwardLine->consignee->name ?? '-',
                         'weight' => round($weight, 3),
                     ];
 
@@ -338,7 +339,7 @@ class PartloadLoadingReportController extends Controller
                 'lr_number' => $lr->lr_number,
                 'private_marka' => filled($detail['private_marka'] ?? null)
                     ? trim((string) $detail['private_marka'])
-                    : ($resolvedMarka ?? ''),
+                    : $resolvedMarka,
                 'nugs' => round($nugs, 3),
                 'goods_name' => $goodsName,
                 'to_station_name' => $stationName,
@@ -415,6 +416,19 @@ class PartloadLoadingReportController extends Controller
         if (! $this->authorizer->allowsCustomer($actor, $code, $company, $branch)) {
             abort(403);
         }
+    }
+
+    private function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     private function goodsNamesForLr(LorryReceipt $lr): string

@@ -47,6 +47,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -159,15 +160,7 @@ final class PartloadDeliveryReceiptService
     }
 
     /**
-     * @return list<array{
-     *     key: string,
-     *     label: string,
-     *     lorry_receipt_id: string,
-     *     partload_inward_line_id: ?string,
-     *     lr_number: string,
-     *     consignee_name: ?string,
-     *     freight: ?string
-     * }>
+     * @return list<array<string, mixed>>
      */
     public function grSources(Company $company, Branch $branch, bool $maySeeFreight = true): array
     {
@@ -231,7 +224,7 @@ final class PartloadDeliveryReceiptService
                     : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'freight_collectable' => $collectsFreight,
                 'collection_timing' => $this->collectionTiming($lr, $line),
-                'haste' => $lr->consignee?->name ?? $line->consignee?->name,
+                'haste' => $lr->consignee->name ?? $line->consignee->name,
             ];
         }
 
@@ -333,7 +326,7 @@ final class PartloadDeliveryReceiptService
                 : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'freight_collectable' => $collectsFreight,
             'collection_timing' => $this->collectionTiming($lr, $inwardLine),
-            'haste' => $lr->consignee?->name ?? $inwardLine->consignee?->name,
+            'haste' => $lr->consignee->name ?? $inwardLine->consignee->name,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -523,9 +516,11 @@ final class PartloadDeliveryReceiptService
                         'dr_date' => filled($payload['dr_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
                             : CompanyBusinessClock::today($company),
-                        'lorry_receipt_id' => $lockedLr?->id,
+                        'lorry_receipt_id' => $lockedLr !== null ? $lockedLr->id : null,
                         'partload_inward_line_id' => $inwardLine->id,
-                        'consignee_party_id' => $lockedLr?->consignee_party_id ?? $inwardLine->consignee_party_id,
+                        'consignee_party_id' => $lockedLr !== null
+                            ? $lockedLr->consignee_party_id
+                            : $inwardLine->consignee_party_id,
                         'haste' => filled($payload['haste'] ?? null) ? trim((string) $payload['haste']) : null,
                         'payment_mode' => $mode,
                         'payment_due_from_party_id' => $mode === PartloadDeliveryPaymentMode::Due
@@ -969,11 +964,13 @@ final class PartloadDeliveryReceiptService
     private function grSourceLabel(?LorryReceipt $lr, ?PartloadInwardLine $inwardLine): string
     {
         if ($lr === null && $inwardLine !== null) {
-            $consigneeName = $inwardLine->consignee?->name ?? 'Consignee';
+            $consigneeName = $inwardLine->consignee->name ?? 'Consignee';
             $base = $inwardLine->displayGrNumber().' ('.$consigneeName.')';
+        } elseif ($lr !== null) {
+            $consigneeName = $lr->consignee->name ?? 'Consignee';
+            $base = ($lr->lr_number ?? 'GR').' ('.$consigneeName.')';
         } else {
-            $consigneeName = $lr?->consignee->name ?? 'Consignee';
-            $base = ($lr?->lr_number ?? 'GR').' ('.$consigneeName.')';
+            $base = 'GR (Consignee)';
         }
         $inwardNumber = $inwardLine?->inwardRegister?->inward_number;
         if ($inwardNumber === null || trim($inwardNumber) === '') {
@@ -1014,7 +1011,11 @@ final class PartloadDeliveryReceiptService
             return $line->basis_of_booking === 'To Pay';
         }
 
-        return ($lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) === PartloadFreightPaymentTerm::ToPay;
+        $term = $lr !== null
+            ? ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay)
+            : PartloadFreightPaymentTerm::ToPay;
+
+        return $term === PartloadFreightPaymentTerm::ToPay;
     }
 
     private function collectionTiming(?LorryReceipt $lr, ?PartloadInwardLine $line = null): string
@@ -1025,7 +1026,11 @@ final class PartloadDeliveryReceiptService
                 : 'Paid freight was collected at booking.';
         }
 
-        return match ($lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) {
+        $term = $lr !== null
+            ? ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay)
+            : PartloadFreightPaymentTerm::ToPay;
+
+        return match ($term) {
             PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
             PartloadFreightPaymentTerm::ToPay => 'To Pay freight is collected on this Delivery Receipt.',
             PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
@@ -1049,14 +1054,27 @@ final class PartloadDeliveryReceiptService
             'goods_name' => $line->goodsType?->name,
             'private_marka' => $line->private_marka,
             'basis_of_booking' => $line->basis_of_booking,
-            'gr_date' => $line->gr_date?->toDateString(),
-            'received_date' => $line->inwardRegister?->inward_date?->toDateString(),
+            'gr_date' => $this->optionalDateString($line->gr_date),
+            'received_date' => $this->optionalDateString($line->inwardRegister?->inward_date),
             'packages' => (string) $line->packages,
             'weight_kg' => (string) $line->weight_kg,
             'inward_number' => $line->inwardRegister?->inward_number,
             'freight_payment_term_label' => $line->basis_of_booking,
             'freight' => $maySeeFreight ? DecimalMoney::normalize($line->freight, 2) : null,
         ];
+    }
+
+    private function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     /**
@@ -1084,7 +1102,11 @@ final class PartloadDeliveryReceiptService
             return '0.00';
         }
 
-        $term = $lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay;
+        if ($lr === null) {
+            return '0.00';
+        }
+
+        $term = $lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay;
         $requested = array_key_exists('freight', $payload)
             ? DecimalMoney::normalize($payload['freight'], 2)
             : ($term === PartloadFreightPaymentTerm::ToPay

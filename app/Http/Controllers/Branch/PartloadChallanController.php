@@ -33,6 +33,7 @@ use App\Models\Station;
 use App\Models\User;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -273,12 +274,12 @@ class PartloadChallanController extends Controller
 
         return Inertia::render('partload/challans/edit', [
             'challan' => $this->detailPayload($challan, $maySeeFreight),
-            'selectedBiltyIds' => $challan->lines->map(function ($line): ?string {
+            'selectedBiltyIds' => $challan->lines->map(function ($line): string {
                 if (filled($line->partload_inward_line_id)) {
                     return 'inward:'.$line->partload_inward_line_id;
                 }
 
-                return $line->lorry_receipt_id;
+                return (string) $line->lorry_receipt_id;
             })->filter()->values()->all(),
             'eligibleBilties' => $mergedBilties
                 ->map(fn (LorryReceipt $lr): array => $this->eligibleBiltyRow(
@@ -557,9 +558,10 @@ class PartloadChallanController extends Controller
             $quantities = $this->challans->effectiveLoadingQuantities($lr);
         }
 
-        $goodsName = $lr->goodsRows->first()?->goodsType?->name
-            ?? $lr->goodsRows->first()?->goods_description
-            ?? 'Goods';
+        $firstGoodsRow = $lr->goodsRows->first();
+        $goodsName = $firstGoodsRow !== null
+            ? ($firstGoodsRow->goodsType->name ?? $firstGoodsRow->goods_description ?? 'Goods')
+            : 'Goods';
 
         return [
             'id' => $lr->id,
@@ -567,7 +569,7 @@ class PartloadChallanController extends Controller
             'partload_inward_line_id' => null,
             'lr_number' => $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString(),
-            'billing_customer_name' => $lr->billingCustomer?->name,
+            'billing_customer_name' => $lr->billingCustomer->name,
             'consignee_name' => $lr->consignee?->name,
             'goods_name' => $goodsName,
             'from_station_name' => $lr->fromStation?->name,
@@ -575,7 +577,7 @@ class PartloadChallanController extends Controller
             'to_station_name' => $lr->toStation?->name,
             'packages' => $quantities['packages'],
             'weight_kg' => $quantities['weight_kg'],
-            'is_transshipment' => (bool) ($quantities['is_transshipment'] ?? false),
+            'is_transshipment' => (bool) $quantities['is_transshipment'],
             'freight_total' => $this->freightPresentation->presentAmount($lr->freight_total, $maySeeFreight),
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
@@ -614,16 +616,16 @@ class PartloadChallanController extends Controller
             default => null,
         };
 
-        $goodsName = $line->goodsType?->name ?? 'Goods';
+        $goodsName = $line->goodsType->name ?? 'Goods';
 
         return [
             'id' => 'inward:'.$line->id,
             'source' => 'inward',
             'partload_inward_line_id' => $line->id,
             'lr_number' => $line->displayGrNumber(),
-            'lr_date' => $line->gr_date?->toDateString(),
+            'lr_date' => $this->optionalDateString($line->gr_date),
             'billing_customer_name' => null,
-            'consignee_name' => $line->consignee?->name,
+            'consignee_name' => $line->consignee->name,
             'goods_name' => $goodsName,
             'from_station_name' => $line->fromStation?->name,
             'to_station_id' => $line->to_station_id,
@@ -640,7 +642,28 @@ class PartloadChallanController extends Controller
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{
+     *     challan_date?: string|null,
+     *     from_station_id: string,
+     *     to_station_id: string,
+     *     vehicle_id: string,
+     *     driver_party_id?: string|null,
+     *     lorry_receipt_ids?: list<string>,
+     *     partload_inward_line_ids?: list<string>,
+     *     truck_freight?: float|int|numeric-string|null,
+     *     labour_charge?: float|int|numeric-string|null,
+     *     kat?: float|int|numeric-string|null,
+     *     home_delivery_charge?: float|int|numeric-string|null,
+     *     cash_received?: float|int|numeric-string|null,
+     *     cash_payment?: float|int|numeric-string|null,
+     *     crossing_freight?: float|int|numeric-string|null,
+     *     cartage_dalali_pf?: float|int|numeric-string|null,
+     *     gst_amount?: float|int|numeric-string|null,
+     *     to_account_party_id?: string|null,
+     *     delivery_at_party_id?: string|null,
+     *     remark?: string|null,
+     *     dispatch?: bool
+     * }
      */
     private function validateChallanPayload(Request $request): array
     {
@@ -681,6 +704,19 @@ class PartloadChallanController extends Controller
         $validated['partload_inward_line_ids'] = array_values($inwardLineIds);
 
         return $validated;
+    }
+
+    private function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     /**
@@ -784,12 +820,14 @@ class PartloadChallanController extends Controller
                     'lorry_receipt_id' => $line->lorry_receipt_id,
                     'partload_inward_line_id' => $line->partload_inward_line_id,
                     'line_type' => $lineType,
-                    'lr_number' => $line->lorryReceipt?->lr_number ?? $line->inwardLine?->displayGrNumber(),
+                    'lr_number' => $line->lorryReceipt !== null
+                        ? $line->lorryReceipt->lr_number
+                        : $line->inwardLine?->displayGrNumber(),
                     'private_marka' => $line->lorryReceipt?->reference_by,
                     'item_name' => filled($itemNames) ? $itemNames : null,
                     'billing_customer_name' => $line->lorryReceipt?->billingCustomer?->name,
-                    'consignee_name' => $line->lorryReceipt?->consignee?->name
-                        ?? $line->inwardLine?->consignee?->name,
+                    'consignee_name' => ($line->lorryReceipt !== null ? $line->lorryReceipt->consignee->name : null)
+                        ?? ($line->inwardLine !== null ? $line->inwardLine->consignee->name : null),
                     'to_station_id' => $line->to_station_id,
                     'to_station_name' => $line->toStation?->name,
                     'packages' => (string) $line->packages,

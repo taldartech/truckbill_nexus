@@ -706,7 +706,7 @@ class PartloadBiltyController extends Controller
         }
 
         // When company GST is 0%, GST Liability is not applicable.
-        if ((float) ($this->gstSettingsPayload($company, $branch)['gst_rate_percent'] ?? 0) <= 0) {
+        if ((float) $this->gstSettingsPayload($company, $branch)['gst_rate_percent'] <= 0) {
             $payload['gst_liability_by'] = null;
         }
 
@@ -781,7 +781,7 @@ class PartloadBiltyController extends Controller
             'to_station_name' => $lr->toStation->name ?? $lr->to_text,
             'consignor_name' => $lr->consignor?->name,
             'consignee_name' => $lr->consignee?->name,
-            'billing_customer_name' => $lr->billingCustomer?->name,
+            'billing_customer_name' => $lr->billingCustomer->name,
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
             'package_count_total' => $packagesTotal,
