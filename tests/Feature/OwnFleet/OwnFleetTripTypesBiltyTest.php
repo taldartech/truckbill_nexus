@@ -36,7 +36,6 @@ use App\Models\TripPickup;
 use App\Models\TripRouteLeg;
 use App\Models\User;
 use App\Models\Vehicle;
-use App\Support\Audit\AuditEntry;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -1342,7 +1341,7 @@ test('the route leg bilty backfill keeps historical round trips on their single 
 test('ownfleet bilty create and edit persist optional client invoice number without affecting freight', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
-    $customer = tripCreateBillingCustomer($ctx, 'AACCPINV01');
+    $customer = tripCreateBillingCustomer($ctx, 'AACCP1001H');
 
     ownFleetHttpAs($ctx['member'], $ctx);
     $this->post(route('branch.lorry-receipts.store'), [

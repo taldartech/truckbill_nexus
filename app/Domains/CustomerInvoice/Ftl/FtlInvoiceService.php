@@ -600,6 +600,8 @@ final class FtlInvoiceService
                     'lorry_hire_id' => null,
                     'memo_number' => $lr?->delivery?->memo_number,
                     'pod_number' => $lr?->delivery?->pod_number,
+                    'lc_number' => $lr?->lc_number,
+                    'lc_date' => $lr?->lc_date?->toDateString(),
                     'description' => 'Bilty '.($lr?->lr_number ?? '').' · Stop '.$leg->sequence_no.$routeSuffix,
                     'freight_amount' => $line['freight_amount'],
                     'charges_amount' => $line['charges_amount'],
