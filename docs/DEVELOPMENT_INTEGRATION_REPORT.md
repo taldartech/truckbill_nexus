@@ -3,7 +3,7 @@
 **Date:** 18 December 2026  
 **Integrator:** Cursor agent (local)  
 **Recorded `main` SHA (before work):** `9abccc0a61850341d0ea825f4957e1dbde56b96a`  
-**Final local `development` SHA:** `461b65570f130baca8ec532493b95af52336fce7`
+**Final local `development` SHA:** see tip after docs commits (`847d70f3` intended; verify with `git rev-parse development`)
 **Remote push of remaining fixes:** **Not performed by agent** — TruckBill absolute no-push policy. Integration merges through `cd857f7b` are already on `origin/development`; local tip is ahead with post-merge defect fixes + this report.
 
 ---
@@ -158,6 +158,8 @@ Cross-module Broker / OwnFleet / Partload E2E journeys: **partial** — covered 
 | `36f46953` | fix(broker): e-way bill party filters on LR query         |
 | `bd246c6d` | fix(consignment): undefined $receipt on LR update         |
 | `79515b2e` | docs: DEVELOPMENT_INTEGRATION_REPORT                      |
+| `461b6557` | docs: refine integration report                           |
+| `847d70f3` | docs: set final development SHA in integration report     |
 
 ---
 
