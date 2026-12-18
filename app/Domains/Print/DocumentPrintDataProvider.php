@@ -303,7 +303,7 @@ final class DocumentPrintDataProvider
                 'copy_label' => $copy['label'],
                 'show_money' => $showMoney,
                 'payment_stamp' => $copy['payment_stamp'],
-                'meta_pairs' => [
+                'meta_pairs' => array_values(array_filter([
                     ['label' => 'Workflow', 'value' => strtoupper(str_replace('_', ' ', $lr->workflow_context->value))],
                     ['label' => 'From', 'value' => $fromLabel],
                     ['label' => 'To', 'value' => $toLabel],
@@ -311,9 +311,10 @@ final class DocumentPrintDataProvider
                     ['label' => 'Driver', 'value' => (string) ($lr->driver->name ?? '—')],
                     ['label' => 'Booking Basis', 'value' => $bobLabel !== '' ? $bobLabel : '—'],
                     ['label' => 'Client Inv No', 'value' => (string) ($lr->client_invoice_number ?? '—')],
+                    filled($lr->seal_number) ? ['label' => 'Seal Number', 'value' => (string) $lr->seal_number] : null,
                     ['label' => 'E-Way Bill', 'value' => $ewbSummary !== '' ? $ewbSummary : '—'],
                     ['label' => 'Status', 'value' => strtoupper((string) $lr->status->value)],
-                ],
+                ])),
                 'party_boxes' => [
                     [
                         'heading' => 'Consignor',

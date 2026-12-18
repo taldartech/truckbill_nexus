@@ -520,6 +520,8 @@ final class FtlInvoiceService
                 'lorry_hire_id' => $receipt->lorryHire?->id,
                 'memo_number' => $receipt->delivery?->memo_number,
                 'pod_number' => $receipt->delivery?->pod_number,
+                'lc_number' => $receipt->lc_number,
+                'lc_date' => $receipt->lc_date?->toDateString(),
                 'description' => 'Bilty '.$receipt->lr_number,
                 'freight_amount' => $line['freight_amount'],
                 'charges_amount' => $line['charges_amount'],

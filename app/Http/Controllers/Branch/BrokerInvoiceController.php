@@ -814,6 +814,8 @@ class BrokerInvoiceController extends Controller
                     'to_station_name' => $lr?->toStation->name ?? $lr?->to_text,
                     'destination' => $lr?->toStation->name ?? $lr?->to_text,
                     'client_invoice_number' => $lr?->client_invoice_number,
+                    'lc_number' => $line->lc_number,
+                    'lc_date' => $line->lc_date?->format('d-m-Y'),
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
                     'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
                     'rate' => $firstGoods !== null

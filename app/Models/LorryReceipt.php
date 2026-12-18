@@ -40,7 +40,8 @@ class LorryReceipt extends Model
 
     protected $fillable = [
         'id', 'company_id', 'branch_id', 'workflow_context', 'lr_number',
-        'external_gr_number', 'client_invoice_number', 'reference_by', 'reference_by_party_id',
+        'external_gr_number', 'client_invoice_number', 'lc_number', 'lc_date', 'seal_number',
+        'reference_by', 'reference_by_party_id',
         'lr_date',
         'from_text', 'to_text', 'from_station_id', 'to_station_id',
         'consignor_party_id', 'consignee_party_id', 'vehicle_id', 'driver_party_id',
@@ -62,6 +63,7 @@ class LorryReceipt extends Model
             'status' => LrStatus::class,
             'freight_payment_term' => PartloadFreightPaymentTerm::class,
             'lr_date' => 'date',
+            'lc_date' => 'date',
             'goods_value' => 'decimal:2',
             'freight_total' => 'decimal:2',
             'additional_charges_total' => 'decimal:2',

@@ -418,6 +418,7 @@ final class DocumentPrintAttachmentService
             'lr_number' => (string) $lr->lr_number,
             'lr_date' => $lr->lr_date?->toDateString() ?? '',
             'client_invoice_number' => (string) ($lr->client_invoice_number ?? ''),
+            'seal_number' => (string) ($lr->seal_number ?? ''),
             'consignor_name' => (string) ($lr->consignor->name ?? '—'),
             'consignor_address' => PostalAddressFormatter::line(
                 $lr->consignor->address ?? null,
@@ -497,6 +498,8 @@ final class DocumentPrintAttachmentService
                 'truck_no' => $lr?->vehicle?->registration_number ?: '—',
                 'destination' => $lr?->toStation?->name ?: ($lr?->to_text ?: '—'),
                 'party_inv' => $lr?->client_invoice_number ?: '—',
+                'lc_number' => filled($line->lc_number) ? (string) $line->lc_number : '',
+                'lc_date' => $line->lc_date?->format('d-m-Y') ?? '',
                 'wt_pkgs' => $wt,
                 'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
                 'charges' => $this->moneyText($line->charges_amount ?? 0, $includeFreight),

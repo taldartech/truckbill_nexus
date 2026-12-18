@@ -82,6 +82,7 @@ final class StationeryFieldRegistry
             'private_marka' => ['label' => 'Private Marka', 'group' => 'additional', 'value_type' => 'string'],
             'declared_value' => ['label' => 'Declared Value', 'group' => 'additional', 'value_type' => 'money'],
             'invoice_number' => ['label' => 'Invoice Number', 'group' => 'additional', 'value_type' => 'string'],
+            'seal_number' => ['label' => 'Seal Number', 'group' => 'additional', 'value_type' => 'string'],
             'eway_bill_numbers' => ['label' => 'E-Way Bill Numbers', 'group' => 'additional', 'value_type' => 'string'],
             'total_packages' => ['label' => 'Total Packages', 'group' => 'additional', 'value_type' => 'number'],
             'total_actual_weight_kg' => ['label' => 'Total Actual Weight (KG)', 'group' => 'additional', 'value_type' => 'number', 'unit' => 'kg'],

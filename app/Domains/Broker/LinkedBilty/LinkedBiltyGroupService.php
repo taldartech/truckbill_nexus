@@ -571,7 +571,7 @@ final class LinkedBiltyGroupService
         foreach ([
             'lr_number', 'billing_customer_party_id', 'consignor_party_id', 'consignee_party_id',
             'from_station_id', 'to_station_id', 'from_text', 'to_text',
-            'external_gr_number', 'client_invoice_number', 'goods',
+            'external_gr_number', 'client_invoice_number', 'lc_number', 'lc_date', 'seal_number', 'goods',
         ] as $key) {
             if (array_key_exists($key, $member)) {
                 $fields[$key] = $member[$key];
@@ -601,6 +601,9 @@ final class LinkedBiltyGroupService
             'consignee_party_id' => $receipt->consignee_party_id,
             'external_gr_number' => $receipt->external_gr_number,
             'client_invoice_number' => $receipt->client_invoice_number,
+            'lc_number' => $receipt->lc_number,
+            'lc_date' => $receipt->lc_date?->toDateString(),
+            'seal_number' => $receipt->seal_number,
             'freight_payment_term' => $receipt->freight_payment_term?->value,
             'gst_liability_by' => $receipt->gst_liability_by,
             'less_advance_received' => $receipt->less_advance_received,

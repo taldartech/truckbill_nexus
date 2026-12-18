@@ -17,13 +17,14 @@ class BrokerInvoiceLine extends Model
 
     protected $fillable = [
         'id', 'company_id', 'broker_invoice_id', 'lorry_receipt_id', 'lorry_hire_id',
-        'memo_number', 'pod_number', 'description', 'freight_amount', 'charges_amount',
+        'memo_number', 'pod_number', 'lc_number', 'lc_date', 'description', 'freight_amount', 'charges_amount',
         'shortage_damage_amount', 'line_total', 'amount', 'position',
     ];
 
     protected function casts(): array
     {
         return [
+            'lc_date' => 'date',
             'freight_amount' => 'decimal:2',
             'charges_amount' => 'decimal:2',
             'shortage_damage_amount' => 'decimal:2',

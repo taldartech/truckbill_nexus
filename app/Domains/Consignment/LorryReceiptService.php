@@ -437,6 +437,9 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => $normalized['external_gr_number'],
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'lc_number' => $normalized['lc_number'],
+                    'lc_date' => $normalized['lc_date'],
+                    'seal_number' => $normalized['seal_number'],
                     'reference_by' => $normalized['reference_by'],
                     'reference_by_party_id' => $normalized['reference_by_party_id'],
                     'freight_total' => $normalized['freight_total'],
@@ -472,6 +475,9 @@ final class LorryReceiptService
                         'workflow_context' => $lr->workflow_context->value,
                         'status' => LrStatus::Pending->value,
                         'freight_total' => $lr->freight_total,
+                        'lc_number' => $lr->lc_number,
+                        'lc_date' => $lr->lc_date?->toDateString(),
+                        'seal_number' => $lr->seal_number,
                     ],
                 );
 
@@ -564,6 +570,9 @@ final class LorryReceiptService
                     'lr_number' => $lorryReceipt->lr_number,
                     'status' => $lorryReceipt->status->value,
                     'freight_total' => $lorryReceipt->freight_total,
+                    'lc_number' => $lorryReceipt->lc_number,
+                    'lc_date' => $lorryReceipt->lc_date?->toDateString(),
+                    'seal_number' => $lorryReceipt->seal_number,
                 ];
 
                 $lorryReceipt->forceFill([
@@ -583,6 +592,9 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => $normalized['external_gr_number'],
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'lc_number' => $normalized['lc_number'],
+                    'lc_date' => $normalized['lc_date'],
+                    'seal_number' => $normalized['seal_number'],
                     'reference_by' => $normalized['reference_by'],
                     'reference_by_party_id' => $normalized['reference_by_party_id'],
                     'freight_total' => $normalized['freight_total'],
@@ -609,6 +621,9 @@ final class LorryReceiptService
                         'lr_number' => $lorryReceipt->lr_number,
                         'status' => $lorryReceipt->status->value,
                         'freight_total' => $lorryReceipt->freight_total,
+                        'lc_number' => $lorryReceipt->lc_number,
+                        'lc_date' => $lorryReceipt->lc_date?->toDateString(),
+                        'seal_number' => $lorryReceipt->seal_number,
                     ],
                 );
 
@@ -1041,6 +1056,9 @@ final class LorryReceiptService
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
             'client_invoice_number' => $this->optionalTrimmedString($payload['client_invoice_number'] ?? null, 100),
+            'lc_number' => $this->optionalTrimmedString($payload['lc_number'] ?? null, 100),
+            'lc_date' => $this->normalizeDate($payload['lc_date'] ?? null, 'lc_date'),
+            'seal_number' => $this->optionalTrimmedString($payload['seal_number'] ?? null, 100),
             'reference_by' => $referenceByText,
             'reference_by_party_id' => $referenceByPartyId,
         ];
