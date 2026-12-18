@@ -83,18 +83,16 @@ final class VehicleDriverAssignmentService
         foreach ($vehicles as $vehicle) {
             /** @var VehicleDriverAssignment|null $activeAssignment */
             $activeAssignment = $vehicle->driverAssignments->first(
-                fn (VehicleDriverAssignment $row): bool => $row->driver !== null
-                    && ! $row->driver->trashed()
+                fn (VehicleDriverAssignment $row): bool => ! $row->driver->trashed()
                     && $row->statusOn($asOf) === 'active',
             );
             /** @var VehicleDriverAssignment|null $scheduledAssignment */
             $scheduledAssignment = $vehicle->driverAssignments->first(
-                fn (VehicleDriverAssignment $row): bool => $row->driver !== null
-                    && ! $row->driver->trashed()
+                fn (VehicleDriverAssignment $row): bool => ! $row->driver->trashed()
                     && $row->statusOn($asOf) === 'scheduled',
             );
 
-            $driver = ($activeAssignment !== null && $activeAssignment->driver !== null)
+            $driver = $activeAssignment !== null
                 ? $activeAssignment->driver
                 : $vehicle->primaryDriver;
             $driverRole = $driver?->roles

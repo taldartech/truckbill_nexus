@@ -502,14 +502,14 @@ class VehicleController extends Controller
                 'active_assignment' => $activeAssignment !== null ? [
                     'id' => $activeAssignment->id,
                     'driver_party_id' => $activeAssignment->driver_party_id,
-                    'driver_name' => $activeAssignment->driver?->name,
-                    'driver_contact_number' => $activeAssignment->driver?->contact_number,
+                    'driver_name' => $activeAssignment->driver->name,
+                    'driver_contact_number' => $activeAssignment->driver->contact_number,
                     'assigned_from' => $activeAssignment->assigned_from->toDateString(),
                     'assigned_to' => $activeAssignment->assigned_to?->toDateString(),
                 ] : null,
                 'history' => $assignmentHistory->map(fn (VehicleDriverAssignment $row): array => [
                     'id' => $row->id,
-                    'driver_name' => $row->driver !== null ? $row->driver->name : '—',
+                    'driver_name' => $row->driver->name,
                     'assigned_from' => $row->assigned_from->toDateString(),
                     'assigned_to' => $row->assigned_to?->toDateString(),
                     'status' => $row->statusOn($today),

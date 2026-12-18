@@ -18,6 +18,7 @@ use App\Models\TyreRepair;
 use App\Models\TyreRetread;
 use App\Models\Vehicle;
 use App\Models\VehicleDriverAssignment;
+use App\Support\Money\DecimalMoney;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -55,7 +56,7 @@ final class OwnFleetTripReportService
      * @param  array<string, mixed>  $filters
      * @return array{
      *     report: string,
-     *     columns: list<array{key: string, label: string, tooltip?: string, numeric: bool, truncate?: bool}>,
+     *     columns: list<array<string, mixed>>,
      *     rows: list<array<string, mixed>>,
      *     pagination: array{current_page: int, last_page: int, per_page: int, total: int},
      *     summary: array<string, mixed>,
@@ -94,7 +95,7 @@ final class OwnFleetTripReportService
         return [
             'report' => $report,
             'columns' => $result['columns'],
-            'rows' => array_values($pagedRows),
+            'rows' => $pagedRows,
             'pagination' => [
                 'current_page' => $currentPage,
                 'last_page' => $lastPage,
@@ -135,8 +136,9 @@ final class OwnFleetTripReportService
         $rows = array_map(static function (array $row) use ($columns): array {
             $mapped = [];
             foreach ($columns as $col) {
-                $val = $row[$col['key']] ?? '';
-                $mapped[$col['key']] = $val === null ? '' : (string) $val;
+                $mapped[$col['key']] = array_key_exists($col['key'], $row) && $row[$col['key']] !== null
+                    ? (string) $row[$col['key']]
+                    : '';
             }
 
             return $mapped;
@@ -246,8 +248,20 @@ final class OwnFleetTripReportService
     }
 
     /**
+     * @param  Collection<int, Trip>  $trips
+     * @return list<string>
+     */
+    private function tripIds(Collection $trips): array
+    {
+        return array_values($trips
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all());
+    }
+
+    /**
      * @param  list<string>  $tripIds
-     * @return array<string, string>
+     * @return array<string, numeric-string>
      */
     private function freightByTrip(Company $company, array $tripIds): array
     {
@@ -278,18 +292,34 @@ final class OwnFleetTripReportService
 
         foreach ($trips as $trip) {
             $seen = [];
-            $sum = '0.00';
+            $sum = DecimalMoney::zero(2);
 
             if ($trip->lorry_receipt_id && $byId->has($trip->lorry_receipt_id)) {
                 $lr = $byId->get($trip->lorry_receipt_id);
                 $seen[$lr->id] = true;
-                $sum = bcadd($sum, bcadd((string) $lr->freight_total, (string) $lr->additional_charges_total, 2), 2);
+                $sum = bcadd(
+                    $sum,
+                    bcadd(
+                        DecimalMoney::normalize($lr->freight_total, 2),
+                        DecimalMoney::normalize($lr->additional_charges_total, 2),
+                        2,
+                    ),
+                    2,
+                );
             }
 
             foreach ($lrs as $lr) {
                 if ($lr->trip_id === $trip->id && ! isset($seen[$lr->id])) {
                     $seen[$lr->id] = true;
-                    $sum = bcadd($sum, bcadd((string) $lr->freight_total, (string) $lr->additional_charges_total, 2), 2);
+                    $sum = bcadd(
+                        $sum,
+                        bcadd(
+                            DecimalMoney::normalize($lr->freight_total, 2),
+                            DecimalMoney::normalize($lr->additional_charges_total, 2),
+                            2,
+                        ),
+                        2,
+                    );
                 }
             }
 
@@ -301,7 +331,7 @@ final class OwnFleetTripReportService
 
     /**
      * @param  list<string>  $tripIds
-     * @return array<string, array{total: string, diesel_amount: string, diesel_litres: string}>
+     * @return array<string, array{total: numeric-string, diesel_amount: numeric-string, diesel_litres: numeric-string}>
      */
     private function expensesByTrip(Company $company, array $tripIds): array
     {
@@ -320,14 +350,15 @@ final class OwnFleetTripReportService
                 DB::raw('COALESCE(SUM(CASE WHEN is_diesel = true THEN diesel_litres ELSE 0 END), 0) as diesel_litres'),
             ])
             ->groupBy('trip_id')
+            ->toBase()
             ->get();
 
         $out = [];
         foreach ($rows as $row) {
             $out[(string) $row->trip_id] = [
-                'total' => number_format((float) $row->total_amount, 2, '.', ''),
-                'diesel_amount' => number_format((float) $row->diesel_amount, 2, '.', ''),
-                'diesel_litres' => number_format((float) $row->diesel_litres, 3, '.', ''),
+                'total' => DecimalMoney::normalize($row->total_amount, 2),
+                'diesel_amount' => DecimalMoney::normalize($row->diesel_amount, 2),
+                'diesel_litres' => DecimalMoney::normalize($row->diesel_litres, 3),
             ];
         }
 
@@ -347,7 +378,7 @@ final class OwnFleetTripReportService
         bool $maySeeFreight,
     ): array {
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
 
@@ -357,8 +388,8 @@ final class OwnFleetTripReportService
         $rows = [];
 
         foreach ($trips as $idx => $trip) {
-            $freight = $freightMap[$trip->id] ?? '0.00';
-            $expense = $expenseMap[$trip->id]['total'] ?? '0.00';
+            $freight = DecimalMoney::normalize($freightMap[$trip->id] ?? '0.00', 2);
+            $expense = DecimalMoney::normalize($expenseMap[$trip->id]['total'] ?? '0.00', 2);
             $profit = bcsub($freight, $expense, 2);
             $km = (float) ($trip->trip_distance ?? $trip->expected_distance ?? 0);
 
@@ -368,10 +399,10 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $idx + 1,
-                'trip_number' => $trip->lorryReceipt?->lr_number ?? substr($trip->id, 0, 8),
-                'truck_no' => $trip->vehicle?->registration_number ?? '—',
-                'driver' => $trip->substituteDriver?->name ?? $trip->driver?->name ?? $trip->primaryDriver?->name ?? '—',
-                'customer' => $trip->lorryReceipt?->consignor?->name ?? '—',
+                'trip_number' => $trip->lorryReceipt->lr_number ?? substr($trip->id, 0, 8),
+                'truck_no' => $trip->vehicle->registration_number ?? '—',
+                'driver' => $trip->substituteDriver->name ?? $trip->driver->name ?? $trip->primaryDriver->name ?? '—',
+                'customer' => $trip->lorryReceipt->consignor->name ?? '—',
                 'start_date' => $trip->start_at?->toDateString() ?? '—',
                 'freight' => $maySeeFreight ? $freight : null,
                 'expenses' => $maySeeFreight ? $expense : null,
@@ -430,7 +461,7 @@ final class OwnFleetTripReportService
         bool $maySeeFreight,
     ): array {
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
 
@@ -449,8 +480,8 @@ final class OwnFleetTripReportService
             $km = 0.0;
 
             foreach ($groupTrips as $t) {
-                $freight = bcadd($freight, $freightMap[$t->id] ?? '0.00', 2);
-                $expense = bcadd($expense, $expenseMap[$t->id]['total'] ?? '0.00', 2);
+                $freight = bcadd($freight, DecimalMoney::normalize($freightMap[$t->id] ?? '0.00', 2), 2);
+                $expense = bcadd($expense, DecimalMoney::normalize($expenseMap[$t->id]['total'] ?? '0.00', 2), 2);
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
@@ -460,7 +491,7 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $serial,
-                'truck_no' => $first?->vehicle?->registration_number ?? 'Unassigned',
+                'truck_no' => $first?->vehicle->registration_number ?? 'Unassigned',
                 'trip_count' => $groupTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'freight' => $maySeeFreight ? $freight : null,
@@ -516,7 +547,7 @@ final class OwnFleetTripReportService
         bool $maySeeFreight,
     ): array {
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
 
@@ -535,8 +566,8 @@ final class OwnFleetTripReportService
             $km = 0.0;
 
             foreach ($groupTrips as $t) {
-                $freight = bcadd($freight, $freightMap[$t->id] ?? '0.00', 2);
-                $expense = bcadd($expense, $expenseMap[$t->id]['total'] ?? '0.00', 2);
+                $freight = bcadd($freight, DecimalMoney::normalize($freightMap[$t->id] ?? '0.00', 2), 2);
+                $expense = bcadd($expense, DecimalMoney::normalize($expenseMap[$t->id]['total'] ?? '0.00', 2), 2);
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
@@ -546,7 +577,7 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $serial,
-                'driver' => $first?->substituteDriver?->name ?? $first?->driver?->name ?? $first?->primaryDriver?->name ?? 'Unassigned',
+                'driver' => $first?->substituteDriver->name ?? $first?->driver->name ?? $first?->primaryDriver->name ?? 'Unassigned',
                 'trip_count' => $groupTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'freight' => $maySeeFreight ? $freight : null,
@@ -644,7 +675,7 @@ final class OwnFleetTripReportService
         $rows = [];
 
         foreach ($expenses as $idx => $exp) {
-            $amt = number_format((float) $exp->amount, 2, '.', '');
+            $amt = DecimalMoney::normalize($exp->amount, 2);
             $totalAmount = bcadd($totalAmount, $amt, 2);
             if ($exp->is_diesel) {
                 $totalDieselLitres += (float) ($exp->diesel_litres ?? 0);
@@ -653,11 +684,11 @@ final class OwnFleetTripReportService
 
             $rows[] = [
                 's_no' => $idx + 1,
-                'expense_date' => $exp->expense_date?->toDateString() ?? '—',
-                'trip_number' => $exp->trip?->lorryReceipt?->lr_number ?? substr((string) $exp->trip_id, 0, 8),
-                'truck_no' => $exp->trip?->vehicle?->registration_number ?? '—',
-                'driver' => $exp->trip?->substituteDriver?->name ?? $exp->trip?->driver?->name ?? $exp->trip?->primaryDriver?->name ?? '—',
-                'category' => $exp->category?->name ?? '—',
+                'expense_date' => $exp->expense_date->toDateString(),
+                'trip_number' => $exp->trip->lorryReceipt->lr_number ?? substr((string) $exp->trip_id, 0, 8),
+                'truck_no' => $exp->trip->vehicle->registration_number ?? '—',
+                'driver' => $exp->trip->substituteDriver->name ?? $exp->trip->driver->name ?? $exp->trip->primaryDriver->name ?? '—',
+                'category' => $exp->category->name ?? '—',
                 'diesel_litres' => $exp->is_diesel && $exp->diesel_litres !== null ? number_format((float) $exp->diesel_litres, 3, '.', '') : '—',
                 'fuel_rate' => $maySeeFreight && $exp->is_diesel && $exp->diesel_rate_per_litre !== null ? number_format((float) $exp->diesel_rate_per_litre, 2, '.', '') : '—',
                 'odometer' => $exp->is_diesel && $exp->diesel_odometer !== null ? number_format((float) $exp->diesel_odometer, 1, '.', '') : '—',
@@ -712,7 +743,7 @@ final class OwnFleetTripReportService
         bool $maySeeFreight,
     ): array {
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
 
@@ -730,8 +761,8 @@ final class OwnFleetTripReportService
             $legs = $legsByTrip->get($trip->id, collect());
 
             if ($legs->isEmpty()) {
-                $from = $trip->lorryReceipt?->fromStation?->name ?? '—';
-                $to = $trip->lorryReceipt?->toStation?->name ?? '—';
+                $from = $trip->lorryReceipt->fromStation->name ?? '—';
+                $to = $trip->lorryReceipt->toStation->name ?? '—';
                 $route = "{$from} → {$to}";
                 $km = (float) ($trip->trip_distance ?? $trip->expected_distance ?? 0);
                 $freight = (float) ($freightMap[$trip->id] ?? 0);
@@ -749,8 +780,8 @@ final class OwnFleetTripReportService
             $legCount = max(1, $legs->count());
 
             foreach ($legs as $leg) {
-                $from = $leg->fromStation?->name ?? '—';
-                $to = $leg->toStation?->name ?? '—';
+                $from = $leg->fromStation->name ?? '—';
+                $to = $leg->toStation->name ?? '—';
                 $route = "{$from} → {$to}";
                 $km = (float) ($leg->distance_km ?? 0);
                 $share = $totalLegKm > 0 ? ($km / $totalLegKm) : (1.0 / $legCount);
@@ -771,8 +802,8 @@ final class OwnFleetTripReportService
 
         foreach ($routeBuckets as $route => $b) {
             $serial++;
-            $f = number_format($b['freight'], 2, '.', '');
-            $e = number_format($b['expense'], 2, '.', '');
+            $f = DecimalMoney::normalize($b['freight'], 2);
+            $e = DecimalMoney::normalize($b['expense'], 2);
             $totalFreight = bcadd($totalFreight, $f, 2);
             $totalExpenses = bcadd($totalExpenses, $e, 2);
             $totalKm += $b['km'];
@@ -836,14 +867,14 @@ final class OwnFleetTripReportService
     ): array {
         $dimension = (string) ($filters['dimension'] ?? 'vehicle');
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
 
         $grouped = $trips->groupBy(function (Trip $t) use ($dimension): string {
             return match ($dimension) {
                 'trip' => $t->id,
                 'driver' => (string) ($t->substitute_driver_party_id ?? $t->driver_party_id ?? $t->primary_driver_party_id ?? 'unassigned'),
-                'route' => ($t->lorryReceipt?->fromStation?->name ?? '—').' → '.($t->lorryReceipt?->toStation?->name ?? '—'),
+                'route' => ($t->lorryReceipt->fromStation->name ?? '—').' → '.($t->lorryReceipt->toStation->name ?? '—'),
                 default => (string) ($t->vehicle_id ?? 'unassigned'),
             };
         });
@@ -859,10 +890,10 @@ final class OwnFleetTripReportService
             $serial++;
             $first = $groupTrips->first();
             $label = match ($dimension) {
-                'trip' => $first?->lorryReceipt?->lr_number ?? substr((string) $key, 0, 8),
-                'driver' => $first?->substituteDriver?->name ?? $first?->driver?->name ?? $first?->primaryDriver?->name ?? 'Unassigned',
+                'trip' => $first?->lorryReceipt->lr_number ?? substr((string) $key, 0, 8),
+                'driver' => $first?->substituteDriver->name ?? $first?->driver->name ?? $first?->primaryDriver->name ?? 'Unassigned',
                 'route' => (string) $key,
-                default => $first?->vehicle?->registration_number ?? 'Unassigned',
+                default => $first?->vehicle->registration_number ?? 'Unassigned',
             };
 
             $km = 0.0;
@@ -878,7 +909,7 @@ final class OwnFleetTripReportService
 
                 $plannedL = $t->planned_diesel_liters !== null ? (float) $t->planned_diesel_liters : null;
                 if ($plannedL === null) {
-                    $targetMileage = (float) ($t->planned_mileage_km_per_liter ?? $t->vehicle?->default_mileage_km_per_liter ?? 0);
+                    $targetMileage = (float) ($t->planned_mileage_km_per_liter ?? $t->vehicle->default_mileage_km_per_liter ?? 0);
                     $plannedL = $targetMileage > 0 ? ($tKm / $targetMileage) : 0.0;
                 }
                 $expLitres += $plannedL;
@@ -980,7 +1011,7 @@ final class OwnFleetTripReportService
             ->get();
 
         $trips = $this->filteredTrips($company, $branch, $filters, $fromBound, $toBound);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
         $tripsByVehicle = $trips->groupBy('vehicle_id');
@@ -1008,8 +1039,8 @@ final class OwnFleetTripReportService
             $expense = '0.00';
             $km = 0.0;
             foreach ($vTrips as $t) {
-                $freight = bcadd($freight, $freightMap[$t->id] ?? '0.00', 2);
-                $expense = bcadd($expense, $expenseMap[$t->id]['total'] ?? '0.00', 2);
+                $freight = bcadd($freight, DecimalMoney::normalize($freightMap[$t->id] ?? '0.00', 2), 2);
+                $expense = bcadd($expense, DecimalMoney::normalize($expenseMap[$t->id]['total'] ?? '0.00', 2), 2);
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
@@ -1099,7 +1130,7 @@ final class OwnFleetTripReportService
         $monthEnd = $monthStart->endOfMonth();
 
         $trips = $this->filteredTrips($company, $branch, $filters, $monthStart, $monthEnd);
-        $tripIds = $trips->pluck('id')->all();
+        $tripIds = $this->tripIds($trips);
         $freightMap = $this->freightByTrip($company, $tripIds);
         $expenseMap = $this->expensesByTrip($company, $tripIds);
         $tripsByVehicle = $trips->groupBy('vehicle_id');
@@ -1175,16 +1206,16 @@ final class OwnFleetTripReportService
             $km = 0.0;
 
             foreach ($vTrips as $t) {
-                $freight = bcadd($freight, $freightMap[$t->id] ?? '0.00', 2);
-                $expense = bcadd($expense, $expenseMap[$t->id]['total'] ?? '0.00', 2);
+                $freight = bcadd($freight, DecimalMoney::normalize($freightMap[$t->id] ?? '0.00', 2), 2);
+                $expense = bcadd($expense, DecimalMoney::normalize($expenseMap[$t->id]['total'] ?? '0.00', 2), 2);
                 $diesel += (float) ($expenseMap[$t->id]['diesel_litres'] ?? 0);
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
             $tyresUsed = (int) ($tyresUsedByVehicle->get($v->id) ?? 0);
             $tyreExp = bcadd(
-                number_format((float) ($tyreRepairByVehicle->get($v->id) ?? 0), 2, '.', ''),
-                number_format((float) ($tyreRetreadByVehicle->get($v->id) ?? 0), 2, '.', ''),
+                DecimalMoney::normalize($tyreRepairByVehicle->get($v->id) ?? 0, 2),
+                DecimalMoney::normalize($tyreRetreadByVehicle->get($v->id) ?? 0, 2),
                 2,
             );
             $saving = bcsub($freight, $expense, 2);
@@ -1197,7 +1228,7 @@ final class OwnFleetTripReportService
             $rows[] = [
                 's_no' => $serial,
                 'truck_no' => $v->registration_number,
-                'driver' => $driversByVehicle->get($v->id)?->driver?->name ?? '—',
+                'driver' => $driversByVehicle->get($v->id)?->driver->name ?? '—',
                 'trip_count' => $vTrips->count(),
                 'total_km' => number_format($km, 1, '.', ''),
                 'diesel_litres' => number_format($diesel, 2, '.', ''),
