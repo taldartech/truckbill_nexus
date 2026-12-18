@@ -72,7 +72,7 @@ final class FtlInvoiceEligibility
         ?string $invoiceId = null,
     ): Collection {
         if (! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {
-            return new Collection();
+            return new Collection;
         }
 
         return $this->legsQuery($company, $branch, $billingCustomerId, $invoiceId)
@@ -110,11 +110,11 @@ final class FtlInvoiceEligibility
         $legIds = array_values(array_unique($tripRouteLegIds));
 
         $receipts = $receiptIds === []
-            ? new Collection()
+            ? new Collection
             : $this->selectedReceipts($company, $branch, $billingCustomerId, $receiptIds, $contexts, $invoiceId, $lockForUpdate);
 
         if ($legIds === []) {
-            return ['receipts' => $receipts, 'legs' => new Collection()];
+            return ['receipts' => $receipts, 'legs' => new Collection];
         }
 
         if (! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {

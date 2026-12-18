@@ -159,13 +159,13 @@ final class OwnFleetBiltyTripOrchestrator
 
             $lockedTrip = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
 
-            $hasActiveInvoice = \App\Models\BrokerInvoiceLine::query()
+            $hasActiveInvoice = BrokerInvoiceLine::query()
                 ->where('company_id', $lorryReceipt->company_id)
                 ->where('lorry_receipt_id', $lorryReceipt->id)
                 ->whereNull('deleted_at')
                 ->whereHas('brokerInvoice', function ($inv): void {
                     $inv->whereNull('deleted_at')
-                        ->where('status', '!=', \App\Domains\Broker\Enums\BrokerInvoiceStatus::Cancelled->value);
+                        ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value);
                 })
                 ->exists();
 

@@ -6,6 +6,7 @@ use Database\Factories\TripDropPickupAllocationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -76,8 +77,8 @@ class TripDropPickupAllocation extends Model
         return $this->belongsTo(Party::class, 'billing_customer_party_id');
     }
 
-    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<BrokerInvoiceLine, $this> */
-    public function brokerInvoiceLines(): \Illuminate\Database\Eloquent\Relations\HasMany
+    /** @return HasMany<BrokerInvoiceLine, $this> */
+    public function brokerInvoiceLines(): HasMany
     {
         return $this->hasMany(BrokerInvoiceLine::class, 'trip_drop_pickup_allocation_id');
     }

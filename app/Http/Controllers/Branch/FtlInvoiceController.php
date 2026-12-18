@@ -24,6 +24,7 @@ use App\Models\BrokerInvoiceCharge;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\Party;
+use App\Models\TripRouteLeg;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
@@ -88,7 +89,7 @@ class FtlInvoiceController extends Controller
                 : $this->presentation->groups($eligibleReceipts, $maySeeFreight),
             'eligibleLegs' => $customer === null
                 ? []
-                : $this->invoices->eligibleLegs($actor, $company, $branch, $customer)->map(fn (\App\Models\TripRouteLeg $leg): array => [
+                : $this->invoices->eligibleLegs($actor, $company, $branch, $customer)->map(fn (TripRouteLeg $leg): array => [
                     'id' => $leg->id,
                     'lorry_receipt_id' => $leg->lorry_receipt_id,
                     'lr_number' => $leg->lorryReceipt?->lr_number,
