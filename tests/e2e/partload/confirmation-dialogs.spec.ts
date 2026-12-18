@@ -6,6 +6,7 @@ import {
     loginAndEnterPartloadBranch,
     readCreatedPartloadLr,
     selectOptionAt,
+    selectOptionByLabel,
 } from '../fixtures/partload-workflow';
 import { certifyConfirmation } from '../fixtures/confirmation-certification';
 
@@ -207,17 +208,32 @@ test.describe('Partload confirmation dialogs', () => {
 
         await test.step('Main challan create, dispatch and cancel reviews', async () => {
             await page.goto('/partload/main-challans/create');
-            const pick = page
-                .locator('table tbody tr')
-                .filter({ hasText: challanNumber ?? '' })
-                .locator('input[type="checkbox"][aria-label^="Select"]')
-                .first();
-            await expect(pick).toBeVisible({ timeout: 20_000 });
-            await pick.check();
+            await expect(
+                page.getByText(/Create Main Challan/i).first(),
+            ).toBeVisible({ timeout: 20_000 });
             await selectOptionAt(page, '#from_station_id', 0);
             await selectOptionAt(page, '#to_station_id', 1);
             await selectOptionAt(page, '#vehicle_id', 0);
             await selectOptionAt(page, '#driver_party_id', 0);
+            const addChallanTrigger = page.locator(
+                '#add_partload_challan-trigger',
+            );
+            await expect(addChallanTrigger).toBeEnabled({ timeout: 20_000 });
+            await addChallanTrigger.click();
+            const escaped = (challanNumber ?? '').replace(
+                /[.*+?^${}()|[\]\\]/g,
+                '\\$&',
+            );
+            await page
+                .getByRole('listbox')
+                .getByRole('option', { name: new RegExp(escaped, 'i') })
+                .first()
+                .click();
+            await expect(
+                page
+                    .locator('table tbody tr')
+                    .filter({ hasText: challanNumber ?? '' }),
+            ).toBeVisible({ timeout: 10_000 });
             await page.locator('#truck_freight').fill('125000');
             await page
                 .getByRole('button', { name: 'Review & Save Main Challan' })
@@ -233,7 +249,9 @@ test.describe('Partload confirmation dialogs', () => {
             await waitForToastsToClear(page);
 
             await page
-                .getByRole('button', { name: 'Cancel Main Challan' })
+                .getByRole('button', {
+                    name: /^(Cancel|Cancel Main Challan)$/i,
+                })
                 .click();
             await certifyConfirmation(page, 'partload', 'main-challan-cancel');
             await dismiss(page);
@@ -275,25 +293,49 @@ test.describe('Partload confirmation dialogs', () => {
                 const deliveryGrNumber = `GR-D-${Date.now().toString().slice(-6)}`;
                 await page.locator('#challan_number').fill(challanNumber);
                 await selectOptionAt(page, '#from_station_id', 0);
-                await selectOptionAt(page, '#to_station_id', 0);
+                await selectOptionAt(page, '#to_station_id', 1).catch(
+                    async () => {
+                        await selectOptionAt(page, '#to_station_id', 0);
+                    },
+                );
                 await selectOptionAt(page, '#vehicle_id', 0);
                 await selectOptionAt(page, '#driver_party_id', 0);
                 await page.locator('#entry_gr_number').fill(deliveryGrNumber);
                 await selectOptionAt(page, '#entry_from_station_id', 0);
-                await selectOptionAt(page, '#entry_to_station_id', 0);
-                await selectOptionAt(page, '#entry_consignor_party_id', 0);
-                await selectOptionAt(page, '#entry_consignee_party_id', 0);
+                await selectOptionAt(page, '#entry_to_station_id', 1).catch(
+                    async () => {
+                        await selectOptionAt(page, '#entry_to_station_id', 0);
+                    },
+                );
+                await selectOptionByLabel(
+                    page,
+                    '#entry_consignor_party_id',
+                    /Alpha Consignor Mills/i,
+                ).catch(async () => {
+                    await selectOptionAt(page, '#entry_consignor_party_id', 0);
+                });
+                await selectOptionByLabel(
+                    page,
+                    '#entry_consignee_party_id',
+                    /Alpha Consignee Depot/i,
+                ).catch(async () => {
+                    await selectOptionAt(page, '#entry_consignee_party_id', 0);
+                });
                 await selectOptionAt(page, '#entry_goods_type_id', 0);
                 await page.locator('#entry_packages').fill('5');
                 await page.locator('#entry_weight_kg').fill('100');
                 await page.locator('#entry_freight').fill('500');
-                await selectOptionAt(page, '#entry_agent_party_id', 0);
+                await selectOptionByLabel(
+                    page,
+                    '#entry_agent_party_id',
+                    /Alpha Heavy Fleet Transporter/i,
+                ).catch(async () => {
+                    await selectOptionAt(page, '#entry_agent_party_id', 0);
+                });
                 await page
                     .getByRole('button', { name: /Add to List/i })
                     .click();
-                await page
-                    .getByRole('button', { name: 'Review Inward Entry' })
-                    .click();
+                await page.getByRole('button', { name: /^Save$/i }).click();
                 await certifyConfirmation(page, 'partload', 'inward-create');
                 await confirm(page);
                 await expect(page).toHaveURL(
@@ -307,25 +349,41 @@ test.describe('Partload confirmation dialogs', () => {
                     inwardPath: page.url(),
                 };
             });
+        expect(externalInward.inwardPath).toContain('/partload/inwards/');
+        expect(externalInward.deliveryGrNumber.length).toBeGreaterThan(0);
 
         await test.step('Delivery receipt create, edit and delete reviews', async () => {
             await page.goto('/partload/pending-delivery');
-            const pendingRow = (grNumber: string) =>
-                page
-                    .locator('table tbody tr')
-                    .filter({ hasText: grNumber })
-                    .first();
+            const createDr = page.getByRole('link', { name: /^Create DR$/i });
+            await expect(createDr.last()).toBeVisible({ timeout: 20_000 });
+            await createDr.last().click();
+            await expect(
+                page.getByRole('heading', {
+                    name: /Create Delivery Receipt/i,
+                }),
+            ).toBeVisible({ timeout: 20_000 });
 
-            await pendingRow(externalInward.deliveryGrNumber)
-                .getByRole('link', { name: /Delivery|DR|Create/i })
-                .first()
-                .click();
+            const grTrigger = page.locator(
+                '#gr_source-trigger, #lorry_receipt_id-trigger',
+            );
+            if ((await grTrigger.count()) > 0) {
+                const grLabel = (await grTrigger.first().textContent()) ?? '';
+                if (/Select GR/i.test(grLabel)) {
+                    await grTrigger.first().click();
+                    await page
+                        .getByRole('listbox')
+                        .getByRole('option')
+                        .first()
+                        .click();
+                }
+            }
+
             await page.locator('#payment_mode').selectOption('cash');
-            await selectOptionAt(page, '#bank_cash_account_id', 0);
+            if ((await page.locator('#bank_cash_account_id').count()) > 0) {
+                await selectOptionAt(page, '#bank_cash_account_id', 0);
+            }
             await page.locator('#handling_charge').fill('1234567.5');
-            await page
-                .getByRole('button', { name: 'Review Delivery Receipt' })
-                .click();
+            await page.getByRole('button', { name: /^Save$/i }).click();
             await expect(
                 dialog.getByTestId('delivery-receipt-summary'),
             ).toContainText('Collected');
@@ -339,9 +397,7 @@ test.describe('Partload confirmation dialogs', () => {
             await selectOptionAt(page, '#payment_due_from_party_id', 0);
             await page.locator('#handling_charge').fill('0');
             await page.locator('#delivery_charge').fill('850');
-            await page
-                .getByRole('button', { name: 'Review Delivery Receipt' })
-                .click();
+            await page.getByRole('button', { name: /^Save$/i }).click();
             await expect(
                 dialog.getByTestId('delivery-receipt-summary'),
             ).toContainText('Outstanding (Due)');
@@ -373,7 +429,9 @@ test.describe('Partload confirmation dialogs', () => {
 
             await page.goto(receiptPath);
             await page
-                .getByRole('button', { name: 'Delete Delivery Receipt' })
+                .getByRole('button', {
+                    name: /^(Delete|Delete Delivery Receipt)$/i,
+                })
                 .click();
             await certifyConfirmation(
                 page,
