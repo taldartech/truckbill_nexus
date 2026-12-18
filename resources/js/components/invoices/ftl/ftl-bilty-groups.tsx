@@ -246,7 +246,10 @@ function BiltyRow({
                     )}
                 </td>
                 <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
-                    {formatChargedWeight(bilty.charged_weight_kg, weightDisplay)}
+                    {formatChargedWeight(
+                        bilty.charged_weight_kg,
+                        weightDisplay,
+                    )}
                 </td>
                 {canViewFreight ? (
                     <>

@@ -6,32 +6,32 @@
 
 ## Field-by-field compliance (Create / Edit)
 
-| Spec area | Status | Notes |
-| --- | --- | --- |
-| §1 Bilty Details (Number, Date, Payment, Stations, Consignor, Consignee) | Verified | Single section; no Billing Customer field |
-| Payment Paid / To Pay / TBB only | Verified | FOC removed from create options; enum retained for historical FOC |
-| No Consignor Customer-role requirement | Verified | Backend + UI |
-| §2 Goods Name, Packing, No. of Pkg, Act/Chg KG, Frt Type/Rate, Goods Frt | Verified | Labels + Fixed / Charged Weight / Actual Weight / Package |
-| Weight freight rate × KG | Verified | `weight_kg` semantics; ADV-WEIGHT-KG |
-| §3 Charges sequence + Cartage Cash/Due + Account | Verified | Account only when Due |
-| GST Liability By hidden at 0% | Verified | |
-| §4 Additional: Marka, Delivery At, Weight Actual KG, Declared Value, Invoice No. | Verified | Weight Actual readonly sum |
-| §5 E-Way Bills multi add/remove | Verified | Own section |
-| Confirmation without Billing Customer label | Verified | Invoice Party only for TBB |
-| Index searchable consignor/consignee | Verified | |
-| View mirrors goods Frt Type + additional fields | Verified | |
-| Print Act / Chg Wt (KG) | Verified | partload-bilty + bilingual blades |
+| Spec area                                                                        | Status   | Notes                                                             |
+| -------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------- |
+| §1 Bilty Details (Number, Date, Payment, Stations, Consignor, Consignee)         | Verified | Single section; no Billing Customer field                         |
+| Payment Paid / To Pay / TBB only                                                 | Verified | FOC removed from create options; enum retained for historical FOC |
+| No Consignor Customer-role requirement                                           | Verified | Backend + UI                                                      |
+| §2 Goods Name, Packing, No. of Pkg, Act/Chg KG, Frt Type/Rate, Goods Frt         | Verified | Labels + Fixed / Charged Weight / Actual Weight / Package         |
+| Weight freight rate × KG                                                         | Verified | `weight_kg` semantics; ADV-WEIGHT-KG                              |
+| §3 Charges sequence + Cartage Cash/Due + Account                                 | Verified | Account only when Due                                             |
+| GST Liability By hidden at 0%                                                    | Verified |                                                                   |
+| §4 Additional: Marka, Delivery At, Weight Actual KG, Declared Value, Invoice No. | Verified | Weight Actual readonly sum                                        |
+| §5 E-Way Bills multi add/remove                                                  | Verified | Own section                                                       |
+| Confirmation without Billing Customer label                                      | Verified | Invoice Party only for TBB                                        |
+| Index searchable consignor/consignee                                             | Verified |                                                                   |
+| View mirrors goods Frt Type + additional fields                                  | Verified |                                                                   |
+| Print Act / Chg Wt (KG)                                                          | Verified | partload-bilty + bilingual blades                                 |
 
 ## Remaining discrepancies
 
-| Item | Severity | Notes |
-| --- | --- | --- |
-| Payment / Frt Type / Cartage / Advance / GST liability still native `<select>` | Major | Spec asks Search & Select for all applicable selects |
-| Index Payment / Status filters native | Minor | |
-| Extra Description column on goods rows | Minor | Useful; not in strict column list |
-| Full Playwright E2E suite | Blocker for “complete” | Project has no Playwright plugin; browser MCP spot-checks only |
-| Formal screenshot package of all four pages | Pending | Create verified live; Index/View/Edit screenshots not packaged this pass |
-| FOC historical edit path | Accepted | Backend + Pest retain FOC rules; not offered on new create |
+| Item                                                                           | Severity               | Notes                                                                    |
+| ------------------------------------------------------------------------------ | ---------------------- | ------------------------------------------------------------------------ |
+| Payment / Frt Type / Cartage / Advance / GST liability still native `<select>` | Major                  | Spec asks Search & Select for all applicable selects                     |
+| Index Payment / Status filters native                                          | Minor                  |                                                                          |
+| Extra Description column on goods rows                                         | Minor                  | Useful; not in strict column list                                        |
+| Full Playwright E2E suite                                                      | Blocker for “complete” | Project has no Playwright plugin; browser MCP spot-checks only           |
+| Formal screenshot package of all four pages                                    | Pending                | Create verified live; Index/View/Edit screenshots not packaged this pass |
+| FOC historical edit path                                                       | Accepted               | Backend + Pest retain FOC rules; not offered on new create               |
 
 ## Corrections implemented (this batch)
 

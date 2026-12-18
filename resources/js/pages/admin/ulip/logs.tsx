@@ -60,11 +60,15 @@ export default function UlipLogs({ filters, totals, logs }: Props) {
                 </div>
                 <div className="rounded-lg border p-3">
                     <div className="text-xs text-muted-foreground">Success</div>
-                    <div className="text-xl font-semibold">{totals.success}</div>
+                    <div className="text-xl font-semibold">
+                        {totals.success}
+                    </div>
                 </div>
                 <div className="rounded-lg border p-3">
                     <div className="text-xs text-muted-foreground">No data</div>
-                    <div className="text-xl font-semibold">{totals.no_data}</div>
+                    <div className="text-xl font-semibold">
+                        {totals.no_data}
+                    </div>
                 </div>
                 <div className="rounded-lg border p-3">
                     <div className="text-xs text-muted-foreground">Failed</div>

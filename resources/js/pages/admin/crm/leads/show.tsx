@@ -223,7 +223,9 @@ type Props = {
         last_result: {
             status: string;
             retrieved_at: string;
-            data?: { company?: Record<string, string | null | undefined> | null } | null;
+            data?: {
+                company?: Record<string, string | null | undefined> | null;
+            } | null;
         } | null;
         verify_url: string;
         apply_url: string;

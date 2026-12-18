@@ -461,7 +461,9 @@ export function PartloadBilingualBiltyCopy({
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                             {totalWt > 0
-                                                ? formatWeightKg(String(totalWt))
+                                                ? formatWeightKg(
+                                                      String(totalWt),
+                                                  )
                                                 : ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a]" />

@@ -1,4 +1,3 @@
-
 export function formatPostalAddressLine(
     address?: string | null,
     city?: string | null,

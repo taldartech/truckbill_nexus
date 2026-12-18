@@ -737,7 +737,7 @@ export default function PartloadLoadingReportCreate({
                                                                     {
                                                                         group.stationName
                                                                     }
-                                                                    <span className="ms-2 font-normal normal-case text-muted-foreground">
+                                                                    <span className="ms-2 font-normal text-muted-foreground normal-case">
                                                                         (
                                                                         {
                                                                             group
@@ -754,7 +754,9 @@ export default function PartloadLoadingReportCreate({
                                                                         ),
                                                                     )}
                                                                 </td>
-                                                                <td colSpan={3} />
+                                                                <td
+                                                                    colSpan={3}
+                                                                />
                                                                 <td className="px-3 py-2 font-semibold tabular-nums">
                                                                     {formatWeightKg(
                                                                         group.weightKg,

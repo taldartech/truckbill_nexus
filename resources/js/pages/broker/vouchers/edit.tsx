@@ -320,9 +320,7 @@ export default function VoucherEdit({
                                                 nextId,
                                             )
                                         }
-                                        error={
-                                            form.errors.bank_cash_account_id
-                                        }
+                                        error={form.errors.bank_cash_account_id}
                                         placeholder="Search and select bank account..."
                                     />
                                 </div>
