@@ -40,15 +40,17 @@ final class BankCashAccountService
         $this->assertBranchBelongs($company, $branch);
         $kind = $this->normalizeKind((string) ($attributes['account_kind'] ?? ''));
         $this->validateKindFields($kind, $attributes);
+        $name = trim((string) $attributes['name']);
+        $this->assertNameUnique($company, $kind, $name);
 
-        return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $kind, $remark): BankCashAccount {
-            return $this->access->withTenant($actor, $company, $branch, function () use ($company, $branch, $attributes, $kind, $remark): BankCashAccount {
+        return $this->auditedTransaction->run(function () use ($actor, $company, $branch, $attributes, $kind, $name, $remark): BankCashAccount {
+            return $this->access->withTenant($actor, $company, $branch, function () use ($company, $branch, $attributes, $kind, $name, $remark): BankCashAccount {
                 $account = BankCashAccount::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,
                     'branch_id' => $branch?->id,
                     'account_kind' => $kind,
-                    'name' => trim((string) $attributes['name']),
+                    'name' => $name,
                     'bank_name' => $kind === 'bank' ? ($attributes['bank_name'] ?? null) : null,
                     'account_number' => $kind === 'bank' ? ($attributes['account_number'] ?? null) : null,
                     'ifsc' => $kind === 'bank' && filled($attributes['ifsc'] ?? null)
@@ -92,6 +94,11 @@ final class BankCashAccountService
             'ifsc' => $account->ifsc,
         ], $attributes);
         $this->validateKindFields($mergedKind, $mergedAttributes, requireBankAccountNumber: false);
+
+        if (array_key_exists('name', $attributes)) {
+            $attributes['name'] = trim((string) $attributes['name']);
+            $this->assertNameUnique($company, $mergedKind, $attributes['name'], $account->id);
+        }
 
         if (array_key_exists('ifsc', $attributes) && $attributes['ifsc'] !== null) {
             $attributes['ifsc'] = strtoupper(trim((string) $attributes['ifsc'])) ?: null;
@@ -241,6 +248,22 @@ final class BankCashAccountService
         }
 
         return $normalized;
+    }
+
+    private function assertNameUnique(Company $company, string $kind, string $name, ?string $ignoreId = null): void
+    {
+        $exists = BankCashAccount::query()
+            ->where('company_id', $company->id)
+            ->where('account_kind', $kind)
+            ->where('name', $name)
+            ->when($ignoreId !== null, fn ($q) => $q->whereKeyNot($ignoreId))
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'name' => 'An active '.$kind.' account with this name already exists in the company.',
+            ]);
+        }
     }
 
     private function assertBranchBelongs(Company $company, ?Branch $branch): void

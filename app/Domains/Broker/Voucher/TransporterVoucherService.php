@@ -328,8 +328,9 @@ final class TransporterVoucherService
                         branchId: null,
                     );
 
+                    $voucherId = (string) Str::uuid();
                     $voucher = TransporterVoucher::query()->create([
-                        'id' => (string) Str::uuid(),
+                        'id' => $voucherId,
                         'company_id' => $company->id,
                         'branch_id' => $branch->id,
                         'lorry_hire_id' => $lockedHire->id,
@@ -365,6 +366,11 @@ final class TransporterVoucherService
                             : null,
                         'created_by_user_id' => $actor->id,
                     ]);
+
+                    $allocation['allocation']->forceFill([
+                        'allocated_to_id' => $voucherId,
+                        'allocated_to_type' => TransporterVoucher::class,
+                    ])->save();
 
                     if ($paymentMode === VoucherPaymentMode::AdjustInAdvance) {
                         $this->bookBalance->createSignedEntry($company, $branch, $actor, [
@@ -805,6 +811,10 @@ final class TransporterVoucherService
 
             $before = $voucher->toArray();
             $voucher->delete();
+            $this->numbers->releaseForAllocatedDocument(
+                TransporterVoucher::class,
+                $voucher->id,
+            );
 
             $this->audit->write(
                 AuditAction::Deleted,

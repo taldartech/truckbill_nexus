@@ -416,7 +416,8 @@ final class VehicleDocumentTypeService
 
         $code = $base;
         $suffix = 1;
-        while (VehicleDocumentType::withTrashed()
+        // Soft-deleted codes may be reused; only active rows block the code.
+        while (VehicleDocumentType::query()
             ->where('company_id', $company->id)
             ->where('code', $code)
             ->exists()) {

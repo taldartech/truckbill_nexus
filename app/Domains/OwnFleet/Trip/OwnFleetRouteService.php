@@ -9,6 +9,7 @@ use App\Domains\Consignment\Exceptions\LorryReceiptDomainException;
 use App\Domains\Consignment\Freight\FreightCalculator;
 use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
+use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
@@ -1219,6 +1220,11 @@ final class OwnFleetRouteService
         $receipt->additionalCharges()->each(fn (LrAdditionalCharge $row) => $row->delete());
         $receipt->forceFill(['trip_id' => null])->save();
         $receipt->delete();
+
+        app(DocumentNumberAllocator::class)->releaseForAllocatedDocument(
+            LorryReceipt::class,
+            $receipt->id,
+        );
 
         $this->audit->write(
             AuditAction::Deleted,
