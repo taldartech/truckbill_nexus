@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin\Ulip\Concerns;
 
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
 use App\Domains\Ulip\Admin\UlipAdminContextFactory;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\Enums\UlipEnvironment;
@@ -80,7 +81,7 @@ trait AuthorizesUlipAdmin
         $password = (string) (config('ulip.password') ?? '');
 
         return [
-            'enabled' => (bool) config('ulip.enabled', false),
+            'enabled' => app(UlipFeatureAvailability::class)->moduleEnabled(),
             'environment' => UlipEnvironment::fromApp()->value,
             'production_enabled' => (bool) config('ulip.production_enabled', false),
             'mca_crm_purpose_enabled' => (bool) config('ulip.mca_crm_purpose_enabled', false),

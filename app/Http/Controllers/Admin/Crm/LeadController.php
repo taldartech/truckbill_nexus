@@ -16,6 +16,8 @@ use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
 use App\Domains\Subscription\Lifecycle\LifecyclePolicyService;
 use App\Domains\Support\SupportCrmSummaryService;
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Http\Controllers\Controller;
 use App\Models\City;
 use App\Models\Company;
@@ -544,14 +546,16 @@ class LeadController extends Controller
             'billing_summary' => $billingSummary,
             'support_summary' => $supportSummary,
             'can_record_direct_payment' => $canRecordDirectPayment && $primaryCompanyId !== null,
-            'ulip_verify' => [
-                'can_verify' => $canMutate && $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE),
-                'production_blocked' => config('ulip.environment') === 'production'
-                    && ! (bool) config('ulip.mca_crm_purpose_enabled', false),
-                'last_result' => $request->session()->get('lead_ulip_verify_'.$lead->id),
-                'verify_url' => route('admin.crm.leads.ulip.verify', $lead),
-                'apply_url' => route('admin.crm.leads.ulip.apply', $lead),
-            ],
+            'ulip_verify' => app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_MCA)
+                ? [
+                    'can_verify' => $canMutate && $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE),
+                    'production_blocked' => UlipEnvironment::fromApp() === UlipEnvironment::Production
+                        && ! (bool) config('ulip.mca_crm_purpose_enabled', false),
+                    'last_result' => $request->session()->get('lead_ulip_verify_'.$lead->id),
+                    'verify_url' => route('admin.crm.leads.ulip.verify', $lead),
+                    'apply_url' => route('admin.crm.leads.ulip.apply', $lead),
+                ]
+                : null,
             'urls' => [
                 'index' => route('admin.crm.leads.index'),
                 'transition' => route('admin.crm.leads.transition', $lead),

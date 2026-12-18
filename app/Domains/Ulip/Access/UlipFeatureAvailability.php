@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domains\Ulip\Access;
+
+use App\Domains\Ulip\Enums\UlipImplementationStatus;
+use App\Models\Ulip\UlipApi;
+
+/**
+ * Single source of truth for ULIP module and feature visibility.
+ * UI and route guards both consult this — do not read ULIP_ENABLED elsewhere.
+ */
+final class UlipFeatureAvailability
+{
+    public const FEATURE_GSTIN_LOOKUP = 'gstin_lookup';
+
+    public const FEATURE_MCA = 'mca';
+
+    /**
+     * Stable UI feature keys mapped to catalogue API codes.
+     * Future ULIP surfaces add a key here and reuse the shared Inertia payload.
+     *
+     * @var array<string, list<string>>
+     */
+    private const FEATURE_APIS = [
+        self::FEATURE_GSTIN_LOOKUP => ['GST_01'],
+        self::FEATURE_MCA => ['MCA_03', 'MCA_04', 'MCA_05'],
+    ];
+
+    /** @var array<string, bool>|null */
+    private ?array $enabledApis = null;
+
+    public function moduleEnabled(): bool
+    {
+        return (bool) config('ulip.enabled', false);
+    }
+
+    public function apiAvailable(string $apiCode): bool
+    {
+        if (! $this->moduleEnabled()) {
+            return false;
+        }
+
+        return $this->enabledApiMap()[$apiCode] ?? false;
+    }
+
+    public function featureAvailable(string $feature): bool
+    {
+        if (! $this->moduleEnabled()) {
+            return false;
+        }
+
+        $codes = self::FEATURE_APIS[$feature] ?? null;
+        if ($codes === null) {
+            return false;
+        }
+
+        foreach ($codes as $code) {
+            if ($this->apiAvailable($code)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Payload shared on every Inertia response.
+     *
+     * @return array{enabled: bool, features: array<string, bool>}
+     */
+    public function share(): array
+    {
+        $features = [];
+        foreach (array_keys(self::FEATURE_APIS) as $feature) {
+            $features[$feature] = $this->featureAvailable($feature);
+        }
+
+        return [
+            'enabled' => $this->moduleEnabled(),
+            'features' => $features,
+        ];
+    }
+
+    public function ensureModuleEnabled(): void
+    {
+        if (! $this->moduleEnabled()) {
+            abort(404);
+        }
+    }
+
+    public function ensureFeature(string $feature): void
+    {
+        $this->ensureModuleEnabled();
+
+        if (! $this->featureAvailable($feature)) {
+            abort(404);
+        }
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function enabledApiMap(): array
+    {
+        if ($this->enabledApis !== null) {
+            return $this->enabledApis;
+        }
+
+        $codes = array_values(array_unique(array_merge(...array_values(self::FEATURE_APIS))));
+
+        $rows = UlipApi::query()
+            ->whereIn('code', $codes)
+            ->where('is_enabled', true)
+            ->where('implementation_status', UlipImplementationStatus::Implemented)
+            ->pluck('code')
+            ->all();
+
+        $map = [];
+        foreach ($codes as $code) {
+            $map[$code] = in_array($code, $rows, true);
+        }
+
+        return $this->enabledApis = $map;
+    }
+}

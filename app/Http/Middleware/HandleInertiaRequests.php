@@ -11,6 +11,7 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\InAppNotification;
@@ -86,6 +87,7 @@ class HandleInertiaRequests extends Middleware
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'notificationBell' => $user === null ? null : $this->notificationShare($user),
             'workspace' => $this->workspaceShare($request, $user),
+            'ulip' => app(UlipFeatureAvailability::class)->share(),
         ];
     }
 

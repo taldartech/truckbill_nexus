@@ -241,7 +241,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/management/companies/create', [OwnerCompaniesController::class, 'create'])->name('owner.companies.create');
     Route::post('/management/companies', [OwnerCompaniesController::class, 'store'])->name('owner.companies.store');
     Route::post('/gstin-lookup', GstinLookupController::class)
-        ->middleware('throttle:30,1')
+        ->middleware(['ulip.enabled:gstin_lookup', 'throttle:30,1'])
         ->name('gstin.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
@@ -1204,28 +1204,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.crm.leads.invite.resend');
     Route::post('/admin/crm/leads/{lead}/invite/revoke', [CrmLeadController::class, 'revokeInvite'])
         ->name('admin.crm.leads.invite.revoke');
-    Route::post('/admin/crm/leads/{lead}/ulip/verify', [LeadUlipVerificationController::class, 'verify'])
-        ->name('admin.crm.leads.ulip.verify');
-    Route::post('/admin/crm/leads/{lead}/ulip/apply', [LeadUlipVerificationController::class, 'apply'])
-        ->name('admin.crm.leads.ulip.apply');
+    Route::middleware('ulip.enabled:mca')->group(function () {
+        Route::post('/admin/crm/leads/{lead}/ulip/verify', [LeadUlipVerificationController::class, 'verify'])
+            ->name('admin.crm.leads.ulip.verify');
+        Route::post('/admin/crm/leads/{lead}/ulip/apply', [LeadUlipVerificationController::class, 'apply'])
+            ->name('admin.crm.leads.ulip.apply');
+    });
 
-    Route::redirect('/admin/ulip', '/admin/ulip/mca')->name('admin.ulip.dashboard');
-    Route::get('/admin/ulip/catalogue', [UlipCatalogueController::class, 'index'])
-        ->name('admin.ulip.catalogue');
-    Route::match(['put', 'patch', 'post'], '/admin/ulip/catalogue/{api}', [UlipCatalogueController::class, 'update'])
-        ->name('admin.ulip.catalogue.update');
-    Route::get('/admin/ulip/logs', [UlipLogsController::class, 'index'])
-        ->name('admin.ulip.logs');
-    Route::get('/admin/ulip/mca', [UlipMcaSearchController::class, 'index'])
-        ->name('admin.ulip.mca.index');
-    Route::post('/admin/ulip/mca/company', [UlipMcaSearchController::class, 'company'])
-        ->name('admin.ulip.mca.company');
-    Route::post('/admin/ulip/mca/directors', [UlipMcaSearchController::class, 'directors'])
-        ->name('admin.ulip.mca.directors');
-    Route::post('/admin/ulip/mca/director', [UlipMcaSearchController::class, 'director'])
-        ->name('admin.ulip.mca.director');
-    Route::post('/admin/ulip/mca/add-to-lead', [UlipMcaSearchController::class, 'addToLead'])
-        ->name('admin.ulip.mca.add-to-lead');
+    Route::middleware('ulip.enabled')->prefix('admin/ulip')->group(function () {
+        Route::redirect('/', '/admin/ulip/mca')->name('admin.ulip.dashboard');
+        Route::get('/catalogue', [UlipCatalogueController::class, 'index'])
+            ->name('admin.ulip.catalogue');
+        Route::match(['put', 'patch', 'post'], '/catalogue/{api}', [UlipCatalogueController::class, 'update'])
+            ->name('admin.ulip.catalogue.update');
+        Route::get('/logs', [UlipLogsController::class, 'index'])
+            ->name('admin.ulip.logs');
+        Route::middleware('ulip.enabled:mca')->group(function () {
+            Route::get('/mca', [UlipMcaSearchController::class, 'index'])
+                ->name('admin.ulip.mca.index');
+            Route::post('/mca/company', [UlipMcaSearchController::class, 'company'])
+                ->name('admin.ulip.mca.company');
+            Route::post('/mca/directors', [UlipMcaSearchController::class, 'directors'])
+                ->name('admin.ulip.mca.directors');
+            Route::post('/mca/director', [UlipMcaSearchController::class, 'director'])
+                ->name('admin.ulip.mca.director');
+            Route::post('/mca/add-to-lead', [UlipMcaSearchController::class, 'addToLead'])
+                ->name('admin.ulip.mca.add-to-lead');
+        });
+    });
 
     Route::get('/admin/crm/tickets', [CrmSupportTicketController::class, 'index'])
         ->name('admin.crm.tickets.index');

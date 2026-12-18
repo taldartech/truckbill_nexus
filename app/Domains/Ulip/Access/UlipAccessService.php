@@ -38,7 +38,7 @@ final class UlipAccessService
 
     public function moduleEnabled(): bool
     {
-        return (bool) config('ulip.enabled', false);
+        return app(UlipFeatureAvailability::class)->moduleEnabled();
     }
 
     public function environmentAllowed(UlipEnvironment $environment): bool

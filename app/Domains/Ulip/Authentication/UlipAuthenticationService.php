@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domains\Ulip\Authentication;
 
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
 use App\Domains\Ulip\Audit\UlipAuditService;
 use App\Domains\Ulip\Client\UlipTransportException;
 use App\Domains\Ulip\Contracts\UlipTransport;
 use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipResultStatus;
+use RuntimeException;
 use Throwable;
 
 final class UlipAuthenticationService
@@ -21,6 +23,10 @@ final class UlipAuthenticationService
 
     public function resolveBearerToken(UlipEnvironment $environment): string
     {
+        if (! app(UlipFeatureAvailability::class)->moduleEnabled()) {
+            throw new RuntimeException('ULIP module is disabled.');
+        }
+
         $cached = $this->tokenManager->get($environment);
         if ($cached !== null) {
             return $cached;
