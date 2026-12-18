@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
  * @property Carbon $assigned_from
  * @property Carbon|null $assigned_to
  * @property bool $is_primary
+ * @property-read Party $driver
  */
 class VehicleDriverAssignment extends Model
 {

@@ -21,6 +21,11 @@ use Illuminate\Support\Str;
  * @property Carbon|null $actual_arrival_at
  * @property Carbon|null $expected_end_at
  * @property Carbon|null $cancelled_at
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read Vehicle|null $vehicle
+ * @property-read Party|null $driver
+ * @property-read Party|null $primaryDriver
+ * @property-read Party|null $substituteDriver
  */
 class Trip extends Model
 {

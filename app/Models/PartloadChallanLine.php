@@ -10,6 +10,9 @@ use Illuminate\Support\Str;
 
 /**
  * @property PartloadFreightPaymentTerm|null $freight_payment_term
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read PartloadInwardLine|null $inwardLine
+ * @property-read Station|null $toStation
  */
 class PartloadChallanLine extends Model
 {

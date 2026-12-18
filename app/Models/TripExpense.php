@@ -13,6 +13,8 @@ use Illuminate\Support\Str;
 /**
  * @property Carbon $expense_date
  * @property Carbon|null $settled_at
+ * @property-read Trip $trip
+ * @property-read OwnerCatalogueItem|null $category
  * @property-read Party|null $vendor
  */
 class TripExpense extends Model

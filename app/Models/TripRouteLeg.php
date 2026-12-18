@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * @property string $to_station_id
  * @property string|null $consignor_party_id
  * @property string|null $consignee_party_id
+ * @property string|null $billing_customer_party_id
  * @property Carbon|null $pickup_date
  * @property bool $is_return_leg
  * @property bool $is_empty_leg
@@ -41,6 +42,12 @@ use Illuminate\Support\Str;
  * @property Carbon|null $ewaybill_expiry
  * @property float|string|null $distance_km
  * @property float|string|null $expected_mileage_km_per_liter
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read Station $fromStation
+ * @property-read Station $toStation
+ * @property-read Party|null $billingCustomer
+ * @property-read Party|null $consignor
+ * @property-read Party|null $consignee
  */
 class TripRouteLeg extends Model
 {

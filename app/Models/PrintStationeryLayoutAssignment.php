@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $document_type
  * @property string $print_stationery_layout_id
  * @property bool $is_default
+ * @property-read Branch|null $branch
  */
 class PrintStationeryLayoutAssignment extends Model
 {

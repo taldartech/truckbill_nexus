@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 /**
+ * @property string $role
  * @property array<string, mixed>|null $role_attributes
  * @property CarbonInterface|null $deactivated_at
  * @property CarbonInterface|null $created_at

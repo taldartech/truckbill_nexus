@@ -5,8 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
+/**
+ * @property Carbon|null $lc_date
+ * @property string|null $lorry_receipt_id
+ * @property-read LorryReceipt|null $lorryReceipt
+ */
 class BrokerInvoiceLine extends Model
 {
     use SoftDeletes;

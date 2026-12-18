@@ -14,6 +14,10 @@ use Illuminate\Support\Str;
  * @property Carbon|null $inward_date
  * @property Carbon|null $challan_date
  * @property-read Collection<int, PartloadInwardLine> $lines
+ * @property-read Station|null $fromStation
+ * @property-read Station|null $toStation
+ * @property-read Vehicle|null $vehicle
+ * @property-read Party|null $driver
  */
 class PartloadInwardRegister extends Model
 {
