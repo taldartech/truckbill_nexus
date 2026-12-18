@@ -1039,7 +1039,6 @@ export default function BrokerReportsIndex({
                           report.report !== 'eway_bill' &&
                           report.report !== 'shortage_damage' &&
                           report.report !== 'tds' &&
-                          report.report !== 'dispatch' &&
                           report.report !== 'party_bill' ? (
                             <div className="broker-filter-field">
                                 <Label htmlFor="party_id">Party</Label>
@@ -1923,7 +1922,7 @@ export default function BrokerReportsIndex({
                                                         >
                                                             {formatCellValue(
                                                                 row[column.key],
-                                                                column,
+                                                                column.format,
                                                             )}
                                                         </td>
                                                     ),
