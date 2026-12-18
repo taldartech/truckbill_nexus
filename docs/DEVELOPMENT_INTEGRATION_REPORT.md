@@ -3,7 +3,7 @@
 **Date:** 18 December 2026  
 **Integrator:** Cursor agent (local)  
 **Recorded `main` SHA (before work):** `9abccc0a61850341d0ea825f4957e1dbde56b96a`  
-**Final local `development` SHA:** `5f073fc0dce60b5e721cd31f454dd4fb97ebe5b2`
+**Final local `development` SHA:** `9333e9a08bf96c9735d60e9d9dda7e1771a3f0a6`
 **Remote push of remaining fixes:** **Not performed by agent** — TruckBill absolute no-push policy. Integration merges through `cd857f7b` are already on `origin/development`; local tip is ahead with post-merge defect fixes + this report.
 
 ---
@@ -160,6 +160,8 @@ Cross-module Broker / OwnFleet / Partload E2E journeys: **partial** — covered 
 | `79515b2e` | docs: DEVELOPMENT_INTEGRATION_REPORT                      |
 | `461b6557` | docs: refine integration report                           |
 | `847d70f3` | docs: set final development SHA in integration report     |
+| `5f073fc0` | docs: list tip commits in integration report spine        |
+| `9333e9a0` | docs: record verified development tip SHA                 |
 
 ---
 
