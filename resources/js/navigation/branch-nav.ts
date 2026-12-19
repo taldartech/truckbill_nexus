@@ -221,6 +221,10 @@ export function buildBranchNavigation(
             item('Daily Payments', '/broker/daily-payments', CreditCard, {
                 match: ['/broker/daily-payments'],
             }),
+        nav.general_expenses &&
+            item('General Expenses', '/general-expenses', Wallet, {
+                match: ['/general-expenses', '/general-expenses/create'],
+            }),
     ]);
 
     const fleet = filterItems([
@@ -519,6 +523,10 @@ export function buildBranchNavigation(
                     },
                 },
             ),
+        nav.general_expenses &&
+            item('General Expense', '/general-expenses/report', FileSearch, {
+                match: ['/general-expenses/report'],
+            }),
         nav.broker_reports &&
             item('FTL Reports', '/broker/reports', FileSearch, {
                 match: ['/broker/reports'],

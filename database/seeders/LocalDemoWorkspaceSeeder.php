@@ -46,6 +46,7 @@ use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Station\StationService;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -99,6 +100,7 @@ use App\Models\Crm\Lead;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
 use App\Models\FleetStore;
+use App\Models\GeneralExpense;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
 use App\Models\InventoryPurchase;
@@ -111,6 +113,7 @@ use App\Models\OwnerCatalogueItem;
 use App\Models\OwnerTyreLayout;
 use App\Models\Party;
 use App\Models\PaymentIntent;
+use App\Models\PaymentMode;
 use App\Models\Permission;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
@@ -705,7 +708,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ownership: VehicleOwnership::Market,
             sharedScope: $visibility === DataVisibility::SharedData,
         );
-        $this->ensureBank($company, $head, 'demo-bank:'.$company->id.':1');
+        $demoBank = $this->ensureBank($company, $head, 'demo-bank:'.$company->id.':1');
         $fromStation = $companyName === self::COMPANY_A_NAME
             ? $this->ensureStation($owner, 'Bhiwandi Hub', 'Maharashtra', 'Thane')
             : $this->ensureStation($owner, 'Vatva Hub', 'Gujarat', 'Ahmedabad');
@@ -747,6 +750,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureActiveSubscription($contracts, $owner, $company, $modules, $addonCodes);
 
         if ($companyName === self::COMPANY_A_NAME) {
+            $this->ensureDemoGeneralExpenses($owner, $company, $head, $demoBank);
             $this->ensureExtendedPartyFixtures($parties, $owner, $company, $head);
         }
 
@@ -1013,6 +1017,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::TRIP_COMPLETE,
                     PermissionCodes::TRIP_CANCEL,
                     PermissionCodes::TRIP_DELETE,
+                    PermissionCodes::GENERAL_EXPENSE_VIEW,
+                    PermissionCodes::GENERAL_EXPENSE_CREATE,
+                    PermissionCodes::GENERAL_EXPENSE_EDIT,
+                    PermissionCodes::GENERAL_EXPENSE_DELETE,
                     PermissionCodes::INVOICE_VIEW,
                     PermissionCodes::INVOICE_CREATE,
                     PermissionCodes::INVOICE_EDIT,
@@ -1804,6 +1812,38 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $tyre = $this->ensureDemoTyreLayout($owner, $company);
 
         return ['truck' => $truck, 'tyre' => $tyre, 'goods' => $goods, 'package' => $package];
+    }
+
+    private function ensureDemoGeneralExpenses(
+        User $owner,
+        Company $company,
+        Branch $branch,
+        BankCashAccount $bankAccount,
+    ): void {
+        CompanyCapabilityResolver::invalidate($company);
+
+        if (GeneralExpense::query()->where('company_id', $company->id)->exists()) {
+            return;
+        }
+
+        $paymentMode = PaymentMode::query()->where('code', 'cash')->where('is_active', true)->first()
+            ?? PaymentMode::query()->where('is_active', true)->orderBy('sort_order')->first();
+
+        if ($paymentMode === null) {
+            return;
+        }
+
+        $access = app(CompanyAccessService::class);
+        $access->activateContext($owner, $company, $branch);
+
+        app(GeneralExpenseService::class)->add($owner, $company, $branch, [
+            'expense_date' => now()->toDateString(),
+            'amount' => '12500.00',
+            'payment_mode_id' => $paymentMode->id,
+            'paid_from_bank_cash_account_id' => $bankAccount->id,
+            'paid_to' => 'Demo Landlord',
+            'remarks' => 'Local demo general expense (office rent)',
+        ]);
     }
 
     private function ensureCatalogue(

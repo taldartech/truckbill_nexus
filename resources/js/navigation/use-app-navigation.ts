@@ -51,6 +51,7 @@ const OPS_ROOTS = [
     '/tyre-layouts',
     '/document-types',
     '/expense-categories',
+    '/general-expenses',
     '/package-types',
     '/invoices',
     '/documents',

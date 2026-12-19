@@ -72,6 +72,7 @@ use App\Http\Controllers\Branch\DriverAdvanceController;
 use App\Http\Controllers\Branch\DriverMasterController;
 use App\Http\Controllers\Branch\EnquiryController;
 use App\Http\Controllers\Branch\FtlInvoiceController;
+use App\Http\Controllers\Branch\GeneralExpenseController;
 use App\Http\Controllers\Branch\LinkedBiltyGroupController;
 use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
@@ -926,6 +927,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:ownfleet.expense_categories')->group(function () {
             Route::get('/expense-categories', [CatalogueController::class, 'expenseCategories'])->name('branch.expense-categories.index');
             Route::post('/expense-categories', [CatalogueController::class, 'storeExpenseCategories'])->name('branch.expense-categories.store');
+        });
+
+        Route::middleware('company.capability:ownfleet.general_expenses')->group(function () {
+            Route::get('/general-expenses', [GeneralExpenseController::class, 'index'])->name('branch.general-expenses.index');
+            Route::get('/general-expenses/report', [GeneralExpenseController::class, 'report'])->name('branch.general-expenses.report');
+            Route::get('/general-expenses/report/export', [GeneralExpenseController::class, 'exportReport'])->name('branch.general-expenses.report.export');
+            Route::get('/general-expenses/create', [GeneralExpenseController::class, 'create'])->name('branch.general-expenses.create');
+            Route::post('/general-expenses', [GeneralExpenseController::class, 'store'])->name('branch.general-expenses.store');
+            Route::get('/general-expenses/{generalExpense}/edit', [GeneralExpenseController::class, 'edit'])->name('branch.general-expenses.edit');
+            Route::patch('/general-expenses/{generalExpense}', [GeneralExpenseController::class, 'update'])->name('branch.general-expenses.update');
+            Route::delete('/general-expenses/{generalExpense}', [GeneralExpenseController::class, 'destroy'])->name('branch.general-expenses.destroy');
         });
 
         Route::middleware('company.capability:ownfleet.trip_expenses')->group(function () {
