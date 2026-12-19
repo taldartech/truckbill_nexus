@@ -11,6 +11,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Master\Vehicle\VehicleBulkUploadService;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\Master\Vehicle\VehicleService;
 use App\Domains\OwnFleet\Driver\VehicleDriverAssignmentService;
@@ -110,7 +111,16 @@ class VehicleController extends Controller
                 'archived' => route('branch.vehicles.archived', absolute: false),
                 'create' => route('branch.vehicles.create', absolute: false),
                 'store' => route('branch.vehicles.store', absolute: false),
+                'bulk_upload_template' => $permissions['can_create']
+                    ? route('branch.vehicles.bulk-upload.template', absolute: false)
+                    : null,
+                'bulk_upload' => $permissions['can_create']
+                    ? route('branch.vehicles.bulk-upload', absolute: false)
+                    : null,
             ]),
+            'bulkUpload' => $permissions['can_create']
+                ? app(VehicleBulkUploadService::class)->fieldGuide()
+                : null,
         ]);
     }
 
@@ -332,6 +342,41 @@ class VehicleController extends Controller
                 'q' => $validated['q'] ?? '',
             ],
         ]);
+    }
+
+    public function bulkUploadTemplate(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        VehicleBulkUploadService $bulkUpload,
+    ): \Symfony\Component\HttpFoundation\Response {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->authorizeVehicleMutation($actor, $company, $branch, 'can_create');
+
+        return $bulkUpload->downloadTemplate($company, $branch);
+    }
+
+    public function bulkUpload(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        VehicleBulkUploadService $bulkUpload,
+    ): JsonResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $this->authorizeVehicleMutation($actor, $company, $branch, 'can_create');
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+        ], [
+            'file.extensions' => 'The uploaded file must be a CSV (.csv) or Excel (.xlsx) file.',
+        ]);
+
+        return response()->json($bulkUpload->processUpload(
+            actor: $actor,
+            company: $company,
+            branch: $branch,
+            file: $validated['file'],
+        ));
     }
 
     public function create(Request $request, Company $company, Branch $branch): Response

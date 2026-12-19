@@ -50,7 +50,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Party Master Inertia UI + JSON adapters (PO-P3-UI-AUTH).
@@ -247,14 +246,19 @@ class PartyController extends Controller
         Company $company,
         Branch $branch,
         PartyBulkUploadService $bulkUpload,
-    ): StreamedResponse {
+    ): \Symfony\Component\HttpFoundation\Response {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
         if (! $permissions['can_create']) {
             abort(403, 'Not authorized to create parties.');
         }
 
-        return $bulkUpload->downloadTemplate();
+        $roles = array_values(array_filter(
+            (array) $request->query('roles', []),
+            fn (mixed $r): bool => is_string($r) && PartyRoleType::tryFrom($r) !== null,
+        ));
+
+        return $bulkUpload->downloadTemplate($roles);
     }
 
     public function bulkUpload(
@@ -270,17 +274,24 @@ class PartyController extends Controller
         }
 
         $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'extensions:csv,txt', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+            'roles' => ['sometimes', 'array', 'max:8'],
+            'roles.*' => [Rule::enum(PartyRoleType::class)],
         ], [
-            'file.mimes' => 'The uploaded file must be a CSV file (.csv).',
-            'file.extensions' => 'The uploaded file must be a CSV file (.csv).',
+            'file.extensions' => 'The uploaded file must be a CSV (.csv) or Excel (.xlsx) file.',
         ]);
+
+        $defaultRoles = array_values(array_filter(
+            (array) ($validated['roles'] ?? []),
+            fn (mixed $r): bool => is_string($r) && PartyRoleType::tryFrom($r) !== null,
+        ));
 
         $result = $bulkUpload->processUpload(
             actor: $actor,
             company: $company,
             branch: $branch,
             file: $validated['file'],
+            defaultRoles: $defaultRoles,
         );
 
         return response()->json($result);

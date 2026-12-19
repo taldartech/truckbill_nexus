@@ -849,6 +849,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.vehicles')->group(function () {
             Route::get('/vehicles', [VehicleController::class, 'index'])->name('branch.vehicles.index');
+            Route::get('/vehicles/bulk-upload/template', [VehicleController::class, 'bulkUploadTemplate'])
+                ->middleware('company.capability:masters.vehicles,mutate')
+                ->name('branch.vehicles.bulk-upload.template');
+            Route::post('/vehicles/bulk-upload', [VehicleController::class, 'bulkUpload'])
+                ->middleware('company.capability:masters.vehicles,mutate')
+                ->name('branch.vehicles.bulk-upload');
             Route::get('/vehicles/archived', [VehicleController::class, 'archivedIndex'])->name('branch.vehicles.archived');
             Route::get('/vehicles/archived/{vehicle}', [VehicleController::class, 'archivedShow'])->name('branch.vehicles.archived.show');
             Route::get('/vehicles/options', [VehicleController::class, 'options'])->name('branch.vehicles.options');
@@ -877,6 +883,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.stations')->group(function () {
             Route::get('/stations', [StationController::class, 'index'])->name('branch.stations.index');
+            Route::get('/stations/bulk-upload/template', [StationController::class, 'bulkUploadTemplate'])
+                ->middleware('company.capability:masters.stations,mutate')
+                ->name('branch.stations.bulk-upload.template');
+            Route::post('/stations/bulk-upload', [StationController::class, 'bulkUpload'])
+                ->middleware('company.capability:masters.stations,mutate')
+                ->name('branch.stations.bulk-upload');
             Route::get('/stations/create', [StationController::class, 'create'])->name('branch.stations.create');
             Route::post('/stations', [StationController::class, 'store'])->name('branch.stations.store');
             Route::get('/stations/{station}', [StationController::class, 'show'])->name('branch.stations.show');

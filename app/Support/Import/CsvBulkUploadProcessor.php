@@ -10,13 +10,17 @@ use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * CSV-only bulk import processor (no spreadsheet dependencies).
+ * CSV / XLSX bulk import processor (no spreadsheet package).
  */
 final class CsvBulkUploadProcessor
 {
     private const int CHUNK_SIZE = 250;
 
     private const int MAX_ERRORS = 1000;
+
+    public function __construct(
+        private readonly XlsxSheetReader $xlsxReader,
+    ) {}
 
     /**
      * @param  array<string, array{
@@ -46,15 +50,18 @@ final class CsvBulkUploadProcessor
             return $this->fileError($file->getClientOriginalName(), 'Uploaded file could not be read or is empty.', 'Failed to read uploaded file.');
         }
 
-        if (strtolower($file->getClientOriginalExtension()) !== 'csv') {
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($extension, ['csv', 'txt', 'xlsx'], true)) {
             return $this->fileError(
                 $file->getClientOriginalName(),
-                'Unsupported file format. Please upload a CSV (.csv) file.',
-                'Unsupported file format. Please upload a CSV file.',
+                'Unsupported file format. Please upload a CSV (.csv) or Excel (.xlsx) file.',
+                'Unsupported file format. Please upload a CSV or Excel file.',
             );
         }
 
-        $sheetData = $this->readCsv($path);
+        $sheetData = $extension === 'xlsx'
+            ? $this->xlsxReader->read($path)
+            : $this->readCsv($path);
         if ($sheetData === null || $sheetData['headers'] === []) {
             return $this->fileError(
                 '',
@@ -175,11 +182,35 @@ final class CsvBulkUploadProcessor
                 }
             }
 
-            if ($rowErrors === [] && $rowValidator !== null) {
+            if ($rowValidator !== null) {
                 $customErrors = $rowValidator($rowData, $rowNumber);
                 if ($customErrors !== []) {
                     foreach ($customErrors as $err) {
                         $rowErrors[] = $this->normalizeError($err, $rowNumber);
+                    }
+                }
+            }
+
+            if ($databaseUniqueExists !== null) {
+                foreach ($columnSpecs as $field => $spec) {
+                    if (empty($spec['unique'])) {
+                        continue;
+                    }
+                    $val = trim((string) ($rowData[$field] ?? ''));
+                    if ($val === '') {
+                        continue;
+                    }
+                    if ($databaseUniqueExists($field, $val)) {
+                        $rowErrors[] = [
+                            'row' => $rowNumber,
+                            'field' => $spec['label'],
+                            'value' => (string) ($rawValues[$field] ?? $val),
+                            'message' => sprintf(
+                                '%s "%s" already exists in records.',
+                                $spec['label'],
+                                $val,
+                            ),
+                        ];
                     }
                 }
             }
@@ -202,9 +233,7 @@ final class CsvBulkUploadProcessor
             if (count($currentChunk) >= self::CHUNK_SIZE) {
                 $this->processChunk(
                     $currentChunk,
-                    $columnSpecs,
                     $saveHandler,
-                    $databaseUniqueExists,
                     $successful,
                     $failed,
                     $errors,
@@ -217,9 +246,7 @@ final class CsvBulkUploadProcessor
         if ($currentChunk !== []) {
             $this->processChunk(
                 $currentChunk,
-                $columnSpecs,
                 $saveHandler,
-                $databaseUniqueExists,
                 $successful,
                 $failed,
                 $errors,
@@ -289,14 +316,11 @@ final class CsvBulkUploadProcessor
 
     /**
      * @param  list<array{row: int, data: array<string, mixed>, rawValues: array<string, string>}>  $chunk
-     * @param  array<string, array<string, mixed>>  $columnSpecs
      * @param  list<array{row: int, field: string, value: string, message: string}>  $errors
      */
     private function processChunk(
         array $chunk,
-        array $columnSpecs,
         callable $saveHandler,
-        ?callable $databaseUniqueExists,
         int &$successful,
         int &$failed,
         array &$errors,
@@ -306,55 +330,7 @@ final class CsvBulkUploadProcessor
             return;
         }
 
-        $toSave = [];
-
         foreach ($chunk as $item) {
-            $rowNumber = $item['row'];
-            $rowData = $item['data'];
-            $rawValues = $item['rawValues'];
-            $rowErrors = [];
-
-            foreach ($columnSpecs as $field => $spec) {
-                if (empty($spec['unique']) || $databaseUniqueExists === null) {
-                    continue;
-                }
-
-                $val = $rowData[$field] ?? '';
-                if ($val === '') {
-                    continue;
-                }
-
-                if ($databaseUniqueExists($field, (string) $val)) {
-                    $rowErrors[] = [
-                        'row' => $rowNumber,
-                        'field' => $spec['label'] ?? $field,
-                        'value' => (string) ($rawValues[$field] ?? $val),
-                        'message' => sprintf(
-                            '%s "%s" already exists in records.',
-                            $spec['label'] ?? $field,
-                            (string) $val,
-                        ),
-                    ];
-                }
-            }
-
-            if ($rowErrors !== []) {
-                $failed++;
-                foreach ($rowErrors as $err) {
-                    $this->addError($errors, $errorCount, $err);
-                }
-
-                continue;
-            }
-
-            $toSave[] = $item;
-        }
-
-        if ($toSave === []) {
-            return;
-        }
-
-        foreach ($toSave as $item) {
             try {
                 $saveHandler($item['data'], $item['row']);
                 $successful++;

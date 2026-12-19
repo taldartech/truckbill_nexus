@@ -7,6 +7,7 @@ use App\Domains\Geography\Concerns\ResolvesAddressGeography;
 use App\Domains\Master\Exceptions\MasterDomainException;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
+use App\Domains\Master\Station\StationBulkUploadService;
 use App\Domains\Master\Station\StationService;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
@@ -88,8 +89,58 @@ class StationController extends Controller
                 'hub' => route('branch.masters.index'),
                 'index' => route('branch.stations.index'),
                 'store' => route('branch.stations.store'),
+                'bulk_upload_template' => $permissions['can_create']
+                    ? route('branch.stations.bulk-upload.template', absolute: false)
+                    : null,
+                'bulk_upload' => $permissions['can_create']
+                    ? route('branch.stations.bulk-upload', absolute: false)
+                    : null,
             ],
+            'bulkUpload' => $permissions['can_create']
+                ? app(StationBulkUploadService::class)->fieldGuide()
+                : null,
         ]);
+    }
+
+    public function bulkUploadTemplate(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        StationBulkUploadService $bulkUpload,
+    ): \Symfony\Component\HttpFoundation\Response {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        if (! $permissions['can_create']) {
+            abort(403, 'Not authorized to create stations.');
+        }
+
+        return $bulkUpload->downloadTemplate($company, $branch);
+    }
+
+    public function bulkUpload(
+        Request $request,
+        Company $company,
+        Branch $branch,
+        StationBulkUploadService $bulkUpload,
+    ): JsonResponse {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
+        if (! $permissions['can_create']) {
+            abort(403, 'Not authorized to create stations.');
+        }
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+        ], [
+            'file.extensions' => 'The uploaded file must be a CSV (.csv) or Excel (.xlsx) file.',
+        ]);
+
+        return response()->json($bulkUpload->processUpload(
+            actor: $actor,
+            company: $company,
+            branch: $branch,
+            file: $validated['file'],
+        ));
     }
 
     public function create(Request $request, Company $company, Branch $branch): RedirectResponse

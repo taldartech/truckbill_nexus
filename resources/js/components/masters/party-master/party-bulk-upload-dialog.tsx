@@ -10,12 +10,6 @@ import {
 } from '@/components/ui/dialog';
 import { getCsrfToken } from '@/lib/csrf';
 
-type BulkUploadColumn = {
-    label: string;
-    required: boolean;
-    description?: string;
-};
-
 type BulkUploadError = {
     row: number;
     field: string;
@@ -37,33 +31,310 @@ type BulkUploadResult = {
     message: string;
 };
 
-const COLUMNS: BulkUploadColumn[] = [
-    { label: 'Party Name', required: true },
-    { label: 'Address', required: true },
-    {
-        label: 'State',
-        required: true,
-        description: 'State name or code from master list',
-    },
-    {
-        label: 'City',
-        required: true,
-        description: 'City name from master list',
-    },
-    { label: 'Mobile', required: true, description: '10-digit Indian mobile' },
-    { label: 'Email', required: false },
-    { label: 'GST Number', required: false },
-    {
-        label: 'Group',
-        required: false,
-        description: 'Ignored in Nexus (no party groups master)',
-    },
-    {
-        label: 'Bilty Charge',
-        required: false,
-        description: 'Default bilty charge when entitled',
-    },
+const ROLE_OPTIONS = [
+    { value: 'customer', label: 'Customer' },
+    { value: 'consignor', label: 'Consignor' },
+    { value: 'consignee', label: 'Consignee' },
+    { value: 'transporter', label: 'Transporter' },
+    { value: 'truck_owner', label: 'Truck Owner' },
+    { value: 'driver', label: 'Driver' },
+    { value: 'pump_vendor', label: 'Pump Vendor' },
+    { value: 'general_vendor', label: 'General Vendor' },
 ];
+
+type FieldGuide = {
+    label: string;
+    format: string;
+    role: 'Common' | 'Driver' | 'Transporter' | 'Customer';
+};
+
+function buildRequiredFields(selectedRoles: string[]): FieldGuide[] {
+    const fields: FieldGuide[] = [
+        { label: 'Party Name', format: 'Name', role: 'Common' },
+    ];
+
+    const needsCustomerFamily = selectedRoles.some((role) =>
+        ['customer', 'consignor', 'consignee'].includes(role),
+    );
+    const needsDriver = selectedRoles.includes('driver');
+    const needsTransporter =
+        selectedRoles.includes('transporter') ||
+        selectedRoles.includes('truck_owner');
+    const needsVendor = selectedRoles.some((role) =>
+        ['general_vendor', 'pump_vendor'].includes(role),
+    );
+
+    if (needsCustomerFamily || needsTransporter) {
+        fields.push(
+            {
+                label: 'State',
+                format: 'Existing state name or code',
+                role: 'Common',
+            },
+            {
+                label: 'City',
+                format: 'Existing city under the State; missing cities are created automatically',
+                role: 'Common',
+            },
+        );
+    }
+
+    if (needsCustomerFamily || needsDriver || needsTransporter || needsVendor) {
+        fields.push({
+            label: 'Mobile',
+            format: '10-digit mobile',
+            role: 'Common',
+        });
+    }
+
+    if (needsVendor) {
+        fields.push({
+            label: 'Contact Person',
+            format: 'Contact person name',
+            role: 'Customer',
+        });
+    }
+
+    if (needsDriver) {
+        fields.push(
+            {
+                label: 'Driver Type',
+                format: 'permanent / temporary',
+                role: 'Driver',
+            },
+            {
+                label: 'License Number',
+                format: 'Driving license number',
+                role: 'Driver',
+            },
+        );
+    }
+
+    if (needsTransporter) {
+        fields.push(
+            { label: 'PAN Number', format: '10-char PAN', role: 'Transporter' },
+            { label: 'PAN Active', format: 'Yes / No', role: 'Transporter' },
+            {
+                label: 'Declaration Given',
+                format: 'Yes / No',
+                role: 'Transporter',
+            },
+        );
+    }
+
+    return fields;
+}
+
+function buildOptionalFields(selectedRoles: string[]): FieldGuide[] {
+    const needsCustomerFamily = selectedRoles.some((role) =>
+        ['customer', 'consignor', 'consignee'].includes(role),
+    );
+    const needsDriver = selectedRoles.includes('driver');
+    const needsTransporter =
+        selectedRoles.includes('transporter') ||
+        selectedRoles.includes('truck_owner');
+    const needsVendor = selectedRoles.some((role) =>
+        ['general_vendor', 'pump_vendor'].includes(role),
+    );
+    const needsBank = needsTransporter || needsDriver || needsVendor;
+    const mobileRequired =
+        needsCustomerFamily || needsDriver || needsTransporter || needsVendor;
+
+    const fields: FieldGuide[] = [
+        { label: 'Short Name', format: 'Short display name', role: 'Common' },
+        {
+            label: 'Roles',
+            format: 'Comma-separated (blank = UI selected)',
+            role: 'Common',
+        },
+        { label: 'Address', format: 'Address text', role: 'Common' },
+    ];
+
+    if (!needsCustomerFamily && !needsTransporter) {
+        fields.push(
+            {
+                label: 'State',
+                format: 'Existing state (optional for driver / vendor)',
+                role: 'Common',
+            },
+            {
+                label: 'City',
+                format: 'Existing city (optional for driver / vendor)',
+                role: 'Common',
+            },
+        );
+    }
+
+    if (!mobileRequired) {
+        fields.push({
+            label: 'Mobile',
+            format: '10-digit mobile',
+            role: 'Common',
+        });
+    }
+
+    fields.push({ label: 'Email', format: 'Email address', role: 'Common' });
+
+    if (needsCustomerFamily || needsVendor) {
+        fields.push(
+            { label: 'GST Number', format: '15-char GSTIN', role: 'Common' },
+            { label: 'GST Applicable', format: 'Yes / No', role: 'Common' },
+        );
+    }
+
+    if (!needsTransporter && (needsCustomerFamily || needsVendor)) {
+        fields.push({
+            label: 'PAN Number',
+            format: '10-char PAN',
+            role: 'Common',
+        });
+    }
+
+    if (needsDriver) {
+        fields.push(
+            {
+                label: 'License Expiry',
+                format: 'YYYY-MM-DD',
+                role: 'Driver',
+            },
+            {
+                label: 'Joining Date',
+                format: 'YYYY-MM-DD (permanent driver)',
+                role: 'Driver',
+            },
+            {
+                label: 'Aadhaar',
+                format: 'Aadhaar number (permanent driver)',
+                role: 'Driver',
+            },
+            {
+                label: 'Driver PAN',
+                format: '10-char PAN (permanent driver)',
+                role: 'Driver',
+            },
+            {
+                label: 'Emergency Contact Name',
+                format: 'Permanent driver',
+                role: 'Driver',
+            },
+            {
+                label: 'Emergency Contact Mobile',
+                format: '10-digit mobile (permanent driver)',
+                role: 'Driver',
+            },
+            {
+                label: 'Monthly Payment Base',
+                format: 'Numeric amount (permanent driver)',
+                role: 'Driver',
+            },
+        );
+    }
+
+    if (needsTransporter) {
+        fields.push(
+            {
+                label: 'Goods Vehicles Count',
+                format: 'Non-negative number',
+                role: 'Transporter',
+            },
+            {
+                label: 'TDS Percentage',
+                format: 'Number 0-100',
+                role: 'Transporter',
+            },
+            {
+                label: 'TDS Adjustment Remark',
+                format: 'Required when TDS Percentage is filled',
+                role: 'Transporter',
+            },
+        );
+    }
+
+    if (needsBank) {
+        fields.push(
+            { label: 'Bank Name', format: 'Bank name', role: 'Transporter' },
+            {
+                label: 'Account Holder Name',
+                format: 'Account holder',
+                role: 'Transporter',
+            },
+            {
+                label: 'Account Number',
+                format: 'Account number',
+                role: 'Transporter',
+            },
+            {
+                label: 'IFSC Code',
+                format: 'e.g. HDFC0001234',
+                role: 'Transporter',
+            },
+            {
+                label: 'Bank Short Name',
+                format: 'Short bank name',
+                role: 'Transporter',
+            },
+            {
+                label: 'Beneficiary ID',
+                format: 'Beneficiary id',
+                role: 'Transporter',
+            },
+        );
+    }
+
+    if (
+        (needsCustomerFamily || needsTransporter || needsVendor) &&
+        !needsVendor
+    ) {
+        fields.push({
+            label: 'Contact Person',
+            format: 'Contact person name',
+            role: 'Customer',
+        });
+    }
+
+    if (needsCustomerFamily) {
+        fields.push({
+            label: 'Group',
+            format: 'Party group',
+            role: 'Customer',
+        });
+    }
+
+    if (selectedRoles.includes('customer')) {
+        fields.push(
+            {
+                label: 'Bilty Charge',
+                format: 'Numeric amount',
+                role: 'Customer',
+            },
+            {
+                label: 'Surcharge',
+                format: 'Numeric amount',
+                role: 'Customer',
+            },
+            {
+                label: 'Handling Charge',
+                format: 'Numeric amount',
+                role: 'Customer',
+            },
+        );
+    }
+
+    return fields;
+}
+
+function roleBadgeClass(role: FieldGuide['role']): string {
+    if (role === 'Driver') {
+        return 'bg-amber-100 text-amber-800';
+    }
+    if (role === 'Transporter') {
+        return 'bg-emerald-100 text-emerald-800';
+    }
+    if (role === 'Customer') {
+        return 'bg-indigo-100 text-indigo-800';
+    }
+    return 'bg-slate-100 text-slate-600';
+}
 
 type Props = {
     open: boolean;
@@ -81,6 +352,7 @@ export function PartyBulkUploadDialog({
     onSuccess,
 }: Props) {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const [selectedRoles, setSelectedRoles] = useState<string[]>(['customer']);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isDownloading, setIsDownloading] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -88,6 +360,8 @@ export function PartyBulkUploadDialog({
         null,
     );
     const [requestError, setRequestError] = useState<string | null>(null);
+    const requiredFields = buildRequiredFields(selectedRoles);
+    const optionalFields = buildOptionalFields(selectedRoles);
 
     const resetState = () => {
         setSelectedFile(null);
@@ -110,9 +384,16 @@ export function PartyBulkUploadDialog({
     const downloadTemplate = async () => {
         setIsDownloading(true);
         try {
-            const response = await fetch(templateUrl, {
+            const params = new URLSearchParams();
+            selectedRoles.forEach((r) => params.append('roles[]', r));
+            const requestUrl = params.toString()
+                ? `${templateUrl}${templateUrl.includes('?') ? '&' : '?'}${params.toString()}`
+                : templateUrl;
+            const response = await fetch(requestUrl, {
                 credentials: 'same-origin',
-                headers: { Accept: 'text/csv' },
+                headers: {
+                    Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream,*/*',
+                },
             });
             if (!response.ok) {
                 throw new Error('Template download failed.');
@@ -121,7 +402,7 @@ export function PartyBulkUploadDialog({
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = 'parties_bulk_upload_template.csv';
+            anchor.download = 'parties_bulk_upload_template.xlsx';
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
@@ -135,7 +416,7 @@ export function PartyBulkUploadDialog({
 
     const uploadFile = async () => {
         if (!selectedFile) {
-            setRequestError('Select a CSV file to upload.');
+            setRequestError('Select a CSV or Excel file to upload.');
             return;
         }
 
@@ -145,6 +426,7 @@ export function PartyBulkUploadDialog({
 
         const body = new FormData();
         body.append('file', selectedFile);
+        selectedRoles.forEach((r) => body.append('roles[]', r));
 
         try {
             const response = await fetch(uploadUrl, {
@@ -195,7 +477,7 @@ export function PartyBulkUploadDialog({
                 onOpenChange(true);
             }}
         >
-            <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+            <DialogContent className="max-h-[90vh] w-[95vw] max-w-4xl overflow-y-auto sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>Bulk upload parties</DialogTitle>
                 </DialogHeader>
@@ -205,11 +487,11 @@ export function PartyBulkUploadDialog({
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3">
                             <div>
                                 <p className="text-sm font-medium">
-                                    Step 1: Download template
+                                    Step 1: Download Excel template
                                 </p>
                                 <p className="text-xs text-muted-foreground">
-                                    CSV with legacy column headers (Excel
-                                    compatible).
+                                    Excel template (.xlsx). Upload the .xlsx
+                                    file directly, or save as CSV.
                                 </p>
                             </div>
                             <Button
@@ -225,50 +507,172 @@ export function PartyBulkUploadDialog({
                             </Button>
                         </div>
 
-                        <div className="overflow-x-auto rounded-md border">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-muted/50 text-xs text-muted-foreground uppercase">
-                                    <tr>
-                                        <th className="px-3 py-2">Column</th>
-                                        <th className="px-3 py-2">Required</th>
-                                        <th className="px-3 py-2">Notes</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {COLUMNS.map((col) => (
-                                        <tr
-                                            key={col.label}
-                                            className="border-t"
+                        <p className="text-xs text-muted-foreground">
+                            In Excel, when a role is selected, mandatory fields
+                            for that role are highlighted in pink and optional
+                            fields are highlighted in blue, so you can easily
+                            identify them.
+                        </p>
+
+                        <div className="rounded-lg border bg-muted/30 p-3">
+                            <p className="mb-2 text-xs font-semibold text-slate-700">
+                                Select Default Role(s) for Import
+                            </p>
+                            <p className="mb-2 text-[11px] text-muted-foreground">
+                                Used when a row&apos;s Roles cell is blank.
+                                Per-row Roles (e.g. driver,transporter or
+                                customer) control which fields are mandatory on
+                                that row.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                {ROLE_OPTIONS.map((role) => {
+                                    const checked = selectedRoles.includes(
+                                        role.value,
+                                    );
+                                    return (
+                                        <label
+                                            key={role.value}
+                                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                                                checked
+                                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                            }`}
                                         >
-                                            <td className="px-3 py-2 font-mono text-xs">
-                                                {col.label}
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                {col.required ? 'Yes' : 'No'}
-                                            </td>
-                                            <td className="px-3 py-2 text-xs text-muted-foreground">
-                                                {col.description ?? '—'}
-                                            </td>
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={(e) => {
+                                                    if (e.target.checked) {
+                                                        setSelectedRoles([
+                                                            ...selectedRoles,
+                                                            role.value,
+                                                        ]);
+                                                    } else if (
+                                                        selectedRoles.length > 1
+                                                    ) {
+                                                        setSelectedRoles(
+                                                            selectedRoles.filter(
+                                                                (r) =>
+                                                                    r !==
+                                                                    role.value,
+                                                            ),
+                                                        );
+                                                    }
+                                                }}
+                                                className="size-3.5 accent-emerald-600"
+                                            />
+                                            {role.label}
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="overflow-hidden rounded-md border border-rose-200">
+                                <div className="border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                    * Required Fields
+                                </div>
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-slate-50 text-slate-600">
+                                        <tr>
+                                            <th className="px-3 py-1.5">
+                                                Column Name
+                                            </th>
+                                            <th className="px-3 py-1.5">
+                                                Expected Value / Format
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {requiredFields.map((col) => (
+                                            <tr
+                                                key={`req-${col.label}`}
+                                                className="border-t"
+                                            >
+                                                <td className="px-3 py-1.5 font-medium text-rose-800">
+                                                    <span>{col.label}</span>
+                                                    <span
+                                                        className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${roleBadgeClass(col.role)}`}
+                                                    >
+                                                        {col.role}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-1.5 text-muted-foreground">
+                                                    {col.format}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="overflow-hidden rounded-md border border-sky-200">
+                                <div className="border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-700">
+                                    ⓘ Optional Fields
+                                </div>
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-slate-50 text-slate-600">
+                                        <tr>
+                                            <th className="px-3 py-1.5">
+                                                Column Name
+                                            </th>
+                                            <th className="px-3 py-1.5">
+                                                Expected Value / Format
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {optionalFields.map((col) => (
+                                            <tr
+                                                key={`opt-${col.label}`}
+                                                className="border-t"
+                                            >
+                                                <td className="px-3 py-1.5 font-medium">
+                                                    <span>{col.label}</span>
+                                                    <span
+                                                        className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-medium ${roleBadgeClass(col.role)}`}
+                                                    >
+                                                        {col.role}
+                                                    </span>
+                                                </td>
+                                                <td className="px-3 py-1.5 text-muted-foreground">
+                                                    {col.format}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <div className="space-y-2">
                             <p className="text-sm font-medium">
-                                Step 2: Select CSV file
+                                Step 2: Select CSV or Excel file
                             </p>
                             <input
                                 ref={fileInputRef}
                                 type="file"
-                                accept=".csv,text/csv"
+                                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                                 disabled={isUploading}
                                 className="block w-full text-sm"
                                 onChange={(event) => {
-                                    setSelectedFile(
-                                        event.target.files?.[0] ?? null,
-                                    );
+                                    const file =
+                                        event.target.files?.[0] ?? null;
+                                    const name = file?.name.toLowerCase() ?? '';
+                                    if (
+                                        file &&
+                                        !name.endsWith('.csv') &&
+                                        !name.endsWith('.xlsx')
+                                    ) {
+                                        setSelectedFile(null);
+                                        setRequestError(
+                                            'Select a CSV (.csv) or Excel (.xlsx) file.',
+                                        );
+                                        event.target.value = '';
+                                        return;
+                                    }
+                                    setSelectedFile(file);
                                     setRequestError(null);
                                 }}
                             />
