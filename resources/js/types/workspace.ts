@@ -25,6 +25,7 @@ export type WorkspaceCapabilities = {
 
 export type WorkspaceNavigation = {
     bilty_register: boolean;
+    quick_bilty_search?: boolean;
     create_bilty: boolean;
     ownfleet_trips?: boolean;
     archived_trips?: boolean;

@@ -470,6 +470,9 @@ final class CompanyCapabilityResolver
         return [
             // Operations sidebar
             'bilty_register' => $capRead(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_VIEW),
+            'quick_bilty_search' => $perm(PermissionCodes::LR_VIEW) && (
+                $capRead(CompanyCapabilities::LR_UNIFIED) || $canPartload
+            ),
             'create_bilty' => $capMutate(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_CREATE),
             'ownfleet_trips' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW),
             'archived_trips' => ($capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW))

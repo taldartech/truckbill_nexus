@@ -103,6 +103,7 @@ use App\Http\Controllers\Branch\PartloadPendingDeliveryController;
 use App\Http\Controllers\Branch\PartloadPendingLoadingController;
 use App\Http\Controllers\Branch\PartloadReportController;
 use App\Http\Controllers\Branch\PartyController;
+use App\Http\Controllers\Branch\QuickBiltySearchController;
 use App\Http\Controllers\Branch\StationController;
 use App\Http\Controllers\Branch\StationeryDocumentPdfController;
 use App\Http\Controllers\Branch\SupportTicketAttachmentController as BranchSupportTicketAttachmentController;
@@ -508,6 +509,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
 
         Route::get('/trips/archived', [TripController::class, 'archivedIndex'])->name('branch.trips.archived');
+
+        Route::middleware('company.capability:lr.unified+partload.lr')->group(function () {
+            Route::get('/quick-bilty-search', [QuickBiltySearchController::class, 'index'])->name('branch.quick-bilty-search.index');
+            Route::get('/quick-bilty-search/results', [QuickBiltySearchController::class, 'results'])->name('branch.quick-bilty-search.results');
+            Route::get('/quick-bilty-search/{lorryReceipt}', [QuickBiltySearchController::class, 'show'])->name('branch.quick-bilty-search.show');
+        });
 
         Route::middleware('company.capability:lr.unified')->group(function () {
             Route::get('/lorry-receipts', [LorryReceiptController::class, 'index'])->name('branch.lorry-receipts.index');
