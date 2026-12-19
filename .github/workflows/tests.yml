@@ -485,28 +485,39 @@ jobs:
       - name: Run MySQL migrations
         run: php artisan migrate --force --no-interaction
 
+      # ParaTest accepts a single path argument. Keep each MySQL slice path on its
+      # own artisan invocation so the certification files actually execute.
+      # InvoiceFinancialConcurrencyTest is concurrency-only and runs in the
+      # sequential --group=concurrency step below.
       - name: Pest (MySQL — dialect, TDS, tax, party)
-        run: >
-          php artisan test --parallel --exclude-group=concurrency --compact
-          tests/Feature/DatabaseDialectCompatibilityTest.php
-          tests/Feature/Phase3/TransporterTdsCalculationTest.php
-          tests/Feature/TaxMasterTest.php
-          tests/Feature/Phase4/PartyRoleAttributesTest.php
-          tests/Feature/LocalDemoWorkspaceSeederTest.php
+        run: |
+          set -euo pipefail
+          for path in \
+            tests/Feature/DatabaseDialectCompatibilityTest.php \
+            tests/Feature/Phase3/TransporterTdsCalculationTest.php \
+            tests/Feature/TaxMasterTest.php \
+            tests/Feature/Phase4/PartyRoleAttributesTest.php \
+            tests/Feature/LocalDemoWorkspaceSeederTest.php
+          do
+            php artisan test --parallel --exclude-group=concurrency --compact "$path"
+          done
 
       - name: Pest (MySQL — Phase 5/6 certification slice)
-        run: >
-          php artisan test --parallel --exclude-group=concurrency --compact
-          tests/Feature/Phase5
-          tests/Feature/Broker
-          tests/Feature/OperationalDocumentHttpTest.php
-          tests/Feature/CustomerInvoice/CaseInsensitiveLikeTest.php
-          tests/Feature/CustomerInvoice/UnifiedInvoiceScalabilityTest.php
-          tests/Feature/Financial/FinancialInvariantsTest.php
-          tests/Feature/Financial/InvoiceFinancialConcurrencyTest.php
-          tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
-          tests/Feature/PartyPermissionAndDriverLifecycleTest.php
-          tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php
+        run: |
+          set -euo pipefail
+          for path in \
+            tests/Feature/Phase5 \
+            tests/Feature/Broker \
+            tests/Feature/OperationalDocumentHttpTest.php \
+            tests/Feature/CustomerInvoice/CaseInsensitiveLikeTest.php \
+            tests/Feature/CustomerInvoice/UnifiedInvoiceScalabilityTest.php \
+            tests/Feature/Financial/FinancialInvariantsTest.php \
+            tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php \
+            tests/Feature/PartyPermissionAndDriverLifecycleTest.php \
+            tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php
+          do
+            php artisan test --parallel --exclude-group=concurrency --compact "$path"
+          done
 
       - name: Pest (MySQL — Financial concurrency group)
         run: php artisan test --group=concurrency --compact
