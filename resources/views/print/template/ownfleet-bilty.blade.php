@@ -67,7 +67,7 @@
     $loadType = $isReal ? (string) ($d['load_type'] ?? 'Full Truck Load') : 'Full Truck Load';
     $origin = $isReal ? (string) ($d['origin'] ?? '—') : 'Mumbai';
     $destination = $isReal ? (string) ($d['destination'] ?? '—') : 'Pune';
-    $goodsDescription = $isReal ? (string) ($d['goods_description'] ?? '—') : 'Industrial Machinery Parts';
+    $goodsDescription = $isReal ? (string) ($d['goods_description'] ?? '') : 'Industrial Machinery Parts';
     $pickupDate = $isReal ? (string) ($d['pickup_date'] ?? $lrDate) : 'December 09, 2026';
     $totalWeight = $isReal ? (string) ($d['total_weight'] ?? '') : '10.000 MT';
     $packages = $isReal ? (string) ($d['packages'] ?? '') : '20';

@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Branch\Concerns;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Support\FreightRateTypeCatalog;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
+use App\Domains\OwnFleet\Trip\OwnFleetBiltyGoodsDescription;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateResolver;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -364,9 +366,19 @@ trait PresentsBiltyForm
             'delivered_at' => $lr->delivered_at?->toIso8601String(),
             'cancelled_at' => $lr->cancelled_at?->toIso8601String(),
             'cancellation_remark' => $lr->cancellation_remark,
-            'goods' => $lr->goodsRows->map(function (LrGoodsRow $row) use ($freightPresentation, $maySeeFreight): array {
-                $description = $row->goods_description;
+            'goods' => $lr->goodsRows->map(function (LrGoodsRow $row) use ($freightPresentation, $maySeeFreight, $lr): array {
                 $typeName = $row->goodsType?->name;
+                $description = $lr->workflow_context === LrWorkflowContext::OwnFleet
+                    ? OwnFleetBiltyGoodsDescription::sanitize(
+                        $row->goods_description !== null ? (string) $row->goods_description : null,
+                    )
+                    : $row->goods_description;
+                $goodsLabel = $lr->workflow_context === LrWorkflowContext::OwnFleet
+                    ? OwnFleetBiltyGoodsDescription::label(
+                        $row->goods_description !== null ? (string) $row->goods_description : null,
+                        $typeName,
+                    )
+                    : (filled($description) ? (string) $description : ($typeName ?? 'Goods'));
 
                 return [
                     'id' => $row->id,
@@ -376,9 +388,7 @@ trait PresentsBiltyForm
                     'goods_type_name' => $typeName,
                     'package_type_name' => $row->packageType?->name,
                     'goods_description' => $description,
-                    'goods_label' => filled($description)
-                        ? (string) $description
-                        : ($typeName ?? 'Goods'),
+                    'goods_label' => $goodsLabel,
                     'package_count' => $row->package_count,
                     'actual_weight' => $row->actual_weight,
                     'charged_weight' => $row->charged_weight,

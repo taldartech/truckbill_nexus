@@ -10,6 +10,7 @@ use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
+use App\Domains\OwnFleet\Trip\OwnFleetBiltyGoodsDescription;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
@@ -250,9 +251,11 @@ final class DocumentPrintDataProvider
             $showMoney = $maySeeFreight && $copy['show_amount'];
             $rows = [];
             foreach ($lr->goodsRows as $idx => $gRow) {
-                $desc = filled($gRow->goods_description)
-                    ? (string) $gRow->goods_description
-                    : (string) ($gRow->goodsType->name ?? 'Goods');
+                $desc = $lr->workflow_context === LrWorkflowContext::OwnFleet
+                    ? OwnFleetBiltyGoodsDescription::fromGoodsRow($gRow)
+                    : (filled($gRow->goods_description)
+                        ? (string) $gRow->goods_description
+                        : (string) ($gRow->goodsType->name ?? 'Goods'));
                 $pkgType = $gRow->packageType?->name ? ' ('.$gRow->packageType->name.')' : '';
                 $rows[] = [
                     (string) ($idx + 1),

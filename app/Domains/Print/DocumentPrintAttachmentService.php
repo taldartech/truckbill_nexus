@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\Print;
 
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\OwnFleet\Trip\OwnFleetBiltyGoodsDescription;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
@@ -406,9 +407,7 @@ final class DocumentPrintAttachmentService
             }
             $weightSource = $row->charged_weight ?? $row->actual_weight ?? 0;
             $weightKg = bcadd($weightKg, DecimalMoney::normalize($weightSource, 3), 3);
-            $label = filled($row->goods_description)
-                ? (string) $row->goods_description
-                : (string) ($row->goodsType->name ?? '');
+            $label = OwnFleetBiltyGoodsDescription::fromGoodsRow($row);
             if ($label !== '') {
                 $goodsLabels[] = $label;
             }
@@ -437,7 +436,7 @@ final class DocumentPrintAttachmentService
             'load_type' => $lr->freight_payment_term?->label() ?: 'Full Truck Load',
             'origin' => (string) ($lr->fromStation->name ?? ($lr->from_text ?? '—')),
             'destination' => (string) ($lr->toStation->name ?? ($lr->to_text ?? '—')),
-            'goods_description' => $goodsLabels !== [] ? implode(', ', $goodsLabels) : '—',
+            'goods_description' => $goodsLabels !== [] ? implode(', ', $goodsLabels) : '',
             'pickup_date' => $lr->lr_date?->toDateString() ?: '',
             'total_weight' => DisplayNumberFormatter::kgAsMt($weightKg),
             'packages' => $hasPackages ? (string) $packageTotal : '',
