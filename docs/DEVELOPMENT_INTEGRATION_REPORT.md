@@ -194,26 +194,27 @@ Browser QA on the disposable demo workspace verified Quick Bilty Search (max len
 
 Merge spine:
 
-| SHA                                        | Message                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------ |
-| `7035609ff59b568e7ed6293d156d2b0c8dc22d47` | Pre-merge `development`                                                        |
-| `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a` | `main` (unchanged)                                                             |
-| `eb53991deb4f42d292229fe64074333f8414750e` | merge: integrate main production fixes into development                        |
-| `3f0486c2795ecf2caef705cb28717343fbc8fa28` | merge: integrate general_expense into development                              |
-| `211f0a232e9f6141fadf9c17379a0799c62a34bd` | merge: integrate quick_search into development                                 |
-| `0552d273c12ea5fe73140c6efa3b7a8b4a1aa25d` | merge: integrate bulk_upload into development                                  |
-| `de544c2c37b1ae3c78ba9f4b697c6f89548e7a48` | fix(ownfleet): require matching cash or bank accounts for general expenses     |
-| `4335090e050e84e6fb9257942906bdc9cde09cbb` | fix(master): keep bulk upload uniqueness and city creation aligned with create |
-| `64fec49f56b2017626f1523e2995041ed8a49b5a` | fix(search): isolate Quick Bilty related matching and add a lookup index       |
-| `377cccc3c3e57046653cf8d5de56a6f930e1ed7b` | fix(ui): debounce Quick Bilty search and show match states                     |
-| `0b45edd9fd11f1a50917e1c3ddc0ea72834611fb` | test: cover merged expense, search, bulk upload, and company-date windows      |
+| SHA                                        | Message                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `7035609ff59b568e7ed6293d156d2b0c8dc22d47` | Pre-merge `development`                                                         |
+| `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a` | `main` (unchanged)                                                              |
+| `eb53991deb4f42d292229fe64074333f8414750e` | merge: integrate main production fixes into development                         |
+| `3f0486c2795ecf2caef705cb28717343fbc8fa28` | merge: integrate general_expense into development                               |
+| `211f0a232e9f6141fadf9c17379a0799c62a34bd` | merge: integrate quick_search into development                                  |
+| `0552d273c12ea5fe73140c6efa3b7a8b4a1aa25d` | merge: integrate bulk_upload into development                                   |
+| `de544c2c37b1ae3c78ba9f4b697c6f89548e7a48` | fix(ownfleet): require matching cash or bank accounts for general expenses      |
+| `4335090e050e84e6fb9257942906bdc9cde09cbb` | fix(master): keep bulk upload uniqueness and city creation aligned with create  |
+| `64fec49f56b2017626f1523e2995041ed8a49b5a` | fix(search): isolate Quick Bilty related matching and add a lookup index        |
+| `377cccc3c3e57046653cf8d5de56a6f930e1ed7b` | fix(ui): debounce Quick Bilty search and show match states                      |
+| `0b45edd9fd11f1a50917e1c3ddc0ea72834611fb` | test: cover merged expense, search, bulk upload, and company-date windows       |
+| `9b730f4aad664d65ea97041d5a946331cfed041e` | docs: record development integration of main, expenses, search, and bulk upload |
 
 ---
 
 ## 12. Final local status
 
 - Local branch: `development`
-- Local tip before this documentation commit: `0b45edd9fd11f1a50917e1c3ddc0ea72834611fb`
+- Local tip: `9b730f4aad664d65ea97041d5a946331cfed041e`
 - `origin/development` remains `7035609f` until the Product Owner pushes.
 - `main` / `origin/main`: `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a`
 - Source branches unchanged at the SHAs in §1.
