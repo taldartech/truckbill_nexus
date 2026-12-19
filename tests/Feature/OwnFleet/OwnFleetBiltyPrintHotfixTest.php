@@ -673,5 +673,50 @@ test('original ownfleet bilty pdf html does not render gst payable by while the 
         ->and($originalHtml)->not->toContain('GST PAYABLE BY')
         ->and($cloneHtml)->toBeString()
         ->and($cloneHtml)->toContain('GST PAYABLE BY')
-        ->and($cloneHtml)->toContain('Transport Agency ☑');
+        ->and($cloneHtml)->toContain('Transport Agency ☑')
+        ->and($originalHtml)->toContain('Consignor Signature')
+        ->and($originalHtml)->toContain('Consignee Signature');
 });
+
+test('cloned ownfleet bilty shows only the signature for the selected copy', function (string $copyKey, string $expected, array $absent): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+    $service = app(DocumentPrintAttachmentService::class);
+    $document = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+    $document['pages'] = [[
+        'copy_key' => $copyKey,
+        'copy_label' => $copyKey,
+        'show_money' => true,
+    ]];
+
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+    $html = $htmlMethod->invoke($service, $document, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+
+    expect($html)->toBeString()
+        ->and($html)->toContain($expected);
+    foreach ($absent as $label) {
+        expect($html)->not->toContain($label);
+    }
+})->with([
+    'consignor copy' => ['consignor', 'Consignor&#039;s Signature', ['Consignee&#039;s Signature', 'Transporter&#039;s Signature']],
+    'consignee copy' => ['consignee', 'Consignee&#039;s Signature', ['Consignor&#039;s Signature', 'Transporter&#039;s Signature']],
+    'driver copy' => ['driver', 'Transporter&#039;s Signature', ['Consignor&#039;s Signature', 'Consignee&#039;s Signature']],
+    'office copy' => ['office', 'Transporter&#039;s Signature', ['Consignor&#039;s Signature', 'Consignee&#039;s Signature']],
+]);

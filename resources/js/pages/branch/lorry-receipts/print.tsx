@@ -1221,47 +1221,112 @@ function SingleLorryReceiptPrint({
                                           </table>
                                       ) : null}
 
-                                      <div
-                                          className={`${isOwnFleetBiltyGst ? 'mt-9' : 'mt-14'} grid grid-cols-3 gap-6 px-3 pb-2 text-[9px]`}
-                                      >
-                                          <div>
-                                              <div className="border-t border-black pt-1 text-center font-bold">
-                                                  Consignor Signature
+                                      {isOwnFleetBiltyGst ? (
+                                          <div className="mt-9 grid grid-cols-2 gap-6 px-3 pb-2 text-[9px]">
+                                              {copy.key === 'consignor' ||
+                                              copy.key === 'consignee' ? (
+                                                  <>
+                                                      <div>
+                                                          <div className="border-t border-black pt-1 text-center font-bold">
+                                                              {copy.key ===
+                                                              'consignor'
+                                                                  ? "Consignor's Signature"
+                                                                  : "Consignee's Signature"}
+                                                          </div>
+                                                          <div className="mt-1 leading-5">
+                                                              Company
+                                                              <br />
+                                                              Date
+                                                          </div>
+                                                      </div>
+                                                      <div>
+                                                          {company.signature_url ? (
+                                                              <img
+                                                                  src={
+                                                                      company.signature_url
+                                                                  }
+                                                                  alt="Authorized signature"
+                                                                  className="mx-auto mb-1 h-8 object-contain"
+                                                              />
+                                                          ) : null}
+                                                          <div className="border-t border-black pt-1 text-center font-bold">
+                                                              {company.name}
+                                                          </div>
+                                                          <div className="mt-1 leading-5">
+                                                              Authorized
+                                                              Signatory
+                                                              <br />
+                                                              Date
+                                                          </div>
+                                                      </div>
+                                                  </>
+                                              ) : (
+                                                  <>
+                                                      <div />
+                                                      <div>
+                                                          {company.signature_url ? (
+                                                              <img
+                                                                  src={
+                                                                      company.signature_url
+                                                                  }
+                                                                  alt="Authorized signature"
+                                                                  className="mx-auto mb-1 h-8 object-contain"
+                                                              />
+                                                          ) : null}
+                                                          <div className="border-t border-black pt-1 text-center font-bold">
+                                                              Transporter's
+                                                              Signature
+                                                          </div>
+                                                          <div className="mt-1 leading-5">
+                                                              {company.name}
+                                                              <br />
+                                                              Date
+                                                          </div>
+                                                      </div>
+                                                  </>
+                                              )}
+                                          </div>
+                                      ) : (
+                                          <div className="mt-14 grid grid-cols-3 gap-6 px-3 pb-2 text-[9px]">
+                                              <div>
+                                                  <div className="border-t border-black pt-1 text-center font-bold">
+                                                      Consignor Signature
+                                                  </div>
+                                                  <div className="mt-1 leading-5">
+                                                      Company
+                                                      <br />
+                                                      Date
+                                                  </div>
                                               </div>
-                                              <div className="mt-1 leading-5">
-                                                  Company
-                                                  <br />
-                                                  Date
+                                              <div>
+                                                  {company.signature_url ? (
+                                                      <img
+                                                          src={
+                                                              company.signature_url
+                                                          }
+                                                          alt="Authorized signature"
+                                                          className="mx-auto mb-1 h-8 object-contain"
+                                                      />
+                                                  ) : null}
+                                                  <div className="border-t border-black pt-1 text-center font-bold">
+                                                      {company.name}
+                                                  </div>
+                                                  <div className="mt-1 leading-5">
+                                                      Date
+                                                  </div>
+                                              </div>
+                                              <div>
+                                                  <div className="border-t border-black pt-1 text-center font-bold">
+                                                      Consignee Signature
+                                                  </div>
+                                                  <div className="mt-1 leading-5">
+                                                      Company
+                                                      <br />
+                                                      Date
+                                                  </div>
                                               </div>
                                           </div>
-                                          <div>
-                                              {company.signature_url ? (
-                                                  <img
-                                                      src={
-                                                          company.signature_url
-                                                      }
-                                                      alt="Authorized signature"
-                                                      className="mx-auto mb-1 h-8 object-contain"
-                                                  />
-                                              ) : null}
-                                              <div className="border-t border-black pt-1 text-center font-bold">
-                                                  {company.name}
-                                              </div>
-                                              <div className="mt-1 leading-5">
-                                                  Date
-                                              </div>
-                                          </div>
-                                          <div>
-                                              <div className="border-t border-black pt-1 text-center font-bold">
-                                                  Consignee Signature
-                                              </div>
-                                              <div className="mt-1 leading-5">
-                                                  Company
-                                                  <br />
-                                                  Date
-                                              </div>
-                                          </div>
-                                      </div>
+                                      )}
                                   </article>
                                   <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
                                       Digitally Managed by TruckBill

@@ -94,6 +94,13 @@
     $companyMobile = (string) ($company['mobile'] ?? '');
     $companyAddress = (string) ($company['address'] ?? '');
     $sigUri = (string) ($company['signature_data_uri'] ?? '');
+    $copyKey = (string) ($copy['key'] ?? '');
+    $partySignatureLabel = match ($copyKey) {
+        'consignor' => "Consignor's Signature",
+        'consignee' => "Consignee's Signature",
+        default => "Transporter's Signature",
+    };
+    $showCompanySignatureBesideParty = in_array($copyKey, ['consignor', 'consignee'], true);
 @endphp
 <div class="sheet">
     <div class="of-outer">
@@ -201,21 +208,28 @@
 
             <table class="of-sign-wrap">
                 <tr>
-                    <td>
-                        <div class="of-sign-line">Consignor Signature</div>
+                    @if ($showCompanySignatureBesideParty)
+                    <td style="width:50%;">
+                        <div class="of-sign-line">{{ $partySignatureLabel }}</div>
                         <div class="of-sign-meta">Company<br>Date</div>
                     </td>
-                    <td>
+                    <td style="width:50%;">
                         @if ($sigUri !== '')
                             <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
                         @endif
                         <div class="of-sign-line">{{ $company['name'] }}</div>
-                        <div class="of-sign-meta">Date</div>
+                        <div class="of-sign-meta">Authorized Signatory<br>Date</div>
                     </td>
-                    <td>
-                        <div class="of-sign-line">Consignee Signature</div>
-                        <div class="of-sign-meta">Company<br>Date</div>
+                    @else
+                    <td style="width:50%;"></td>
+                    <td style="width:50%;">
+                        @if ($sigUri !== '')
+                            <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
+                        @endif
+                        <div class="of-sign-line">{{ $partySignatureLabel }}</div>
+                        <div class="of-sign-meta">{{ $company['name'] }}<br>Date</div>
                     </td>
+                    @endif
                 </tr>
             </table>
         </div>
