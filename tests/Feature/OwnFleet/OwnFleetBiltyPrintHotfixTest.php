@@ -354,16 +354,25 @@ test('multi-point ownfleet sibling bilties keep their respective goods descripti
         ],
     ])->assertRedirect();
 
-    $descriptions = LorryReceipt::query()
+    $bilties = LorryReceipt::query()
         ->where('company_id', $ctx['company']->id)
         ->orderBy('trip_sequence_no')
-        ->get()
-        ->map(fn (LorryReceipt $lr): ?string => $lr->goodsRows()->first()?->goods_description)
+        ->get();
+
+    $descriptions = $bilties
+        ->flatMap(fn (LorryReceipt $lr) => $lr->goodsRows()->orderBy('position')->pluck('goods_description'))
         ->all();
 
-    expect($descriptions)->toContain('Coils A')
+    expect($bilties)->toHaveCount(1)
+        ->and($descriptions)->toContain('Coils A')
         ->and($descriptions)->toContain('Drums B')
         ->and(collect($descriptions)->contains(fn (?string $value): bool => is_string($value) && str_contains($value, 'Leg ')))->toBeFalse();
+
+    $print = $this->get(route('branch.lorry-receipts.print', [$bilties[0]]).'?preview_template=ownfleet_bilty');
+    $print->assertOk();
+    $print->assertSee('Coils A', false);
+    $print->assertSee('Drums B', false);
+    $print->assertDontSee('Leg 1:', false);
 });
 
 test('cloned ownfleet gst bilty template is selectable without changing the default layout', function (): void {
