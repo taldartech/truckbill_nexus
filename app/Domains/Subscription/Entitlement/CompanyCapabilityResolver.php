@@ -239,6 +239,7 @@ final class CompanyCapabilityResolver
             CompanyCapabilities::OWNFLEET_TRUCK_TYPES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TYRE_LAYOUTS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_EXPENSE_CATEGORIES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
+            CompanyCapabilities::OWNFLEET_GENERAL_EXPENSES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS => ['read' => $hasVehicleDocumentsRead, 'mutate' => $hasVehicleDocuments],
             CompanyCapabilities::OWNFLEET_TYRES => ['read' => $hasTyresRead, 'mutate' => $hasTyres],
             CompanyCapabilities::OWNFLEET_BATTERIES => ['read' => $hasBatteriesRead, 'mutate' => $hasBatteries],
@@ -472,6 +473,7 @@ final class CompanyCapabilityResolver
             'bilty_register' => $capRead(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_VIEW),
             'create_bilty' => $capMutate(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_CREATE),
             'ownfleet_trips' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW),
+            'general_expenses' => $capRead(CompanyCapabilities::OWNFLEET_GENERAL_EXPENSES) && $perm(PermissionCodes::GENERAL_EXPENSE_VIEW),
             'archived_trips' => ($capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW))
                 || ($capRead(CompanyCapabilities::BROKER_LR) && $perm(PermissionCodes::LR_VIEW))
                 || ($canPartload && $perm(PermissionCodes::LR_VIEW)),

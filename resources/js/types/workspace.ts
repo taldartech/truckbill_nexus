@@ -65,6 +65,7 @@ export type WorkspaceNavigation = {
     masters_tyre_layouts: boolean;
     masters_document_types: boolean;
     masters_expense_categories: boolean;
+    general_expenses?: boolean;
     masters_package_types: boolean;
     fleet_documents?: boolean;
     fleet_tyres?: boolean;

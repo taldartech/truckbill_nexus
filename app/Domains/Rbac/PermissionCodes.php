@@ -92,6 +92,14 @@ final class PermissionCodes
 
     public const TRIP_DELETE = 'trip.delete';
 
+    public const GENERAL_EXPENSE_VIEW = 'general_expense.view';
+
+    public const GENERAL_EXPENSE_CREATE = 'general_expense.create';
+
+    public const GENERAL_EXPENSE_EDIT = 'general_expense.edit';
+
+    public const GENERAL_EXPENSE_DELETE = 'general_expense.delete';
+
     public const INVOICE_VIEW = 'invoice.view';
 
     public const INVOICE_CREATE = 'invoice.create';
@@ -426,6 +434,10 @@ final class PermissionCodes
             self::TRIP_COMPLETE,
             self::TRIP_CANCEL,
             self::TRIP_DELETE,
+            self::GENERAL_EXPENSE_VIEW,
+            self::GENERAL_EXPENSE_CREATE,
+            self::GENERAL_EXPENSE_EDIT,
+            self::GENERAL_EXPENSE_DELETE,
             self::INVOICE_VIEW,
             self::INVOICE_CREATE,
             self::INVOICE_EDIT,
