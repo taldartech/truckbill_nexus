@@ -72,10 +72,10 @@ final class OwnFleetBiltyGstPayableBy
             ['key' => 'transport_agency', 'label' => 'Transport Agency', 'ticked' => $ticked === 'transport_agency'],
         ];
 
-        if ($ticked === 'billing_customer' && $extraPartyName !== null) {
+        if (filled($extraPartyName)) {
             $options[] = [
                 'key' => 'billing_customer',
-                'label' => $extraPartyName,
+                'label' => (string) $extraPartyName,
                 'ticked' => true,
             ];
         }
