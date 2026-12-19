@@ -1054,7 +1054,7 @@ function SingleLorryReceiptPrint({
                                                                   g.goods_type_name,
                                                           )
                                                           .filter(Boolean)
-                                                          .join(', ') || '—'}
+                                                          .join(', ') || ''}
                                                   </td>
                                                   <td className="border border-black px-2 py-1 font-bold">
                                                       Pickup Date

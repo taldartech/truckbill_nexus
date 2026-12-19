@@ -29,7 +29,6 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Weight\OperationalWeight;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -420,14 +419,13 @@ final class OwnFleetRouteService
             ]);
         }
 
-        $stationNames = $this->roundTripStationNames($legs);
         $manualBase = trim((string) ($topPayload['lr_number'] ?? $topPayload['manual_number'] ?? ''));
         $resulting = [];
         $legLrMap = []; // sequence_no => lr id
 
         foreach ($loaded as $idx => $leg) {
             $seq = $idx + 1;
-            $payload = $this->segmentBiltyPayload($trip, $leg, $topPayload, $stationNames, $seq === 1);
+            $payload = $this->segmentBiltyPayload($trip, $leg, $topPayload, $seq === 1);
 
             $existing = $existingLrs[$idx] ?? null;
             if ($existing !== null) {
@@ -490,7 +488,6 @@ final class OwnFleetRouteService
     private function applySequentialLegToLrPayload(array $legs, array $topPayload, bool $onlyFirstLoaded): array
     {
         $first = $legs[0];
-        $stationNames = $this->roundTripStationNames($legs);
         $goods = [];
         $ewayBills = is_array($topPayload['eway_bills'] ?? null) ? array_values($topPayload['eway_bills']) : [];
         $seenEwb = [];
@@ -518,7 +515,7 @@ final class OwnFleetRouteService
                 continue;
             }
 
-            $goods[] = $this->roundTripGoodsRow($leg, $stationNames);
+            $goods[] = $this->roundTripGoodsRow($leg);
             $includedLoaded++;
 
             if ($leg['ewaybill_no'] !== null && $leg['ewaybill_expiry'] !== null && ! isset($seenEwb[$leg['ewaybill_no']])) {
@@ -556,10 +553,9 @@ final class OwnFleetRouteService
     /**
      * @param  array<string, mixed>  $leg
      * @param  array<string, mixed>  $topPayload
-     * @param  Collection<string, string>  $stationNames
      * @return array<string, mixed>
      */
-    private function segmentBiltyPayload(Trip $trip, array $leg, array $topPayload, Collection $stationNames, bool $isLead): array
+    private function segmentBiltyPayload(Trip $trip, array $leg, array $topPayload, bool $isLead): array
     {
         $ewayBills = $leg['ewaybill_no'] !== null && $leg['ewaybill_expiry'] !== null
             ? [$this->roundTripEwayBill($leg)]
@@ -575,7 +571,7 @@ final class OwnFleetRouteService
             'to_station_id' => $leg['to_station_id'],
             'consignor_party_id' => $leg['consignor_party_id'],
             'consignee_party_id' => $leg['consignee_party_id'],
-            'goods' => [$this->roundTripGoodsRow($leg, $stationNames)],
+            'goods' => [$this->roundTripGoodsRow($leg)],
             'eway_bills' => $ewayBills,
             'additional_charges' => $isLead ? ($topPayload['additional_charges'] ?? []) : [],
             'goods_value' => $leg['goods_value'],
@@ -621,34 +617,19 @@ final class OwnFleetRouteService
     }
 
     /**
-     * @param  list<array<string, mixed>>  $legs
-     * @return Collection<string, string>
-     */
-    private function roundTripStationNames(array $legs): Collection
-    {
-        return Station::query()
-            ->whereIn('id', collect($legs)->flatMap(fn (array $leg): array => [$leg['from_station_id'], $leg['to_station_id']])->unique()->all())
-            ->pluck('name', 'id');
-    }
-
-    /**
      * @param  array<string, mixed>  $leg
-     * @param  Collection<string, string>  $stationNames
      * @return array<string, mixed>
      */
-    private function roundTripGoodsRow(array $leg, Collection $stationNames): array
+    private function roundTripGoodsRow(array $leg): array
     {
-        $fromLabel = (string) ($stationNames[$leg['from_station_id']] ?? 'Origin');
-        $toLabel = (string) ($stationNames[$leg['to_station_id']] ?? 'Dest');
-        $legTag = 'Leg '.$leg['sequence_no'].": {$fromLabel} → {$toLabel}";
-        $desc = filled($leg['goods_description'])
-            ? $legTag.' — '.$leg['goods_description']
-            : $legTag;
+        $desc = OwnFleetBiltyGoodsDescription::sanitize(
+            filled($leg['goods_description'] ?? null) ? (string) $leg['goods_description'] : null,
+        );
 
         return [
             'goods_type_id' => $leg['goods_type_id'],
             'package_type_id' => $leg['package_type_id'],
-            'goods_description' => mb_substr($desc, 0, 255),
+            'goods_description' => $desc,
             'package_count' => $leg['package_count'],
             'actual_weight' => $leg['actual_weight'],
             'charged_weight' => $leg['charged_weight'],
