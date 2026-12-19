@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use App\Domains\Auth\WebSessionService;
+use App\Domains\Company\Enums\GstRegistrationType;
+use App\Domains\Company\Enums\TaxLiability;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\DocumentPrintDataProvider;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\PermissionCodes;
@@ -17,6 +20,7 @@ use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Models\CustomerWebSession;
 use App\Models\LorryReceipt;
 use App\Models\LrGoodsRow;
+use App\Models\Party;
 use App\Models\Station;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
@@ -460,4 +464,214 @@ test('cloned ownfleet gst bilty template is selectable without changing the defa
         ->assertOk()
         ->assertHeader('Content-Type', 'application/pdf')
         ->assertHeader('X-Print-Template-Key', 'ownfleet_bilty_gst');
+});
+
+/**
+ * @param  array<string, mixed>  $ctx
+ * @return array{0: LorryReceipt, 1: Party, 2: Party, 3: Party}
+ */
+function ownFleetGstPrintFixture(array $ctx, ?string $billingCustomerId = null): array
+{
+    TenantContextHolder::inject(new TenantContext(
+        companyId: $ctx['company']->id,
+        branchId: $ctx['branch']->id,
+        ownerId: (string) $ctx['company']->owner_user_id,
+    ));
+
+    $parties = app(PartyService::class);
+    $consignor = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'GST Consignor',
+            'address' => 'Ahmedabad office',
+            'contact_number' => '9811100021',
+            'state' => 'GJ',
+            'city' => 'Ahmedabad',
+        ],
+        roles: [
+            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
+        ],
+        remark: 'gst consignor',
+    );
+    $consignee = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'GST Consignee',
+            'address' => 'Jaipur depot',
+            'contact_number' => '9811100022',
+            'state' => 'RJ',
+            'city' => 'Jaipur',
+        ],
+        roles: [
+            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
+        ],
+        remark: 'gst consignee',
+    );
+    $customer = tripCreateBillingCustomer($ctx, 'AABCG1234E');
+
+    $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'workflow_context' => LrWorkflowContext::OwnFleet->value,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'number_mode' => 'auto',
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'billing_customer_party_id' => $billingCustomerId ?? $customer->id,
+        'consignor_party_id' => $consignor->id,
+        'consignee_party_id' => $consignee->id,
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'GST cargo',
+            'package_count' => 3,
+            'actual_weight' => 1500,
+            'charged_weight' => 1500,
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => 5000,
+        ]],
+    ]);
+
+    return [$lr, $consignor, $consignee, $customer];
+}
+
+test('cloned ownfleet bilty ticks gst payable by from fcm and rcm party ids', function (string $liability, string $billing, string $ticked, ?string $extra): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    $ctx['company']->forceFill([
+        'gst_registration_type' => GstRegistrationType::Regular,
+        'tax_liability' => TaxLiability::from($liability),
+    ])->save();
+
+    [$lr, $consignor, $consignee, $customer] = ownFleetGstPrintFixture($ctx);
+    $billingId = match ($billing) {
+        'consignor' => $consignor->id,
+        'consignee' => $consignee->id,
+        default => $customer->id,
+    };
+    $lr->forceFill(['billing_customer_party_id' => $billingId])->save();
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::OwnfleetBilty->value,
+        'ownfleet_bilty_gst',
+    );
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->get(route('branch.lorry-receipts.print', [$lr->fresh()]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('lorryReceipt.gst_payable_by.ticked', $ticked)
+            ->where('lorryReceipt.gst_payable_by.extra_party_name', $extra)
+            ->where('printTemplate.template_key', 'ownfleet_bilty_gst'));
+
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $method = $reflect->getMethod('buildOwnFleetBiltyData');
+    $method->setAccessible(true);
+    $data = $method->invoke($service, $ctx['company']->id, $lr->id);
+
+    expect($data['gst_payable_by']['ticked'])->toBe($ticked)
+        ->and($data['gst_payable_by']['extra_party_name'])->toBe($extra)
+        ->and($data['goods_description'])->toBe('GST cargo');
+})->with([
+    'fcm ticks transport agency' => ['fcm', 'customer', 'transport_agency', null],
+    'rcm billed to consignor' => ['rcm', 'consignor', 'consignor', null],
+    'rcm billed to consignee' => ['rcm', 'consignee', 'consignee', null],
+    'rcm billed to third party' => ['rcm', 'customer', 'billing_customer', 'Invoice Customer'],
+]);
+
+test('cloned ownfleet bilty leaves gst payable by unticked when gst liability is not applicable', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    $ctx['company']->forceFill([
+        'gst_registration_type' => GstRegistrationType::Unregistered,
+        'tax_liability' => TaxLiability::Fcm,
+        'gst_rate_snapshot' => null,
+    ])->save();
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::OwnfleetBilty->value,
+        'ownfleet_bilty_gst',
+    );
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->get(route('branch.lorry-receipts.print', [$lr]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('lorryReceipt.gst_payable_by.applicable', false)
+            ->where('lorryReceipt.gst_payable_by.ticked', null)
+            ->where('lorryReceipt.gst_payable_by.options.0.ticked', false)
+            ->where('lorryReceipt.gst_payable_by.options.1.ticked', false)
+            ->where('lorryReceipt.gst_payable_by.options.2.ticked', false));
+});
+
+test('original ownfleet bilty pdf html does not render gst payable by while the clone does', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    $ctx['company']->forceFill([
+        'gst_registration_type' => GstRegistrationType::Regular,
+        'tax_liability' => TaxLiability::Fcm,
+    ])->save();
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+
+    $original = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty',
+    );
+    $clone = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+
+    $originalHtml = $htmlMethod->invoke($service, $original, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    $cloneHtml = $htmlMethod->invoke($service, $clone, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+
+    expect($originalHtml)->toBeString()
+        ->and($originalHtml)->not->toContain('GST PAYABLE BY')
+        ->and($cloneHtml)->toBeString()
+        ->and($cloneHtml)->toContain('GST PAYABLE BY')
+        ->and($cloneHtml)->toContain('Transport Agency ☑');
 });

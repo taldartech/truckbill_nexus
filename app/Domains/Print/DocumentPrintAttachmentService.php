@@ -447,7 +447,24 @@ final class DocumentPrintAttachmentService
             'ewb_date' => $ewb?->ewb_date?->toDateString() ?: '',
             'ewb_valid_until' => $ewb?->valid_until?->format('d-M-Y') ?: '',
             'gst_number' => (string) ($lr->billingCustomer?->gstin ?: ''),
+            'gst_payable_by' => $this->ownFleetGstPayableBy($companyId, $lr),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function ownFleetGstPayableBy(string $companyId, LorryReceipt $lr): ?array
+    {
+        $company = Company::query()->find($companyId);
+        $branch = filled($lr->branch_id)
+            ? Branch::query()->where('company_id', $companyId)->whereKey($lr->branch_id)->first()
+            : null;
+        if ($company === null || $branch === null) {
+            return null;
+        }
+
+        return app(OwnFleetBiltyGstPayableBy::class)->resolve($lr, $company, $branch);
     }
 
     /**

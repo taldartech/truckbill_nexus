@@ -73,6 +73,10 @@ type LorryReceipt = {
     freight_payment_term?: string | null;
     freight_payment_term_label?: string | null;
     gst_liability_by?: string | null;
+    gst_payable_by?: {
+        applicable: boolean;
+        options: Array<{ key: string; label: string; ticked: boolean }>;
+    } | null;
     less_advance_received?: string | null;
     advance_payment_mode?: string | null;
     trip_planning?: {
@@ -599,9 +603,9 @@ function SingleLorryReceiptPrint({
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
     const isBrokerClassic = layoutVariant === 'broker_classic';
+    const isOwnFleetBiltyGst = layoutVariant === 'ownfleet_bilty_gst';
     const isOwnFleetBilty =
-        layoutVariant === 'ownfleet_bilty' ||
-        layoutVariant === 'ownfleet_bilty_gst';
+        layoutVariant === 'ownfleet_bilty' || isOwnFleetBiltyGst;
     const isLegacyModern =
         isLegacyModernA || isLegacyModernC || isBrokerClassic;
     const isLegacyPartload = isLegacyPartloadLayout(printTemplate);
@@ -1179,7 +1183,47 @@ function SingleLorryReceiptPrint({
                                           </tbody>
                                       </table>
 
-                                      <div className="mt-14 grid grid-cols-3 gap-6 px-3 pb-2 text-[9px]">
+                                      {isOwnFleetBiltyGst &&
+                                      lorryReceipt.gst_payable_by?.options
+                                          ?.length ? (
+                                          <table className="mt-2 w-full border-collapse text-[10px]">
+                                              <tbody>
+                                                  <tr>
+                                                      <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                          GST PAYABLE BY
+                                                      </td>
+                                                      <td
+                                                          className="border border-black px-2 py-1"
+                                                          colSpan={3}
+                                                      >
+                                                          <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                                              {lorryReceipt.gst_payable_by.options.map(
+                                                                  (option) => (
+                                                                      <span
+                                                                          key={
+                                                                              option.key
+                                                                          }
+                                                                          className="whitespace-nowrap"
+                                                                      >
+                                                                          {
+                                                                              option.label
+                                                                          }{' '}
+                                                                          {option.ticked
+                                                                              ? '☑'
+                                                                              : '☐'}
+                                                                      </span>
+                                                                  ),
+                                                              )}
+                                                          </div>
+                                                      </td>
+                                                  </tr>
+                                              </tbody>
+                                          </table>
+                                      ) : null}
+
+                                      <div
+                                          className={`${isOwnFleetBiltyGst ? 'mt-9' : 'mt-14'} grid grid-cols-3 gap-6 px-3 pb-2 text-[9px]`}
+                                      >
                                           <div>
                                               <div className="border-t border-black pt-1 text-center font-bold">
                                                   Consignor Signature
