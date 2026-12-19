@@ -87,6 +87,8 @@ Keep these sequential:
 - Financial concurrency tests: `php artisan test --group=concurrency`
 - Playwright E2E: `playwright.config.ts` uses `workers: 1` because journeys share one `php artisan serve` process and one `nexus_test` database
 - MySQL CI grants the disposable test user permission to create per-worker databases before parallel Pest runs
+- ParaTest accepts one path argument; MySQL CI therefore runs each certification path in its own `php artisan test --parallel` invocation
+- Concurrency-only files such as `InvoiceFinancialConcurrencyTest` stay in the sequential `--group=concurrency` run
 
 ## Database seeding
 

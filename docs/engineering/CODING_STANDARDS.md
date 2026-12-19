@@ -158,6 +158,8 @@ Sequential execution is required only for:
 - `--group=concurrency` financial race tests
 - Playwright, which currently shares one application server and one test database (`workers: 1`)
 
+ParaTest accepts a single path argument. When a job must cover several files or directories, invoke `php artisan test --parallel` once per path.
+
 ---
 
 ## 8. Permanent workflow

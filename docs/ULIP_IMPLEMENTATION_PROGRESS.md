@@ -8,7 +8,7 @@
 | MCA Search UX             | `ba4063d8` | Company / Director split; Fetch Directors                              |
 | Regression tests          | `2adbc4c7` | ULIP feature coverage                                                  |
 | Docs                      | `2727af06` | Architecture / guide / SOP / deploy / schema                           |
-| Centralized `UlipService` | pending    | All upstream API calling consolidated into one production service file |
+| Centralized `UlipService` | `372785b6` | All upstream API calling consolidated into one production service file |
 
 ## Still pending (product)
 
