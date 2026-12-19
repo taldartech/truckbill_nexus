@@ -638,6 +638,18 @@ return [
                     'preview_tone' => 'indigo',
                 ],
                 [
+                    'key' => 'ownfleet_bilty_gst',
+                    'name' => 'OwnFleet Trip Bilty (GST Payable By)',
+                    'description' => 'OwnFleet Trip Bilty layout with GST Payable By and copy-specific signatures.',
+                    'inertia_page' => 'branch/lorry-receipts/print',
+                    'layout_variant' => 'ownfleet_bilty_gst',
+                    'paper_size' => 'A4',
+                    'orientation' => 'portrait',
+                    'supported_paper_sizes' => ['A4', 'A5'],
+                    'supported_orientations' => ['portrait', 'landscape'],
+                    'preview_tone' => 'indigo',
+                ],
+                [
                     'key' => 'standard',
                     'name' => 'Standard bilty',
                     'description' => 'Full consignment details with freight presentation rules.',
