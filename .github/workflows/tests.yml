@@ -122,13 +122,8 @@ jobs:
       - name: Larastan
         run: vendor/bin/phpstan analyse --memory-limit=1G --no-interaction
 
-      - name: Pest (PostgreSQL — Unit & Non-DB fast suite)
-        run: |
-          php artisan test --testsuite=Unit --compact
-          php artisan test --group=no-db --compact
-
-      - name: Pest (PostgreSQL — Parallel Feature & LegacyParity)
-        run: php artisan test --parallel --processes=$(nproc) --exclude-group=concurrency,no-db --compact
+      - name: Pest (PostgreSQL — Parallel suite)
+        run: php artisan test --parallel --exclude-group=concurrency --compact
 
       - name: Pest (PostgreSQL — Financial concurrency group)
         run: php artisan test --group=concurrency --compact
@@ -484,12 +479,15 @@ jobs:
           php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
           grep -q '^APP_KEY=base64:' .env
 
+      - name: Allow disposable MySQL worker databases
+        run: php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "secret"); $pdo->exec("GRANT ALL PRIVILEGES ON *.* TO '\''nexus_user'\''@'\''%'\''; FLUSH PRIVILEGES;");'
+
       - name: Run MySQL migrations
         run: php artisan migrate --force --no-interaction
 
       - name: Pest (MySQL — dialect, TDS, tax, party)
         run: >
-          php artisan test --compact
+          php artisan test --parallel --exclude-group=concurrency --compact
           tests/Feature/DatabaseDialectCompatibilityTest.php
           tests/Feature/Phase3/TransporterTdsCalculationTest.php
           tests/Feature/TaxMasterTest.php
@@ -498,7 +496,7 @@ jobs:
 
       - name: Pest (MySQL — Phase 5/6 certification slice)
         run: >
-          php artisan test --compact
+          php artisan test --parallel --exclude-group=concurrency --compact
           tests/Feature/Phase5
           tests/Feature/Broker
           tests/Feature/OperationalDocumentHttpTest.php
@@ -510,11 +508,14 @@ jobs:
           tests/Feature/PartyPermissionAndDriverLifecycleTest.php
           tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php
 
+      - name: Pest (MySQL — Financial concurrency group)
+        run: php artisan test --group=concurrency --compact
+
       - name: Pest (MySQL — LegacyParity certification suite)
-        run: php artisan test --compact tests/LegacyParity
+        run: php artisan test --parallel --exclude-group=concurrency --compact tests/LegacyParity
 
       - name: Pest (MySQL — Phase 10 OwnFleet Assets)
-        run: php artisan test --compact tests/Feature/OwnFleetAssets
+        run: php artisan test --parallel --exclude-group=concurrency --compact tests/Feature/OwnFleetAssets
 
       - name: Verify fresh MySQL seeding
         run: php artisan migrate:fresh --seed --force --no-interaction

@@ -143,7 +143,24 @@ Remove duplication, dead code and accidental complexity introduced by the curren
 
 ---
 
-## 7. Permanent workflow
+## 7. Automated tests
+
+Default to automatic parallel execution:
+
+```bash
+php artisan test --parallel
+```
+
+Allow Laravel and ParaTest to detect CPU/process count. Do not hardcode `--processes`. Each worker must keep isolated databases and cache/session/storage state. If a test fails only under parallel execution, fix the isolation issue rather than making the whole suite sequential.
+
+Sequential execution is required only for:
+
+- `--group=concurrency` financial race tests
+- Playwright, which currently shares one application server and one test database (`workers: 1`)
+
+---
+
+## 8. Permanent workflow
 
 **Understand → Inspect Existing Code → Design Minimally → Implement → Review Clean Code → Test → Refactor Safely → Document → Format → Validate → Commit → Verify**
 
