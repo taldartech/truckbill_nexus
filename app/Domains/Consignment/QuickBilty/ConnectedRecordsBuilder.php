@@ -47,70 +47,66 @@ final class ConnectedRecordsBuilder
 
         $invoiceRecords = [];
         if ($lr->relationLoaded('brokerInvoiceLines')) {
-            $invoiceRecords = $lr->brokerInvoiceLines
-                ->filter(static fn ($line): bool => $line->deleted_at === null && $line->brokerInvoice !== null)
-                ->map(static fn ($line) => $line->brokerInvoice)
-                ->filter(static function ($invoice): bool {
-                    if (! $invoice instanceof BrokerInvoice || $invoice->deleted_at !== null) {
-                        return false;
-                    }
-                    $status = $invoice->status instanceof BrokerInvoiceStatus
-                        ? $invoice->status
-                        : BrokerInvoiceStatus::tryFrom((string) $invoice->status);
+            $invoices = [];
+            foreach ($lr->brokerInvoiceLines as $line) {
+                $invoice = $line->brokerInvoice;
+                if ($line->deleted_at !== null
+                    || ! $invoice instanceof BrokerInvoice
+                    || $invoice->deleted_at !== null
+                    || $invoice->status === BrokerInvoiceStatus::Cancelled) {
+                    continue;
+                }
+                $invoices[$invoice->id] = $invoice;
+            }
 
-                    return $status !== BrokerInvoiceStatus::Cancelled;
-                })
-                ->unique('id')
-                ->map(function (BrokerInvoice $invoice) use ($maySeeFreight, $actor, $company, $branch, $lr): array {
-                    $payments = [];
-                    if ($invoice->relationLoaded('payments')
-                        && $this->allows($actor, $company, $branch, PermissionCodes::PAYMENT_VIEW)) {
-                        $payments = $invoice->payments
-                            ->whereNull('deleted_at')
-                            ->values()
-                            ->map(function ($payment) use ($maySeeFreight, $invoice): array {
-                                $mode = filled($payment->payment_mode)
-                                    ? str_replace('_', ' ', ucfirst((string) $payment->payment_mode))
-                                    : null;
-                                $amount = $this->freightPresentation->presentAmount(
-                                    $payment->amount_received,
-                                    $maySeeFreight,
-                                );
+            foreach ($invoices as $invoice) {
+                $payments = [];
+                if ($invoice->relationLoaded('payments')
+                    && $this->allows($actor, $company, $branch, PermissionCodes::PAYMENT_VIEW)) {
+                    $payments = $invoice->payments
+                        ->whereNull('deleted_at')
+                        ->values()
+                        ->map(function ($payment) use ($maySeeFreight, $invoice): array {
+                            $mode = filled($payment->payment_mode)
+                                ? str_replace('_', ' ', ucfirst((string) $payment->payment_mode))
+                                : null;
+                            $amount = $this->freightPresentation->presentAmount(
+                                $payment->amount_received,
+                                $maySeeFreight,
+                            );
 
-                                return [
-                                    'label' => (string) ($payment->receipt_number ?? 'Receipt'),
-                                    'date' => $payment->payment_date?->toDateString(),
-                                    'mode' => $mode,
-                                    'amount' => $amount,
-                                    'show_url' => route(
-                                        'branch.broker.invoices.payments.print',
-                                        [$invoice, $payment],
-                                        absolute: false,
-                                    ),
-                                ];
-                            })
-                            ->all();
-                    }
+                            return [
+                                'label' => (string) ($payment->receipt_number ?? 'Receipt'),
+                                'date' => $payment->payment_date?->toDateString(),
+                                'mode' => $mode,
+                                'amount' => $amount,
+                                'show_url' => route(
+                                    'branch.broker.invoices.payments.print',
+                                    [$invoice, $payment],
+                                    absolute: false,
+                                ),
+                            ];
+                        })
+                        ->all();
+                }
 
-                    $invoiceNumber = (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number ?: 'Invoice');
-                    $total = $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight);
-                    $paid = $this->freightPresentation->presentAmount($invoice->amount_received, $maySeeFreight);
-                    $balance = $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight);
+                $invoiceNumber = (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number ?: 'Invoice');
+                $total = $this->freightPresentation->presentAmount($invoice->invoice_total, $maySeeFreight);
+                $paid = $this->freightPresentation->presentAmount($invoice->amount_received, $maySeeFreight);
+                $balance = $this->freightPresentation->presentAmount($invoice->balance_due, $maySeeFreight);
 
-                    return [
-                        'label' => $invoiceNumber,
-                        'date' => $invoice->invoice_date?->toDateString(),
-                        'status' => (string) ($invoice->payment_status?->value ?? $invoice->payment_status),
-                        'total' => $total,
-                        'paid' => $paid,
-                        'balance' => $balance,
-                        'show_url' => route('branch.broker.invoices.show', [$invoice], absolute: false),
-                        'print_url' => $this->invoicePrintUrl($actor, $company, $branch, $invoice, $lr),
-                        'children' => $payments,
-                    ];
-                })
-                ->values()
-                ->all();
+                $invoiceRecords[] = [
+                    'label' => $invoiceNumber,
+                    'date' => $invoice->invoice_date?->toDateString(),
+                    'status' => $invoice->payment_status->value,
+                    'total' => $total,
+                    'paid' => $paid,
+                    'balance' => $balance,
+                    'show_url' => route('branch.broker.invoices.show', [$invoice], absolute: false),
+                    'print_url' => $this->invoicePrintUrl($actor, $company, $branch, $invoice, $lr),
+                    'children' => $payments,
+                ];
+            }
         }
 
         return [[
@@ -123,17 +119,13 @@ final class ConnectedRecordsBuilder
 
     private function biltyUsesCustomerInvoice(LorryReceipt $lr): bool
     {
-        $context = $lr->workflow_context instanceof LrWorkflowContext
-            ? $lr->workflow_context
-            : LrWorkflowContext::tryFrom((string) $lr->workflow_context);
+        $context = $lr->workflow_context;
 
         if ($context !== LrWorkflowContext::Partload) {
             return true;
         }
 
-        $term = $lr->freight_payment_term instanceof PartloadFreightPaymentTerm
-            ? $lr->freight_payment_term
-            : PartloadFreightPaymentTerm::tryFrom((string) ($lr->freight_payment_term ?? ''));
+        $term = $lr->freight_payment_term;
 
         return $term === PartloadFreightPaymentTerm::ToBeBilled;
     }
@@ -166,22 +158,13 @@ final class ConnectedRecordsBuilder
                 if (! $receipt instanceof LorryReceipt) {
                     continue;
                 }
-                $context = $receipt->workflow_context instanceof LrWorkflowContext
-                    ? $receipt->workflow_context
-                    : LrWorkflowContext::tryFrom((string) $receipt->workflow_context);
-                if ($context !== null) {
-                    $required[$context->value] = $context;
-                }
+                $context = $receipt->workflow_context;
+                $required[$context->value] = $context;
             }
         }
 
         if ($required === []) {
-            $context = $lr->workflow_context instanceof LrWorkflowContext
-                ? $lr->workflow_context
-                : LrWorkflowContext::tryFrom((string) $lr->workflow_context);
-            if ($context === null) {
-                return false;
-            }
+            $context = $lr->workflow_context;
             $required[$context->value] = $context;
         }
 

@@ -5,13 +5,9 @@ declare(strict_types=1);
 namespace App\Domains\Consignment\QuickBilty;
 
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
-use App\Domains\Broker\Enums\BrokerDeliveryStatus;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
-use App\Domains\Broker\Enums\VoucherPaymentMode;
-use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Consignment\Enums\FreightRateType;
-use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\QuickBilty\Enums\PartloadQuickPath;
 use App\Domains\Consignment\Support\FreightRateTypeCatalog;
@@ -19,7 +15,6 @@ use App\Domains\CustomerInvoice\Ftl\FtlInvoiceCalculator;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
-use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\Branch;
@@ -27,12 +22,16 @@ use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
+use App\Models\OwnerCatalogueItem;
 use App\Models\PartloadChallan;
 use App\Models\PartloadMainChallan;
 use App\Models\Party;
+use App\Models\Station;
 use App\Models\Trip;
+use App\Models\TripDrop;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Weight\OperationalWeight;
 use Illuminate\Support\Collection;
@@ -65,16 +64,14 @@ final class QuickBiltyDetailDashboardBuilder
         LorryReceipt $lr,
     ): array {
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
-        $context = $lr->workflow_context instanceof LrWorkflowContext
-            ? $lr->workflow_context
-            : LrWorkflowContext::from((string) $lr->workflow_context);
+        $context = $lr->workflow_context;
 
         $lineAmounts = $this->ftlCalculator->lineAmounts([$lr]);
         $line = $lineAmounts[(string) $lr->id] ?? [
-            'freight_amount' => (string) ($lr->freight_total ?? '0.00'),
-            'charges_amount' => (string) ($lr->additional_charges_total ?? '0.00'),
+            'freight_amount' => DecimalMoney::normalize($lr->freight_total ?? '0.00'),
+            'charges_amount' => DecimalMoney::normalize($lr->additional_charges_total ?? '0.00'),
             'shortage_damage_amount' => '0.00',
-            'line_total' => (string) ($lr->freight_total ?? '0.00'),
+            'line_total' => DecimalMoney::normalize($lr->freight_total ?? '0.00'),
         ];
 
         $sections = [];
@@ -164,25 +161,19 @@ final class QuickBiltyDetailDashboardBuilder
         bool $maySeeFreight,
         LrWorkflowContext $context,
     ): array {
-        $status = $lr->status instanceof LrStatus
-            ? $lr->status
-            : LrStatus::tryFrom((string) $lr->status);
-        $statusLabel = $status === null
-            ? (string) $lr->status
-            : ($context === LrWorkflowContext::Partload ? $status->partloadLabel() : $status->label());
+        $status = $lr->status;
+        $statusLabel = $context === LrWorkflowContext::Partload ? $status->partloadLabel() : $status->label();
 
-        $term = $lr->freight_payment_term instanceof PartloadFreightPaymentTerm
-            ? $lr->freight_payment_term
-            : PartloadFreightPaymentTerm::tryFrom((string) ($lr->freight_payment_term ?? ''));
+        $term = $lr->freight_payment_term;
         $mayOpenMasters = $this->allows($actor, $company, $branch, PermissionCodes::PLATFORM_VIEW);
         $trip = $lr->linkedTrip ?? $lr->trip;
+        $hire = $lr->lorryHire;
         $vehicle = $lr->vehicle
-            ?? $lr->lorryHire?->vehicle
-            ?? $trip?->vehicle
+            ?? ($hire instanceof LorryHire ? $hire->vehicle : null)
+            ?? ($trip instanceof Trip ? $trip->vehicle : null)
             ?? $this->partloadVehicle($lr);
         $driver = $lr->driver
-            ?? $trip?->primaryDriver
-            ?? $trip?->driver
+            ?? ($trip instanceof Trip ? ($trip->primaryDriver ?? $trip->driver) : null)
             ?? $this->partloadDriver($lr);
 
         $fields = [
@@ -199,7 +190,7 @@ final class QuickBiltyDetailDashboardBuilder
             $this->partyField('Consignee', $lr->consignee, $mayOpenMasters),
             $this->field(
                 'Route',
-                trim(($lr->from_text ?: $lr->fromStation?->name ?? '—').' → '.($lr->to_text ?: $lr->toStation?->name ?? '—')),
+                trim($this->routeEndpoint($lr->from_text, $lr->fromStation).' → '.$this->routeEndpoint($lr->to_text, $lr->toStation)),
             ),
             $this->vehicleField('Vehicle', $vehicle),
             $this->partyField('Driver', $driver, $mayOpenMasters),
@@ -212,8 +203,8 @@ final class QuickBiltyDetailDashboardBuilder
             $fields[] = $this->field('Payment term', $term->label());
         }
 
-        if ($lr->less_advance_received !== null && bccomp((string) $lr->less_advance_received, '0', 2) === 1) {
-            $fields[] = $this->moneyField('Advance received', (string) $lr->less_advance_received, $maySeeFreight);
+        if (bccomp(DecimalMoney::normalize($lr->less_advance_received ?? '0'), '0', 2) === 1) {
+            $fields[] = $this->moneyField('Advance received', DecimalMoney::normalize($lr->less_advance_received), $maySeeFreight);
         }
 
         $linkBadge = null;
@@ -248,19 +239,17 @@ final class QuickBiltyDetailDashboardBuilder
                     // Current bilty is already fully shown in bilty information above.
                     continue;
                 }
-                $memberStatus = $memberLr->status instanceof LrStatus
-                    ? $memberLr->status
-                    : LrStatus::tryFrom((string) ($memberLr->status ?? ''));
+                $memberStatus = $memberLr->status;
                 $hire = $member->lorryHire ?? $memberLr->lorryHire;
                 $memberRows[] = [
                     'id' => (string) $memberLr->id,
                     'lr_number' => (string) $memberLr->lr_number,
-                    'status' => $memberStatus?->label() ?? (string) ($memberLr->status ?? '—'),
+                    'status' => $memberStatus->label(),
                     'customer' => $memberLr->billingCustomer?->name,
                     'route' => trim(
-                        ($memberLr->from_text ?: $memberLr->fromStation?->name ?? '—')
+                        $this->routeEndpoint($memberLr->from_text, $memberLr->fromStation)
                         .' → '
-                        .($memberLr->to_text ?: $memberLr->toStation?->name ?? '—'),
+                        .$this->routeEndpoint($memberLr->to_text, $memberLr->toStation),
                     ),
                     'hire_number' => $hire !== null ? (string) ($hire->hire_number ?? $hire->id) : null,
                     'hire_url' => $hire !== null && $mayViewHire
@@ -313,24 +302,22 @@ final class QuickBiltyDetailDashboardBuilder
         $rows = [];
         if ($lr->relationLoaded('goodsRows')) {
             foreach ($lr->goodsRows as $row) {
-                $rateType = $row->freight_rate_type instanceof FreightRateType
-                    ? $row->freight_rate_type
-                    : FreightRateType::tryFrom((string) ($row->freight_rate_type ?? ''));
+                $rateType = $row->freight_rate_type;
 
                 $rows[] = [
                     'description' => (string) ($row->goods_description ?: '—'),
                     'packages' => $row->package_count !== null ? (string) $row->package_count : '—',
                     'weight' => $this->formatActualChargedWeight(
-                        $row->actual_weight !== null ? (string) $row->actual_weight : null,
-                        $row->charged_weight !== null ? (string) $row->charged_weight : null,
+                        $row->actual_weight !== null ? DecimalMoney::normalize($row->actual_weight, 3) : null,
+                        $row->charged_weight !== null ? DecimalMoney::normalize($row->charged_weight, 3) : null,
                         $context,
                     ),
                     'rate' => $this->formatFreightRate(
-                        $row->freight_rate !== null ? (string) $row->freight_rate : null,
+                        DecimalMoney::normalize($row->freight_rate, 4),
                         $rateType,
                         $maySeeFreight,
                     ),
-                    'freight' => $this->money($row->freight_amount !== null ? (string) $row->freight_amount : null, $maySeeFreight),
+                    'freight' => $this->money(DecimalMoney::normalize($row->freight_amount), $maySeeFreight),
                 ];
             }
         }
@@ -419,41 +406,41 @@ final class QuickBiltyDetailDashboardBuilder
             return null;
         }
 
-        $capacityMt = $trip->vehicle?->capacity_mt !== null
-            ? (string) $trip->vehicle->capacity_mt
+        $vehicle = $trip->vehicle;
+        $capacityMt = $vehicle instanceof Vehicle && $vehicle->capacity_mt !== null
+            ? DecimalMoney::normalize($vehicle->capacity_mt, 3)
             : null;
         $stops = [];
         $stations = [];
 
         foreach ($trip->routeLegs as $index => $stop) {
-            $from = (string) ($stop->fromStation?->name ?? '—');
-            $to = (string) ($stop->toStation?->name ?? '—');
+            $from = $this->stationLabel($stop->fromStation);
+            $to = $this->stationLabel($stop->toStation);
             $stations[] = $from;
             $stations[] = $to;
 
             $legLr = $stop->lorryReceipt;
-            $highlighted = $legLr !== null
+            $highlighted = $legLr instanceof LorryReceipt
                 ? (string) $legLr->id === (string) $lr->id
-                : (! $stop->is_empty_leg && $trip->lorry_receipt_id !== null
+                : (! $stop->is_empty_leg
                     && (string) $trip->lorry_receipt_id === (string) $lr->id);
-            $billingCustomer = $legLr?->billingCustomer
-                ?? ((! $stop->is_empty_leg) ? $lr->billingCustomer : null);
-            $freightAmount = (string) ($stop->freight_amount ?? '0.00');
-            $advanceSource = $legLr ?? ($highlighted ? $lr : null);
+            $billingCustomer = $legLr instanceof LorryReceipt
+                ? $legLr->billingCustomer
+                : ((! $stop->is_empty_leg) ? $lr->billingCustomer : null);
+            $freightAmount = DecimalMoney::normalize($stop->freight_amount ?? '0.00');
+            $advanceSource = $legLr instanceof LorryReceipt ? $legLr : ($highlighted ? $lr : null);
             $advance = $advanceSource?->less_advance_received !== null
-                ? (string) $advanceSource->less_advance_received
+                ? DecimalMoney::normalize($advanceSource->less_advance_received)
                 : null;
             $balance = $advance !== null
                 ? bcsub($freightAmount, $advance, 2)
                 : null;
             $load = $this->legLoadMeta(
-                $stop->actual_weight !== null ? (string) $stop->actual_weight : null,
+                DecimalMoney::normalize($stop->actual_weight, 3),
                 $capacityMt,
                 (bool) $stop->is_empty_leg,
             );
-            $rateType = $stop->freight_rate_type instanceof FreightRateType
-                ? $stop->freight_rate_type
-                : FreightRateType::tryFrom((string) ($stop->freight_rate_type ?? ''));
+            $rateType = $stop->freight_rate_type;
             $goodsLabel = filled($stop->goods_description)
                 ? (string) $stop->goods_description
                 : ($stop->goodsType?->name);
@@ -464,13 +451,13 @@ final class QuickBiltyDetailDashboardBuilder
                 $this->partyField('Consignee (To)', $stop->consignee, $mayOpenMasters),
                 $this->field('Pickup date', $stop->pickup_date?->toDateString()),
                 $this->field('Goods type', $goodsLabel),
-                $this->moneyField('Goods value', $stop->goods_value !== null ? (string) $stop->goods_value : null, $maySeeFreight),
+                $this->moneyField('Goods value', $stop->goods_value !== null ? DecimalMoney::normalize($stop->goods_value) : null, $maySeeFreight),
                 $this->field('No. of units', $stop->package_count !== null ? (string) $stop->package_count : null),
                 $this->field(
                     'Actual wt / Charged wt (MT)',
                     $this->formatActualChargedWeight(
-                        $stop->actual_weight !== null ? (string) $stop->actual_weight : null,
-                        $stop->charged_weight !== null ? (string) $stop->charged_weight : null,
+                        DecimalMoney::normalize($stop->actual_weight, 3),
+                        DecimalMoney::normalize($stop->charged_weight, 3),
                         LrWorkflowContext::OwnFleet,
                     ),
                 ),
@@ -479,7 +466,7 @@ final class QuickBiltyDetailDashboardBuilder
                     $stop->is_empty_leg
                         ? '—'
                         : $this->formatFreightRate(
-                            $stop->freight_rate !== null ? (string) $stop->freight_rate : null,
+                            DecimalMoney::normalize($stop->freight_rate, 4),
                             $rateType,
                             $maySeeFreight,
                         ),
@@ -519,7 +506,7 @@ final class QuickBiltyDetailDashboardBuilder
                 'highlighted' => $highlighted,
                 'load_label' => $load['label'],
                 'load_tone' => $load['tone'],
-                'freight' => $stop->is_empty_leg || bccomp($freightAmount, '0', 2) !== 1
+                'freight' => $stop->is_empty_leg || bccomp(DecimalMoney::normalize($freightAmount), '0', 2) !== 1
                     ? null
                     : $this->money($freightAmount, $maySeeFreight),
                 'flags' => array_values(array_filter([
@@ -564,7 +551,7 @@ final class QuickBiltyDetailDashboardBuilder
             $allocations = $pickup->relationLoaded('allocations')
                 ? $pickup->allocations
                 : collect();
-            $weightKg = $pickup->weight !== null ? (string) $pickup->weight : null;
+            $weightKg = DecimalMoney::normalize($pickup->weight, 3);
             $goodsLabel = filled($pickup->goods_description)
                 ? (string) $pickup->goods_description
                 : ($pickup->goodsType?->name);
@@ -574,20 +561,20 @@ final class QuickBiltyDetailDashboardBuilder
                 $drop = $alloc->drop;
                 $allocLr = $alloc->lorryReceipt;
                 $rateType = FreightRateType::tryFrom((string) ($alloc->freight_rate_type ?? ''));
-                $freightAmount = (string) ($alloc->freight ?? '0.00');
+                $freightAmount = DecimalMoney::normalize($alloc->freight ?? '0.00');
                 $allocGoods = filled($alloc->goods_description)
                     ? (string) $alloc->goods_description
                     : ($alloc->goodsType?->name ?: $goodsLabel);
-                $highlighted = $allocLr !== null && (string) $allocLr->id === (string) $lr->id;
-                $advance = $allocLr?->less_advance_received !== null
-                    ? (string) $allocLr->less_advance_received
+                $highlighted = $allocLr instanceof LorryReceipt && (string) $allocLr->id === (string) $lr->id;
+                $advance = $allocLr instanceof LorryReceipt
+                    ? DecimalMoney::normalize($allocLr->less_advance_received)
                     : null;
                 $balance = $advance !== null ? bcsub($freightAmount, $advance, 2) : null;
 
                 $children[] = [
                     'key' => (string) ($alloc->id ?? 'drop-'.$pIndex.'-'.$aIndex),
                     'code' => (string) ($alloc->drop_code ?: ($drop?->drop_code ?: 'Drop '.($aIndex + 1))),
-                    'route' => '→ '.((string) ($drop?->station?->name ?? '—')),
+                    'route' => '→ '.$this->stationLabel($drop instanceof TripDrop ? $drop->station : null),
                     'highlighted' => $highlighted,
                     'load_label' => null,
                     'load_tone' => null,
@@ -596,7 +583,11 @@ final class QuickBiltyDetailDashboardBuilder
                         : null,
                     'flags' => [],
                     'fields' => [
-                        $this->partyField('Customer', $allocLr?->billingCustomer ?? $lr->billingCustomer, $mayOpenMasters),
+                        $this->partyField(
+                            'Customer',
+                            $allocLr instanceof LorryReceipt ? ($allocLr->billingCustomer ?? $lr->billingCustomer) : $lr->billingCustomer,
+                            $mayOpenMasters,
+                        ),
                         $this->partyField('Consignee (To)', $drop?->consignee, $mayOpenMasters),
                         $this->field('Goods type', $allocGoods),
                         $this->moneyField('Goods value', $alloc->goods_value !== null ? (string) $alloc->goods_value : null, $maySeeFreight),
@@ -644,7 +635,7 @@ final class QuickBiltyDetailDashboardBuilder
             $stops[] = [
                 'key' => (string) ($pickup->id ?? 'pickup-'.$pIndex),
                 'code' => (string) ($pickup->pickup_code ?: 'P'.($pIndex + 1)),
-                'route' => (string) ($pickup->station?->name ?? '—'),
+                'route' => $this->stationLabel($pickup->station),
                 'highlighted' => false,
                 'load_label' => null,
                 'load_tone' => null,
@@ -652,7 +643,7 @@ final class QuickBiltyDetailDashboardBuilder
                 'flags' => [],
                 'fields' => [
                     $this->partyField('Consignor', $pickup->consignor, $mayOpenMasters),
-                    $this->field('Pickup date', $pickup->pickup_date?->toDateString()),
+                    $this->field('Pickup date', $pickup->pickup_date->toDateString()),
                     $this->field('Goods type', $goodsLabel),
                     $this->field(
                         'Weight (MT)',
@@ -671,14 +662,16 @@ final class QuickBiltyDetailDashboardBuilder
     {
         $names = [];
         foreach ($trip->pickups as $pickup) {
-            if (filled($pickup->station?->name)) {
-                $names[] = (string) $pickup->station->name;
+            $pickupName = $this->stationLabel($pickup->station);
+            if ($pickupName !== '—') {
+                $names[] = $pickupName;
             }
             if ($pickup->relationLoaded('allocations')) {
                 foreach ($pickup->allocations as $alloc) {
-                    $dropName = $alloc->drop?->station?->name;
-                    if (filled($dropName)) {
-                        $names[] = (string) $dropName;
+                    $drop = $alloc->drop;
+                    $dropName = $this->stationLabel($drop instanceof TripDrop ? $drop->station : null);
+                    if ($dropName !== '—') {
+                        $names[] = $dropName;
                     }
                 }
             }
@@ -701,7 +694,7 @@ final class QuickBiltyDetailDashboardBuilder
             return ['label' => 'Empty', 'tone' => 'muted'];
         }
 
-        if ($capacityMt === null || bccomp($capacityMt, '0', 3) !== 1) {
+        if ($capacityMt === null || bccomp(DecimalMoney::normalize($capacityMt, 3), '0', 3) !== 1) {
             return ['label' => 'Loaded', 'tone' => 'info'];
         }
 
@@ -739,11 +732,13 @@ final class QuickBiltyDetailDashboardBuilder
                     $detail = (string) $expense->remarks;
                 }
 
-                $amount = (string) ($expense->amount ?? '0.00');
+                $amount = DecimalMoney::normalize($expense->amount ?? '0.00');
                 $total = bcadd($total, $amount, 2);
                 $rows[] = [
-                    'date' => $expense->expense_date?->toDateString() ?? '—',
-                    'category' => (string) ($expense->category?->name ?? ($expense->is_diesel ? 'Diesel' : 'Expense')),
+                    'date' => $expense->expense_date->toDateString(),
+                    'category' => $expense->category instanceof OwnerCatalogueItem
+                        ? (string) $expense->category->name
+                        : ($expense->is_diesel ? 'Diesel' : 'Expense'),
                     'detail' => $detail,
                     'amount' => $this->money($amount, $maySeeFreight),
                 ];
@@ -781,7 +776,7 @@ final class QuickBiltyDetailDashboardBuilder
     private function performanceSection(Trip $trip, bool $maySeeFreight): ?array
     {
         $summary = $this->tripExpenseService->profitSummary($trip);
-        if (! ($summary['diesel_expected_vs_actual_available'] ?? false)
+        if (! $summary['diesel_expected_vs_actual_available']
             && ($summary['expected_distance'] === null)
             && ($summary['trip_distance'] === null)
             && ($summary['planned_driver_advance'] === null)) {
@@ -800,10 +795,10 @@ final class QuickBiltyDetailDashboardBuilder
                 'Diesel L (planned / actual)',
                 $this->pairOrDash(
                     $summary['planned_diesel_litres'] !== null ? rtrim(rtrim((string) $summary['planned_diesel_litres'], '0'), '.').' L' : null,
-                    $summary['diesel_litres_total'] !== null ? rtrim(rtrim((string) $summary['diesel_litres_total'], '0'), '.').' L' : null,
+                    rtrim(rtrim($summary['diesel_litres_total'], '0'), '.').' L',
                 ),
             ),
-            $this->moneyField('Diesel cost (actual)', $summary['diesel_cost'] ?? null, $maySeeFreight),
+            $this->moneyField('Diesel cost (actual)', $summary['diesel_cost'], $maySeeFreight),
             $this->field(
                 'Mileage (planned / actual)',
                 $this->pairOrDash(
@@ -820,7 +815,7 @@ final class QuickBiltyDetailDashboardBuilder
 
         $fields = array_values(array_filter(
             $fields,
-            static fn (array $field): bool => filled($field['value'] ?? null) && ($field['value'] ?? null) !== '—',
+            static fn (array $field): bool => filled($field['value']) && $field['value'] !== '—',
         ));
 
         if ($fields === []) {
@@ -858,7 +853,7 @@ final class QuickBiltyDetailDashboardBuilder
 
         $fields = [
             $this->field('Hire / memo', (string) ($hire->hire_number ?? $hire->id)),
-            $this->field('Status', (string) ($hire->status?->value ?? $hire->status)),
+            $this->field('Status', $hire->status->value),
             $this->partyField('Transporter', $hire->transporter, $mayOpenMasters),
             $this->vehicleField('Vehicle', $hire->vehicle),
             $this->moneyField('Freight total', $summary['freight_total'], $maySeeFreight, tone: 'emphasis'),
@@ -909,30 +904,24 @@ final class QuickBiltyDetailDashboardBuilder
         ];
 
         foreach ($hire->adjustments as $adjustment) {
-            $type = $adjustment->type instanceof BrokerAdjustmentType
-                ? $adjustment->type
-                : BrokerAdjustmentType::tryFrom((string) $adjustment->type);
-
-            if ($type === null) {
-                continue;
-            }
+            $type = $adjustment->type;
 
             if ($type === BrokerAdjustmentType::UnloadingWeight) {
                 $weight = $adjustment->new_weight;
-                if ($weight !== null && $weight !== '') {
-                    $fields[] = $this->field('Unloading weight', (string) $weight.' MT');
+                if ($weight !== null) {
+                    $fields[] = $this->field('Unloading weight', DecimalMoney::normalize($weight, 3).' MT');
                 }
 
                 continue;
             }
 
-            $amount = $adjustment->amount !== null ? (string) $adjustment->amount : null;
-            if ($amount === null || bccomp($amount, '0', 2) === 0) {
+            $amount = DecimalMoney::normalize($adjustment->amount);
+            if (bccomp($amount, '0', 2) === 0) {
                 continue;
             }
 
             $fields[] = $this->moneyField(
-                $labels[$type->value] ?? ucfirst(str_replace('_', ' ', $type->value)),
+                $labels[$type->value],
                 $amount,
                 $maySeeFreight,
             );
@@ -953,19 +942,15 @@ final class QuickBiltyDetailDashboardBuilder
                 if ($voucher->deleted_at !== null) {
                     continue;
                 }
-                $status = $voucher->status instanceof VoucherStatus
-                    ? $voucher->status
-                    : VoucherStatus::tryFrom((string) ($voucher->status ?? ''));
-                $mode = $voucher->payment_mode instanceof VoucherPaymentMode
-                    ? $voucher->payment_mode->label()
-                    : (string) ($voucher->payment_mode?->value ?? $voucher->payment_mode ?? '—');
+                $status = $voucher->status;
+                $mode = $voucher->payment_mode?->label() ?? '—';
 
                 $rows[] = [
                     'number' => (string) ($voucher->voucher_number ?? '—'),
                     'date' => $voucher->voucher_date?->toDateString() ?? '—',
                     'mode' => $mode !== '' ? $mode : '—',
-                    'status' => $status?->label() ?? (string) ($voucher->status?->value ?? $voucher->status ?? '—'),
-                    'amount' => $this->money($voucher->amount !== null ? (string) $voucher->amount : null, $maySeeFreight),
+                    'status' => $status->label(),
+                    'amount' => $this->money(DecimalMoney::normalize($voucher->amount), $maySeeFreight),
                     'show_url' => route('branch.broker.vouchers.show', [$voucher], absolute: false),
                 ];
             }
@@ -998,9 +983,7 @@ final class QuickBiltyDetailDashboardBuilder
         LorryReceipt $lr,
     ): array {
         $delivery = $lr->delivery;
-        $status = $delivery?->status instanceof BrokerDeliveryStatus
-            ? $delivery->status
-            : BrokerDeliveryStatus::tryFrom((string) ($delivery?->status ?? ''));
+        $status = $delivery?->status;
         $statusLabel = $status === null
             ? 'Pending'
             : str_replace('_', ' ', ucfirst($status->value));
@@ -1065,9 +1048,7 @@ final class QuickBiltyDetailDashboardBuilder
                 if (! $challan instanceof PartloadChallan || isset($seenChallans[$challan->id])) {
                     continue;
                 }
-                $challanStatus = $challan->status instanceof PartloadChallanStatus
-                    ? $challan->status
-                    : PartloadChallanStatus::tryFrom((string) $challan->status);
+                $challanStatus = $challan->status;
                 if ($challanStatus === PartloadChallanStatus::Cancelled) {
                     continue;
                 }
@@ -1076,10 +1057,14 @@ final class QuickBiltyDetailDashboardBuilder
                     'number' => (string) ($challan->challan_number ?? '—'),
                     'date' => $challan->challan_date?->toDateString() ?? '—',
                     'status' => $this->partloadChallanQuickStatus($challan, $challanStatus),
-                    'truck' => (string) ($challan->vehicle?->registration_number ?? '—'),
-                    'driver' => (string) ($challan->driver?->name ?? '—'),
+                    'truck' => $challan->vehicle instanceof Vehicle
+                        ? (string) $challan->vehicle->registration_number
+                        : '—',
+                    'driver' => $challan->driver instanceof Party
+                        ? (string) $challan->driver->name
+                        : '—',
                     'total_charges' => $this->money(
-                        $challan->total_amount !== null ? (string) $challan->total_amount : null,
+                        DecimalMoney::normalize($challan->total_amount),
                         $maySeeFreight,
                     ),
                     'show_url' => route('branch.partload.challans.show', [$challan], absolute: false),
@@ -1093,10 +1078,14 @@ final class QuickBiltyDetailDashboardBuilder
                         'number' => (string) ($main->main_challan_number ?? '—'),
                         'date' => $main->main_challan_date?->toDateString() ?? '—',
                         'status' => $this->partloadMainChallanQuickStatus($main),
-                        'truck' => (string) ($main->vehicle?->registration_number ?? '—'),
-                        'driver' => (string) ($main->driver?->name ?? '—'),
+                        'truck' => $main->vehicle instanceof Vehicle
+                            ? (string) $main->vehicle->registration_number
+                            : '—',
+                        'driver' => $main->driver instanceof Party
+                            ? (string) $main->driver->name
+                            : '—',
                         'total_charges' => $this->money(
-                            $main->total_amount !== null ? (string) $main->total_amount : null,
+                            DecimalMoney::normalize($main->total_amount),
                             $maySeeFreight,
                         ),
                         'show_url' => route('branch.partload.main-challans.show', [$main], absolute: false),
@@ -1156,7 +1145,7 @@ final class QuickBiltyDetailDashboardBuilder
                 }
                 $rows[] = [
                     'number' => (string) ($register->inward_number ?? '—'),
-                    'status' => (string) ($line->disposition?->value ?? $line->disposition ?? $register->status ?? '—'),
+                    'status' => $line->disposition->label(),
                     'date' => $register->inward_date?->toDateString() ?? '—',
                     'show_url' => route('branch.partload.inwards.show', [$register], absolute: false),
                 ];
@@ -1193,10 +1182,10 @@ final class QuickBiltyDetailDashboardBuilder
                     ],
                     'fields' => [
                         $this->field('DR no.', (string) ($dr->dr_number ?? '—')),
-                        $this->field('Status', (string) ($dr->status?->value ?? $dr->status ?? '—')),
+                        $this->field('Status', filled($dr->status) ? (string) $dr->status : '—'),
                         $this->moneyField(
                             'Final amount',
-                            $dr->final_amount !== null ? (string) $dr->final_amount : null,
+                            DecimalMoney::normalize($dr->final_amount),
                             $maySeeFreight,
                             tone: 'emphasis',
                         ),
@@ -1233,11 +1222,7 @@ final class QuickBiltyDetailDashboardBuilder
 
     private function partloadMainChallanQuickStatus(PartloadMainChallan $main): string
     {
-        $status = $main->status instanceof PartloadMainChallanStatus
-            ? $main->status
-            : PartloadMainChallanStatus::tryFrom((string) $main->status);
-
-        return $status?->label() ?? 'Created';
+        return $main->status->label();
     }
 
     /**
@@ -1252,7 +1237,7 @@ final class QuickBiltyDetailDashboardBuilder
         $rows = [];
         $total = '0.00';
         foreach ($lr->additionalCharges as $charge) {
-            $amount = (string) ($charge->amount ?? '0.00');
+            $amount = DecimalMoney::normalize($charge->amount ?? '0.00');
             $total = bcadd($total, $amount, 2);
             $rows[] = [
                 'description' => (string) ($charge->description ?: 'Additional charge'),
@@ -1297,10 +1282,10 @@ final class QuickBiltyDetailDashboardBuilder
             $expenseTotal = '0.00';
             if ($trip instanceof Trip && $trip->relationLoaded('expenses')) {
                 foreach ($trip->expenses as $expense) {
-                    $expenseTotal = bcadd($expenseTotal, (string) ($expense->amount ?? '0'), 2);
+                    $expenseTotal = bcadd($expenseTotal, DecimalMoney::normalize($expense->amount ?? '0'), 2);
                 }
             }
-            $profit = bcsub($line['line_total'], $expenseTotal, 2);
+            $profit = bcsub(DecimalMoney::normalize($line['line_total']), $expenseTotal, 2);
             $items[] = [
                 'key' => 'freight',
                 'label' => 'Freight total',
@@ -1372,9 +1357,7 @@ final class QuickBiltyDetailDashboardBuilder
             }
         }
 
-        $partloadTerm = $lr->freight_payment_term instanceof PartloadFreightPaymentTerm
-            ? $lr->freight_payment_term
-            : PartloadFreightPaymentTerm::tryFrom((string) ($lr->freight_payment_term ?? ''));
+        $partloadTerm = $lr->freight_payment_term;
         $showInvoiceMetric = $context !== LrWorkflowContext::Partload
             || $partloadTerm === PartloadFreightPaymentTerm::ToBeBilled;
 
@@ -1399,9 +1382,9 @@ final class QuickBiltyDetailDashboardBuilder
         $received = '0.00';
         $due = '0.00';
         foreach ($invoices as $invoice) {
-            $invoiced = bcadd($invoiced, (string) ($invoice->invoice_total ?? '0'), 2);
-            $received = bcadd($received, (string) ($invoice->amount_received ?? '0'), 2);
-            $due = bcadd($due, (string) ($invoice->balance_due ?? '0'), 2);
+            $invoiced = bcadd($invoiced, DecimalMoney::normalize($invoice->invoice_total ?? '0'), 2);
+            $received = bcadd($received, DecimalMoney::normalize($invoice->amount_received ?? '0'), 2);
+            $due = bcadd($due, DecimalMoney::normalize($invoice->balance_due ?? '0'), 2);
         }
         $items[] = [
             'key' => 'invoiced',
@@ -1432,11 +1415,8 @@ final class QuickBiltyDetailDashboardBuilder
                 if (! $invoice instanceof BrokerInvoice || $invoice->deleted_at !== null) {
                     return false;
                 }
-                $status = $invoice->status instanceof BrokerInvoiceStatus
-                    ? $invoice->status
-                    : BrokerInvoiceStatus::tryFrom((string) $invoice->status);
 
-                return $status !== BrokerInvoiceStatus::Cancelled;
+                return $invoice->status !== BrokerInvoiceStatus::Cancelled;
             })
             ->unique('id')
             ->values();
@@ -1670,7 +1650,7 @@ final class QuickBiltyDetailDashboardBuilder
         ?string $rate,
         ?FreightRateType $rateType,
         bool $maySeeFreight,
-    ): ?string {
+    ): string {
         $amount = $this->freightPresentation->presentRate($rate, $maySeeFreight);
         if ($amount === null) {
             return '—';
@@ -1682,6 +1662,24 @@ final class QuickBiltyDetailDashboardBuilder
 
         // Type label already encodes the unit (Per Unit / Per KG / …) — no trailing /unit.
         return FreightRateTypeCatalog::label($rateType).' @ '.$amount;
+    }
+
+    private function routeEndpoint(?string $text, ?Station $station): string
+    {
+        if (filled($text)) {
+            return $text;
+        }
+
+        return $this->stationLabel($station);
+    }
+
+    private function stationLabel(?Station $station): string
+    {
+        if (! $station instanceof Station || ! filled($station->name)) {
+            return '—';
+        }
+
+        return (string) $station->name;
     }
 
     private function allows(User $actor, Company $company, Branch $branch, string $permission): bool

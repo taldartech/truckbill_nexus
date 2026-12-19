@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\CompanyAccessService;
-use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\QuickBilty\QuickBiltyOverviewAssembler;
 use App\Domains\Consignment\QuickBilty\QuickBiltySearchService;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -37,7 +36,7 @@ final class QuickBiltySearchController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertAccess($actor, $company, $branch);
 
-        $q = trim($request->string('q')->toString());
+        $q = $this->searchQuery($request);
         $results = $q !== '' ? $this->search->search($actor, $company, $branch, $q) : [];
 
         $overview = null;
@@ -46,7 +45,11 @@ final class QuickBiltySearchController extends Controller
         if ($q !== '') {
             $exact = $this->search->autoOpenHit($results, $q);
             if ($exact !== null) {
-                $selected = LorryReceipt::query()->find($exact['id'] ?? null);
+                $selected = LorryReceipt::query()
+                    ->where('company_id', $company->id)
+                    ->where('branch_id', $branch->id)
+                    ->whereKey($exact['id'] ?? null)
+                    ->first();
             }
         }
 
@@ -72,7 +75,7 @@ final class QuickBiltySearchController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertAccess($actor, $company, $branch);
 
-        $q = trim($request->string('q')->toString());
+        $q = $this->searchQuery($request);
 
         return response()->json([
             'query' => $q,
@@ -100,6 +103,15 @@ final class QuickBiltySearchController extends Controller
         ]);
     }
 
+    private function searchQuery(Request $request): string
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        return trim((string) ($validated['q'] ?? ''));
+    }
+
     private function assertAccess(User $actor, Company $company, Branch $branch): void
     {
         if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch)) {
@@ -124,9 +136,7 @@ final class QuickBiltySearchController extends Controller
         Branch $branch,
         LorryReceipt $lorryReceipt,
     ): void {
-        $context = $lorryReceipt->workflow_context instanceof LrWorkflowContext
-            ? $lorryReceipt->workflow_context->value
-            : (string) $lorryReceipt->workflow_context;
+        $context = $lorryReceipt->workflow_context->value;
 
         if (! in_array($context, $this->search->entitledContexts($actor, $company, $branch), true)) {
             abort(403, 'Business model not entitled for this Bilty.');

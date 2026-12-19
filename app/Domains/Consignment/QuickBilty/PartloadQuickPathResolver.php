@@ -90,10 +90,6 @@ final class PartloadQuickPathResolver
 
     private function dispositionIs(PartloadInwardLine $line, PartloadInwardDisposition $expected): bool
     {
-        if ($line->disposition instanceof PartloadInwardDisposition) {
-            return $line->disposition === $expected;
-        }
-
-        return (string) $line->disposition === $expected->value;
+        return $line->disposition === $expected;
     }
 }

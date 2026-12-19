@@ -16,6 +16,7 @@ use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Support\Collection;
 
@@ -45,9 +46,7 @@ final class QuickBiltyFinancialSummary
         LorryReceipt $lr,
     ): array {
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
-        $context = $lr->workflow_context instanceof LrWorkflowContext
-            ? $lr->workflow_context
-            : LrWorkflowContext::from((string) $lr->workflow_context);
+        $context = $lr->workflow_context;
 
         $lineAmounts = $this->ftlCalculator->lineAmounts([$lr]);
         $line = $lineAmounts[(string) $lr->id] ?? [
@@ -103,16 +102,16 @@ final class QuickBiltyFinancialSummary
                 ->count() > 1;
         });
 
-        $biltyLineTotal = (string) $line['line_total'];
+        $biltyLineTotal = DecimalMoney::normalize($line['line_total']);
         $invoicedAttributed = '0.00';
         $receivedAttributed = '0.00';
         $invoiceBalanceShared = '0.00';
         $hasShared = $sharedInvoices->isNotEmpty();
 
         foreach ($invoices as $invoice) {
-            $invoiceTotal = (string) ($invoice->invoice_total ?? '0.00');
-            $received = (string) ($invoice->amount_received ?? '0.00');
-            $balance = (string) ($invoice->balance_due ?? '0.00');
+            $invoiceTotal = DecimalMoney::normalize($invoice->invoice_total ?? '0.00');
+            $received = DecimalMoney::normalize($invoice->amount_received ?? '0.00');
+            $balance = DecimalMoney::normalize($invoice->balance_due ?? '0.00');
             $isShared = $sharedInvoices->contains(fn (BrokerInvoice $row): bool => $row->id === $invoice->id);
 
             if ($isShared) {
@@ -211,7 +210,7 @@ final class QuickBiltyFinancialSummary
             $expenseTotal = '0.00';
             if ($trip !== null && $trip->relationLoaded('expenses')) {
                 foreach ($trip->expenses as $expense) {
-                    $expenseTotal = bcadd($expenseTotal, (string) ($expense->amount ?? '0'), 2);
+                    $expenseTotal = bcadd($expenseTotal, DecimalMoney::normalize($expense->amount ?? '0'), 2);
                 }
             }
 
@@ -233,9 +232,7 @@ final class QuickBiltyFinancialSummary
         }
 
         if ($context === LrWorkflowContext::Partload) {
-            $term = $lr->freight_payment_term instanceof PartloadFreightPaymentTerm
-                ? $lr->freight_payment_term
-                : PartloadFreightPaymentTerm::tryFrom((string) ($lr->freight_payment_term ?? ''));
+            $term = $lr->freight_payment_term;
             if ($term !== null) {
                 $notes[] = 'Partload payment term: '.$term->label();
             }
@@ -246,7 +243,7 @@ final class QuickBiltyFinancialSummary
             } elseif ($term === PartloadFreightPaymentTerm::Foc) {
                 $notes[] = 'FOC — zero freight collection.';
             }
-            if ($lr->less_advance_received !== null && bccomp((string) $lr->less_advance_received, '0', 2) === 1) {
+            if (bccomp(DecimalMoney::normalize($lr->less_advance_received ?? '0'), '0', 2) === 1) {
                 $metrics[] = $this->metric(
                     'advance_received',
                     'Advance received',
@@ -283,11 +280,8 @@ final class QuickBiltyFinancialSummary
                 if (! $invoice instanceof BrokerInvoice || $invoice->deleted_at !== null) {
                     return false;
                 }
-                $status = $invoice->status instanceof BrokerInvoiceStatus
-                    ? $invoice->status
-                    : BrokerInvoiceStatus::tryFrom((string) $invoice->status);
 
-                return $status !== BrokerInvoiceStatus::Cancelled;
+                return $invoice->status !== BrokerInvoiceStatus::Cancelled;
             })
             ->unique('id')
             ->values();

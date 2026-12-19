@@ -20,6 +20,7 @@ use App\Models\BrokerInvoice;
 use App\Models\LorryReceipt;
 use App\Models\PartloadMainChallan;
 use App\Models\Trip;
+use App\Support\Money\DecimalMoney;
 use Illuminate\Support\Collection;
 
 /**
@@ -39,9 +40,7 @@ final class BiltyLifecycleProjector
      */
     public function project(LorryReceipt $lr): array
     {
-        $context = $lr->workflow_context instanceof LrWorkflowContext
-            ? $lr->workflow_context
-            : LrWorkflowContext::from((string) $lr->workflow_context);
+        $context = $lr->workflow_context;
 
         $partloadPath = $context === LrWorkflowContext::Partload
             ? $this->partloadPathResolver->resolve($lr)
@@ -71,9 +70,7 @@ final class BiltyLifecycleProjector
     {
         $status = $this->lrStatus($lr);
         $trip = $this->resolveTrip($lr);
-        $tripStatus = $trip?->status instanceof TripStatus
-            ? $trip->status
-            : ($trip !== null ? TripStatus::tryFrom((string) $trip->status) : null);
+        $tripStatus = $trip?->status;
 
         $invoices = $this->activeInvoices($lr);
         $paymentStatus = $this->aggregatePaymentStatus($invoices);
@@ -123,13 +120,9 @@ final class BiltyLifecycleProjector
     {
         $status = $this->lrStatus($lr);
         $hire = $lr->lorryHire;
-        $hireStatus = $hire?->status instanceof LorryHireStatus
-            ? $hire->status
-            : ($hire !== null ? LorryHireStatus::tryFrom((string) $hire->status) : null);
+        $hireStatus = $hire?->status;
         $delivery = $lr->delivery;
-        $deliveryStatus = $delivery?->status instanceof BrokerDeliveryStatus
-            ? $delivery->status
-            : ($delivery !== null ? BrokerDeliveryStatus::tryFrom((string) $delivery->status) : null);
+        $deliveryStatus = $delivery?->status;
         $invoices = $this->activeInvoices($lr);
         $paymentStatus = $this->aggregatePaymentStatus($invoices);
         $vouchers = $hire?->relationLoaded('vouchers') ? $hire->vouchers : collect();
@@ -212,9 +205,7 @@ final class BiltyLifecycleProjector
         $analysis = $this->partloadPathResolver->analyze($lr);
         $status = $this->lrStatus($lr);
         $cancelled = $status === LrStatus::Cancelled;
-        $term = $lr->freight_payment_term instanceof PartloadFreightPaymentTerm
-            ? $lr->freight_payment_term
-            : PartloadFreightPaymentTerm::tryFrom((string) ($lr->freight_payment_term ?? ''));
+        $term = $lr->freight_payment_term;
         $challanLines = $analysis['challan_lines'];
         $inwardLines = $analysis['inward_lines'];
         $mainChallan = $analysis['main_challan'];
@@ -310,7 +301,7 @@ final class BiltyLifecycleProjector
                     'main_challan',
                     'Main challan dispatch',
                     $mainStatus ?? LifecycleStageStatus::Pending,
-                    $mainChallan?->main_challan_number ?? $mainChallan?->challan_number,
+                    $mainChallan?->main_challan_number,
                 );
             }
         }
@@ -354,16 +345,17 @@ final class BiltyLifecycleProjector
             return LifecycleStageStatus::Pending;
         }
 
-        $status = $main->status instanceof PartloadMainChallanStatus
-            ? $main->status
-            : PartloadMainChallanStatus::tryFrom((string) $main->status);
+        $status = $main->status;
 
-        return match (true) {
-            $status === PartloadMainChallanStatus::Cancelled => LifecycleStageStatus::Cancelled,
-            $status === PartloadMainChallanStatus::Dispatched || $main->dispatched_at !== null => LifecycleStageStatus::Completed,
-            $status === PartloadMainChallanStatus::Created => LifecycleStageStatus::InProgress,
-            default => LifecycleStageStatus::Pending,
-        };
+        if ($status === PartloadMainChallanStatus::Cancelled) {
+            return LifecycleStageStatus::Cancelled;
+        }
+
+        if ($status === PartloadMainChallanStatus::Dispatched || $main->dispatched_at !== null) {
+            return LifecycleStageStatus::Completed;
+        }
+
+        return LifecycleStageStatus::InProgress;
     }
 
     /**
@@ -382,9 +374,7 @@ final class BiltyLifecycleProjector
 
     private function lrStatus(LorryReceipt $lr): LrStatus
     {
-        return $lr->status instanceof LrStatus
-            ? $lr->status
-            : LrStatus::from((string) $lr->status);
+        return $lr->status;
     }
 
     private function resolveTrip(LorryReceipt $lr): ?Trip
@@ -408,11 +398,8 @@ final class BiltyLifecycleProjector
                 if (! $invoice instanceof BrokerInvoice || $invoice->deleted_at !== null) {
                     return false;
                 }
-                $status = $invoice->status instanceof BrokerInvoiceStatus
-                    ? $invoice->status
-                    : BrokerInvoiceStatus::tryFrom((string) $invoice->status);
 
-                return $status !== BrokerInvoiceStatus::Cancelled;
+                return $invoice->status !== BrokerInvoiceStatus::Cancelled;
             })
             ->unique('id')
             ->values();
@@ -428,9 +415,7 @@ final class BiltyLifecycleProjector
         }
 
         $statuses = $invoices->map(function (BrokerInvoice $invoice): BrokerInvoicePaymentStatus {
-            return $invoice->payment_status instanceof BrokerInvoicePaymentStatus
-                ? $invoice->payment_status
-                : BrokerInvoicePaymentStatus::from((string) $invoice->payment_status);
+            return $invoice->payment_status;
         });
 
         if ($statuses->every(fn (BrokerInvoicePaymentStatus $s): bool => $s === BrokerInvoicePaymentStatus::Paid)) {
@@ -458,7 +443,7 @@ final class BiltyLifecycleProjector
         }
         $count = $trip->relationLoaded('expenses') ? $trip->expenses->count() : 0;
         $hasAdvance = $trip->planned_driver_advance !== null
-            && bccomp((string) $trip->planned_driver_advance, '0', 2) === 1;
+            && bccomp(DecimalMoney::normalize($trip->planned_driver_advance), '0', 2) === 1;
 
         return match (true) {
             $count > 0 || $hasAdvance => LifecycleStageStatus::Completed,
@@ -476,7 +461,7 @@ final class BiltyLifecycleProjector
 
         return collect([
             $count > 0 ? $count.' expense(s)' : null,
-            $advance !== null && bccomp((string) $advance, '0', 2) === 1 ? 'Advance '.$advance : null,
+            $advance !== null && bccomp(DecimalMoney::normalize($advance), '0', 2) === 1 ? 'Advance '.$advance : null,
         ])->filter()->implode(' · ') ?: null;
     }
 
@@ -580,11 +565,7 @@ final class BiltyLifecycleProjector
         }
 
         $allPaid = $vouchers->every(function ($voucher): bool {
-            $status = $voucher->status instanceof VoucherStatus
-                ? $voucher->status
-                : VoucherStatus::tryFrom((string) $voucher->status);
-
-            return $status === VoucherStatus::Paid;
+            return $voucher->status === VoucherStatus::Paid;
         });
 
         return $allPaid ? LifecycleStageStatus::Completed : LifecycleStageStatus::Partial;

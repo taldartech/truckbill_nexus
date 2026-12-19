@@ -14,6 +14,11 @@ use Illuminate\Support\Str;
 /**
  * @property FreightRateType $freight_rate_type
  * @property FreightRateSemantics|null $rate_semantics
+ * @property float|string|null $package_count
+ * @property float|string|null $actual_weight
+ * @property float|string|null $charged_weight
+ * @property float|string $freight_rate
+ * @property float|string $freight_amount
  * @property-read OwnerCatalogueItem|null $goodsType
  * @property-read OwnerCatalogueItem|null $packageType
  */

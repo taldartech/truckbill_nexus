@@ -117,9 +117,7 @@ final class QuickBiltyOverviewAssembler
         Branch $branch,
         LorryReceipt $lr,
     ): array {
-        $context = $lr->workflow_context instanceof LrWorkflowContext
-            ? $lr->workflow_context
-            : LrWorkflowContext::from((string) $lr->workflow_context);
+        $context = $lr->workflow_context;
 
         try {
             $lr->loadMissing($this->eagerLoadRelations($context));
