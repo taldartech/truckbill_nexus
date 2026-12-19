@@ -25,67 +25,67 @@ Accounting / subscription / company admin screens exist in legacy but are recons
 
 ### Exact Partload operational screen count (legacy Vue pages in scope)
 
-| #   | Screen                                                           | Legacy route                        | Group        | Nexus route (current)                | Status   |
-| --- | ---------------------------------------------------------------- | ----------------------------------- | ------------ | ------------------------------------ | -------- |
-| 1   | Party Register                                                   | `GET /parties`                      | Masters      | `GET /parties`                       | Complete |
-| 2   | Party Detail                                                     | `GET /parties/{id}`                 | Masters      | `GET /parties/{id}`                  | Pending  |
-| 3   | Party Create/Edit (modal on Index; Create/Edit pages also exist) | `POST/PUT /parties`                 | Masters      | `GET/POST /parties/create`, `…/edit` | Pending  |
-| 4   | Station Register                                                 | `GET /stations`                     | Masters      | `GET /stations`                      | Pending  |
-| 5   | Station Create/Edit/Detail                                       | `/stations/*`                       | Masters      | `/stations/*`                        | Pending  |
-| 6   | Goods Register                                                   | `GET /goods`                        | Masters      | catalogue / goods                    | Pending  |
-| 7   | Goods Detail                                                     | `GET /goods/{id}`                   | Masters      | TBD                                  | Pending  |
-| 8   | Package Type Register                                            | `GET /package-types`                | Masters      | catalogue                            | Pending  |
-| 9   | Package Type Detail                                              | `GET /package-types/{id}`           | Masters      | TBD                                  | Pending  |
-| 10  | Group Register                                                   | `GET /groups`                       | Masters      | TBD / party groups                   | Pending  |
-| 11  | Group Detail                                                     | `GET /groups/{id}`                  | Masters      | TBD                                  | Pending  |
-| 12  | Truck Register                                                   | `GET /trucks`                       | Masters      | `GET /vehicles` (or fleet)           | Pending  |
-| 13  | Truck Create/Edit/Detail                                         | `/trucks/*`                         | Masters      | vehicles                             | Pending  |
-| 14  | Truck Type Register                                              | `GET /truck-types`                  | Masters      | vehicle types                        | Pending  |
-| 15  | Truck Type Detail                                                | `GET /truck-types/{id}`             | Masters      | TBD                                  | Pending  |
-| 16  | Agent Register                                                   | `GET /agents`                       | Masters      | agents / parties                     | Pending  |
-| 17  | Agent Detail                                                     | `GET /agents/{id}`                  | Masters      | TBD                                  | Pending  |
-| 18  | Bank Account Register                                            | `GET /bank-accounts`                | Accounts     | Accounting bank/cash                 | Pending  |
-| 19  | Bank Account Detail                                              | `GET /bank-accounts/{id}`           | Accounts     | Accounting                           | Pending  |
-| 20  | Quick Search                                                     | `GET /quick-search`                 | Ops          | TBD                                  | Pending  |
-| 21  | Bilty Register                                                   | `GET /bilties`                      | Bilty        | `GET /partload/bilties`              | Pending  |
-| 22  | Bilty Create                                                     | `GET /bilties/create`               | Bilty        | `GET /partload/bilties/create`       | Pending  |
-| 23  | Bilty Edit                                                       | `GET /bilties/{id}/edit`            | Bilty        | edit                                 | Pending  |
-| 24  | Bilty Detail                                                     | `GET /bilties/{id}`                 | Bilty        | show                                 | Pending  |
-| 25  | Bilty Print                                                      | `GET /bilties/{id}/print`           | Bilty        | print                                | Pending  |
-| 26  | Loading Report (print-only create)                               | `GET /loading-reports`              | Ops          | TBD / challan print path             | Pending  |
-| 27  | Challan Register                                                 | `GET /challans`                     | Challan      | `GET /partload/challans`             | Pending  |
-| 28  | Challan Create                                                   | `GET /challans/create`              | Challan      | create                               | Pending  |
-| 29  | Challan Edit                                                     | `GET /challans/{id}/edit`           | Challan      | edit                                 | Pending  |
-| 30  | Challan Detail                                                   | `GET /challans/{id}`                | Challan      | show                                 | Pending  |
-| 31  | Challan Print                                                    | `GET /challans/{id}/print`          | Challan      | print                                | Pending  |
-| 32  | Main Challan Register                                            | `GET /main-challans`                | Main Challan | `GET /partload/main-challans`        | Pending  |
-| 33  | Main Challan Create                                              | `GET /main-challans/create`         | Main Challan | create                               | Pending  |
-| 34  | Main Challan Edit                                                | `GET /main-challans/{id}/edit`      | Main Challan | edit                                 | Pending  |
-| 35  | Main Challan Detail                                              | `GET /main-challans/{id}`           | Main Challan | show                                 | Pending  |
-| 36  | Main Challan Print                                               | `GET /main-challans/{id}/print`     | Main Challan | print                                | Pending  |
-| 37  | Inward Register                                                  | `GET /inward-registers`             | Inward       | `GET /partload/inwards`              | Pending  |
-| 38  | Inward Create (Goods Receipt)                                    | `GET /inward-registers/create`      | Inward       | create                               | Pending  |
-| 39  | Inward Edit                                                      | `GET /inward-registers/{id}/edit`   | Inward       | edit if authorized                   | Pending  |
-| 40  | Inward Detail                                                    | `GET /inward-registers/{id}`        | Inward       | show                                 | Pending  |
-| 41  | Delivery Receipt Register                                        | `GET /delivery-receipts`            | DR           | `GET /partload/delivery-receipts`    | Pending  |
-| 42  | Delivery Receipt Create                                          | `GET /delivery-receipts/create`     | DR           | create                               | Pending  |
-| 43  | Delivery Receipt Edit                                            | `GET /delivery-receipts/{id}/edit`  | DR           | edit                                 | Pending  |
-| 44  | Delivery Receipt Detail                                          | `GET /delivery-receipts/{id}`       | DR           | show                                 | Pending  |
-| 45  | Delivery Receipt Print                                           | `GET /delivery-receipts/{id}/print` | DR           | print                                | Pending  |
-| 46  | Invoice Register                                                 | `GET /invoices`                     | Billing      | `GET /invoices`                      | Pending  |
-| 47  | Invoice Create                                                   | `GET /invoices/create`              | Billing      | create                               | Pending  |
-| 48  | Invoice Edit                                                     | `GET /invoices/{id}/edit`           | Billing      | edit                                 | Pending  |
-| 49  | Invoice Detail                                                   | `GET /invoices/{id}`                | Billing      | show                                 | Pending  |
-| 50  | Invoice Print                                                    | `GET /invoices/{id}/print`          | Billing      | print                                | Pending  |
-| 51  | Invoice Pending Bilties                                          | `GET /invoices/pending-bilties`     | Billing      | eligibility                          | Pending  |
-| 52  | Report — Bilty Register                                          | `GET /reports/bilty-register`       | Reports      | `GET /partload/reports`              | Pending  |
-| 53  | Report — Challan Register                                        | `GET /reports/challan-register`     | Reports      | partload reports                     | Pending  |
-| 54  | Report — Party Ledger                                            | `GET /reports/party-ledger`         | Reports      | accounting / partload                | Pending  |
-| 55  | Report — Vendor Ledger                                           | `GET /reports/vendor-ledger`        | Reports      | TBD                                  | Pending  |
-| 56  | Report — Agent Ledger                                            | `GET /reports/agent-ledger`         | Reports      | TBD                                  | Pending  |
-| 57  | Report — Cash/Bank Book                                          | `GET /reports/cash-bank-book`       | Reports      | accounting                           | Pending  |
-| 58  | Voucher Register (ops vouchers)                                  | `GET /vouchers`                     | Vouchers     | accounting / broker vouchers         | Pending  |
-| 59  | Voucher Create/Edit/Detail                                       | `/vouchers/*`                       | Vouchers     | accounting                           | Pending  |
+| #   | Screen                                                           | Legacy route                        | Group        | Nexus route (current)                   | Status                                                   |
+| --- | ---------------------------------------------------------------- | ----------------------------------- | ------------ | --------------------------------------- | -------------------------------------------------------- |
+| 1   | Party Register                                                   | `GET /parties`                      | Masters      | `GET /parties`                          | Complete                                                 |
+| 2   | Party Detail                                                     | `GET /parties/{id}`                 | Masters      | `GET /parties/{id}`                     | Pending                                                  |
+| 3   | Party Create/Edit (modal on Index; Create/Edit pages also exist) | `POST/PUT /parties`                 | Masters      | `GET/POST /parties/create`, `…/edit`    | Pending                                                  |
+| 4   | Station Register                                                 | `GET /stations`                     | Masters      | `GET /stations`                         | Pending                                                  |
+| 5   | Station Create/Edit/Detail                                       | `/stations/*`                       | Masters      | `/stations/*`                           | Pending                                                  |
+| 6   | Goods Register                                                   | `GET /goods`                        | Masters      | catalogue / goods                       | Pending                                                  |
+| 7   | Goods Detail                                                     | `GET /goods/{id}`                   | Masters      | TBD                                     | Pending                                                  |
+| 8   | Package Type Register                                            | `GET /package-types`                | Masters      | catalogue                               | Pending                                                  |
+| 9   | Package Type Detail                                              | `GET /package-types/{id}`           | Masters      | TBD                                     | Pending                                                  |
+| 10  | Group Register                                                   | `GET /groups`                       | Masters      | TBD / party groups                      | Pending                                                  |
+| 11  | Group Detail                                                     | `GET /groups/{id}`                  | Masters      | TBD                                     | Pending                                                  |
+| 12  | Truck Register                                                   | `GET /trucks`                       | Masters      | `GET /vehicles` (or fleet)              | Pending                                                  |
+| 13  | Truck Create/Edit/Detail                                         | `/trucks/*`                         | Masters      | vehicles                                | Pending                                                  |
+| 14  | Truck Type Register                                              | `GET /truck-types`                  | Masters      | vehicle types                           | Pending                                                  |
+| 15  | Truck Type Detail                                                | `GET /truck-types/{id}`             | Masters      | TBD                                     | Pending                                                  |
+| 16  | Agent Register                                                   | `GET /agents`                       | Masters      | agents / parties                        | Pending                                                  |
+| 17  | Agent Detail                                                     | `GET /agents/{id}`                  | Masters      | TBD                                     | Pending                                                  |
+| 18  | Bank Account Register                                            | `GET /bank-accounts`                | Accounts     | Accounting bank/cash                    | Pending                                                  |
+| 19  | Bank Account Detail                                              | `GET /bank-accounts/{id}`           | Accounts     | Accounting                              | Pending                                                  |
+| 20  | Quick Search                                                     | `GET /quick-bilty-search`           | Ops          | Unified Quick Bilty Search (all models) | Implemented — see `QUICK_BILTY_SEARCH_IMPLEMENTATION.md` |
+| 21  | Bilty Register                                                   | `GET /bilties`                      | Bilty        | `GET /partload/bilties`                 | Pending                                                  |
+| 22  | Bilty Create                                                     | `GET /bilties/create`               | Bilty        | `GET /partload/bilties/create`          | Pending                                                  |
+| 23  | Bilty Edit                                                       | `GET /bilties/{id}/edit`            | Bilty        | edit                                    | Pending                                                  |
+| 24  | Bilty Detail                                                     | `GET /bilties/{id}`                 | Bilty        | show                                    | Pending                                                  |
+| 25  | Bilty Print                                                      | `GET /bilties/{id}/print`           | Bilty        | print                                   | Pending                                                  |
+| 26  | Loading Report (print-only create)                               | `GET /loading-reports`              | Ops          | TBD / challan print path                | Pending                                                  |
+| 27  | Challan Register                                                 | `GET /challans`                     | Challan      | `GET /partload/challans`                | Pending                                                  |
+| 28  | Challan Create                                                   | `GET /challans/create`              | Challan      | create                                  | Pending                                                  |
+| 29  | Challan Edit                                                     | `GET /challans/{id}/edit`           | Challan      | edit                                    | Pending                                                  |
+| 30  | Challan Detail                                                   | `GET /challans/{id}`                | Challan      | show                                    | Pending                                                  |
+| 31  | Challan Print                                                    | `GET /challans/{id}/print`          | Challan      | print                                   | Pending                                                  |
+| 32  | Main Challan Register                                            | `GET /main-challans`                | Main Challan | `GET /partload/main-challans`           | Pending                                                  |
+| 33  | Main Challan Create                                              | `GET /main-challans/create`         | Main Challan | create                                  | Pending                                                  |
+| 34  | Main Challan Edit                                                | `GET /main-challans/{id}/edit`      | Main Challan | edit                                    | Pending                                                  |
+| 35  | Main Challan Detail                                              | `GET /main-challans/{id}`           | Main Challan | show                                    | Pending                                                  |
+| 36  | Main Challan Print                                               | `GET /main-challans/{id}/print`     | Main Challan | print                                   | Pending                                                  |
+| 37  | Inward Register                                                  | `GET /inward-registers`             | Inward       | `GET /partload/inwards`                 | Pending                                                  |
+| 38  | Inward Create (Goods Receipt)                                    | `GET /inward-registers/create`      | Inward       | create                                  | Pending                                                  |
+| 39  | Inward Edit                                                      | `GET /inward-registers/{id}/edit`   | Inward       | edit if authorized                      | Pending                                                  |
+| 40  | Inward Detail                                                    | `GET /inward-registers/{id}`        | Inward       | show                                    | Pending                                                  |
+| 41  | Delivery Receipt Register                                        | `GET /delivery-receipts`            | DR           | `GET /partload/delivery-receipts`       | Pending                                                  |
+| 42  | Delivery Receipt Create                                          | `GET /delivery-receipts/create`     | DR           | create                                  | Pending                                                  |
+| 43  | Delivery Receipt Edit                                            | `GET /delivery-receipts/{id}/edit`  | DR           | edit                                    | Pending                                                  |
+| 44  | Delivery Receipt Detail                                          | `GET /delivery-receipts/{id}`       | DR           | show                                    | Pending                                                  |
+| 45  | Delivery Receipt Print                                           | `GET /delivery-receipts/{id}/print` | DR           | print                                   | Pending                                                  |
+| 46  | Invoice Register                                                 | `GET /invoices`                     | Billing      | `GET /invoices`                         | Pending                                                  |
+| 47  | Invoice Create                                                   | `GET /invoices/create`              | Billing      | create                                  | Pending                                                  |
+| 48  | Invoice Edit                                                     | `GET /invoices/{id}/edit`           | Billing      | edit                                    | Pending                                                  |
+| 49  | Invoice Detail                                                   | `GET /invoices/{id}`                | Billing      | show                                    | Pending                                                  |
+| 50  | Invoice Print                                                    | `GET /invoices/{id}/print`          | Billing      | print                                   | Pending                                                  |
+| 51  | Invoice Pending Bilties                                          | `GET /invoices/pending-bilties`     | Billing      | eligibility                             | Pending                                                  |
+| 52  | Report — Bilty Register                                          | `GET /reports/bilty-register`       | Reports      | `GET /partload/reports`                 | Pending                                                  |
+| 53  | Report — Challan Register                                        | `GET /reports/challan-register`     | Reports      | partload reports                        | Pending                                                  |
+| 54  | Report — Party Ledger                                            | `GET /reports/party-ledger`         | Reports      | accounting / partload                   | Pending                                                  |
+| 55  | Report — Vendor Ledger                                           | `GET /reports/vendor-ledger`        | Reports      | TBD                                     | Pending                                                  |
+| 56  | Report — Agent Ledger                                            | `GET /reports/agent-ledger`         | Reports      | TBD                                     | Pending                                                  |
+| 57  | Report — Cash/Bank Book                                          | `GET /reports/cash-bank-book`       | Reports      | accounting                              | Pending                                                  |
+| 58  | Voucher Register (ops vouchers)                                  | `GET /vouchers`                     | Vouchers     | accounting / broker vouchers            | Pending                                                  |
+| 59  | Voucher Create/Edit/Detail                                       | `/vouchers/*`                       | Vouchers     | accounting                              | Pending                                                  |
 
 **Total legacy Partload operational screens in this register:** 59  
 **Total reviewed:** 1 (Party Register)  

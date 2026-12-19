@@ -51,7 +51,9 @@ test('sidebar navigation source enforces maximum two levels with zero third-leve
         ->not->toContain('children:')
         ->not->toContain('Trip Register')
         ->not->toContain("item('Trip")
-        ->toContain("'/lorry-receipts'");
+        ->toContain("'/lorry-receipts'")
+        ->toContain("'/quick-bilty-search'")
+        ->and(substr_count($branchNav, "'Quick Bilty Search'"))->toBe(1);
 
     $ownerNav = File::get(resource_path('js/navigation/owner-nav.ts'));
     expect($ownerNav)->not->toContain('children:');

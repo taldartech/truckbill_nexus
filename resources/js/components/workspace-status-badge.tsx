@@ -10,6 +10,23 @@ const toneFor = (
 ): { dot: string; wrap: string; label: string } => {
     const normalized = status.trim().toLowerCase().replace(/_/g, ' ');
 
+    // Exact payment statuses first — "unpaid" must not match the "paid" token.
+    if (normalized === 'unpaid') {
+        return {
+            wrap: 'border-[#C45C26]/35 bg-[#C45C26]/10 text-[#8a3a12]',
+            dot: 'bg-[#C45C26]',
+            label: status,
+        };
+    }
+
+    if (normalized === 'partial') {
+        return {
+            wrap: 'border-[#2D8CFF]/30 bg-[#2D8CFF]/10 text-[#1a5fbf]',
+            dot: 'bg-[#2D8CFF]',
+            label: status,
+        };
+    }
+
     if (
         [
             'active',
@@ -35,7 +52,6 @@ const toneFor = (
         [
             'pending',
             'draft',
-            'partial',
             'in progress',
             'contacted',
             'qualified',

@@ -542,11 +542,20 @@ export function buildBranchNavigation(
             id: 'dashboard',
             label: 'Dashboard',
             pinned: true,
-            items: [
+            items: filterItems([
                 item('Dashboard', '/operations', LayoutDashboard, {
                     match: ['/operations', '/branch'],
                 }),
-            ],
+                nav.quick_bilty_search &&
+                    item(
+                        'Quick Bilty Search',
+                        '/quick-bilty-search',
+                        FileSearch,
+                        {
+                            match: ['/quick-bilty-search'],
+                        },
+                    ),
+            ]),
         },
     ];
 
